@@ -1,15 +1,17 @@
 //! portharbour: retro pixel-art terminal port visualiser.
 
 mod app;
+mod detect;
 mod palette;
 mod scan;
 mod ui;
 
 use std::time::{Duration, Instant};
 
-use anyhow::Result;
+use anyhow::{ensure, Context, Result};
 use clap::Parser;
 use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
+use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, Signal, System};
 
 use app::{App, KillTarget};
 
@@ -121,7 +123,10 @@ fn run(terminal: &mut ratatui::DefaultTerminal, cli: Cli) -> Result<()> {
             .checked_sub(elapsed)
             .unwrap_or(Duration::ZERO);
 
-        if event::poll(timeout.max(Duration::from_millis(50)))? {
+        // Platform pollers accept a narrower timeout than the CLI interval.
+        // Capping a single wait preserves the requested scan schedule.
+        let wait = timeout.clamp(Duration::from_millis(50), Duration::from_secs(86_400));
+        if event::poll(wait)? {
             match event::read()? {
                 Event::Key(k) if k.kind == KeyEventKind::Press => handle_key(&mut app, k)?,
                 Event::Resize(_, _) => {}
@@ -189,7 +194,7 @@ fn handle_key(app: &mut App, k: KeyEvent) -> Result<()> {
         (KeyCode::Char('+'), _) | (KeyCode::Char('='), _) => app.faster(),
         (KeyCode::Char('-'), _) | (KeyCode::Char('_'), _) => app.slower(),
         (KeyCode::Down, _) | (KeyCode::Char('j'), _) => app.cursor_down(),
-        (KeyCode::Up, _) | (KeyCode::Char('k'), KeyModifiers::SHIFT) => app.cursor_up(),
+        (KeyCode::Up, _) | (KeyCode::Char('K' | 'k'), KeyModifiers::SHIFT) => app.cursor_up(),
         (KeyCode::PageDown, _) => app.cursor_page(1, 10),
         (KeyCode::PageUp, _) => app.cursor_page(-1, 10),
         (KeyCode::Home, _) => app.cursor_home(),
@@ -226,7 +231,12 @@ fn handle_kill_key(app: &mut App, k: KeyEvent) -> Result<()> {
     match k.code {
         KeyCode::Char('y') | KeyCode::Char('Y') | KeyCode::Enter => {
             if let Some(target) = app.confirm_kill.take() {
-                send_sigterm(app, target);
+                let message = match terminate(&target) {
+                    Ok(()) => format!("{TERMINATION_LABEL} → {} (PID {})", target.name, target.pid),
+                    Err(error) => format!("kill failed: {error}"),
+                };
+                app.set_toast(message);
+                app.tick();
             }
         }
         KeyCode::Esc | KeyCode::Char('n') | KeyCode::Char('N') | KeyCode::Char('q') => {
@@ -239,54 +249,68 @@ fn handle_kill_key(app: &mut App, k: KeyEvent) -> Result<()> {
 
 fn prompt_kill(app: &mut App) {
     let target = app.selected_conn().and_then(|c| {
-        c.pid.map(|pid| KillTarget {
+        let pid = c.pid?;
+        Some(KillTarget {
             pid,
+            start_time: app.scanner.observed_process_start(pid, &c.process)?,
             name: c.process.clone(),
             port: c.port,
         })
     });
     match target {
         Some(t) => app.confirm_kill = Some(t),
-        None => app.set_toast("no PID on selected row".into()),
+        None => app.set_toast("cannot verify the process on this row".into()),
     }
 }
 
-fn send_sigterm(app: &mut App, target: KillTarget) {
-    #[cfg(unix)]
-    {
-        use std::os::raw::c_int;
-        unsafe extern "C" {
-            fn kill(pid: c_int, sig: c_int) -> c_int;
-        }
-        const SIGTERM: c_int = 15;
-        let r = unsafe { kill(target.pid as c_int, SIGTERM) };
-        if r == 0 {
-            app.set_toast(format!("SIGTERM → {} (PID {})", target.name, target.pid));
-        } else {
-            let err = std::io::Error::last_os_error();
-            app.set_toast(format!("kill failed: {err}"));
-        }
-    }
-    #[cfg(windows)]
-    {
-        let status = std::process::Command::new("taskkill")
-            .args(["/PID", &target.pid.to_string(), "/F"])
-            .status();
-        match status {
-            Ok(s) if s.success() => {
-                app.set_toast(format!("killed {} (PID {})", target.name, target.pid));
-            }
-            Ok(s) => app.set_toast(format!("taskkill exit {s}")),
-            Err(e) => app.set_toast(format!("kill failed: {e}")),
-        }
-    }
-    app.tick();
+#[cfg(windows)]
+const TERMINATION_LABEL: &str = "Force terminate";
+#[cfg(not(windows))]
+const TERMINATION_LABEL: &str = "SIGTERM";
+
+fn verify_target<'a>(target: &KillTarget, system: &'a System) -> Result<&'a sysinfo::Process> {
+    ensure!(
+        target.pid != 0 && (!cfg!(unix) || target.pid <= i32::MAX as u32) && target.start_time != 0,
+        "invalid process identity"
+    );
+    let process = system
+        .process(Pid::from_u32(target.pid))
+        .context("process has exited")?;
+    ensure!(
+        process.start_time() == target.start_time
+            && process.name().to_string_lossy() == target.name,
+        "process identity changed"
+    );
+    Ok(process)
+}
+
+fn terminate(target: &KillTarget) -> Result<()> {
+    // A confirmation can stay open across many scans. Verify against a fresh
+    // process observation immediately before signalling the selected PID.
+    let mut current = System::new();
+    current.refresh_processes_specifics(
+        ProcessesToUpdate::Some(&[Pid::from_u32(target.pid)]),
+        true,
+        ProcessRefreshKind::new(),
+    );
+    let process = verify_target(target, &current)?;
+    let signal = if cfg!(windows) {
+        Signal::Kill
+    } else {
+        Signal::Term
+    };
+    ensure!(
+        process.kill_with(signal) == Some(true),
+        "could not terminate PID {}",
+        target.pid
+    );
+    Ok(())
 }
 
 #[cfg(feature = "clipboard")]
 fn copy_pid(app: &mut App) {
     let Some(pid) = app.selected_conn().and_then(|c| c.pid) else {
-        app.set_toast("no PID on selected row".into());
+        app.set_toast("cannot verify the process on this row".into());
         return;
     };
     match arboard::Clipboard::new().and_then(|mut cb| cb.set_text(pid.to_string())) {
@@ -298,4 +322,51 @@ fn copy_pid(app: &mut App) {
 #[cfg(not(feature = "clipboard"))]
 fn copy_pid(app: &mut App) {
     app.set_toast("clipboard feature disabled".into());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn confirmation_requires_the_original_process_identity() {
+        let pid = std::process::id();
+        let mut system = System::new();
+        system.refresh_processes_specifics(
+            ProcessesToUpdate::Some(&[Pid::from_u32(pid)]),
+            true,
+            ProcessRefreshKind::new(),
+        );
+        let current = system.process(Pid::from_u32(pid)).unwrap();
+        let mut target = KillTarget {
+            pid,
+            start_time: current.start_time(),
+            name: current.name().to_string_lossy().into_owned(),
+            port: 80,
+        };
+        assert!(verify_target(&target, &system).is_ok());
+        target.start_time += 1;
+        assert!(verify_target(&target, &system).is_err());
+        target.start_time = current.start_time();
+        target.name.push('!');
+        assert!(verify_target(&target, &system).is_err());
+        target.pid = 0;
+        assert!(verify_target(&target, &system).is_err());
+        target.pid = pid;
+        assert!(verify_target(&target, &System::new()).is_err());
+    }
+
+    #[test]
+    fn shifted_k_navigates_up_without_prompting() {
+        let mut app = App::new();
+        app.filtered = vec![0, 1];
+        app.table_state.select(Some(1));
+        handle_key(
+            &mut app,
+            KeyEvent::new(KeyCode::Char('K'), KeyModifiers::SHIFT),
+        )
+        .unwrap();
+        assert_eq!(app.table_state.selected(), Some(0));
+        assert!(app.confirm_kill.is_none() && app.toast.is_none());
+    }
 }

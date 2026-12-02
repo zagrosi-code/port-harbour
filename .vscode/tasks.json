@@ -3,9 +3,21 @@
   "tasks": [
     {
       "label": "build",
+      "dependsOn": ["build:scanner", "build:extension"],
+      "group": { "kind": "build", "isDefault": true },
+      "problemMatcher": []
+    },
+    {
+      "label": "build:scanner",
+      "type": "process",
+      "command": "cargo",
+      "args": ["build", "--release", "--locked", "--manifest-path", "rust/Cargo.toml"],
+      "problemMatcher": []
+    },
+    {
+      "label": "build:extension",
       "type": "npm",
       "script": "build",
-      "group": { "kind": "build", "isDefault": true },
       "problemMatcher": []
     },
     {

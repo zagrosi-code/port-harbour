@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
-import { connKey } from "./App";
+import { connKey } from "./types";
+import { readAudioSettings, readSceneSettings } from "./settings";
+import { useDiscoveries } from "./harbor/discoveries";
 import type {
   AudioChannel,
   AudioSettings,
@@ -72,9 +74,11 @@ export function Sidebar({
 
   if (!open) {
     return (
-      <aside
+      <button
         style={{
           background: NEON.bgPanel,
+          border: "none",
+          fontFamily: "inherit",
           borderLeft: `1px solid ${NEON.border}`,
           display: "flex",
           flexDirection: "column",
@@ -84,22 +88,10 @@ export function Sidebar({
         }}
         onClick={onToggleOpen}
         title="Open sidebar"
+        aria-label="Expand sidebar"
       >
-        <button
-          onClick={onToggleOpen}
-          style={{
-            background: "transparent",
-            border: "none",
-            color: NEON.pink,
-            fontSize: 16,
-            cursor: "pointer",
-            padding: 0
-          }}
-          aria-label="Expand sidebar"
-        >
-          ◀
-        </button>
-        <div
+        <span style={{ color: NEON.pink, fontSize: 16 }}>◀</span>
+        <span
           style={{
             writingMode: "vertical-rl",
             transform: "rotate(180deg)",
@@ -110,8 +102,8 @@ export function Sidebar({
           }}
         >
           PORT HARBOUR
-        </div>
-      </aside>
+        </span>
+      </button>
     );
   }
 
@@ -251,23 +243,21 @@ function SocketsTab({
   onSelect: (c: Conn | null) => void;
   onKill: (pid: number) => void;
 }) {
-  const f = filterText.toLowerCase();
-  const filtered =
-    snapshot?.conns.filter((c) => {
-      if (!f) return true;
-      return (
-        c.port.toString().includes(f) ||
-        c.process.toLowerCase().includes(f) ||
-        c.proto.toLowerCase().includes(f) ||
-        c.local.toLowerCase().includes(f)
-      );
-    }) ?? [];
+  const query = filterText.trim().toLowerCase();
+  const filtered = (snapshot?.conns ?? []).filter((c) => {
+    if (!query) return true;
+    const fields = [String(c.port), c.process, c.proto, c.local, c.project, c.framework, c.project_root];
+    return fields.some((field) => field?.toLowerCase().includes(query));
+  });
+  const groups = groupSockets(filtered);
+  const selectedKey = selected && connKey(selected);
 
   return (
     <>
       <input
         type="text"
-        placeholder="filter port / proc / addr..."
+        aria-label="Filter sockets"
+        placeholder="Find port, project, framework…"
         value={filterText}
         onChange={(e) => setFilterText(e.target.value)}
         style={{
@@ -284,7 +274,10 @@ function SocketsTab({
       {selected && (
         <Section title="SELECTED" color={NEON.yellow}>
           <DetailRow label="port" value={String(selected.port)} color={portColor(selected.port)} />
-          <DetailRow label="service" value={selected.service || "·"} />
+          {selected.framework && <DetailRow label="detected" value={selected.framework} />}
+          {selected.project && <DetailRow label="project" value={selected.project} />}
+          {selected.project_root && <DetailRow label="root" value={selected.project_root} />}
+          {!selected.framework && selected.service && <DetailRow label="port hint" value={selected.service} />}
           <DetailRow label="proto" value={selected.proto + (selected.ipv6 ? "6" : "")} />
           <DetailRow label="state" value={selected.state} color={stateColor(selected.state)} />
           <DetailRow label="pid" value={selected.pid != null ? String(selected.pid) : "·"} />
@@ -307,36 +300,94 @@ function SocketsTab({
         </Section>
       )}
       <Section title={`SOCKETS (${filtered.length})`} color={NEON.cyan}>
-        {filtered.map((c) => {
-          const key = connKey(c);
-          const isSel = selected && connKey(selected) === key;
-          return (
-            <button
-              key={key}
-              onClick={() => onSelect(c)}
-              style={{
-                display: "flex",
-                width: "100%",
-                gap: 8,
-                padding: "3px 6px",
-                marginBottom: 2,
-                background: isSel ? "#1f0f4a" : "transparent",
-                border: `1px solid ${isSel ? NEON.pink : "transparent"}`,
-                color: NEON.text,
-                cursor: "pointer",
-                fontFamily: "inherit",
-                fontSize: 11,
-                textAlign: "left"
-              }}
-            >
-              <span style={{ color: portColor(c.port), width: 52 }}>{c.port}</span>
-              <span style={{ width: 30, color: NEON.dim }}>{c.proto}</span>
-              <span style={{ flex: 1, color: NEON.cyan }}>{truncate(c.process, 18)}</span>
-            </button>
-          );
-        })}
+        {groups.map(({ root, name, sockets }) => (
+          <div key={root} role="group" aria-label={name}>
+            {name && (
+              <h3
+                title={root || undefined}
+                style={{ margin: "12px 0 4px", fontSize: 12, color: NEON.text, overflowWrap: "anywhere" }}
+              >
+                {name}
+              </h3>
+            )}
+            {sockets.map((c) => {
+              const key = connKey(c);
+              return <SocketRow key={key} conn={c} selected={key === selectedKey} onSelect={onSelect} />;
+            })}
+          </div>
+        ))}
+        {query && filtered.length === 0 && (
+          <span style={{ color: NEON.dim }}>No matching sockets</span>
+        )}
       </Section>
     </>
+  );
+}
+
+function groupSockets(conns: Conn[]) {
+  const byRoot = new Map<string, Conn[]>();
+  const other: Conn[] = [];
+  for (const c of conns) {
+    if (c.project_root) {
+      const group = byRoot.get(c.project_root);
+      if (group) group.push(c);
+      else byRoot.set(c.project_root, [c]);
+    } else {
+      other.push(c);
+    }
+  }
+  const countsByName = new Map<string, number>();
+  const groups = Array.from(byRoot, ([root, sockets]) => {
+    const name = root.split(/[\\/]/).filter(Boolean).pop() ?? root;
+    countsByName.set(name, (countsByName.get(name) ?? 0) + 1);
+    return { root, name, sockets };
+  });
+  for (const group of groups) {
+    if ((countsByName.get(group.name) ?? 0) > 1) group.name = group.root;
+  }
+  if (other.length) {
+    groups.push({ root: "", name: groups.length ? "Other sockets" : "", sockets: other });
+  }
+  return groups;
+}
+
+function SocketRow({ conn, selected, onSelect }: {
+  conn: Conn;
+  selected: boolean;
+  onSelect: (c: Conn) => void;
+}) {
+  const label = conn.framework || conn.process;
+  const title = conn.project ? `${label} · ${conn.project}` : label;
+  return (
+    <button
+      onClick={() => onSelect(conn)}
+      aria-pressed={selected}
+      style={{
+        display: "grid",
+        gridTemplateColumns: "5ch 3ch minmax(0, 1fr)",
+        alignItems: "baseline",
+        width: "100%",
+        gap: 10,
+        padding: "4px 6px",
+        marginBottom: 2,
+        background: selected ? "#1f0f4a" : "transparent",
+        border: `1px solid ${selected ? NEON.pink : "transparent"}`,
+        color: NEON.text,
+        cursor: "pointer",
+        fontFamily: "inherit",
+        fontSize: 11,
+        textAlign: "left"
+      }}
+    >
+      <span style={{ color: portColor(conn.port) }}>{conn.port}</span>
+      <span style={{ color: NEON.dim }}>{conn.proto}</span>
+      <span
+        title={title}
+        style={{ overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis", color: NEON.cyan }}
+      >
+        {label}{conn.project && <span style={{ color: NEON.dim }}> · {conn.project}</span>}
+      </span>
+    </button>
   );
 }
 
@@ -489,8 +540,8 @@ function SettingsTab({
           <button
             onClick={() =>
               importSettings((s, a) => {
-                if (s) onSceneChange(s);
-                if (a) onAudioChange(a);
+                if (s) onSceneChange(readSceneSettings(s, sceneSettings));
+                if (a) onAudioChange(readAudioSettings(a, audioSettings));
               })
             }
             style={{ ...btnStyle(NEON.purple), flex: 1 }}
@@ -649,7 +700,7 @@ function ToggleRow({
 function DetailRow({ label, value, color }: { label: string; value: string; color?: string }) {
   return (
     <div style={{ display: "flex", gap: 8 }}>
-      <span style={{ color: NEON.dim, width: 60 }}>{label}</span>
+      <span style={{ color: NEON.dim, flex: "0 0 60px" }}>{label}</span>
       <span style={{ color: color || NEON.text, wordBreak: "break-all" }}>{value}</span>
     </div>
   );
@@ -767,7 +818,7 @@ function exportSettings(scene: SceneSettings, audio: AudioSettings) {
 }
 
 function importSettings(
-  apply: (scene: SceneSettings | null, audio: AudioSettings | null) => void
+  apply: (scene: unknown, audio: unknown) => void
 ) {
   const input = document.createElement("input");
   input.type = "file";
@@ -807,12 +858,7 @@ const EGG_LIST: { key: string; label: string }[] = [
 ];
 
 function EasterEggList() {
-  const [, force] = useState(0);
-  useEffect(() => {
-    const id = window.setInterval(() => force((n) => n + 1), 1500);
-    return () => window.clearInterval(id);
-  }, []);
-  const eggs: Set<string> = (window as any).__harborEggs ?? new Set();
+  const eggs = useDiscoveries();
   const found = EGG_LIST.filter((e) => eggs.has(e.key)).length;
   return (
     <div style={{ fontSize: 10 }}>
@@ -868,22 +914,15 @@ function AchievementList({
 }) {
   const sockets = snapshot?.conns.length ?? 0;
   const containers = docker?.containers.length ?? 0;
-  const [eggCount, setEggCount] = useState(0);
-  useEffect(() => {
-    const tick = () => {
-      const eggs: Set<string> = (window as any).__harborEggs;
-      if (eggs) setEggCount(eggs.size);
-    };
-    const id = window.setInterval(tick, 1000);
-    return () => window.clearInterval(id);
-  }, []);
+  const eggs = useDiscoveries();
+  const eggCount = eggs.size;
   const items = [
     { name: "Harbour Master", unlocked: sockets >= 100, hint: "100+ sockets" },
     { name: "Fleet Captain", unlocked: containers >= 5, hint: "5+ containers" },
     { name: "Bustling Port", unlocked: sockets >= 25, hint: "25+ sockets" },
     { name: "Ghost Town", unlocked: sockets <= 1, hint: "≤1 socket" },
     { name: "Cat Hunter", unlocked: eggCount >= 2, hint: `${eggCount} eggs` },
-    { name: "Treasure Found", unlocked: ((window as any).__harborEggs as Set<string> | undefined)?.has("treasure") ?? false, hint: "spot sunken chest" },
+    { name: "Treasure Found", unlocked: eggs.has("treasure"), hint: "spot sunken chest" },
     { name: "Cartographer", unlocked: eggCount >= 10, hint: `${eggCount}/10 eggs` }
   ];
   return (

@@ -1,8 +1,9 @@
 import * as vscode from "vscode";
 import { spawn, ChildProcess } from "node:child_process";
 import * as path from "node:path";
+import { createInterface } from "node:readline";
 import * as fs from "node:fs";
-import { DockerScanner } from "./dockerScanner";
+import { DockerScanner, type DockerSnapshot } from "./dockerScanner";
 
 const PANEL_VIEW_TYPE = "harbour.panel";
 const SIDEBAR_VIEW_ID = "harbour.sidebar";
@@ -13,7 +14,12 @@ let panel: vscode.WebviewPanel | undefined;
 let sidebarView: vscode.WebviewView | undefined;
 let child: ChildProcess | undefined;
 let docker: DockerScanner | undefined;
-let buf = "";
+type SocketOwner = { pid: number | null; process: string; user: string };
+type ScannerMessage =
+  | { type: "snapshot"; data: { conns: SocketOwner[] } }
+  | { type: "error" | "info"; message: string };
+let latestScanner: ScannerMessage | undefined;
+let latestDocker: { type: "docker_snapshot"; data: DockerSnapshot } | undefined;
 
 export function activate(context: vscode.ExtensionContext) {
   const statusBarItem = vscode.window.createStatusBarItem(
@@ -40,12 +46,10 @@ export function activate(context: vscode.ExtensionContext) {
 }
 
 export function deactivate() {
-  killChild();
-  docker?.dispose();
-  docker = undefined;
   panel?.dispose();
   panel = undefined;
   sidebarView = undefined;
+  stopScannersIfIdle();
 }
 
 function showPanel(context: vscode.ExtensionContext) {
@@ -69,14 +73,14 @@ function showPanel(context: vscode.ExtensionContext) {
     }
   );
 
-  configureWebview(panel.webview, context);
+  const webview = panel.webview;
+  webview.onDidReceiveMessage((msg) => handleWebviewMessage(msg, context, webview));
+  configureWebview(webview, context);
 
   panel.onDidDispose(() => {
     panel = undefined;
     stopScannersIfIdle();
   });
-
-  panel.webview.onDidReceiveMessage((msg) => handleWebviewMessage(msg, context));
 
   ensureScanners(context);
 }
@@ -99,11 +103,10 @@ class HarbourSidebarProvider implements vscode.WebviewViewProvider {
   resolveWebviewView(webviewView: vscode.WebviewView): void {
     sidebarView = webviewView;
     webviewView.title = "Harbour";
-    configureWebview(webviewView.webview, this.context);
-
     const messageDisposable = webviewView.webview.onDidReceiveMessage((msg) =>
-      handleWebviewMessage(msg, this.context)
+      handleWebviewMessage(msg, this.context, webviewView.webview)
     );
+    configureWebview(webviewView.webview, this.context);
 
     webviewView.onDidDispose(() => {
       messageDisposable.dispose();
@@ -135,6 +138,7 @@ function configureWebview(webview: vscode.Webview, context: vscode.ExtensionCont
 }
 
 function ensureScanners(context: vscode.ExtensionContext) {
+  if (!panel && !sidebarView) return;
   if (!child) {
     startScanner(context);
   }
@@ -148,16 +152,17 @@ function stopScannersIfIdle() {
   killChild();
   docker?.dispose();
   docker = undefined;
+  latestDocker = undefined;
 }
 
 function startDocker() {
-  docker?.dispose();
   const cfg = vscode.workspace.getConfiguration("harbour");
   if (cfg.get<boolean>("docker", true) === false) return;
   const intervalMs = cfg.get<number>("dockerIntervalMs") ?? 3000;
   docker = new DockerScanner((msg) => {
     if (msg.type === "snapshot") {
-      postToWebviews({ type: "docker_snapshot", data: msg.data });
+      latestDocker = { type: "docker_snapshot", data: msg.data };
+      postToWebviews(latestDocker);
     } else if (msg.type === "event") {
       postToWebviews({ type: "docker_event", data: msg.data });
     }
@@ -183,7 +188,7 @@ function renderHtml(webview: vscode.Webview, context: vscode.ExtensionContext): 
     return `${attr}="${baseUri}/${trimmed}"`;
   });
   const cspSource = webview.cspSource;
-  const csp = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${cspSource} data: blob:; style-src ${cspSource} 'unsafe-inline'; script-src ${cspSource} 'unsafe-inline'; font-src ${cspSource};">`;
+  const csp = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${cspSource} data: blob:; style-src ${cspSource} 'unsafe-inline'; script-src ${cspSource}; font-src ${cspSource};">`;
   html = html.replace("<head>", `<head>\n${csp}`);
   return html;
 }
@@ -198,12 +203,11 @@ function fallbackHtml(): string {
 
 function startScanner(context: vscode.ExtensionContext) {
   killChild();
-  buf = "";
 
   const cfg = vscode.workspace.getConfiguration("harbour");
   const binPath = resolveBinary(context, cfg.get<string>("binaryPath") ?? "");
   if (!binPath) {
-    postToWebviews({
+    publishScanner({
       type: "error",
       message:
         "Port Harbour binary not found. Build it with `cargo build --release` in the `rust/` folder, or set `harbour.binaryPath` in settings."
@@ -220,79 +224,100 @@ function startScanner(context: vscode.ExtensionContext) {
     args.push("--all");
   }
 
+  let scanner;
   try {
-    child = spawn(binPath, args, { stdio: ["ignore", "pipe", "pipe"] });
+    scanner = spawn(binPath, args, { stdio: ["ignore", "pipe", "pipe"] });
   } catch (err) {
-    postToWebviews({
-      type: "error",
-      message: `Failed to spawn scanner: ${(err as Error).message}`
-    });
+    publishScanner({ type: "error", message: `Failed to spawn scanner: ${(err as Error).message}` });
     return;
   }
 
-  child.stdout?.on("data", (chunk: Buffer) => onScannerChunk(chunk));
-  child.stderr?.on("data", (chunk: Buffer) => {
-    console.error("[harbour scanner]", chunk.toString());
+  child = scanner;
+  const lines = createInterface({ input: scanner.stdout });
+  lines.on("line", (line: string) => {
+    if (child !== scanner || !line.trim()) return;
+    try {
+      const snapshot = JSON.parse(line);
+      if (!validSnapshot(snapshot)) return;
+      publishScanner({ type: "snapshot", data: snapshot });
+    } catch {
+      console.error("[harbour] invalid scanner JSON");
+    }
   });
-  child.on("error", (err) => {
-    postToWebviews({
-      type: "error",
-      message: `Scanner error: ${err.message}`
-    });
+  scanner.stderr.on("data", (chunk: Buffer) => {
+    if (child === scanner) console.error("[harbour scanner]", chunk.toString());
   });
-  child.on("exit", (code, signal) => {
-    postToWebviews({
-      type: "info",
-      message: `Scanner exited (code=${code}, signal=${signal ?? "none"})`
-    });
+  scanner.on("error", (err) => {
+    if (child !== scanner) return;
     child = undefined;
+    publishScanner({ type: "error", message: `Scanner error: ${err.message}` });
+  });
+  // close follows stdout EOF, so the final snapshot arrives before the exit notice.
+  scanner.on("close", (code, signal) => {
+    if (child !== scanner) return;
+    child = undefined;
+    publishScanner({ type: "info", message: `Scanner exited (code=${code}, signal=${signal ?? "none"})` });
   });
 }
 
-function onScannerChunk(chunk: Buffer) {
-  buf += chunk.toString("utf8");
-  let nl;
-  while ((nl = buf.indexOf("\n")) >= 0) {
-    const line = buf.slice(0, nl).trim();
-    buf = buf.slice(nl + 1);
-    if (!line) continue;
-    try {
-      const snapshot = JSON.parse(line);
-      postToWebviews({ type: "snapshot", data: snapshot });
-    } catch (err) {
-      console.error("[harbour] bad json line", err, line.slice(0, 200));
-    }
-  }
+function validPid(pid: unknown): pid is number {
+  return typeof pid === "number" && Number.isInteger(pid) && pid > 0 && pid <= 0x7fffffff;
+}
+
+function validSnapshot(value: unknown): value is { conns: SocketOwner[] } {
+  if (!value || typeof value !== "object") return false;
+  const frame = value as Record<string, unknown>;
+  return Number.isFinite(frame.ts) && Number.isFinite(frame.scan_ms)
+    && typeof frame.listening_only === "boolean" && Array.isArray(frame.conns)
+    && frame.conns.every((row) => row && typeof row === "object"
+      && Number.isInteger(row.port) && row.port >= 0 && row.port <= 65535
+      && (row.pid === null || (Number.isInteger(row.pid) && row.pid >= 0 && row.pid <= 0xffffffff))
+      && typeof row.ipv6 === "boolean"
+      && ["proto", "state", "process", "user", "local", "remote", "service"].every((k) => typeof row[k] === "string")
+      && ["project", "project_root", "framework"].every((k) => row[k] == null || typeof row[k] === "string"));
+}
+
+function publishScanner(message: ScannerMessage) {
+  latestScanner = message;
+  postToWebviews(message);
+}
+
+function post(webview: vscode.Webview, message: unknown) {
+  webview.postMessage(message).then(undefined, (err) => {
+    console.error("[harbour] failed to post webview message", err);
+  });
 }
 
 function postToWebviews(message: unknown) {
-  const targets = [
-    panel?.webview,
-    sidebarView?.webview
-  ].filter((webview): webview is vscode.Webview => Boolean(webview));
-
-  for (const webview of targets) {
-    webview.postMessage(message).then(undefined, (err) => {
-      console.error("[harbour] failed to post webview message", err);
-    });
-  }
+  if (panel) post(panel.webview, message);
+  if (sidebarView) post(sidebarView.webview, message);
 }
 
-function handleWebviewMessage(msg: any, context: vscode.ExtensionContext) {
+function handleWebviewMessage(msg: any, context: vscode.ExtensionContext, webview: vscode.Webview) {
   if (!msg || typeof msg !== "object") return;
+  if (webview !== panel?.webview && webview !== sidebarView?.webview) return;
   switch (msg.type) {
     case "ready":
+      if (latestScanner) post(webview, latestScanner);
+      if (latestDocker) post(webview, latestDocker);
       break;
     case "restartScanner":
       startScanner(context);
       break;
     case "killPid":
-      if (typeof msg.pid === "number") killPid(msg.pid);
+      if (validPid(msg.pid)) killPid(msg.pid);
       break;
   }
 }
 
+function ownerFor(pid: number): SocketOwner | undefined {
+  return latestScanner?.type === "snapshot" ? latestScanner.data.conns.find((row) => row.pid === pid) : undefined;
+}
+
 function killPid(pid: number) {
+  const scanner = child;
+  const owner = ownerFor(pid);
+  if (!scanner || !owner) return;
   vscode.window
     .showWarningMessage(
       `Send SIGTERM to PID ${pid}?`,
@@ -302,6 +327,11 @@ function killPid(pid: number) {
     )
     .then((choice) => {
       if (choice !== "Kill") return;
+      const current = ownerFor(pid);
+      if (child !== scanner || current?.process !== owner.process || current.user !== owner.user) {
+        vscode.window.showInformationMessage(`PID ${pid} changed since confirmation opened. Refresh and try again.`);
+        return;
+      }
       try {
         process.kill(pid, "SIGTERM");
         vscode.window.showInformationMessage(`SIGTERM sent to PID ${pid}`);
@@ -314,14 +344,14 @@ function killPid(pid: number) {
 }
 
 function killChild() {
-  if (!child) return;
+  const previous = child;
+  child = undefined;
+  latestScanner = undefined;
   try {
-    child.kill("SIGTERM");
+    previous?.kill("SIGTERM");
   } catch {
     /* ignore */
   }
-  child = undefined;
-  buf = "";
 }
 
 function resolveBinary(context: vscode.ExtensionContext, configured: string): string | undefined {
@@ -329,11 +359,9 @@ function resolveBinary(context: vscode.ExtensionContext, configured: string): st
     if (configured === "portharbour" || configured === "portharbour.exe") return configured;
     return fs.existsSync(configured) ? configured : undefined;
   }
-  const candidates = [
-    path.join(context.extensionPath, "bin", platformBinaryName()),
-    path.join(context.extensionPath, "rust", "target", "release", binaryName()),
-    path.join(context.extensionPath, "..", "rust", "target", "release", binaryName())
-  ];
+  const bundled = path.join(context.extensionPath, "bin", platformBinaryName());
+  const localBuild = path.join(context.extensionPath, "rust", "target", "release", binaryName());
+  const candidates = context.extensionMode === vscode.ExtensionMode.Development ? [localBuild, bundled] : [bundled];
   for (const c of candidates) {
     if (fs.existsSync(c)) return c;
   }
@@ -345,13 +373,6 @@ function binaryName(): string {
 }
 
 function platformBinaryName(): string {
-  const arch = process.arch === "arm64" ? "arm64" : "x64";
-  const os =
-    process.platform === "win32"
-      ? "win32"
-      : process.platform === "darwin"
-      ? "darwin"
-      : "linux";
   const suffix = process.platform === "win32" ? ".exe" : "";
-  return `portharbour-${os}-${arch}${suffix}`;
+  return `portharbour-${process.platform}-${process.arch}${suffix}`;
 }

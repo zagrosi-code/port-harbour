@@ -9,8 +9,9 @@ import type {
   Snapshot
 } from "./types";
 import { loadPersistedState, savePersistedState, vscode } from "./vscode";
-import { audio, defaultAudioSettings } from "./audio";
-import { defaultSceneSettings } from "./types";
+import { audio } from "./audio";
+import { connKey } from "./types";
+import { readAudioSettings, readSceneSettings } from "./settings";
 
 function portKeySet(s: Snapshot | null): Set<string> {
   const out = new Set<string>();
@@ -26,34 +27,33 @@ export function App() {
   const [status, setStatus] = useState<string>("waiting for scanner...");
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [audioSettings, setAudioSettings] = useState(() =>
-    loadPersistedState("audio", defaultAudioSettings())
+    readAudioSettings(loadPersistedState("audio", null))
   );
   const [sceneSettings, setSceneSettings] = useState(() =>
-    loadPersistedState("scene", defaultSceneSettings())
+    readSceneSettings(loadPersistedState("scene", null))
   );
   const [sidebarOpen, setSidebarOpen] = useState(() =>
     loadPersistedState("sidebarOpen", false)
   );
   const [showTutorial, setShowTutorial] = useState(() =>
-    loadPersistedState("hasSeenTutorial", false) ? false : true
+    !loadPersistedState("hasSeenTutorial", false)
   );
+  const helpDialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    if (showTutorial && !helpDialog.current?.open) helpDialog.current?.showModal();
+  }, [showTutorial]);
   const [jukeboxSeen, setJukeboxSeen] = useState(() =>
     loadPersistedState("jukeboxSeen", false)
   );
   useEffect(() => savePersistedState("jukeboxSeen", jukeboxSeen), [jukeboxSeen]);
-  useEffect(() => {
-    (window as any).__harborJukeboxSeen = jukeboxSeen;
-  }, [jukeboxSeen]);
 
   useEffect(() => savePersistedState("audio", audioSettings), [audioSettings]);
   useEffect(() => savePersistedState("scene", sceneSettings), [sceneSettings]);
   useEffect(() => savePersistedState("sidebarOpen", sidebarOpen), [sidebarOpen]);
-  const audioRef = useRef(audio);
   const prevPortsRef = useRef<Set<string>>(new Set());
   const lastBellHourRef = useRef<number>(-1);
 
   useEffect(() => {
-    vscode().postMessage({ type: "ready" });
     const onMessage = (e: MessageEvent<HostMessage>) => {
       const msg = e.data;
       switch (msg.type) {
@@ -64,14 +64,14 @@ export function App() {
           for (const k of newSet) {
             if (!old.has(k)) {
               const port = Number(k.split(":")[1]);
-              if (!Number.isNaN(port)) audioRef.current.playPortChime(port, true);
+              if (!Number.isNaN(port)) audio.playPortChime(port, true);
             }
           }
           // Detect closed ports → low chime.
           for (const k of old) {
             if (!newSet.has(k)) {
               const port = Number(k.split(":")[1]);
-              if (!Number.isNaN(port)) audioRef.current.playPortChime(port, false);
+              if (!Number.isNaN(port)) audio.playPortChime(port, false);
             }
           }
           prevPortsRef.current = newSet;
@@ -86,7 +86,7 @@ export function App() {
           break;
         case "docker_event":
           setRecentEvents((prev) => [msg.data, ...prev].slice(0, 20));
-          audioRef.current.onDockerEvent(msg.data);
+          audio.onDockerEvent(msg.data);
           break;
         case "error":
           setStatus(`error: ${msg.message}`);
@@ -97,29 +97,19 @@ export function App() {
       }
     };
     window.addEventListener("message", onMessage);
+    vscode().postMessage({ type: "ready" });
     return () => window.removeEventListener("message", onMessage);
   }, []);
 
   useEffect(() => {
-    audioRef.current.applySettings(audioSettings);
-    (window as any).__harborMusicOn = audioSettings.music;
+    audio.applySettings(audioSettings);
   }, [audioSettings]);
 
-  // Expose horn fn + music toggle + prime so canvas can trigger from clicks.
-  useEffect(() => {
-    (window as any).__harborHorn = () => audioRef.current.playHorn(0.5);
-    (window as any).__harborToggleMusic = () => {
-      audioRef.current.prime();
-      setAudioSettings((prev) => ({ ...prev, music: !prev.music }));
-      setJukeboxSeen(true);
-    };
-    (window as any).__harborPrimeAudio = () => audioRef.current.prime();
-    return () => {
-      delete (window as any).__harborHorn;
-      delete (window as any).__harborToggleMusic;
-      delete (window as any).__harborPrimeAudio;
-    };
-  }, []);
+  const toggleJukebox = () => {
+    audio.prime();
+    setAudioSettings((prev) => ({ ...prev, music: !prev.music }));
+    setJukeboxSeen(true);
+  };
 
   // Cathedral bell on the hour.
   useEffect(() => {
@@ -129,7 +119,7 @@ export function App() {
       if (d.getMinutes() === 0 && lastBellHourRef.current !== h) {
         lastBellHourRef.current = h;
         const count = h === 0 ? 12 : h > 12 ? h - 12 : h;
-        audioRef.current.playBellToll(count);
+        audio.playBellToll(count);
       }
     };
     const id = window.setInterval(tick, 5000);
@@ -141,8 +131,8 @@ export function App() {
     const cricket = () => {
       const h = new Date().getHours();
       if (h < 21 && h >= 6) return;
-      if (Math.random() < 0.4) audioRef.current.playCricketChirp();
-      if (Math.random() < 0.06) audioRef.current.playOwlHoot();
+      if (Math.random() < 0.4) audio.playCricketChirp();
+      if (Math.random() < 0.06) audio.playOwlHoot();
     };
     const id = window.setInterval(cricket, 2200);
     return () => window.clearInterval(id);
@@ -151,7 +141,7 @@ export function App() {
   // Occasional boat creak ambient
   useEffect(() => {
     const id = window.setInterval(() => {
-      if (Math.random() < 0.25) audioRef.current.playBoatCreak();
+      if (Math.random() < 0.25) audio.playBoatCreak();
     }, 5000);
     return () => window.clearInterval(id);
   }, []);
@@ -159,7 +149,7 @@ export function App() {
   // Random horn toot from a random boat every ~60s
   useEffect(() => {
     const id = window.setInterval(() => {
-      if (Math.random() < 0.55) audioRef.current.playHorn(0.4 + Math.random() * 0.3);
+      if (Math.random() < 0.55) audio.playHorn(0.4 + Math.random() * 0.3);
     }, 55000 + Math.floor(Math.random() * 15000));
     return () => window.clearInterval(id);
   }, []);
@@ -173,8 +163,8 @@ export function App() {
     <div
       style={{
         display: "grid",
-        gridTemplateColumns: sidebarOpen ? "minmax(0, 1fr) 340px" : "minmax(0, 1fr) 28px",
-        gridTemplateRows: "1fr auto",
+        gridTemplateColumns: sidebarOpen ? "minmax(0, 1fr) min(340px, 100%)" : "minmax(0, 1fr) 28px",
+        gridTemplateRows: "minmax(0, 1fr) auto",
         gap: 0,
         height: "100%",
         width: "100%",
@@ -190,6 +180,9 @@ export function App() {
           selectedKey={selectedKey}
           onSelect={setSelectedKey}
           sceneSettings={sceneSettings}
+          musicOn={audioSettings.music}
+          jukeboxSeen={jukeboxSeen}
+          onToggleJukebox={toggleJukebox}
         />
       </div>
       <Sidebar
@@ -206,7 +199,7 @@ export function App() {
         onSelect={(c) => setSelectedKey(c ? connKey(c) : null)}
         onKill={(pid) => vscode().postMessage({ type: "killPid", pid })}
         onRestart={() => vscode().postMessage({ type: "restartScanner" })}
-        onAudioPrime={() => audioRef.current.prime()}
+        onAudioPrime={() => audio.prime()}
         onScreenshot={() => triggerScreenshot()}
       />
       {/* Persistent help button bottom-left */}
@@ -234,38 +227,48 @@ export function App() {
         ?
       </button>
       {showTutorial && (
-        <div
-          onClick={() => {
+        <dialog
+          ref={helpDialog}
+          id="harbour-help"
+          aria-labelledby="harbour-help-title"
+          onClose={() => {
             setShowTutorial(false);
             savePersistedState("hasSeenTutorial", true);
           }}
+          onClick={(event) => {
+            if (event.target === event.currentTarget) event.currentTarget.close();
+          }}
           style={{
-            position: "fixed",
-            inset: 0,
-            background: "rgba(8,4,24,0.82)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            zIndex: 1000,
-            cursor: "pointer"
+            background: "#0e0620",
+            color: "#e6e6f0",
+            border: "2px solid #ff00aa",
+            padding: 0,
+            width: "min(480px, calc(100% - 24px))",
+            maxHeight: "calc(100% - 24px)",
+            fontFamily: "inherit",
+            fontSize: 13,
+            lineHeight: 1.7
           }}
         >
-          <div
-            style={{
-              background: "#0e0620",
-              border: "2px solid #ff00aa",
-              padding: "20px 28px",
-              maxWidth: 480,
-              color: "#e6e6f0",
-              fontFamily: "inherit",
-              fontSize: 13,
-              lineHeight: 1.7
-            }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h2 style={{ color: "#ff00aa", margin: "0 0 12px", letterSpacing: 2 }}>
+          <header style={{
+            position: "sticky", top: 0, background: "#0e0620", padding: "12px 14px 6px",
+            display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8
+          }}>
+            <h2 id="harbour-help-title" style={{ color: "#ff00aa", margin: 0, fontSize: 16, letterSpacing: 1 }}>
               PORT HARBOUR
             </h2>
+            <button
+              aria-label="Close help"
+              onClick={() => helpDialog.current?.close()}
+              style={{
+                fontFamily: "inherit", fontSize: 12, cursor: "pointer", color: "#e6e6f0",
+                border: "1px solid #8c82aa", background: "transparent", padding: "4px 8px"
+              }}
+            >
+              Close
+            </button>
+          </header>
+          <div style={{ padding: "6px 14px 12px" }}>
             <p style={{ margin: "0 0 10px" }}>
               Your dev machine as a living pixel-art harbour.
             </p>
@@ -278,18 +281,8 @@ export function App() {
               <li>📂 Open sidebar w/ <kbd>◀</kbd> arrow on right</li>
               <li>🎮 Konami code → CRT mode</li>
             </ul>
-            <div
-              style={{
-                color: "#8c82aa",
-                fontSize: 11,
-                textAlign: "center",
-                marginTop: 8
-              }}
-            >
-              click anywhere to dismiss
-            </div>
           </div>
-        </div>
+        </dialog>
       )}
       <div
         style={{
@@ -311,10 +304,6 @@ export function App() {
       </div>
     </div>
   );
-}
-
-export function connKey(c: Conn): string {
-  return `${c.proto}:${c.local}->${c.remote}#${c.pid ?? "?"}`;
 }
 
 function triggerScreenshot() {

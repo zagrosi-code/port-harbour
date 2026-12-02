@@ -59,7 +59,7 @@ jobs:
       - run: npm ci
       - run: cd webview-ui && npm ci
 
-      - run: cargo build --release --target ${{ matrix.rust-target }}
+      - run: cargo build --release --locked --target ${{ matrix.rust-target }}
         working-directory: rust
 
       - run: npm test
@@ -107,8 +107,4 @@ jobs:
             echo "No VSIX files found in dist/" >&2
             exit 1
           fi
-          args=()
-          for vsix in "${vsix_files[@]}"; do
-            args+=(--packagePath "$vsix")
-          done
-          npx @vscode/vsce publish "${args[@]}"
+          npx --no-install vsce publish --packagePath "${vsix_files[@]}"

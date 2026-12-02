@@ -6,11 +6,11 @@ export default defineConfig({
   plugins: [react()],
   base: "./",
   build: {
-    outDir: path.resolve(__dirname, "../out/webview"),
+    outDir: path.resolve(import.meta.dirname, "../out/webview"),
     emptyOutDir: true,
     sourcemap: true,
     target: "es2022",
-    rollupOptions: {
+    rolldownOptions: {
       output: {
         entryFileNames: "assets/[name].js",
         chunkFileNames: "assets/[name].js",

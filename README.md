@@ -21,6 +21,14 @@ Your listening sockets are fishing boats moored at the seawall. Your Docker cont
 
 </div>
 
+## Which project owns this port?
+
+Open **Sockets** to see the project and detected framework beside each listening port. Services in the same Git checkout or supported JavaScript workspace appear together. A React frontend running on Vite and an Express API can share one group while keeping their individual package names. Filter by either name or inspect a socket for its PID, process and project root.
+
+The local scanner recognizes common launch patterns for Next.js, React, Vite, Angular, Express, Spring Boot, Django, Flask, PostgreSQL, MongoDB and Redis. It uses the listener’s process and nearby project files, so detection works on custom ports. When process details are unavailable, the socket still appears. A **port hint** such as Flask on 5000 is the conventional use of that port. Database daemons can be identified without assigning them to an application. Container port mappings remain available in the **Docker** tab.
+
+The terminal starts with sockets grouped by project root. Press **s** to switch the sort order or **/** to filter. A leading **~** marks a conventional port hint. The same detection is available in the scanner’s `--once` and `--stream` JSON as optional `framework`, `project` and `project_root` fields.
+
 ## Install
 
 Install from the [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=zagrosi-code.port-harbour), or search for **Port Harbour** in the VS Code Extensions view.
@@ -29,8 +37,8 @@ After installing, open it from the Port Harbour Activity Bar icon, the **Port Ha
 
 ## Run from source
 
-1. Open this folder in VS Code.
-2. Press <kbd>F5</kbd>.
+1. Install Node 24 and Rust 1.88 or later, then run `npm ci` and `npm ci --prefix webview-ui` from the repository root. Open this folder in VS Code.
+2. Press <kbd>F5</kbd> to build the local scanner and extension.
 3. In the new window: <kbd>⌘⇧P</kbd> → **Port Harbour: Open**.
 
 Click any audio toggle to wake up the sea, bells, and retro music (browsers gate Web Audio).
@@ -56,12 +64,17 @@ cd rust && cargo build --release
 
 ## Build
 
-Needs Node 24+ and Rust.
+Needs Node 24 and Rust 1.88 or later.
 
 ```sh
-cd rust && cargo build --release && cd ..
-npm install && (cd webview-ui && npm install) && npm run build
+cargo build --locked --release --manifest-path rust/Cargo.toml
+npm ci
+npm ci --prefix webview-ui
+npm run build
+npm test
 ```
+
+Run `npm run package` to create a VSIX for a supported host in `dist/`. To package a cross-compiled scanner, run `npm run package:target -- <target>` after building its Rust target.
 
 ## Credits
 

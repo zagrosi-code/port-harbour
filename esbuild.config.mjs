@@ -17,7 +17,7 @@ const opts = {
 if (watch) {
   const ctx = await context(opts);
   await ctx.watch();
-  console.log("portviz extension: watching for changes...");
+  console.log("Port Harbour extension: watching for changes...");
 } else {
   await build(opts);
 }

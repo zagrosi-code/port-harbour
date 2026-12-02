@@ -60,8 +60,8 @@ pub fn draw(f: &mut Frame, app: &mut App) {
     draw_table(f, chunks[4], app);
     draw_status(f, chunks[5], app);
 
-    if let Some(target) = app.confirm_kill.clone() {
-        draw_kill_modal(f, &target);
+    if let Some(target) = &app.confirm_kill {
+        draw_kill_modal(f, target);
     }
     if app.show_help {
         draw_help_modal(f);
@@ -251,7 +251,7 @@ fn draw_stats_spark(f: &mut Frame, area: Rect, app: &App) {
         Span::styled(
             format!(
                 "{}s",
-                (app.hist_total.len() as u64 * app.interval_ms) / 1000
+                (app.hist_total.len() as u128 * u128::from(app.interval_ms)) / 1000
             ),
             Style::default().fg(p::NEON_YELLOW),
         ),
@@ -325,44 +325,54 @@ fn draw_filter(f: &mut Frame, area: Rect, app: &App) {
 }
 
 fn draw_table(f: &mut Frame, area: Rect, app: &mut App) {
-    let block = neon_block("PORTS", p::NEON_PINK);
+    let mut block = neon_block("PORTS", p::NEON_PINK);
+    if let Some(root) = app
+        .selected_conn()
+        .and_then(|c| c.identity.project_root.as_deref())
+    {
+        block = block.title_bottom(
+            Line::styled(
+                format!(" {} ", root.display()),
+                Style::default().fg(p::TEXT),
+            )
+            .right_aligned(),
+        );
+    }
     let inner = block.inner(area);
     f.render_widget(block, area);
 
-    let header = Row::new(vec![
-        h("PORT"),
-        h("SVC"),
-        h("PROTO"),
-        h("STATE"),
-        h("PID"),
-        h("PROCESS"),
-        h("USER"),
-        h("LOCAL"),
-        h("REMOTE"),
-    ])
-    .style(Style::default().fg(p::NEON_PINK).bold())
-    .height(1)
-    .bottom_margin(0);
-
-    let rows: Vec<Row> = app
-        .filtered
-        .iter()
-        .map(|i| row_for(&app.conns[*i]))
-        .collect();
-
+    // Prioritize the owner columns in split panes and 80-column terminals.
+    let columns = match inner.width {
+        0..=64 => 3,
+        65..=108 => 6,
+        _ => 9,
+    };
+    let headers = [
+        "PORT",
+        "SERVICE / HINT",
+        "PROJECT / PROCESS",
+        "PROTO",
+        "STATE",
+        "PID",
+        "USER",
+        "LOCAL",
+        "REMOTE",
+    ];
+    let header = Row::new(headers[..columns].iter().map(|name| h(name)));
+    let rows = app.filtered.iter().map(|i| row_for(&app.conns[*i]));
     let widths = [
-        Constraint::Length(6),
-        Constraint::Length(10),
+        Constraint::Length(5),
+        Constraint::Length(14),
+        Constraint::Length(18),
         Constraint::Length(5),
         Constraint::Length(12),
         Constraint::Length(7),
-        Constraint::Length(18),
         Constraint::Length(10),
-        Constraint::Min(20),
-        Constraint::Min(20),
+        Constraint::Fill(1),
+        Constraint::Fill(1),
     ];
 
-    let table = Table::new(rows, widths)
+    let table = Table::new(rows, &widths[..columns])
         .header(header)
         .row_highlight_style(
             Style::default()
@@ -385,19 +395,28 @@ fn row_for(c: &Conn) -> Row<'static> {
     } else {
         c.proto.to_string()
     };
+    let service = match c.identity.framework {
+        Some(name) => name.to_string(),
+        None if c.service.is_empty() => "·".into(),
+        None => format!("~{}", c.service),
+    };
+    let process = Span::styled(truncate(&c.process, 18), Style::default().fg(p::NEON_CYAN));
+    let mut owner = Vec::new();
+    if let Some(project) = &c.identity.project {
+        owner.push(Line::styled(
+            truncate(project, 18),
+            Style::default().fg(p::TEXT).bold(),
+        ));
+    }
+    owner.push(Line::from(process));
+    let height = owner.len() as u16;
     Row::new(vec![
         Cell::from(Span::styled(
             c.port.to_string(),
             Style::default().fg(port_color).bold(),
         )),
-        Cell::from(Span::styled(
-            if c.service.is_empty() {
-                "·".to_string()
-            } else {
-                c.service.to_string()
-            },
-            Style::default().fg(p::NEON_PURPLE),
-        )),
+        Cell::from(Span::styled(service, Style::default().fg(p::NEON_PURPLE))),
+        Cell::from(ratatui::text::Text::from(owner)),
         Cell::from(Span::styled(proto, Style::default().fg(p::NEON_ORANGE))),
         Cell::from(Span::styled(
             c.state.clone(),
@@ -406,10 +425,6 @@ fn row_for(c: &Conn) -> Row<'static> {
         Cell::from(Span::styled(
             c.pid.map(|p| p.to_string()).unwrap_or("·".into()),
             Style::default().fg(p::TEXT),
-        )),
-        Cell::from(Span::styled(
-            truncate(&c.process, 18),
-            Style::default().fg(p::NEON_CYAN),
         )),
         Cell::from(Span::styled(
             truncate(&c.user, 10),
@@ -421,6 +436,7 @@ fn row_for(c: &Conn) -> Row<'static> {
             Style::default().fg(p::TEXT_DIM),
         )),
     ])
+    .height(height)
 }
 
 fn h(s: &'static str) -> Cell<'static> {
@@ -472,7 +488,12 @@ fn draw_kill_modal(f: &mut Frame, target: &crate::app::KillTarget) {
     let lines = vec![
         Line::from(""),
         Line::from(Span::styled(
-            format!("SIGTERM → PID {} ({})", target.pid, target.name),
+            format!(
+                "{} → PID {} ({})",
+                crate::TERMINATION_LABEL,
+                target.pid,
+                target.name
+            ),
             Style::default().fg(p::NEON_YELLOW).bold(),
         ))
         .alignment(Alignment::Center),
@@ -522,7 +543,7 @@ fn draw_help_modal(f: &mut Frame) {
             "Navigation",
             Style::default().fg(p::NEON_YELLOW).bold(),
         )),
-        kb("↑/k", "row up"),
+        kb("↑/K", "row up"),
         kb("↓/j", "row down"),
         kb("PgUp/PgDn", "page"),
         kb("Home/End", "first/last"),
@@ -531,7 +552,14 @@ fn draw_help_modal(f: &mut Frame) {
             "Actions",
             Style::default().fg(p::NEON_YELLOW).bold(),
         )),
-        kb("k", "kill selected PID (SIGTERM)"),
+        kb(
+            "k",
+            if cfg!(windows) {
+                "force terminate selected PID"
+            } else {
+                "kill selected PID (SIGTERM)"
+            },
+        ),
         kb("y", "copy selected PID to clipboard"),
         kb("r", "force refresh"),
         kb("p", "pause / resume"),
