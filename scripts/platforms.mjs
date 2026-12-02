@@ -26,22 +26,14 @@ export const platformPackages = {
 export const platformTargets = Object.keys(platformPackages);
 
 export function getPlatformPackage(target) {
-  const config = platformPackages[target];
-  if (!config) {
+  if (!Object.hasOwn(platformPackages, target)) {
     throw new Error(`Unknown VS Code target "${target}". Expected one of: ${platformTargets.join(", ")}`);
   }
-  return config;
+  return platformPackages[target];
 }
 
 export function hostVsixTarget() {
-  const os =
-    process.platform === "win32"
-      ? "win32"
-      : process.platform === "darwin"
-        ? "darwin"
-        : "linux";
-  const arch = process.arch === "arm64" ? "arm64" : "x64";
-  return `${os}-${arch}`;
+  return [process.platform, process.arch].join("-");
 }
 
 export function cargoBinaryCandidates(root, target) {

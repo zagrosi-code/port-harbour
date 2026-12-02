@@ -8,6 +8,9 @@ export interface Conn {
   local: string;
   remote: string;
   service: string;
+  framework?: string;
+  project?: string;
+  project_root?: string;
   ipv6: boolean;
 }
 
@@ -105,4 +108,8 @@ export function defaultSceneSettings(): SceneSettings {
     paused: false,
     networkGraph: false
   };
+}
+
+export function connKey(c: Conn): string {
+  return `${c.proto}:${c.local}->${c.remote}#${c.pid ?? "?"}`;
 }

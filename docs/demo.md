@@ -17,7 +17,7 @@ go install github.com/charmbracelet/vhs@latest
 Build the binary first so vhs runs the release version:
 
 ```sh
-cargo build --release
+cargo build --locked --release --manifest-path rust/Cargo.toml
 ```
 
 Record:
@@ -36,7 +36,7 @@ Output lands at `docs/demo.gif`. Embed it in `README.md`:
 
 ```sh
 brew install asciinema agg
-asciinema rec docs/demo.cast -c "./target/release/portharbour"
+asciinema rec docs/demo.cast -c "./rust/target/release/portharbour"
 # play around, press q to stop
 agg docs/demo.cast docs/demo.gif --font-size 14 --theme monokai
 ```

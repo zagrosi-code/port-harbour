@@ -2,7 +2,7 @@
   "name": "port-harbour",
   "displayName": "Port Harbour",
   "description": "Live pixel-art harbour for your dev ports + docker containers. See which processes own which ports as ships moored at the seawall.",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "publisher": "zagrosi-code",
   "license": "MIT",
   "icon": "assets/icon.png",
@@ -123,18 +123,23 @@
     "watch:ext": "node esbuild.config.mjs --watch",
     "watch:webview": "cd webview-ui && npm run dev",
     "stage:binary": "node scripts/stage-platform-binary.mjs",
-    "package": "node scripts/package-platform-vsix.mjs darwin-arm64",
+    "package": "node scripts/package-platform-vsix.mjs",
     "package:target": "node scripts/package-platform-vsix.mjs",
     "lint": "tsc --noEmit",
     "test:manifest": "node scripts/check-extension-manifest.mjs",
-    "test": "npm run lint && npm run test:manifest",
+    "test": "npm run lint && npm run test:manifest && node --test scripts/*.test.mjs",
     "vscode:prepublish": "npm run build"
   },
   "devDependencies": {
     "@types/node": "^20.10.0",
     "@types/vscode": "^1.85.0",
-    "esbuild": "^0.24.0",
-    "typescript": "^5.4.0",
-    "@vscode/vsce": "^3.2.0"
+    "@vscode/vsce": "^4.1.1",
+    "esbuild": "^0.28.2",
+    "typescript": "^5.4.0"
+  },
+  "overrides": {
+    "@vscode/vsce": {
+      "minimatch@^10.2.6": "^11.0.10"
+    }
   }
 }

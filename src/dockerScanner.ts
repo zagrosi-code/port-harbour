@@ -4,6 +4,7 @@
 
 import { spawn, ChildProcess, execFile } from "node:child_process";
 import { promisify } from "node:util";
+import { createInterface } from "node:readline";
 
 const execFileAsync = promisify(execFile);
 
@@ -18,15 +19,7 @@ export interface DockerContainerInfo {
   id: string;
   image: string;
   name: string;
-  state:
-    | "running"
-    | "exited"
-    | "paused"
-    | "created"
-    | "restarting"
-    | "removing"
-    | "dead"
-    | string;
+  state: string;
   status: string;
   ports: DockerPortMap[];
   created: string;
@@ -66,24 +59,24 @@ export type DockerListener =
 export class DockerScanner {
   private interval: NodeJS.Timeout | undefined;
   private eventsChild: ChildProcess | undefined;
-  private eventBuf = "";
-  private listener: (msg: DockerListener) => void;
-  private intervalMs: number;
+  private poll: AbortController | undefined;
   private disposed = false;
 
-  constructor(listener: (msg: DockerListener) => void, intervalMs = 3000) {
-    this.listener = listener;
-    this.intervalMs = intervalMs;
-  }
+  constructor(
+    private readonly listener: (msg: DockerListener) => void,
+    private readonly intervalMs = 3000
+  ) {}
 
   start() {
-    this.tick();
+    if (this.interval || this.disposed) return;
+    void this.tick();
     this.interval = setInterval(() => this.tick(), this.intervalMs);
     this.startEventsStream();
   }
 
   dispose() {
     this.disposed = true;
+    this.poll?.abort();
     if (this.interval) clearInterval(this.interval);
     this.interval = undefined;
     if (this.eventsChild) {
@@ -97,82 +90,73 @@ export class DockerScanner {
   }
 
   private async tick() {
-    if (this.disposed) return;
+    if (this.disposed || this.poll) return;
+    const poll = new AbortController();
+    this.poll = poll;
     const started = Date.now();
+    let containers: DockerContainerInfo[] = [];
+    let images: DockerImageInfo[] = [];
+    let available = false;
     try {
-      const [containers, images] = await Promise.all([
-        listContainers(),
-        listImages()
+      [containers, images] = await Promise.all([
+        listContainers(poll.signal),
+        listImages(poll.signal)
       ]);
-      this.listener({
-        type: "snapshot",
-        data: {
-          available: true,
-          containers,
-          images,
-          scan_ms: Date.now() - started
-        }
-      });
+      available = true;
     } catch {
-      this.listener({
-        type: "snapshot",
-        data: {
-          available: false,
-          containers: [],
-          images: [],
-          scan_ms: Date.now() - started
-        }
-      });
+      // A failed command invalidates the pair; release its still-running sibling.
+      poll.abort();
+    } finally {
+      this.poll = undefined;
     }
+    if (this.disposed) return;
+    if (available && !this.eventsChild) this.startEventsStream();
+    this.listener({ type: "snapshot", data: { available, containers, images, scan_ms: Date.now() - started } });
   }
 
   private startEventsStream() {
+    let events;
     try {
-      this.eventsChild = spawn(
-        "docker",
-        ["events", "--format", "{{json .}}", "--filter", "type=container"],
-        { stdio: ["ignore", "pipe", "pipe"] }
-      );
+      events = spawn("docker", ["events", "--format", "{{json .}}", "--filter", "type=container"],
+        { stdio: ["ignore", "pipe", "ignore"] });
     } catch {
       return;
     }
-    this.eventsChild.stdout?.on("data", (chunk: Buffer) => {
-      this.eventBuf += chunk.toString("utf8");
-      let nl;
-      while ((nl = this.eventBuf.indexOf("\n")) >= 0) {
-        const line = this.eventBuf.slice(0, nl).trim();
-        this.eventBuf = this.eventBuf.slice(nl + 1);
-        if (!line) continue;
-        try {
-          const raw = JSON.parse(line);
-          const evt: DockerEventInfo = {
-            type: raw.Type ?? "container",
-            action: raw.Action ?? "",
-            id: raw.id ?? raw.Actor?.ID ?? "",
-            name: raw.Actor?.Attributes?.name,
-            image: raw.Actor?.Attributes?.image ?? raw.from,
-            time: typeof raw.time === "number" ? raw.time : Date.now() / 1000
-          };
-          this.listener({ type: "event", data: evt });
-        } catch {
-          /* skip malformed line */
-        }
+    this.eventsChild = events;
+    createInterface({ input: events.stdout }).on("line", (line: string) => {
+      if (this.disposed || this.eventsChild !== events || !line.trim()) return;
+      let raw;
+      try {
+        raw = JSON.parse(line);
+      } catch {
+        return;
       }
+      if (!raw || typeof raw.Action !== "string") return;
+      this.listener({
+        type: "event",
+        data: {
+          type: raw.Type ?? "container",
+          action: raw.Action,
+          id: raw.id ?? raw.Actor?.ID ?? "",
+          name: raw.Actor?.Attributes?.name,
+          image: raw.Actor?.Attributes?.image ?? raw.from,
+          time: typeof raw.time === "number" ? raw.time : Date.now() / 1000
+        }
+      });
     });
-    this.eventsChild.on("exit", () => {
-      this.eventsChild = undefined;
-    });
-    this.eventsChild.on("error", () => {
-      this.eventsChild = undefined;
-    });
+    const clear = () => {
+      if (this.eventsChild === events) this.eventsChild = undefined;
+    };
+    events.on("close", clear);
+    events.on("error", clear);
   }
 }
 
-async function listContainers(): Promise<DockerContainerInfo[]> {
+async function listContainers(signal: AbortSignal): Promise<DockerContainerInfo[]> {
   const { stdout } = await execFileAsync(
     "docker",
     ["ps", "-as", "--no-trunc", "--format", "{{json .}}"],
-    { maxBuffer: 8 * 1024 * 1024 }
+    { maxBuffer: 8 * 1024 * 1024, signal }
   );
   const out: DockerContainerInfo[] = [];
   for (const line of stdout.split("\n")) {
@@ -200,11 +184,11 @@ async function listContainers(): Promise<DockerContainerInfo[]> {
   return out;
 }
 
-async function listImages(): Promise<DockerImageInfo[]> {
+async function listImages(signal: AbortSignal): Promise<DockerImageInfo[]> {
   const { stdout } = await execFileAsync(
     "docker",
     ["images", "--no-trunc", "--format", "{{json .}}"],
-    { maxBuffer: 8 * 1024 * 1024 }
+    { maxBuffer: 8 * 1024 * 1024, signal }
   );
   const out: DockerImageInfo[] = [];
   for (const line of stdout.split("\n")) {

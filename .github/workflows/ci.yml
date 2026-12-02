@@ -38,7 +38,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: rust
-      - run: cargo clippy --all-targets --all-features -- -D warnings
+      - run: cargo clippy --locked --all-targets --all-features -- -D warnings
 
   rust-build:
     name: rust / build
@@ -56,8 +56,10 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: rust
-      - run: cargo build --release --verbose
-      - run: cargo test --verbose
+      - run: cargo build --locked --release --verbose
+      - run: cargo test --locked --verbose
+      - if: runner.os == 'Linux'
+        run: cargo test --locked --no-default-features
 
   extension:
     name: vscode extension build
@@ -68,6 +70,9 @@ jobs:
         with:
           node-version: 24
           cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            webview-ui/package-lock.json
       - run: npm ci
       - run: cd webview-ui && npm ci
       - run: npm run build

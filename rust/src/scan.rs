@@ -1,8 +1,10 @@
 //! Port + process scanning.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::net::IpAddr;
+use std::time::{Duration, Instant};
 
+use crate::detect::{detect, Identity};
 use anyhow::Result;
 use netstat2::{get_sockets_info, AddressFamilyFlags, ProtocolFlags, ProtocolSocketInfo, TcpState};
 use serde::Serialize;
@@ -20,12 +22,31 @@ pub struct Conn {
     pub remote: String,
     pub service: &'static str,
     pub ipv6: bool,
+    #[serde(flatten)]
+    pub identity: Identity,
+}
+
+impl Conn {
+    fn owner_port(&self) -> Option<(Pid, u16, &'static str)> {
+        Some((Pid::from_u32(self.pid?), self.port, self.proto))
+    }
+}
+
+// Re-read project files periodically so a rename or a changed manifest appears
+// in streaming mode without doing filesystem work on every socket tick.
+const IDENTITY_TTL: Duration = Duration::from_secs(15);
+
+struct CachedIdentity {
+    start_time: u64,
+    checked_at: Instant,
+    identity: Identity,
 }
 
 pub struct Scanner {
     sys: System,
     users: Users,
     pid_cache: HashMap<u32, (String, String)>,
+    identities: HashMap<Pid, CachedIdentity>,
 }
 
 impl Default for Scanner {
@@ -42,10 +63,20 @@ impl Scanner {
             sys,
             users,
             pid_cache: HashMap::new(),
+            identities: HashMap::new(),
         }
     }
 
-    pub fn refresh_processes(&mut self) {
+    pub fn observed_process_start(&self, pid: u32, name: &str) -> Option<u64> {
+        if pid == 0 {
+            return None;
+        }
+        let process = self.sys.process(Pid::from_u32(pid))?;
+        let start = process.start_time();
+        (start > 0 && process.name().to_string_lossy() == name).then_some(start)
+    }
+
+    fn refresh_processes(&mut self) {
         let kind = ProcessRefreshKind::new()
             .with_user(UpdateKind::OnlyIfNotSet)
             .with_exe(UpdateKind::OnlyIfNotSet);
@@ -74,6 +105,63 @@ impl Scanner {
         (name, user)
     }
 
+    fn identify_listeners(&mut self, conns: &mut [Conn]) {
+        let ports: HashSet<_> = conns
+            .iter()
+            .filter(|conn| conn.state == "LISTEN")
+            .filter_map(Conn::owner_port)
+            .collect();
+        let listeners: HashSet<_> = ports.iter().map(|&(pid, _, _)| pid).collect();
+        let now = Instant::now();
+        self.identities.retain(|pid, cached| {
+            listeners.contains(pid)
+                && now.duration_since(cached.checked_at) < IDENTITY_TTL
+                && self
+                    .sys
+                    .process(*pid)
+                    .is_some_and(|p| p.start_time() == cached.start_time)
+        });
+
+        let missing: Vec<_> = listeners
+            .into_iter()
+            .filter(|pid| !self.identities.contains_key(pid))
+            .collect();
+        if !missing.is_empty() {
+            let kind = ProcessRefreshKind::new()
+                .with_cmd(UpdateKind::Always)
+                .with_cwd(UpdateKind::Always);
+            self.sys
+                .refresh_processes_specifics(ProcessesToUpdate::Some(&missing), true, kind);
+            for pid in missing {
+                if let Some(process) = self.sys.process(pid) {
+                    let identity = detect(
+                        &process.name().to_string_lossy(),
+                        process.cmd(),
+                        process.cwd(),
+                    );
+                    self.identities.insert(
+                        pid,
+                        CachedIdentity {
+                            start_time: process.start_time(),
+                            checked_at: now,
+                            identity,
+                        },
+                    );
+                }
+            }
+        }
+        // Accepted TCP connections share the local listener's owner and port.
+        // An outbound connection from that same process generally does not.
+        for conn in conns {
+            let Some(key) = conn.owner_port().filter(|key| ports.contains(key)) else {
+                continue;
+            };
+            if let Some(cached) = self.identities.get(&key.0) {
+                conn.identity = cached.identity.clone();
+            }
+        }
+    }
+
     pub fn scan(&mut self, listening_only: bool) -> Result<Vec<Conn>> {
         self.refresh_processes();
 
@@ -82,12 +170,10 @@ impl Scanner {
         let sockets = get_sockets_info(af, proto)?;
 
         let mut out = Vec::with_capacity(sockets.len());
-        let mut seen: std::collections::HashSet<(u16, &str, Option<u32>, String, String)> =
-            std::collections::HashSet::new();
+        let mut seen = HashSet::new();
 
         for si in sockets {
-            let pids = si.associated_pids.clone();
-            let pid = pids.first().copied();
+            let pid = si.associated_pids.first().copied();
 
             let (proto, state, port, local, remote, ipv6) = match si.protocol_socket_info {
                 ProtocolSocketInfo::Tcp(t) => {
@@ -139,8 +225,10 @@ impl Scanner {
                 remote,
                 service: well_known(port),
                 ipv6,
+                identity: Identity::default(),
             });
         }
+        self.identify_listeners(&mut out);
         Ok(out)
     }
 }

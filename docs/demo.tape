@@ -14,7 +14,7 @@ Set TypingSpeed 60ms
 Set PlaybackSpeed 1.0
 
 Hide
-Type "./target/release/portharbour --interval 600" Enter
+Type "./rust/target/release/portharbour --interval 600" Enter
 Sleep 1500ms
 Show
 

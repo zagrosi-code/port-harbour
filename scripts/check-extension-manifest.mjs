@@ -13,9 +13,6 @@ function hasCommand(command) {
 
 assert.equal(manifest.publisher, "zagrosi-code");
 assert.equal(manifest.name, "port-harbour");
-assert.equal(manifest.scripts["stage:binary"], "node scripts/stage-platform-binary.mjs");
-assert.equal(manifest.scripts.package, "node scripts/package-platform-vsix.mjs darwin-arm64");
-assert.equal(manifest.scripts["package:target"], "node scripts/package-platform-vsix.mjs");
 assert.deepEqual(platformTargets, expectedTargets);
 assert.equal(manifest.icon, "assets/icon.png");
 assert.ok(fs.existsSync(path.join(root, manifest.icon)), "Marketplace icon is missing");

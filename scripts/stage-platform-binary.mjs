@@ -13,7 +13,17 @@ export function stagePlatformBinary({ root = process.cwd(), target, source } = {
   const candidates = source
     ? [path.resolve(root, source)]
     : cargoBinaryCandidates(root, target);
-  const sourcePath = candidates.find((candidate) => fs.existsSync(candidate));
+  // A host can have both a native release and a target-triple release.
+  // Package the most recently built candidate and prefer the explicit target on ties.
+  let sourcePath;
+  let newest = -Infinity;
+  for (const candidate of candidates) {
+    const stat = fs.statSync(candidate, { throwIfNoEntry: false });
+    if (stat?.isFile() && stat.mtimeMs > newest) {
+      sourcePath = candidate;
+      newest = stat.mtimeMs;
+    }
+  }
 
   if (!sourcePath) {
     throw new Error(
@@ -30,18 +40,18 @@ export function stagePlatformBinary({ root = process.cwd(), target, source } = {
   const resolvedSourcePath = path.resolve(sourcePath);
   fs.mkdirSync(binDir, { recursive: true });
 
-  for (const entry of fs.readdirSync(binDir)) {
-    const entryPath = path.join(binDir, entry);
-    if (entry.startsWith("portharbour-") && path.resolve(entryPath) !== resolvedSourcePath) {
-      fs.rmSync(entryPath, { force: true });
-    }
-  }
-
   const destinationPath = path.join(binDir, config.extensionBinary);
   if (resolvedSourcePath !== path.resolve(destinationPath)) {
-    fs.copyFileSync(sourcePath, destinationPath);
-  }
-  if (!config.extensionBinary.endsWith(".exe")) {
+    const tempDir = fs.mkdtempSync(path.join(binDir, ".stage-"));
+    try {
+      const staged = path.join(tempDir, config.extensionBinary);
+      fs.copyFileSync(sourcePath, staged);
+      if (!config.extensionBinary.endsWith(".exe")) fs.chmodSync(staged, 0o755);
+      fs.renameSync(staged, destinationPath);
+    } finally {
+      fs.rmSync(tempDir, { recursive: true, force: true });
+    }
+  } else if (!config.extensionBinary.endsWith(".exe")) {
     fs.chmodSync(destinationPath, 0o755);
   }
 
@@ -51,6 +61,9 @@ export function stagePlatformBinary({ root = process.cwd(), target, source } = {
 function parseArgs(argv) {
   const [target, ...rest] = argv;
   const sourceIndex = rest.indexOf("--source");
+  if (sourceIndex >= 0 && !rest[sourceIndex + 1]) {
+    throw new Error("--source requires a scanner path");
+  }
   const source = sourceIndex >= 0 ? rest[sourceIndex + 1] : undefined;
   return { target, source };
 }
