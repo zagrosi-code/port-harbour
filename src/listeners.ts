@@ -1,0 +1,87 @@
+// Scanner wire format. Only a running harbour can add manual marks or timestamps.
+export interface SocketRow {
+  port: number;
+  proto: string;
+  state: string;
+  pid: number | null;
+  process: string;
+  user: string;
+  local: string;
+  remote: string;
+  service: string;
+  framework?: string;
+  project?: string;
+  project_root?: string;
+  ipv6: boolean;
+  clients?: number;
+  forward?: { kind: "ssh" | "socks" | "kubectl" | "marked"; target_port?: number };
+  lastConnected?: number;
+  marked?: boolean;
+}
+
+export interface Snapshot {
+  ts: number;
+  scan_ms: number;
+  listening_only: boolean;
+  conns: SocketRow[];
+}
+
+function validPort(port: number) {
+  return Number.isInteger(port) && port >= 0 && port <= 65535;
+}
+
+export function validSnapshot(value: unknown): value is Snapshot {
+  if (!value || typeof value !== "object") return false;
+  const frame = value as Record<string, unknown>;
+  return Number.isFinite(frame.ts) && Number.isFinite(frame.scan_ms)
+    && typeof frame.listening_only === "boolean" && Array.isArray(frame.conns)
+    && frame.conns.every((row) => row && typeof row === "object"
+      && validPort(row.port)
+      && (row.pid === null || (Number.isInteger(row.pid) && row.pid >= 0 && row.pid <= 0xffffffff))
+      && typeof row.ipv6 === "boolean"
+      && ["proto", "state", "process", "user", "local", "remote", "service"].every((k) => typeof row[k] === "string")
+      && ["project", "project_root", "framework"].every((k) => row[k] == null || typeof row[k] === "string")
+      && row.lastConnected === undefined && row.marked === undefined
+      && (row.clients === undefined || (isListener(row) && Number.isSafeInteger(row.clients) && row.clients >= 0))
+      && (row.forward === undefined || (isListener(row) && row.forward
+        && ["ssh", "socks", "kubectl"].includes(row.forward.kind)
+        && (row.forward.target_port === undefined || (validPort(row.forward.target_port) && row.forward.target_port > 0)))));
+}
+
+function isListener(row: SocketRow) {
+  return row.proto === "TCP" && row.state === "LISTEN";
+}
+
+// State belongs to one continuous observation, never to a port number alone.
+export function observe(snapshot: Snapshot, previous?: Snapshot) {
+  const history = new Map(previous?.conns.filter(isListener).map(row => [identity(row), row]));
+  for (const row of snapshot.conns) {
+    if (!isListener(row)) continue;
+    const old = history.get(identity(row));
+    if (old?.marked) {
+      row.marked = true;
+      row.forward ??= { kind: "marked" };
+    }
+    if (row.clients) row.lastConnected = snapshot.ts;
+    else if (old?.lastConnected !== undefined) row.lastConnected = old.lastConnected;
+  }
+}
+
+function identity(c: SocketRow) {
+  return JSON.stringify([c.ipv6, c.local, c.pid, c.process, c.user]);
+}
+
+export function setForwardMark(snapshot: Snapshot, msg: Partial<SocketRow> & { marked?: boolean }) {
+  if (typeof msg.marked !== "boolean") return false;
+  const row = snapshot.conns.find(c => isListener(c) && c.local === msg.local
+    && c.ipv6 === msg.ipv6 && c.pid === msg.pid && c.process === msg.process && c.user === msg.user);
+  if (!row || (row.forward && !row.marked)) return false;
+  if (msg.marked) {
+    row.marked = true;
+    row.forward ??= { kind: "marked" };
+  } else {
+    delete row.marked;
+    if (row.forward?.kind === "marked") delete row.forward;
+  }
+  return true;
+}

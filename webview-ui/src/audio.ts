@@ -14,11 +14,28 @@ class AudioEngine {
   private wavesNode: { source: AudioBufferSourceNode; gain: GainNode } | null = null;
   private musicTimer: number | null = null;
   private birdsTimer: number | null = null;
-  private primed = false;
+  private blocked = false;
   private musicStep = 0;
 
+  // Discard scheduled bells, loops and chimes so nothing queues up while hidden.
+  // A fresh gesture starts playback again with the previous channel settings.
+  setBlocked(blocked: boolean) {
+    this.blocked = blocked;
+    if (!blocked || !this.ctx) return;
+    this.master?.disconnect();
+    this.stopBirds();
+    if (this.musicTimer !== null) clearTimeout(this.musicTimer);
+    this.musicTimer = null;
+    this.wavesNode = null;
+    this.padNode = null;
+    this.currentChordIdx = -1;
+    void this.ctx.close().catch(() => {});
+    this.ctx = null;
+    this.master = null;
+  }
+
   prime() {
-    if (this.primed) return;
+    if (this.ctx || this.blocked) return;
     try {
       const Ctx =
         (window as any).AudioContext || (window as any).webkitAudioContext;
@@ -29,7 +46,6 @@ class AudioEngine {
       master.connect(ctx.destination);
       this.ctx = ctx;
       this.master = master;
-      this.primed = true;
       this.applySettings(this.settings);
     } catch {
       /* silent */
@@ -144,7 +160,7 @@ class AudioEngine {
     osc.stop(now + 0.5);
     // Second "hoot"
     setTimeout(() => {
-      if (!this.ctx) return;
+      if (this.ctx !== ctx) return;
       const t2 = this.ctx.currentTime;
       const o2 = this.ctx.createOscillator();
       o2.type = "sine";
@@ -242,6 +258,7 @@ class AudioEngine {
   }
 
   private scheduleBirds() {
+    const ctx = this.ctx;
     const fire = () => {
       if (!this.settings.birds) {
         this.birdsTimer = null;
@@ -249,7 +266,7 @@ class AudioEngine {
       }
       this.playBird();
       if (Math.random() < 0.4) {
-        setTimeout(() => this.playBird(), 120 + Math.random() * 200);
+        setTimeout(() => { if (this.ctx === ctx) this.playBird(); }, 120 + Math.random() * 200);
       }
       const next = 1500 + Math.random() * 6000;
       this.birdsTimer = window.setTimeout(fire, next);

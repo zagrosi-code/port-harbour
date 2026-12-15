@@ -154,6 +154,7 @@ impl App {
             conns.iter().position(|c| {
                 c.pid == old.pid
                     && c.proto == old.proto
+                    && c.ipv6 == old.ipv6
                     && c.local == old.local
                     && c.remote == old.remote
             })
@@ -256,6 +257,12 @@ impl App {
         }
     }
 
+    pub fn owns_forward(&self, pid: u32) -> bool {
+        self.conns
+            .iter()
+            .any(|c| c.pid == Some(pid) && c.forward.is_some())
+    }
+
     pub fn selected_conn(&self) -> Option<&Conn> {
         let i = self.table_state.selected()?;
         let real = self.filtered.get(i)?;
@@ -336,6 +343,15 @@ fn push_bounded(v: &mut VecDeque<u64>, x: u64) {
 fn match_filter(c: &Conn, f: &str) -> bool {
     c.process.to_lowercase().contains(f)
         || c.port.to_string().contains(f)
+        || c.forward.is_some_and(|route| {
+            "forward".contains(f)
+                || route.kind.contains(f)
+                || route
+                    .target_port
+                    .is_some_and(|port| port.to_string().contains(f))
+        })
+        || c.clients
+            .is_some_and(|n| (if n == 0 { "idle" } else { "connected" }).contains(f))
         || c.proto.to_lowercase().contains(f)
         || c.state.to_lowercase().contains(f)
         || c.user.to_lowercase().contains(f)
@@ -376,12 +392,36 @@ mod tests {
             remote: "*:*".into(),
             service: well_known(port),
             ipv6: false,
+            clients: None,
+            forward: None,
             identity: Identity {
                 project_root: root.map(Into::into),
                 project: (!project.is_empty()).then(|| project.to_owned()),
                 framework: (!framework.is_empty()).then_some(framework),
             },
         }
+    }
+
+    #[test]
+    fn shared_forward_remains_protected_when_filtered_out() {
+        let mut app = App::new();
+        let mut c = listener(9000, None, "", "");
+        c.pid = Some(71);
+        c.clients = Some(0);
+        c.forward = Some(crate::forward::Forward {
+            kind: "ssh",
+            target_port: Some(37700),
+        });
+        for word in ["idle", "forward", "37700"] {
+            assert!(match_filter(&c, word));
+        }
+        assert!(!match_filter(&c, "connected"));
+        app.replace_connections(vec![c]);
+        app.filter = "other".into();
+        app.apply_filter_and_sort();
+        assert!(app.filtered.is_empty());
+        assert!(app.owns_forward(71));
+        assert!(!app.owns_forward(70));
     }
 
     #[test]

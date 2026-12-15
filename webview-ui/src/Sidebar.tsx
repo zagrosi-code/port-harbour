@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
-import { connKey } from "./types";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { activityLabel, clientTotal, connKey, forwardLabel } from "./types";
+import { vscode } from "./vscode";
 import { readAudioSettings, readSceneSettings } from "./settings";
 import { useDiscoveries } from "./harbor/discoveries";
 import type {
@@ -41,7 +42,7 @@ const NEON = {
   bgPanel: "#0e0620",
   border: "#2a1452",
   text: "#e6e6f0",
-  dim: "#8c82aa"
+  dim: "#ada1ca"
 };
 
 type TabKey = "sockets" | "docker" | "settings" | "about";
@@ -65,6 +66,11 @@ export function Sidebar({
 }: Props) {
   const [tab, setTab] = useState<TabKey>("sockets");
   const [filterText, setFilterText] = useState("");
+  const content = useRef<HTMLDivElement>(null);
+  const selection = selected && connKey(selected);
+  useEffect(() => {
+    if (selection && tab === "sockets" && content.current) content.current.scrollTop = 0;
+  }, [selection, tab]);
   const stats = useMemo(() => deriveStats(snapshot), [snapshot]);
 
   const toggleAudio = (channel: AudioChannel) => {
@@ -144,7 +150,7 @@ export function Sidebar({
             PORT HARBOUR
           </div>
           <div style={{ color: NEON.dim, fontSize: 10 }}>
-            {stats.total} sockets · {docker?.containers.filter((c) => c.state === "running").length ?? 0} containers · {stats.estab} active
+            {stats.total} sockets · {docker?.containers.filter((c) => c.state === "running").length ?? 0} containers · {stats.clients} {stats.clients === "1" ? "client" : "clients"}
           </div>
         </div>
         <button
@@ -194,7 +200,7 @@ export function Sidebar({
       </div>
 
       {/* Tab content */}
-      <div style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: "12px" }}>
+      <div ref={content} style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: "12px" }}>
         {tab === "sockets" && (
           <SocketsTab
             snapshot={snapshot}
@@ -243,21 +249,27 @@ function SocketsTab({
   onSelect: (c: Conn | null) => void;
   onKill: (pid: number) => void;
 }) {
+  const [scope, setScope] = useState("All");
   const query = filterText.trim().toLowerCase();
   const filtered = (snapshot?.conns ?? []).filter((c) => {
+    if (scope === "Forwards" && !c.forward) return false;
+    if (scope === "Idle" && c.clients !== 0) return false;
+    if (scope === "Connected" && !c.clients) return false;
     if (!query) return true;
-    const fields = [String(c.port), c.process, c.proto, c.local, c.project, c.framework, c.project_root];
+    const fields = [String(c.port), c.process, c.proto, c.local, c.project, c.framework, c.project_root, forwardLabel(c), activityLabel(c)];
     return fields.some((field) => field?.toLowerCase().includes(query));
   });
   const groups = groupSockets(filtered);
   const selectedKey = selected && connKey(selected);
+  const sharedForward = selected?.forward || (selected?.pid != null &&
+    snapshot?.conns.some(c => c.pid === selected.pid && c.forward));
 
   return (
     <>
       <input
         type="text"
         aria-label="Filter sockets"
-        placeholder="Find port, project, framework…"
+        placeholder="Find port, project or forward…"
         value={filterText}
         onChange={(e) => setFilterText(e.target.value)}
         style={{
@@ -271,9 +283,26 @@ function SocketsTab({
           marginBottom: 8
         }}
       />
+      <div className="socket-filter" role="group" aria-label="Show sockets">
+        {["All", "Forwards", "Connected", "Idle"].map(name => (
+          <button key={name} aria-pressed={scope === name} onClick={() => { setScope(name); onSelect(null); }}>{name}</button>
+        ))}
+      </div>
       {selected && (
         <Section title="SELECTED" color={NEON.yellow}>
           <DetailRow label="port" value={String(selected.port)} color={portColor(selected.port)} />
+          {selected.forward && <DetailRow label="route" value={forwardLabel(selected)} color={NEON.cyan} />}
+          {activityLabel(selected) && (
+            <>
+              <DetailRow label="clients" value={activityLabel(selected)} />
+              <DetailRow label="last seen" value={selected.clients ? "Now" : selected.lastConnected !== undefined
+                ? new Date(selected.lastConnected).toLocaleString() : "None observed"} />
+              <p style={{ color: NEON.dim, margin: "4px 0 8px" }}>
+                {selected.clients === undefined ? "Client count unavailable." :
+                  "Idle means no open TCP connections were seen on this scan."}
+              </p>
+            </>
+          )}
           {selected.framework && <DetailRow label="detected" value={selected.framework} />}
           {selected.project && <DetailRow label="project" value={selected.project} />}
           {selected.project_root && <DetailRow label="root" value={selected.project_root} />}
@@ -285,14 +314,27 @@ function SocketsTab({
           <DetailRow label="user" value={selected.user} />
           <DetailRow label="local" value={selected.local} />
           <DetailRow label="remote" value={selected.remote} />
-          <div style={{ marginTop: 8, display: "flex", gap: 6 }}>
+          {activityLabel(selected) && (!selected.forward || selected.marked) && (
             <button
+              style={{ ...btnStyle(NEON.cyan), width: "100%", marginTop: 8 }}
+              title="Label this listener until it disappears or the scanner stops"
+              onClick={() => vscode().postMessage({
+                type: "markForward", marked: !selected.marked, local: selected.local,
+                ipv6: selected.ipv6, pid: selected.pid, process: selected.process, user: selected.user
+              })}
+            >
+              {selected.marked ? "Unmark forward" : "Mark as forward"}
+            </button>
+          )}
+          {sharedForward && <p style={{ color: NEON.dim }}>Stop forwarding in the original tool or VS Code’s Ports view.</p>}
+          <div style={{ marginTop: 8, display: "flex", gap: 6 }}>
+            {!sharedForward && <button
               disabled={selected.pid == null}
               onClick={() => selected.pid != null && onKill(selected.pid)}
               style={btnStyle(NEON.red)}
             >
               KILL PID
-            </button>
+            </button>}
             <button onClick={() => onSelect(null)} style={btnStyle(NEON.dim)}>
               CLEAR
             </button>
@@ -316,8 +358,10 @@ function SocketsTab({
             })}
           </div>
         ))}
-        {query && filtered.length === 0 && (
-          <span style={{ color: NEON.dim }}>No matching sockets</span>
+        {!filtered.length && (
+          <span style={{ color: NEON.dim }}>{scope === "Forwards" && !query
+            ? "No forwards detected. In All, select a TCP listener and choose Mark as forward for a port you recognise from VS Code’s Ports view."
+            : "No matching sockets"}</span>
         )}
       </Section>
     </>
@@ -367,7 +411,8 @@ function SocketRow({ conn, selected, onSelect }: {
         gridTemplateColumns: "5ch 3ch minmax(0, 1fr)",
         alignItems: "baseline",
         width: "100%",
-        gap: 10,
+        columnGap: 10,
+        rowGap: 2,
         padding: "4px 6px",
         marginBottom: 2,
         background: selected ? "#1f0f4a" : "transparent",
@@ -387,6 +432,12 @@ function SocketRow({ conn, selected, onSelect }: {
       >
         {label}{conn.project && <span style={{ color: NEON.dim }}> · {conn.project}</span>}
       </span>
+      {activityLabel(conn) && (
+        <span style={{ gridColumn: "1 / -1", display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 4 }}>
+          <span style={{ color: NEON.yellow }}>{forwardLabel(conn)}</span>
+          <span style={{ color: conn.clients ? "#87e7bd" : "#b1a6d1" }}>{activityLabel(conn)}</span>
+        </span>
+      )}
     </button>
   );
 }
@@ -570,7 +621,8 @@ function AboutTab({
         <StatRow label="TCP" value={stats.tcp} color={NEON.green} />
         <StatRow label="UDP" value={stats.udp} color={NEON.orange} />
         <StatRow label="LISTEN" value={stats.listen} color={NEON.green} />
-        <StatRow label="ESTAB" value={stats.estab} color={NEON.cyan} />
+        <StatRow label="LISTENER CLIENTS" value={stats.clients} color={NEON.cyan} />
+        {snapshot && !snapshot.listening_only && <StatRow label="ESTAB" value={stats.estab} color={NEON.cyan} />}
         <StatRow label="IPv6" value={stats.ipv6} color={NEON.yellow} />
         <StatRow label="procs" value={stats.procs} color={NEON.purple} />
       </Section>
@@ -652,7 +704,7 @@ function Section({
   );
 }
 
-function StatRow({ label, value, color }: { label: string; value: number; color: string }) {
+function StatRow({ label, value, color }: { label: string; value: number | string; color: string }) {
   return (
     <div style={{ display: "flex", justifyContent: "space-between" }}>
       <span style={{ color: NEON.dim }}>{label}</span>
@@ -700,7 +752,7 @@ function ToggleRow({
 function DetailRow({ label, value, color }: { label: string; value: string; color?: string }) {
   return (
     <div style={{ display: "flex", gap: 8 }}>
-      <span style={{ color: NEON.dim, flex: "0 0 60px" }}>{label}</span>
+      <span style={{ color: NEON.dim, flex: "0 0 9ch" }}>{label}</span>
       <span style={{ color: color || NEON.text, wordBreak: "break-all" }}>{value}</span>
     </div>
   );
@@ -728,6 +780,7 @@ function deriveStats(s: Snapshot | null) {
       tcp: 0,
       udp: 0,
       listen: 0,
+      clients: "?",
       estab: 0,
       ipv6: 0,
       procs: 0,
@@ -737,7 +790,7 @@ function deriveStats(s: Snapshot | null) {
   const tcp = s.conns.filter((c) => c.proto === "TCP").length;
   const udp = s.conns.filter((c) => c.proto === "UDP").length;
   const listen = s.conns.filter((c) => c.state === "LISTEN").length;
-  const estab = s.conns.filter((c) => c.state === "ESTABLISHED").length;
+  const estab = s.conns.filter(c => c.state === "ESTABLISHED").length;
   const ipv6 = s.conns.filter((c) => c.ipv6).length;
   const bag = new Map<string, number>();
   for (const c of s.conns) bag.set(c.process, (bag.get(c.process) ?? 0) + 1);
@@ -750,6 +803,7 @@ function deriveStats(s: Snapshot | null) {
     tcp,
     udp,
     listen,
+    clients: clientTotal(s.conns),
     estab,
     ipv6,
     procs: bag.size,

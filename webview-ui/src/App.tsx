@@ -1,3 +1,4 @@
+import "./controls.css";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Harbor } from "./Harbor";
 import { Sidebar } from "./Sidebar";
@@ -20,7 +21,51 @@ function portKeySet(s: Snapshot | null): Set<string> {
   return out;
 }
 
+type Controls = Extract<HostMessage, { type: "controls" }>;
+
 export function App() {
+  const [controls, setControls] = useState<Controls>({
+    type: "controls", muted: false, visible: false, closed: false
+  });
+  useEffect(() => {
+    const sync = () => {
+      audio.setBlocked(true);
+      if (!document.hidden) vscode().postMessage({ type: "syncControls" });
+    };
+    const receive = ({ data }: MessageEvent<HostMessage>) => {
+      if (data?.type !== "controls") return;
+      audio.setBlocked(data.muted || data.closed || !data.visible || document.hidden);
+      setControls(data);
+    };
+    window.addEventListener("message", receive);
+    document.addEventListener("visibilitychange", sync);
+    sync();
+    return () => {
+      window.removeEventListener("message", receive);
+      document.removeEventListener("visibilitychange", sync);
+      audio.setBlocked(true);
+    };
+  }, []);
+
+  if (controls.closed) {
+    return (
+      <div className="closed-harbour">
+        <button onClick={() => vscode().postMessage({ type: "reopen" })}>Open Harbour</button>
+      </div>
+    );
+  }
+
+  const toggleMute = () => {
+    const muted = !controls.muted;
+    audio.setBlocked(muted || !controls.visible || document.hidden);
+    if (!muted) audio.prime();
+    setControls({ ...controls, muted });
+    vscode().postMessage({ type: "mute", muted });
+  };
+  return <Harbour muted={controls.muted} remote={controls.remote} toggleMute={toggleMute} />;
+}
+
+function Harbour({ muted, remote, toggleMute }: { muted: boolean; remote?: string; toggleMute: () => void }) {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [docker, setDocker] = useState<DockerSnapshot | null>(null);
   const [recentEvents, setRecentEvents] = useState<DockerEvent[]>([]);
@@ -56,7 +101,7 @@ export function App() {
   useEffect(() => {
     const onMessage = (e: MessageEvent<HostMessage>) => {
       const msg = e.data;
-      switch (msg.type) {
+      switch (msg?.type) {
         case "snapshot": {
           const newSet = portKeySet(msg.data);
           const old = prevPortsRef.current;
@@ -89,9 +134,11 @@ export function App() {
           audio.onDockerEvent(msg.data);
           break;
         case "error":
+          setSnapshot(null);
           setStatus(`error: ${msg.message}`);
           break;
         case "info":
+          setSnapshot(null);
           setStatus(msg.message);
           break;
       }
@@ -180,7 +227,7 @@ export function App() {
           selectedKey={selectedKey}
           onSelect={setSelectedKey}
           sceneSettings={sceneSettings}
-          musicOn={audioSettings.music}
+          musicOn={audioSettings.music && !muted}
           jukeboxSeen={jukeboxSeen}
           onToggleJukebox={toggleJukebox}
         />
@@ -202,30 +249,6 @@ export function App() {
         onAudioPrime={() => audio.prime()}
         onScreenshot={() => triggerScreenshot()}
       />
-      {/* Persistent help button bottom-left */}
-      <button
-        onClick={() => setShowTutorial(true)}
-        style={{
-          position: "fixed",
-          bottom: 38,
-          left: 12,
-          width: 24,
-          height: 24,
-          borderRadius: "50%",
-          background: "#0e0620",
-          border: "1px solid #ff00aa",
-          color: "#ff00aa",
-          fontFamily: "inherit",
-          fontSize: 13,
-          fontWeight: 700,
-          cursor: "pointer",
-          zIndex: 50
-        }}
-        aria-label="Show help"
-        title="Help"
-      >
-        ?
-      </button>
       {showTutorial && (
         <dialog
           ref={helpDialog}
@@ -273,7 +296,10 @@ export function App() {
               Your dev machine as a living pixel-art harbour.
             </p>
             <ul style={{ paddingLeft: 18, margin: "0 0 12px" }}>
-              <li>🚢 Each fishing boat = a listening socket</li>
+              <li>Small boats, including blue-striped motorboats, represent processes. Long yachts with a raised bridge represent forwards.</li>
+              <li>Moored yachts have no observed clients. A party means a TCP connection is open.</li>
+              <li>Open Sockets to mark a forward from VS Code’s Ports view.</li>
+              <li>Mute and Close apply to both harbour views in this window.</li>
               <li>🏛️ Red palazzo = Docker (windows = containers)</li>
               <li>🏘️ Buildings = processes; hover for info</li>
               <li>👑 Click Mikaela in the bell tower for a surprise</li>
@@ -284,24 +310,31 @@ export function App() {
           </div>
         </dialog>
       )}
-      <div
-        style={{
-          gridColumn: "1 / -1",
-          fontSize: 11,
-          letterSpacing: 1,
-          padding: "6px 12px",
-          color: "#9b8fc4",
-          background: "#100828",
-          borderTop: "1px solid #2a1452",
-          display: "flex",
-          justifyContent: "space-between"
-        }}
-      >
-        <span>{status}</span>
-        <span>
-          docker: {docker?.available ? `${docker.containers.length} containers · ${docker.images.length} images` : "not detected"}
+      <footer className="harbour-controls">
+        <button aria-label="Show help" title="Help" onClick={() => setShowTutorial(true)}>?</button>
+        <span className="scan-status" title={status}>
+          {remote && <strong>{remote} · </strong>}{status}
         </span>
-      </div>
+        <span className="docker-status">
+          Docker · {docker?.available ? `${docker.containers.length} containers · ${docker.images.length} images` : "not detected"}
+        </span>
+        <button aria-pressed={muted} onClick={toggleMute} title={muted ? "Unmute both harbour views" : "Mute both harbour views"}>
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true">
+            <path d="M2 6h3l4-3v10l-4-3H2z" />
+            <path d={muted ? "m11 6 4 4m0-4-4 4" : "M11 6q2 2 0 4m2-6q4 4 0 8"} />
+          </svg>
+          {muted ? "Unmute" : "Mute"}
+        </button>
+        <button title="Stop Port Harbour in this window" aria-label="Close Harbour" onClick={() => {
+          audio.setBlocked(true);
+          vscode().postMessage({ type: "close" });
+        }}>
+          <svg width="14" height="14" viewBox="0 0 14 14" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+            <path d="m2.5 2.5 9 9m0-9-9 9" />
+          </svg>
+          Close
+        </button>
+      </footer>
     </div>
   );
 }

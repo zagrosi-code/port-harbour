@@ -1,3 +1,4 @@
+import { activityLabel, clientTotal, connKey, forwardLabel } from "../types";
 import { drawBuilding } from "./buildings";
 import {
   darken,
@@ -70,7 +71,7 @@ export function hitAt(ships: ShipHit[], x: number, y: number) {
 
 let scenicHits: ScenicHit[] = [];
 
-const portHistory = new Map<number, number[]>();
+const portHistory = new Map<string, number[]>();
 
 const HISTORY_LEN = 30;
 
@@ -109,16 +110,18 @@ export function triggerPortMasterRomance() {
   portMaster.phaseStart = performance.now();
 }
 
-export function recordPortTraffic(listeners: Conn[], counts: ReadonlyMap<number, number>) {
-  const ports = new Set(listeners.map((conn) => conn.port));
-  for (const port of portHistory.keys()) {
-    if (!ports.has(port)) portHistory.delete(port);
-  }
-  for (const port of ports) {
-    const samples = portHistory.get(port) ?? [];
-    samples.push(counts.get(port) ?? 0);
+export function recordPortTraffic(counts: ReadonlyMap<Conn, number>) {
+  const seen = new Set<string>();
+  for (const [conn, count] of counts) {
+    const key = connKey(conn);
+    seen.add(key);
+    const samples = portHistory.get(key) ?? [];
+    samples.push(count);
     if (samples.length > HISTORY_LEN) samples.shift();
-    portHistory.set(port, samples);
+    portHistory.set(key, samples);
+  }
+  for (const key of portHistory.keys()) {
+    if (!seen.has(key)) portHistory.delete(key);
   }
 }
 
@@ -151,7 +154,8 @@ export interface ActiveBubble {
 interface SceneState {
   buildings: Building[];
   listenConns: Conn[];
-  establishedByPort: Map<number, number>;
+  clients: ReadonlyMap<Conn, number>;
+  total: string;
   runningContainers: DockerContainer[];
   stoppedContainers: DockerContainer[];
   images: DockerImage[];
@@ -213,7 +217,7 @@ export function drawScene(
   drawBridge(ctx, front, s.sky);
   drawChimneySmoke(ctx, front, s.frame);
   registerMikaelaHit(front);
-  registerBuildingHits(front, s.establishedByPort);
+  registerBuildingHits(front);
   drawConstructionCranes(ctx, front);
   drawPortMaster(ctx, front, s.frame);
   drawKurdishFlag(ctx, s.frame);
@@ -231,7 +235,7 @@ export function drawScene(
 
   drawMessageInBottle(ctx, s.frame);
   drawSailAnims(ctx);
-  const hits = drawBoats(ctx, front, s.establishedByPort, s.selectedKey, s.frame, s.tod);
+  const hits = drawBoats(ctx, front, s.clients, s.selectedKey, s.frame, s.tod, s.listenConns);
   drawWorkersOnSeawall(ctx, s.frame, front.length);
   drawDollyTheDog(ctx, s.frame);
   drawSeagulls(ctx, s.frame);
@@ -264,8 +268,8 @@ export function drawScene(
   drawHolidayDecor(ctx, s.frame);
   drawWeather(ctx, s.frame, s.weather, s.sky);
   drawHeatShimmerOnPalazzo(ctx, s.runningContainers.length, s.frame);
-  drawHeatMap(ctx, s.heatMap, s.establishedByPort, s.buildings, s.frame);
-  drawNetworkGraph(ctx, s.networkGraph, hits, s.establishedByPort, s.frame);
+  drawHeatMap(ctx, s.heatMap, s.clients, s.buildings, s.frame);
+  drawNetworkGraph(ctx, s.networkGraph, hits, s.clients, s.frame);
   drawSparklineAboveSelected(ctx, s.selectedKey, hits);
   drawPirateFlagDay13(ctx, front);
   drawFireworksNYE(ctx, s.frame);
@@ -275,16 +279,10 @@ export function drawScene(
   drawMiniMap(ctx, s.buildings, hits, s.runningContainers.length);
   drawTicker(ctx, s.tickerEvents);
   drawBubbles(ctx, s.bubbles);
-  drawHud(ctx, s.listenConns.length, totalEstab(s.establishedByPort), s.runningContainers.length);
+  drawHud(ctx, s.listenConns.length, s.total, s.runningContainers.length);
 
   ctx.restore();
   return hits;
-}
-
-function totalEstab(m: Map<number, number>): number {
-  let t = 0;
-  for (const v of m.values()) t += v;
-  return t;
 }
 
 export function ensureBgCache(
@@ -896,12 +894,9 @@ function drawConstructionCranes(ctx: CanvasRenderingContext2D, front: Building[]
   }
 }
 
-function registerBuildingHits(front: Building[], estab: Map<number, number>) {
+function registerBuildingHits(front: Building[]) {
   for (const b of front) {
-    const traffic = b.ports.reduce(
-      (acc, p) => acc + (estab.get(p.port) ?? 0),
-      0
-    );
+    const clients = clientTotal(b.ports);
     scenicHits.push({
       key: `bldg:${b.process}`,
       x: b.x,
@@ -912,7 +907,7 @@ function registerBuildingHits(front: Building[], estab: Map<number, number>) {
       lines: [
         b.process,
         `${b.ports.length} listening port${b.ports.length === 1 ? "" : "s"}`,
-        traffic > 0 ? `${traffic} active conn${traffic === 1 ? "" : "s"}` : "no active conns",
+        clients === "1" ? "1 client" : `${clients} clients`,
         `ports: ${b.ports.slice(0, 4).map((p) => p.port).join(" ")}${b.ports.length > 4 ? " …" : ""}`
       ]
     });
@@ -1911,7 +1906,7 @@ function drawChild(
 function drawHeatMap(
   ctx: CanvasRenderingContext2D,
   on: boolean,
-  estab: Map<number, number>,
+  estab: ReadonlyMap<Conn, number>,
   buildings: Building[],
   frame: number
 ) {
@@ -1919,7 +1914,7 @@ function drawHeatMap(
   const front = buildings.filter((b) => !b.back);
   for (const b of front) {
     const traffic = b.ports.reduce(
-      (acc, p) => acc + (estab.get(p.port) ?? 0),
+      (acc, p) => acc + (estab.get(p) ?? 0),
       0
     );
     if (traffic <= 0) continue;
@@ -1934,7 +1929,7 @@ function drawNetworkGraph(
   ctx: CanvasRenderingContext2D,
   on: boolean,
   hits: ShipHit[],
-  estab: Map<number, number>,
+  estab: ReadonlyMap<Conn, number>,
   frame: number
 ) {
   if (!on) return;
@@ -1948,7 +1943,7 @@ function drawNetworkGraph(
       const bx = b.x + b.w / 2;
       const by = b.y + b.h / 2;
       const traffic =
-        (estab.get(a.conn.port) ?? 0) + (estab.get(b.conn.port) ?? 0);
+        (estab.get(a.conn) ?? 0) + (estab.get(b.conn) ?? 0);
       const intensity = Math.min(1, 0.2 + traffic * 0.1);
       ctx.strokeStyle = `rgba(0,245,255,${(0.35 * intensity).toFixed(2)})`;
       ctx.lineWidth = 1;
@@ -1973,9 +1968,9 @@ function drawSparklineAboveSelected(
 ) {
   // Sparkline above every active boat + bigger one for selected.
   for (const hit of hits) {
-    const hist = portHistory.get(hit.conn.port);
+    const hist = portHistory.get(hit.key);
     if (!hist || hist.length < 2) continue;
-    const max = Math.max(1, ...hist);
+    const max = Math.max(...hist);
     if (max === 0) continue;
     const isSelected = hit.key === selectedKey;
     const w = isSelected ? 40 : Math.min(28, hit.w + 4);
@@ -2564,6 +2559,8 @@ export function drawTooltip(
   conn: Conn
 ) {
   const lines = [`port ${conn.port}${conn.framework ? "  " + conn.framework : ""}`];
+  if (conn.forward) lines.push(forwardLabel(conn));
+  if (activityLabel(conn)) lines.push(activityLabel(conn));
   if (conn.project) {
     lines.push(conn.project.length > 48 ? conn.project.slice(0, 47) + "…" : conn.project);
   }
@@ -2622,7 +2619,7 @@ function drawBubbles(ctx: CanvasRenderingContext2D, bubbles: ActiveBubble[]) {
 function drawHud(
   ctx: CanvasRenderingContext2D,
   listen: number,
-  estab: number,
+  estab: string,
   containers: number
 ) {
   ctx.fillStyle = "rgba(36,26,16,0.55)";
@@ -2631,7 +2628,7 @@ function drawHud(
   ctx.font = "6px monospace";
   ctx.textBaseline = "top";
   ctx.fillText(
-    `Port Harbour  listen=${listen}  estab=${estab}  containers=${containers}`,
+    `Port Harbour  listen=${listen}  clients=${estab}  containers=${containers}`,
     8,
     7
   );

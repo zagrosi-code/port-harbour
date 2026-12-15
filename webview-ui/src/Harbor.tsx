@@ -1,6 +1,7 @@
 import { audio } from "./audio";
 import { discover } from "./harbor/discoveries";
 import {
+  clientTotal,
   type Conn,
   connKey,
   type DockerContainer,
@@ -105,19 +106,15 @@ export function Harbor({
     return snapshot.conns.filter((c) => c.state === "LISTEN");
   }, [snapshot]);
 
-  const establishedByPort = useMemo<Map<number, number>>(() => {
-    const m = new Map<number, number>();
-    if (!snapshot) return m;
-    for (const c of snapshot.conns) {
-      if (c.state !== "ESTABLISHED") continue;
-      m.set(c.port, (m.get(c.port) ?? 0) + 1);
-    }
-    return m;
-  }, [snapshot]);
+  // A port alone can refer to multiple owners, addresses or IP families.
+  const total = useMemo(() => clientTotal(listenConns), [listenConns]);
+  const clients = useMemo(() => new Map(
+    listenConns.filter(c => c.clients !== undefined).map(c => [c, c.clients!])
+  ), [listenConns]);
 
   useEffect(() => {
-    recordPortTraffic(listenConns, establishedByPort);
-  }, [listenConns, establishedByPort]);
+    recordPortTraffic(clients);
+  }, [clients]);
 
   const buildings = useMemo<Building[]>(
     () => buildSkyline(listenConns, sceneSettings.theme),
@@ -243,7 +240,8 @@ export function Harbor({
       hitsRef.current = drawScene(ctx, canvas, {
         buildings,
         listenConns,
-        establishedByPort,
+        clients,
+        total,
         runningContainers,
         stoppedContainers,
         images,
@@ -292,7 +290,8 @@ export function Harbor({
     buildings,
     facadeKey,
     listenConns,
-    establishedByPort,
+    clients,
+    total,
     runningContainers,
     stoppedContainers,
     images,
@@ -450,10 +449,10 @@ export function Harbor({
       />
       {/* Zoom controls */}
       <div
+        className="zoom-controls"
         style={{
           position: "absolute",
           right: 8,
-          top: 8,
           display: "flex",
           gap: 4,
           background: "rgba(20,12,40,0.7)",

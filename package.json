@@ -1,8 +1,8 @@
 {
   "name": "port-harbour",
   "displayName": "Port Harbour",
-  "description": "Live pixel-art harbour for your dev ports + docker containers. See which processes own which ports as ships moored at the seawall.",
-  "version": "0.2.0",
+  "description": "Watch local ports, forwarded connections and Docker containers in a live pixel-art harbour. See which projects own each port and which listeners have clients.",
+  "version": "0.3.0",
   "publisher": "zagrosi-code",
   "license": "MIT",
   "icon": "assets/icon.png",
@@ -48,6 +48,18 @@
         "title": "Port Harbour: Open",
         "category": "Port Harbour",
         "icon": "$(open-preview)"
+      },
+      {
+        "command": "harbour.toggleMute",
+        "title": "Toggle Mute",
+        "category": "Port Harbour",
+        "icon": "$(mute)"
+      },
+      {
+        "command": "harbour.close",
+        "title": "Close Harbour",
+        "category": "Port Harbour",
+        "icon": "$(close)"
       },
       {
         "command": "harbour.openSidebar",

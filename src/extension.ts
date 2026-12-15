@@ -1,4 +1,5 @@
 import * as vscode from "vscode";
+import { observe, setForwardMark, validSnapshot, type Snapshot, type SocketRow } from "./listeners";
 import { spawn, ChildProcess } from "node:child_process";
 import * as path from "node:path";
 import { createInterface } from "node:readline";
@@ -14,14 +15,18 @@ let panel: vscode.WebviewPanel | undefined;
 let sidebarView: vscode.WebviewView | undefined;
 let child: ChildProcess | undefined;
 let docker: DockerScanner | undefined;
-type SocketOwner = { pid: number | null; process: string; user: string };
+let closed = false;
+let muted = false;
 type ScannerMessage =
-  | { type: "snapshot"; data: { conns: SocketOwner[] } }
+  | { type: "snapshot"; data: Snapshot }
   | { type: "error" | "info"; message: string };
 let latestScanner: ScannerMessage | undefined;
+// A modal can outlive several scans. Any observed gap invalidates consent.
+let pendingKill: { pid: number; owner: SocketRow } | undefined;
 let latestDocker: { type: "docker_snapshot"; data: DockerSnapshot } | undefined;
 
 export function activate(context: vscode.ExtensionContext) {
+  muted = context.globalState?.get<boolean>("harbour.muted") ?? false;
   const statusBarItem = vscode.window.createStatusBarItem(
     "port-harbour.open",
     vscode.StatusBarAlignment.Left,
@@ -36,6 +41,8 @@ export function activate(context: vscode.ExtensionContext) {
   context.subscriptions.push(
     vscode.commands.registerCommand(OPEN_PANEL_COMMAND, () => showPanel(context)),
     vscode.commands.registerCommand(OPEN_SIDEBAR_COMMAND, () => openSidebar(context)),
+    vscode.commands.registerCommand("harbour.toggleMute", () => setMuted(context, !muted)),
+    vscode.commands.registerCommand("harbour.close", closeHarbour),
     vscode.window.registerWebviewViewProvider(
       SIDEBAR_VIEW_ID,
       new HarbourSidebarProvider(context),
@@ -52,7 +59,37 @@ export function deactivate() {
   stopScannersIfIdle();
 }
 
+function syncControls() {
+  if (panel) sendControls(panel.webview, panel.visible);
+  if (sidebarView) sendControls(sidebarView.webview, sidebarView.visible);
+}
+
+function sendControls(webview: vscode.Webview, visible: boolean) {
+  post(webview, { type: "controls", muted, visible, closed, remote: vscode.env.remoteName });
+}
+
+function setMuted(context: vscode.ExtensionContext, value: boolean) {
+  muted = value;
+  syncControls();
+  return context.globalState.update("harbour.muted", muted);
+}
+
+function closeHarbour() {
+  closed = true;
+  panel?.dispose();
+  stopScannersIfIdle();
+  // VS Code owns the sidebar. Leave a reopen button without hiding unrelated views.
+  syncControls();
+}
+
+function reopen() {
+  if (!closed) return;
+  closed = false;
+  syncControls();
+}
+
 function showPanel(context: vscode.ExtensionContext) {
+  reopen();
   if (panel) {
     panel.reveal(vscode.ViewColumn.Active);
     ensureScanners(context);
@@ -77,6 +114,7 @@ function showPanel(context: vscode.ExtensionContext) {
   webview.onDidReceiveMessage((msg) => handleWebviewMessage(msg, context, webview));
   configureWebview(webview, context);
 
+  panel.onDidChangeViewState?.(({ webviewPanel }) => sendControls(webview, webviewPanel.visible));
   panel.onDidDispose(() => {
     panel = undefined;
     stopScannersIfIdle();
@@ -86,6 +124,7 @@ function showPanel(context: vscode.ExtensionContext) {
 }
 
 async function openSidebar(context: vscode.ExtensionContext) {
+  reopen();
   try {
     await vscode.commands.executeCommand("workbench.view.extension.port-harbour");
     await vscode.commands.executeCommand(`${SIDEBAR_VIEW_ID}.focus`);
@@ -117,6 +156,7 @@ class HarbourSidebarProvider implements vscode.WebviewViewProvider {
     });
 
     webviewView.onDidChangeVisibility(() => {
+      sendControls(webviewView.webview, webviewView.visible);
       if (webviewView.visible) {
         ensureScanners(this.context);
       }
@@ -138,7 +178,7 @@ function configureWebview(webview: vscode.Webview, context: vscode.ExtensionCont
 }
 
 function ensureScanners(context: vscode.ExtensionContext) {
-  if (!panel && !sidebarView) return;
+  if (closed || (!panel && !sidebarView)) return;
   if (!child) {
     startScanner(context);
   }
@@ -148,7 +188,7 @@ function ensureScanners(context: vscode.ExtensionContext) {
 }
 
 function stopScannersIfIdle() {
-  if (panel || sidebarView) return;
+  if (!closed && (panel || sidebarView)) return;
   killChild();
   docker?.dispose();
   docker = undefined;
@@ -239,6 +279,7 @@ function startScanner(context: vscode.ExtensionContext) {
     try {
       const snapshot = JSON.parse(line);
       if (!validSnapshot(snapshot)) return;
+      observe(snapshot, latestScanner?.type === "snapshot" ? latestScanner.data : undefined);
       publishScanner({ type: "snapshot", data: snapshot });
     } catch {
       console.error("[harbour] invalid scanner JSON");
@@ -264,21 +305,13 @@ function validPid(pid: unknown): pid is number {
   return typeof pid === "number" && Number.isInteger(pid) && pid > 0 && pid <= 0x7fffffff;
 }
 
-function validSnapshot(value: unknown): value is { conns: SocketOwner[] } {
-  if (!value || typeof value !== "object") return false;
-  const frame = value as Record<string, unknown>;
-  return Number.isFinite(frame.ts) && Number.isFinite(frame.scan_ms)
-    && typeof frame.listening_only === "boolean" && Array.isArray(frame.conns)
-    && frame.conns.every((row) => row && typeof row === "object"
-      && Number.isInteger(row.port) && row.port >= 0 && row.port <= 65535
-      && (row.pid === null || (Number.isInteger(row.pid) && row.pid >= 0 && row.pid <= 0xffffffff))
-      && typeof row.ipv6 === "boolean"
-      && ["proto", "state", "process", "user", "local", "remote", "service"].every((k) => typeof row[k] === "string")
-      && ["project", "project_root", "framework"].every((k) => row[k] == null || typeof row[k] === "string"));
-}
-
 function publishScanner(message: ScannerMessage) {
   latestScanner = message;
+  if (pendingKill) {
+    const { pid, owner } = pendingKill;
+    const current = ownerFor(pid);
+    if (current?.process !== owner.process || current.user !== owner.user) pendingKill = undefined;
+  }
   postToWebviews(message);
 }
 
@@ -296,7 +329,28 @@ function postToWebviews(message: unknown) {
 function handleWebviewMessage(msg: any, context: vscode.ExtensionContext, webview: vscode.Webview) {
   if (!msg || typeof msg !== "object") return;
   if (webview !== panel?.webview && webview !== sidebarView?.webview) return;
+  if (msg.type === "syncControls") {
+    sendControls(webview, (webview === panel?.webview ? panel.visible : sidebarView?.visible) ?? false);
+    return;
+  }
+  if (msg.type === "reopen") {
+    reopen();
+    ensureScanners(context);
+    return;
+  }
+  if (closed) return;
   switch (msg.type) {
+    case "mute":
+      if (typeof msg.muted === "boolean") void setMuted(context, msg.muted);
+      break;
+    case "close":
+      closeHarbour();
+      break;
+    case "markForward":
+      if (latestScanner?.type === "snapshot" && setForwardMark(latestScanner.data, msg)) {
+        publishScanner(latestScanner);
+      }
+      break;
     case "ready":
       if (latestScanner) post(webview, latestScanner);
       if (latestDocker) post(webview, latestDocker);
@@ -310,14 +364,19 @@ function handleWebviewMessage(msg: any, context: vscode.ExtensionContext, webvie
   }
 }
 
-function ownerFor(pid: number): SocketOwner | undefined {
-  return latestScanner?.type === "snapshot" ? latestScanner.data.conns.find((row) => row.pid === pid) : undefined;
+function ownerFor(pid: number): SocketRow | undefined {
+  if (latestScanner?.type !== "snapshot") return;
+  // A single process may own many forwards, including a shared editor session.
+  const rows = latestScanner.data.conns;
+  if (rows.some(row => row.pid === pid && row.forward)) return;
+  return rows.find(row => row.pid === pid);
 }
 
 function killPid(pid: number) {
-  const scanner = child;
   const owner = ownerFor(pid);
-  if (!scanner || !owner) return;
+  if (!child || !owner || pendingKill) return;
+  const request = { pid, owner };
+  pendingKill = request;
   vscode.window
     .showWarningMessage(
       `Send SIGTERM to PID ${pid}?`,
@@ -326,9 +385,10 @@ function killPid(pid: number) {
       "Cancel"
     )
     .then((choice) => {
+      const valid = pendingKill === request;
+      if (valid) pendingKill = undefined;
       if (choice !== "Kill") return;
-      const current = ownerFor(pid);
-      if (child !== scanner || current?.process !== owner.process || current.user !== owner.user) {
+      if (!valid) {
         vscode.window.showInformationMessage(`PID ${pid} changed since confirmation opened. Refresh and try again.`);
         return;
       }
@@ -347,6 +407,7 @@ function killChild() {
   const previous = child;
   child = undefined;
   latestScanner = undefined;
+  pendingKill = undefined;
   try {
     previous?.kill("SIGTERM");
   } catch {

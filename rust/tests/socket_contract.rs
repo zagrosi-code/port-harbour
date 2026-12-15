@@ -48,3 +48,32 @@ fn once_preserves_socket_and_owner_fields() {
         assert_eq!(pid.as_u64(), Some(u64::from(process::id())));
     }
 }
+
+#[test]
+fn count_clients_in_both_scan_modes() {
+    use std::net::TcpStream;
+    let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let address = listener.local_addr().unwrap();
+    let _client = TcpStream::connect(address).unwrap();
+    let _accepted = listener.accept().unwrap();
+    for all in [false, true] {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_portharbour"));
+        command.arg("--once");
+        if all {
+            command.arg("--all");
+        }
+        let out = command.output().unwrap();
+        assert!(out.status.success());
+        let frame: Value = serde_json::from_slice(&out.stdout).unwrap();
+        let listener = frame["conns"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| {
+                r["local"] == address.to_string() && r["state"] == "LISTEN" && r["proto"] == "TCP"
+            })
+            .unwrap();
+        assert_eq!(listener["clients"], 1, "all={all}");
+        assert!(listener.get("forward").is_none());
+    }
+}

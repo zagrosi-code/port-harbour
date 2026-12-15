@@ -1,7 +1,9 @@
 //! portharbour: retro pixel-art terminal port visualiser.
 
+mod activity;
 mod app;
 mod detect;
+mod forward;
 mod palette;
 mod scan;
 mod ui;
@@ -231,6 +233,10 @@ fn handle_kill_key(app: &mut App, k: KeyEvent) -> Result<()> {
     match k.code {
         KeyCode::Char('y') | KeyCode::Char('Y') | KeyCode::Enter => {
             if let Some(target) = app.confirm_kill.take() {
+                if app.owns_forward(target.pid) {
+                    app.set_toast(FORWARD_NOTICE.into());
+                    return Ok(());
+                }
                 let message = match terminate(&target) {
                     Ok(()) => format!("{TERMINATION_LABEL} → {} (PID {})", target.name, target.pid),
                     Err(error) => format!("kill failed: {error}"),
@@ -247,7 +253,17 @@ fn handle_kill_key(app: &mut App, k: KeyEvent) -> Result<()> {
     Ok(())
 }
 
+const FORWARD_NOTICE: &str = "Stop this forward in the tool that started it";
+
 fn prompt_kill(app: &mut App) {
+    if app
+        .selected_conn()
+        .and_then(|c| c.pid)
+        .is_some_and(|pid| app.owns_forward(pid))
+    {
+        app.set_toast(FORWARD_NOTICE.into());
+        return;
+    }
     let target = app.selected_conn().and_then(|c| {
         let pid = c.pid?;
         Some(KillTarget {

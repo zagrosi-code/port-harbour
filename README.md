@@ -11,15 +11,30 @@
 
 </div>
 
-Your listening sockets are fishing boats moored at the seawall. Your Docker containers light up windows in the red palazzo on the right. The cathedral keeps real time. The lighthouse rotates. The sun rises and sets with your system clock.
+Your dev servers get boats. Forwarded ports get long, double-deck yachts. Your Docker containers light up windows in the red palazzo on the right. The cathedral keeps real time. The lighthouse rotates. The sun rises and sets with your system clock.
 
 <div align="center">
 
-![Sidebar: every port lined up next to its boat](docs/screenshots/sidebar-sockets.png)
+![Port Harbour socket inspector](docs/screenshots/sidebar-sockets.png)
 
-<sub><i>Each LISTEN row is a boat at the seawall. Click one to inspect.</i></sub>
+<sub><i>Click a boat or select a socket to inspect its owner.</i></sub>
 
 </div>
+
+## Yacht Club
+
+Open the inspector with the arrow on the right and choose **Sockets → Forwards**. Look for a striped buoy beside an idle yacht. Connect a client and the crew casts off, the DJ starts and the deck lights come on. The harbour has room for six boats. Selecting a listener brings it into the scene.
+
+- **Connected** shows how many established TCP connections the scanner could match to that listener. **Idle** means none were observed in the latest scan. An open connection can be quiet and short connections can fall between scans. The details show when a client was last seen during this run.
+- **Unknown** means the scanner could not attribute a count. UDP has no TCP client count. A total of **?** means no count was available. **3+** means at least three clients were observed and some counts were unavailable. These indicators work with the default listener-only view.
+- The scanner recognises explicit SSH local forwards (`-L`), SOCKS listeners (`-D`) and common `kubectl port-forward` commands with a known local port. The arrow shows the declared target port when numeric. Forward metadata excludes destination hosts and command lines.
+- In a remote window, check which host runs the extension. Only sockets visible there can appear. The stable VS Code API does not list all Ports view tunnels. To track another visible one, choose **All**, select its TCP listener and click **Mark as forward**. Both views share the label until the listener disappears or the scanner stops. **Unmark forward** removes it immediately.
+
+To stop a forward, use the tool that created it, such as VS Code’s **Ports** view. Port Harbour protects processes with recognised or marked forwards from its kill action.
+
+**Mute** silences both harbour views in this VS Code window and remembers the preference. Hidden views stop playing and wait for another gesture. **Close** stops the harbour and its scanners, closes the editor tab and leaves an **Open Harbour** button in the Activity Bar view. Your services keep running. The Command Palette also offers **Port Harbour: Toggle Mute** and **Port Harbour: Close Harbour**.
+
+Thanks to [OrcaCl](https://github.com/zagrosi-code/port-harbour/discussions/1) for the yacht party idea.
 
 ## Which project owns this port?
 
@@ -27,7 +42,7 @@ Open **Sockets** to see the project and detected framework beside each listening
 
 The local scanner recognizes common launch patterns for Next.js, React, Vite, Angular, Express, Spring Boot, Django, Flask, PostgreSQL, MongoDB and Redis. It uses the listener’s process and nearby project files, so detection works on custom ports. When process details are unavailable, the socket still appears. A **port hint** such as Flask on 5000 is the conventional use of that port. Database daemons can be identified without assigning them to an application. Container port mappings remain available in the **Docker** tab.
 
-The terminal starts with sockets grouped by project root. Press **s** to switch the sort order or **/** to filter. A leading **~** marks a conventional port hint. The same detection is available in the scanner’s `--once` and `--stream` JSON as optional `framework`, `project` and `project_root` fields.
+The terminal starts with sockets grouped by project root. Filter for `forward`, `idle` or `connected`. A number beside LISTEN is the current client count. The scanner’s JSON adds optional `clients` and `forward` fields to TCP listeners, with `kind` and optional `target_port` on a forward. Press **s** to switch the sort order or **/** to filter. A leading **~** marks a conventional port hint. The same detection is available in the scanner’s `--once` and `--stream` JSON as optional `framework`, `project` and `project_root` fields.
 
 ## Install
 

@@ -1,6 +1,6 @@
 [package]
 name = "portharbour"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2021"
 rust-version = "1.88"
 description = "Port Harbour scanner + retro pixel-art terminal port visualiser. See which processes own which ports, live."
