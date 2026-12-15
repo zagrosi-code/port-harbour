@@ -2,6 +2,7 @@ import { type Conn, connKey } from "../types";
 import { darken, drawPixelText, PALETTE, PIXEL_W, ZONE } from "./palette";
 import { type Building } from "./skyline";
 import type { TimeOfDay } from "./palette";
+import { drawClubYacht, isForwardListener } from "./yacht";
 
 export interface ShipHit {
   key: string;
@@ -198,51 +199,75 @@ function waveAt(x: number, frame: number): number {
   );
 }
 
+const boatSlots = 6;
+const reducedMotion = typeof matchMedia === "function"
+  ? matchMedia("(prefers-reduced-motion: reduce)") : undefined;
+
+function chooseBoats(buildings: Building[], listeners: Conn[], selectedKey: string | null): Conn[] {
+  const boats: Conn[] = [];
+  const keys = new Set<string>();
+  function add(conn: Conn) {
+    const key = connKey(conn);
+    if (!keys.has(key)) {
+      keys.add(key);
+      boats.push(conn);
+    }
+  }
+
+  // A process can own several independent forwards. Ordinary ships still
+  // represent a process, in the skyline's original order.
+  for (const conn of listeners) {
+    if (isForwardListener(conn)) add(conn);
+    if (boats.length === boatSlots) break;
+  }
+  for (const building of buildings) {
+    if (boats.length === boatSlots) break;
+    const representative = building.ports.find(conn => !isForwardListener(conn));
+    if (representative) add(representative);
+  }
+  if (selectedKey && !keys.has(selectedKey)) {
+    const selected = listeners.find(conn => connKey(conn) === selectedKey);
+    if (selected) {
+      if (boats.length === boatSlots) boats.pop();
+      boats.push(selected);
+    }
+  }
+  return boats;
+}
+
 export function drawBoats(
   ctx: CanvasRenderingContext2D,
   buildings: Building[],
-  estab: Map<number, number>,
+  clients: ReadonlyMap<Conn, number>,
   selectedKey: string | null,
   frame: number,
-  timeOfDay: TimeOfDay
+  timeOfDay: TimeOfDay,
+  listeners = buildings.flatMap(b => b.ports)
 ): ShipHit[] {
-  const maxBoats = Math.min(6, buildings.length);
-  if (maxBoats === 0) return [];
-  const top = buildings.slice(0, maxBoats);
-  const rowYs = [ZONE.waterTop + 16, ZONE.waterTop + 38];
-  const usableX = PIXEL_W - 110;
-  const slotW = usableX / maxBoats;
-
-  // Precompute positions + draw wakes BEFORE hulls so wakes sit under boats.
-  const positions: { cx: number; cy: number; active: boolean }[] = [];
-  for (let i = 0; i < maxBoats; i++) {
-    const b = top[i];
-    const conn = b.ports[0];
-    if (!conn) continue;
-    const traffic = estab.get(conn.port) ?? 0;
-    const cx = Math.floor(8 + slotW * (i + 0.5));
-    const cy = rowYs[i % 2];
-    positions.push({ cx, cy, active: traffic > 0 });
-  }
+  const boats = chooseBoats(buildings, listeners, selectedKey);
+  if (boats.length === 0) return [];
+  const slotW = (PIXEL_W - 110) / boats.length;
+  const positions = boats.map((conn, i) => {
+    const yacht = isForwardListener(conn);
+    const traffic = clients.get(conn) ?? conn.clients ?? 0;
+    const tick = yacht && reducedMotion?.matches ? 0 : frame;
+    const phase = (tick + i * 47) * 0.01;
+    const drift = traffic > 0 ? (yacht ? 18 : 10) : (yacht ? 0 : 3);
+    const cx = Math.floor(8 + slotW * (i + 0.5) + Math.sin(phase) * drift);
+    const cy = ZONE.waterTop + (i % 2 === 0 ? 16 : 38);
+    return { conn, cx, cy, traffic, tick, phase, active: !yacht && traffic > 0 };
+  });
   drawBoatWakes(ctx, positions);
 
-  const hits: ShipHit[] = [];
-  for (let i = 0; i < maxBoats; i++) {
-    const b = top[i];
-    const conn = b.ports[0];
-    if (!conn) continue;
-    const traffic = estab.get(conn.port) ?? 0;
-    const shipW = Math.min(38, 28 + Math.min(traffic, 4) * 2);
-    // Slow x-drift around base slot. Active boats drift more.
-    const driftAmp = traffic > 0 ? 10 : 3;
-    const drift = Math.sin((frame + i * 47) * 0.01) * driftAmp;
-    const cx = Math.floor(8 + slotW * (i + 0.5) + drift);
-    const cy = rowYs[i % 2];
-    const anchored = traffic === 0;
-    const hit = drawFishingBoat(ctx, cx, cy, shipW, conn, selectedKey, frame, i, anchored, timeOfDay);
-    hits.push(hit);
-  }
-  return hits;
+  return positions.map(({ conn, cx, cy, traffic, tick, phase }, i) => {
+    if (isForwardListener(conn)) {
+      const cruising = traffic > 0;
+      const waterline = cy + (cruising ? 7 : 0) + Math.round(waveAt(cx, tick) * (cruising ? 0.5 : 0.15));
+      return drawClubYacht(ctx, cx, waterline, conn, selectedKey, tick, !cruising || Math.cos(phase) >= 0, timeOfDay);
+    }
+    const width = Math.min(38, 28 + Math.min(traffic, 4) * 2);
+    return drawFishingBoat(ctx, cx, cy, width, conn, selectedKey, frame, i, traffic === 0, timeOfDay);
+  });
 }
 
 type BoatType = "trawler" | "sailboat" | "yacht" | "tanker";

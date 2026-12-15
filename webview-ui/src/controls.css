@@ -1,0 +1,71 @@
+.harbour-controls {
+  display: flex;
+  grid-column: 1 / -1;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 6px;
+  background: #100828;
+  border-top: 1px solid #38235f;
+  color: #b1a6d1;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.scan-status {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.scan-status strong { color: #00f5ff; }
+.docker-status { margin-right: 8px; }
+.closed-harbour { display: grid; place-items: center; height: 100%; }
+
+.harbour-controls button, .closed-harbour button, .socket-filter button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 26px;
+  min-height: 26px;
+  padding: 3px 6px;
+  font: inherit;
+  background: transparent;
+  color: #e6e6f0;
+  border: 1px solid #645483;
+  cursor: pointer;
+}
+
+.harbour-controls button:hover, .closed-harbour button:hover, .socket-filter button:hover {
+  background: #2a1850;
+  border-color: #00f5ff;
+}
+
+.harbour-controls button[aria-pressed="true"] { color: #ffde3c; border-color: currentColor; }
+.socket-filter { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 12px; font-size: 11px; }
+.socket-filter button { flex: 1 0 auto; padding-inline: 2px; }
+.socket-filter button[aria-pressed="true"] { color: #00f5ff; border-color: currentColor; }
+
+button:focus-visible, input:focus-visible { outline: 2px solid #ffde3c; outline-offset: -2px; }
+button:disabled { cursor: default; opacity: .55; }
+::selection { color: #080418; background: #00f5ff; }
+input { caret-color: #00f5ff; }
+input::placeholder { color: #afa2cd; }
+* { scrollbar-color: #675191 #100828; scrollbar-width: thin; }
+
+@media (max-width: 680px) {
+  .docker-status { display: none; }
+  .harbour-controls { gap: 4px; padding-inline: 4px; }
+}
+@media (max-width: 245px) {
+  .scan-status { display: none; }
+  .harbour-controls { justify-content: space-between; flex-wrap: wrap; }
+  .socket-filter button { flex-basis: 40%; }
+}
+
+.zoom-controls { top: 8px; }
+@media (max-width: 450px) {
+  .zoom-controls { top: 54px; }
+}

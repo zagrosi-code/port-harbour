@@ -1,10 +1,12 @@
 //! Port + process scanning.
 
 use std::collections::{HashMap, HashSet};
-use std::net::IpAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::time::{Duration, Instant};
 
+use crate::activity::Clients;
 use crate::detect::{detect, Identity};
+use crate::forward::{self, Forward};
 use anyhow::Result;
 use netstat2::{get_sockets_info, AddressFamilyFlags, ProtocolFlags, ProtocolSocketInfo, TcpState};
 use serde::Serialize;
@@ -22,14 +24,12 @@ pub struct Conn {
     pub remote: String,
     pub service: &'static str,
     pub ipv6: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub clients: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub forward: Option<Forward>,
     #[serde(flatten)]
     pub identity: Identity,
-}
-
-impl Conn {
-    fn owner_port(&self) -> Option<(Pid, u16, &'static str)> {
-        Some((Pid::from_u32(self.pid?), self.port, self.proto))
-    }
 }
 
 // Re-read project files periodically so a rename or a changed manifest appears
@@ -40,6 +40,7 @@ struct CachedIdentity {
     start_time: u64,
     checked_at: Instant,
     identity: Identity,
+    forwards: Vec<forward::Rule>,
 }
 
 pub struct Scanner {
@@ -105,12 +106,7 @@ impl Scanner {
         (name, user)
     }
 
-    fn identify_listeners(&mut self, conns: &mut [Conn]) {
-        let ports: HashSet<_> = conns
-            .iter()
-            .filter(|conn| conn.state == "LISTEN")
-            .filter_map(Conn::owner_port)
-            .collect();
+    fn refresh_identities(&mut self, ports: &HashSet<(Pid, u16, &'static str)>) {
         let listeners: HashSet<_> = ports.iter().map(|&(pid, _, _)| pid).collect();
         let now = Instant::now();
         self.identities.retain(|pid, cached| {
@@ -134,30 +130,18 @@ impl Scanner {
                 .refresh_processes_specifics(ProcessesToUpdate::Some(&missing), true, kind);
             for pid in missing {
                 if let Some(process) = self.sys.process(pid) {
-                    let identity = detect(
-                        &process.name().to_string_lossy(),
-                        process.cmd(),
-                        process.cwd(),
-                    );
+                    let name = process.name().to_string_lossy();
+                    let identity = detect(&name, process.cmd(), process.cwd());
                     self.identities.insert(
                         pid,
                         CachedIdentity {
                             start_time: process.start_time(),
                             checked_at: now,
                             identity,
+                            forwards: forward::parse(&name, process.cmd()),
                         },
                     );
                 }
-            }
-        }
-        // Accepted TCP connections share the local listener's owner and port.
-        // An outbound connection from that same process generally does not.
-        for conn in conns {
-            let Some(key) = conn.owner_port().filter(|key| ports.contains(key)) else {
-                continue;
-            };
-            if let Some(cached) = self.identities.get(&key.0) {
-                conn.identity = cached.identity.clone();
             }
         }
     }
@@ -169,51 +153,71 @@ impl Scanner {
         let proto = ProtocolFlags::TCP | ProtocolFlags::UDP;
         let sockets = get_sockets_info(af, proto)?;
 
+        let owners: HashSet<_> = sockets
+            .iter()
+            .filter_map(|si| {
+                let pid = Pid::from_u32(*si.associated_pids.first()?);
+                match &si.protocol_socket_info {
+                    ProtocolSocketInfo::Tcp(t) if t.state == TcpState::Listen => {
+                        Some((pid, t.local_port, "TCP"))
+                    }
+                    ProtocolSocketInfo::Udp(u) => Some((pid, u.local_port, "UDP")),
+                    _ => None,
+                }
+            })
+            .collect();
+        self.refresh_identities(&owners);
+        let activity = Clients::from_sockets(&sockets);
         let mut out = Vec::with_capacity(sockets.len());
         let mut seen = HashSet::new();
 
         for si in sockets {
             let pid = si.associated_pids.first().copied();
 
-            let (proto, state, port, local, remote, ipv6) = match si.protocol_socket_info {
+            let ip = si.local_addr();
+            let port = si.local_port();
+            let (proto, state, remote) = match si.protocol_socket_info {
                 ProtocolSocketInfo::Tcp(t) => {
-                    let st: String = format!("{}", t.state);
                     if listening_only && t.state != TcpState::Listen {
                         continue;
                     }
-                    let ipv6 = matches!(t.local_addr, IpAddr::V6(_));
-                    let local = fmt_addr(t.local_addr, t.local_port);
                     let remote = if t.state == TcpState::Listen {
                         "*:*".into()
                     } else {
                         fmt_addr(t.remote_addr, t.remote_port)
                     };
-                    ("TCP", st, t.local_port, local, remote, ipv6)
+                    ("TCP", t.state.to_string(), remote)
                 }
-                ProtocolSocketInfo::Udp(u) => {
-                    let ipv6 = matches!(u.local_addr, IpAddr::V6(_));
-                    let local = fmt_addr(u.local_addr, u.local_port);
-                    (
-                        "UDP",
-                        "LISTEN".into(),
-                        u.local_port,
-                        local,
-                        "*:*".into(),
-                        ipv6,
-                    )
-                }
+                ProtocolSocketInfo::Udp(_) => ("UDP", "LISTEN".into(), "*:*".into()),
             };
+            let local = fmt_addr(ip, port);
 
             let (process, user) = match pid {
                 Some(p) => self.pid_info(p),
                 None => ("?".into(), "?".into()),
             };
 
-            let key = (port, proto, pid, local.clone(), remote.clone());
+            let ipv6 = ip.is_ipv6();
+            let key = (port, proto, pid, ipv6, local.clone(), remote.clone());
             if !seen.insert(key) {
                 continue;
             }
 
+            let owner = pid
+                .map(|n| (Pid::from_u32(n), port, proto))
+                .filter(|key| owners.contains(key))
+                .and_then(|(pid, _, _)| self.identities.get(&pid));
+            let tcp_listener = proto == "TCP" && state == "LISTEN";
+            let clients = if tcp_listener {
+                activity.get(SocketAddr::new(ip, port), &si.associated_pids)
+            } else {
+                None
+            };
+            let forward = if tcp_listener && si.associated_pids.len() == 1 {
+                owner.and_then(|o| forward::for_listener(&o.forwards, ip, port))
+            } else {
+                None
+            };
             out.push(Conn {
                 port,
                 proto,
@@ -225,10 +229,11 @@ impl Scanner {
                 remote,
                 service: well_known(port),
                 ipv6,
-                identity: Identity::default(),
+                clients,
+                forward,
+                identity: owner.map(|o| o.identity.clone()).unwrap_or_default(),
             });
         }
-        self.identify_listeners(&mut out);
         Ok(out)
     }
 }
