@@ -153,7 +153,7 @@ fn copy_pid(app: &mut App) {
 mod tests {
     use super::*;
     use crate::forward::undeclared;
-    use crate::scan::{sample::listener, Conn};
+    use crate::scan::sample::listener;
     use crate::terminate::{CONTAINER_NOTICE, FORWARD_NOTICE};
 
     #[test]
@@ -220,8 +220,9 @@ mod tests {
         let (pid, port) = (server.process.id(), server.port());
         app.tick();
 
-        let own = |c: &Conn| c.pid == Some(pid) && c.port == port;
-        app.filtered = vec![app.conns.iter().position(own).unwrap()];
+        let mut rows = app.conns.iter();
+        let row = rows.position(|c| c.pid == Some(pid) && c.port == port);
+        app.filtered = vec![row.unwrap()];
         for key in ['k', 'y'] {
             handle_key(&mut app, KeyCode::Char(key).into()).unwrap();
         }
