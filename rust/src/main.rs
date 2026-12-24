@@ -4,11 +4,14 @@ mod activity;
 mod app;
 mod cli;
 mod commands;
+mod desktop;
 mod detect;
 mod filter;
 mod forward;
 mod keys;
+mod pages;
 mod scan;
+mod scans;
 #[cfg(test)]
 #[path = "../tests/support/server.rs"]
 mod server;
@@ -16,6 +19,7 @@ mod snapshot;
 mod terminal;
 mod terminate;
 mod ui;
+mod units;
 
 use std::process::ExitCode;
 
