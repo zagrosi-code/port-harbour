@@ -295,6 +295,27 @@ test("a vessel chosen while the inspector covers the harbour is in view once it 
   assert.ok(left > 60 && right < 268, `from ${left} to ${right}`);
 });
 
+test("what a vessel says stays in view in a narrow harbour and in an enlarged one", async () => {
+  const conns = town(40);
+  const { canvas, resize, zoomIn, choose, move, draw, boxOf, inView } = await watch(conns);
+  for (const [width, height, steps] of [[270, 720, 0], [640, 360, 8]]) {
+    await resize(width, height);
+    for (let i = 0; i < steps; i++) await zoomIn();
+    for (const chosen of [conns[0], conns[20], conns[39]]) {
+      await choose(chosen);
+      for (const conn of conns.filter(inView)) {
+        const { left, right, bottom } = boxOf(conn);
+        const scale = canvas.clientWidth / 640;
+        await move((left + right) / 2, bottom - 4 * scale);
+        const [x, y, w, h] = draw().match(/= rgba\(36,26,16,0\.85\)\n.*fillRect\((.*)\)/)[1].split(",").map((n) => n * scale);
+        const [boxLeft, boxTop] = [parseFloat(canvas.style.left) + x, parseFloat(canvas.style.top) + y];
+        const what = `${conn.port} on a page of ${width} by ${height}, from ${boxLeft},${boxTop}`;
+        assert.ok(boxLeft >= 0 && boxLeft + w <= width && boxTop >= 0 && boxTop + h <= height, what);
+      }
+    }
+  }
+});
+
 test("choosing in the harbour itself does not move the picture", async () => {
   const conns = town(40);
   const { zoomIn, update, click, choose, chosen, draw, boxOf, offset } = await watch(conns);

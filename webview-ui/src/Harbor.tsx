@@ -16,7 +16,7 @@ import { type Building, buildSkyline } from "./harbor/skyline";
 import { drawScenicTooltip, drawTooltip } from "./harbor/tooltips";
 import { recordPortTraffic } from "./harbor/traffic";
 import type { ShipHit } from "./harbor/vessel";
-import { useView } from "./harbor/view";
+import { type Area, useView } from "./harbor/view";
 import { ZoomControls } from "./harbor/ZoomControls";
 import {
   clientTotal,
@@ -163,7 +163,7 @@ export function Harbor({
       jukeboxSeen,
       ...paintStillLayers(buildings, sky, tod, sceneSettings.theme)
     });
-    if (hover.current) drawHover(ctx, canvas, shipsRef.current, hover.current);
+    if (hover.current) drawHover(ctx, canvas, shipsRef.current, hover.current, view.seen());
   }, [
     buildings,
     listenConns,
@@ -209,14 +209,20 @@ export function Harbor({
 }
 
 /** Says what is under the mouse. Scenery found this way is a discovery. */
-function drawHover(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement, ships: ShipHit[], { x, y }: Point) {
+function drawHover(
+  ctx: CanvasRenderingContext2D,
+  canvas: HTMLCanvasElement,
+  ships: ShipHit[],
+  { x, y }: Point,
+  seen?: Area
+) {
   const { shipHit, scenic } = hitAt(ships, x, y);
   if (!shipHit && !scenic) return;
   ctx.save();
   ctx.scale(canvas.width / PIXEL_W, canvas.height / PIXEL_H);
-  if (shipHit) drawTooltip(ctx, x, y, shipHit.conn);
+  if (shipHit) drawTooltip(ctx, x, y, shipHit.conn, seen);
   else if (scenic) {
-    drawScenicTooltip(ctx, x, y, scenic);
+    drawScenicTooltip(ctx, x, y, scenic, seen);
     discover(scenic.key);
   }
   ctx.restore();

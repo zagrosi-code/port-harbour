@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { PIXEL_H, PIXEL_W } from "./palette";
 
 /** A part of the scene, at whatever size the scene is shown. */
-interface Area {
+export interface Area {
   x: number;
   y: number;
   w: number;
@@ -69,6 +69,16 @@ export function useView() {
     panX,
     panY,
     panTo,
+    /** The part of the scene that is in view now, in whole pixels. */
+    seen(): Area | undefined {
+      const canvas = canvasRef.current;
+      const wrapper = wrapperRef.current;
+      if (!canvas || !wrapper) return;
+      const scale = canvas.clientWidth / PIXEL_W;
+      const [x, w] = seenOf(PIXEL_W, scale, parseFloat(canvas.style.left), wrapper.clientWidth);
+      const [y, h] = seenOf(PIXEL_H, scale, parseFloat(canvas.style.top), wrapper.clientHeight);
+      return { x, y, w, h };
+    },
     /** Keeps a part of the scene in view, at any size, until the picture is moved by hand. */
     follow(find: (() => Area | undefined) | null) {
       followed.current = find;
@@ -88,6 +98,12 @@ export function useView() {
 function reveal(offset: number, start: number, size: number, wrapper: number) {
   const inView = offset + start >= 0 && offset + start + size <= wrapper;
   return inView ? offset : Math.round((wrapper - size) / 2 - start);
+}
+
+/** Where the visible part of a side of the scene starts, and how long it is. */
+function seenOf(side: number, scale: number, offset: number, wrapper: number) {
+  const start = Math.max(0, Math.ceil(-offset / scale));
+  return [start, Math.min(side, Math.floor((wrapper - offset) / scale)) - start];
 }
 
 /** Centres a picture with room to spare, and never moves the edge of a larger one into the wrapper. */

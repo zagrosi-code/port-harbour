@@ -1,6 +1,7 @@
 import { activityLabel, type Conn, forwardLabel } from "../types";
 import type { ScenicHit } from "./hits";
-import { PIXEL_W } from "./palette";
+import { PIXEL_H, PIXEL_W } from "./palette";
+import type { Area } from "./view";
 
 interface Look {
   background: string;
@@ -9,12 +10,14 @@ interface Look {
   mark?: string;
 }
 
+/** Draws a box beside the mouse, on the side where it is in view. */
 function drawBox(
   ctx: CanvasRenderingContext2D,
   px: number,
   py: number,
   lines: string[],
-  { background, border, indent, mark }: Look
+  { background, border, indent, mark }: Look,
+  seen: Area = { x: 0, y: 0, w: PIXEL_W, h: PIXEL_H }
 ) {
   ctx.font = "5px monospace";
   ctx.textBaseline = "top";
@@ -22,8 +25,8 @@ function drawBox(
   const h = lines.length * 7 + 6;
   let x = Math.floor(px) + 6;
   let y = Math.floor(py) - h - 4;
-  if (x + w > PIXEL_W - 2) x = Math.floor(px) - w - 6;
-  if (y < 2) y = Math.floor(py) + 8;
+  if (x + w > seen.x + seen.w - 2) x = Math.max(seen.x + 2, Math.floor(px) - w - 6);
+  if (y < seen.y + 2) y = Math.floor(py) + 8;
   ctx.fillStyle = background;
   ctx.fillRect(x, y, w, h);
   ctx.fillStyle = border;
@@ -45,18 +48,20 @@ export function drawScenicTooltip(
   ctx: CanvasRenderingContext2D,
   px: number,
   py: number,
-  hit: ScenicHit
+  hit: ScenicHit,
+  seen?: Area
 ) {
   drawBox(ctx, px, py, hit.lines, {
     background: "rgba(36,26,16,0.9)", border: "#e25c66", indent: 7, mark: "#ffde3c"
-  });
+  }, seen);
 }
 
 export function drawTooltip(
   ctx: CanvasRenderingContext2D,
   px: number,
   py: number,
-  conn: Conn
+  conn: Conn,
+  seen?: Area
 ) {
   const lines = [`port ${conn.port}${conn.framework ? "  " + conn.framework : ""}`];
   if (conn.forward) lines.push(forwardLabel(conn));
@@ -70,5 +75,5 @@ export function drawTooltip(
     `${conn.process}${conn.pid != null ? "  pid " + conn.pid : ""}`,
     conn.local
   );
-  drawBox(ctx, px, py, lines, { background: "rgba(36,26,16,0.85)", border: "#ffe9a8", indent: 4 });
+  drawBox(ctx, px, py, lines, { background: "rgba(36,26,16,0.85)", border: "#ffe9a8", indent: 4 }, seen);
 }
