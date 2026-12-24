@@ -192,3 +192,12 @@ fn pasted_text_goes_into_the_filter_and_presses_no_key() {
     assert!(app.filter_mode && app.filter == "3000");
     assert_eq!(app.matches, 1);
 }
+
+#[test]
+fn the_next_key_takes_a_notice_away() {
+    let mut app = App::new();
+    press(&mut app, 'o', KeyModifiers::NONE);
+    assert_eq!(app.toast_active(), Some("Nothing is selected"));
+    press(&mut app, 'j', KeyModifiers::NONE);
+    assert!(app.toast.is_none());
+}

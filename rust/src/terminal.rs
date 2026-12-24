@@ -88,19 +88,12 @@ fn event_loop<B: Backend>(
     scans: &mut Scans,
     mut next: impl FnMut(&B, Duration) -> io::Result<Option<Event>>,
 ) -> Result<()> {
-    let mut was_asked = false;
     while !app.should_quit {
         scans.step(app);
         if let Some(failure) = app.desktop.failure() {
             app.set_toast(failure);
         }
         terminal.draw(|f| ui::draw(f, app))?;
-        let is_asked = app.confirm_kill.is_some();
-        if is_asked && !was_asked {
-            // What was typed or pasted before the question was in view does not answer it.
-            while next(terminal.backend(), Duration::ZERO)?.is_some() {}
-        }
-        was_asked = is_asked;
 
         // Platform pollers accept a narrower timeout than the CLI interval.
         // Capping a single wait preserves the requested scan schedule.
@@ -110,7 +103,14 @@ fn event_loop<B: Backend>(
             .min(app.desktop.wait())
             .min(Duration::from_secs(86_400));
         match next(terminal.backend(), wait)? {
-            Some(Event::Key(k)) if k.kind == KeyEventKind::Press => handle_key(app, k)?,
+            Some(Event::Key(k)) if k.kind == KeyEventKind::Press => {
+                let was_asked = app.confirm_kill.is_some();
+                handle_key(app, k)?;
+                if app.confirm_kill.is_some() && !was_asked {
+                    // What came before the question is in view does not answer it.
+                    while next(terminal.backend(), Duration::ZERO)?.is_some() {}
+                }
+            }
             Some(Event::Paste(text)) => paste(app, &text),
             _ => {}
         }

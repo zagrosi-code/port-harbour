@@ -16,6 +16,8 @@ use table::action;
 pub use table::{Action, LineAction, KEYS};
 
 pub fn handle_key(app: &mut App, k: KeyEvent) -> Result<()> {
+    // Who goes on has read the notice, and it may cover what is needed now.
+    app.toast = None;
     // AltGr, which types a character, comes as Ctrl and Alt on Windows.
     let ctrl =
         k.modifiers.contains(KeyModifiers::CONTROL) && !k.modifiers.contains(KeyModifiers::ALT);
