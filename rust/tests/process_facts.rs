@@ -5,7 +5,8 @@ mod support;
 use std::net::{TcpListener, TcpStream, UdpSocket};
 
 use serde_json::Value;
-use support::{rows_on, scanner, turn, Server, BUSY, SERVE};
+use support::server::{turn, Server, BUSY, SERVE};
+use support::{rows_on, scanner};
 
 #[test]
 fn listeners_report_when_their_process_started_and_its_memory() {
@@ -99,7 +100,8 @@ mod successors {
 
     use serde_json::{json, Value};
 
-    use crate::support::{rows_on, turn, Program, Server, SERVE};
+    use crate::support::rows_on;
+    use crate::support::server::{turn, Program, Server, SERVE};
 
     struct Stream {
         scanner: Child,

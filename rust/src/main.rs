@@ -7,10 +7,11 @@ mod commands;
 mod detect;
 mod filter;
 mod forward;
-#[cfg(test)]
-mod holder;
 mod keys;
 mod scan;
+#[cfg(test)]
+#[path = "../tests/support/server.rs"]
+mod server;
 mod snapshot;
 mod terminal;
 mod terminate;

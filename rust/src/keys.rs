@@ -154,6 +154,7 @@ mod tests {
     use super::*;
     use crate::forward::undeclared;
     use crate::scan::sample::listener;
+    use crate::server::{turn, Server, BUSY, SERVE};
     use crate::terminate::{CONTAINER_NOTICE, FORWARD_NOTICE};
 
     #[test]
@@ -170,32 +171,48 @@ mod tests {
         assert!(app.confirm_kill.is_none() && app.toast.is_none());
     }
 
-    #[test]
-    fn what_serves_more_than_one_port_is_left_alone() {
-        let mut row = listener(9000, None, "", "");
-        row.pid = Some(std::process::id());
-        let [mut forward, mut engine] = [row.clone(), row.clone()];
-        forward.forward = undeclared("ssh", &[]);
-        engine.container_engine = Some("docker");
-        for (listener, notice) in [(forward, FORWARD_NOTICE), (engine, CONTAINER_NOTICE)] {
-            let mut app = App::new();
-            // The selected row is a connection of the same process.
-            app.conns = vec![row.clone(), listener];
-            app.filtered = vec![0];
-            handle_key(&mut app, KeyCode::Char('k').into()).unwrap();
-            assert!(app.confirm_kill.is_none());
-            assert_eq!(app.toast.take().unwrap().0, notice);
+    /// The first row of `app` belongs to `pid`, which only gets `notice`.
+    fn assert_left_alone(mut app: App, pid: u32, notice: &str) {
+        app.filtered = vec![0];
+        handle_key(&mut app, KeyCode::Char('k').into()).unwrap();
+        assert!(app.confirm_kill.is_none());
+        assert_eq!(app.toast.take().unwrap().0, notice);
 
-            // An older question gets the same answer.
-            app.confirm_kill = Some(KillTarget {
-                start_time: 1,
-                pid: std::process::id(),
-                name: "node".into(),
-                port: 9000,
-            });
-            handle_key(&mut app, KeyCode::Char('y').into()).unwrap();
-            assert_eq!(app.toast.unwrap().0, notice);
-        }
+        // An older question gets the same answer.
+        app.confirm_kill = Some(KillTarget {
+            start_time: 1,
+            pid,
+            name: "node".into(),
+            port: 9000,
+        });
+        handle_key(&mut app, KeyCode::Char('y').into()).unwrap();
+        assert_eq!(app.toast.unwrap().0, notice);
+    }
+
+    #[test]
+    fn a_forward_is_left_alone_on_every_row() {
+        let pid = std::process::id();
+        let mut connection = listener(9000, None, "", "");
+        connection.pid = Some(pid);
+        let mut forward = connection.clone();
+        forward.forward = undeclared("ssh", &[]);
+        let mut app = App::new();
+        app.conns = vec![connection, forward];
+        assert_left_alone(app, pid, FORWARD_NOTICE);
+    }
+
+    #[test]
+    fn an_engine_that_publishes_nothing_is_left_alone() {
+        let _turn = turn();
+        let mut engine = Server::start("com.docker.backend", 0, &[SERVE, BUSY]);
+        let pid = engine.pid();
+        let mut app = App::new();
+        app.listening_only = false;
+        app.tick();
+        app.conns
+            .retain(|c| c.pid == Some(pid) && c.state != "LISTEN");
+        assert_left_alone(app, pid, CONTAINER_NOTICE);
+        assert!(engine.is_running());
     }
 
     /// The process keeps its number and its start time, not its name.
@@ -206,22 +223,23 @@ mod tests {
         use std::os::unix::process::ExitStatusExt;
         use std::process::Command;
 
-        use crate::holder::Holder;
+        use crate::server::Program;
 
+        let _turn = turn();
+        let program = Program::named("memcached");
         let mut script = Command::new("sh");
         script
-            .args(["-c", r#"read go; exec "$0" "$@""#])
-            .arg(std::env::current_exe().unwrap());
-        let mut server = Holder::start(script);
+            .args(["-c", r#"read go; exec "$0" "$1""#])
+            .args([program.path.as_os_str(), SERVE.as_ref()]);
+        let mut server = Server::launch(program, script, 0);
         let mut app = App::new();
         app.tick();
-        let input = server.process.stdin.as_mut().unwrap();
-        input.write_all(b"\n").unwrap();
-        let (pid, port) = (server.process.id(), server.port());
+        writeln!(server.process.stdin.as_ref().unwrap()).unwrap();
+        server.wait_for_port();
         app.tick();
 
         let mut rows = app.conns.iter();
-        let row = rows.position(|c| c.pid == Some(pid) && c.port == port);
+        let row = rows.position(|c| c.pid == Some(server.pid()) && c.port == server.port);
         app.filtered = vec![row.unwrap()];
         for key in ['k', 'y'] {
             handle_key(&mut app, KeyCode::Char(key).into()).unwrap();

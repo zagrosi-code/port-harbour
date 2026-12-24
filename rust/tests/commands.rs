@@ -7,7 +7,8 @@ use std::process::{Child, Command, Output, Stdio};
 use std::time::Duration;
 
 use serde_json::{json, Value};
-use support::{rows_on, scanner, turn, Program, Server, SERVE};
+use support::server::{turn, Program, Server, SERVE};
+use support::{rows_on, scanner};
 
 const SECRET: &str = "token-3f9a71c2";
 

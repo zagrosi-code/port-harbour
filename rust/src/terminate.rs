@@ -3,8 +3,9 @@
 use std::fmt;
 
 use anyhow::{ensure, Context, Result};
-use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, Signal, System};
+use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, Signal, System, UpdateKind};
 
+use crate::detect::container_engine;
 use crate::scan::Conn;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -41,10 +42,21 @@ pub fn refusal(conns: &[Conn], pid: u32) -> Option<&'static str> {
     if owns_forward(conns, pid) {
         return Some(FORWARD_NOTICE);
     }
-    conns
-        .iter()
-        .any(|c| c.pid == Some(pid) && c.container_engine.is_some())
-        .then_some(CONTAINER_NOTICE)
+    // An engine that publishes nothing has no row that names it.
+    let system = observe(pid);
+    let process = system.process(Pid::from_u32(pid))?;
+    let name = process.name().to_string_lossy();
+    container_engine(&name, process.exe(), process.cmd()).map(|_| CONTAINER_NOTICE)
+}
+
+/// Reads one process as it is now.
+fn observe(pid: u32) -> System {
+    let mut system = System::new();
+    let kind = ProcessRefreshKind::new()
+        .with_exe(UpdateKind::Always)
+        .with_cmd(UpdateKind::Always);
+    system.refresh_processes_specifics(ProcessesToUpdate::Some(&[Pid::from_u32(pid)]), true, kind);
+    system
 }
 
 fn verify_target<'a>(target: &KillTarget, system: &'a System) -> Result<&'a sysinfo::Process> {
@@ -66,12 +78,7 @@ fn verify_target<'a>(target: &KillTarget, system: &'a System) -> Result<&'a sysi
 pub fn terminate(target: &KillTarget) -> Result<()> {
     // A confirmation can stay open across many scans. Verify against a fresh
     // process observation immediately before signalling the selected PID.
-    let mut current = System::new();
-    current.refresh_processes_specifics(
-        ProcessesToUpdate::Some(&[Pid::from_u32(target.pid)]),
-        true,
-        ProcessRefreshKind::new(),
-    );
+    let current = observe(target.pid);
     let process = verify_target(target, &current)?;
     let signal = if cfg!(windows) {
         Signal::Kill
@@ -93,12 +100,7 @@ mod tests {
     #[test]
     fn confirmation_requires_the_original_process_identity() {
         let pid = std::process::id();
-        let mut system = System::new();
-        system.refresh_processes_specifics(
-            ProcessesToUpdate::Some(&[Pid::from_u32(pid)]),
-            true,
-            ProcessRefreshKind::new(),
-        );
+        let system = observe(pid);
         let current = system.process(Pid::from_u32(pid)).unwrap();
         let mut target = KillTarget {
             pid,

@@ -211,11 +211,10 @@ fn agrees(answer: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use std::net::{TcpListener, UdpSocket};
-    use std::process::Command;
 
     use super::*;
-    use crate::holder::Holder;
     use crate::scan::sample::listener;
+    use crate::server::{turn, Server, SERVE};
 
     #[test]
     fn everyone_on_a_port_counts_as_an_owner() {
@@ -244,8 +243,9 @@ mod tests {
 
     #[test]
     fn a_port_that_changes_during_the_question_is_left_alone() {
-        let mut holder = Holder::start(Command::new(std::env::current_exe().unwrap()));
-        let port = holder.port();
+        let _turn = turn();
+        let mut server = Server::start("node", 0, &[SERVE]);
+        let port = server.port;
 
         let mut datagrams = None;
         let answer = stop(
@@ -257,15 +257,15 @@ mod tests {
         );
         let reason = answer.err().map(|refusal| refusal.reason);
         assert_eq!(reason, Some(Reason::SeveralOwners));
-        assert!(holder.process.try_wait().unwrap().is_none());
+        assert!(server.is_running());
         drop(datagrams);
 
         let mut next = None;
         let answer = stop(
             port,
             Some(|_: &KillTarget| {
-                holder.process.kill().unwrap();
-                holder.process.wait().unwrap();
+                server.process.kill().unwrap();
+                server.process.wait().unwrap();
                 next = Some(TcpListener::bind(("127.0.0.1", port)).unwrap());
                 Ok(())
             }),
