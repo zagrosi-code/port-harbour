@@ -287,23 +287,26 @@ fn kill_leaves_a_port_forward_to_its_own_tool() {
     let port = free_port();
     let forward = format!("{port}:80");
     let server = Server::start("kubectl", port, &["port-forward", SERVE, &forward]);
-    let row = rows_on(port, &scanner(&["list", "--json"]).stdout);
-    assert_eq!(
-        row[0]["forward"],
-        json!({"kind": "kubectl", "target_port": 80})
-    );
-
+    let declared = json!({"kind": "kubectl", "target_port": 80});
     // SSH also reads forwards from its configuration, and kubectl can leave the
     // choice of a port to the system.
     let ssh = Server::start("ssh", 0, &[SERVE]);
-    let kubectl = Server::start("kubectl", 0, &["port-forward", SERVE, ":80"]);
-    for mut server in [server, ssh, kubectl] {
+    let kubectl = Server::start("kubectl.1.29", 0, &["port-forward", SERVE, ":80"]);
+    let list = scanner(&["list", "--json"]).stdout;
+    for (mut server, forward) in [
+        (server, declared),
+        (ssh, json!({"kind": "ssh"})),
+        (kubectl, json!({"kind": "kubectl"})),
+    ] {
+        assert_eq!(rows_on(server.port, &list)[0]["forward"], forward);
         let (code, answer) = killed(server.port, &["--yes"]);
         assert_eq!((code, &answer["signalled"]), (Some(2), &json!(false)));
         assert_eq!(answer["reason"], "forward");
         assert!(server.is_running());
     }
     let mut proxy = Server::start("kubectl", 0, &["proxy", SERVE]);
+    let row = &rows_on(proxy.port, &scanner(&["--once"]).stdout)[0];
+    assert!(row.get("forward").is_none(), "{row}");
     assert_eq!(killed(proxy.port, &["--yes"]).0, Some(0));
     assert!(ends(&mut proxy));
 }

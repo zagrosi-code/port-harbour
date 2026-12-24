@@ -72,7 +72,7 @@ mod successors {
     use std::process::{Child, ChildStdout, Command, Stdio};
     use std::time::{SystemTime, UNIX_EPOCH};
 
-    use serde_json::Value;
+    use serde_json::{json, Value};
 
     use crate::support::{rows_on, turn, Program, Server, SERVE};
 
@@ -119,21 +119,26 @@ mod successors {
     fn a_running_scanner_sees_what_a_process_became() {
         let _turn = turn();
         let mut stream = Stream::start();
-        let program = Program::named("memcached");
-        let mut script = Command::new("sh");
-        script
-            .args(["-c", r#"read go; exec "$0" "$1""#])
-            .args([program.path.as_os_str(), SERVE.as_ref()]);
-        let mut server = Server::launch(program, script, 0);
-        stream.frame();
+        for (name, key, value) in [
+            ("memcached", "framework", json!("Memcached")),
+            ("ssh", "forward", json!({"kind": "ssh"})),
+        ] {
+            let program = Program::named(name);
+            let mut script = Command::new("sh");
+            script
+                .args(["-c", r#"read go; exec "$0" "$1""#])
+                .args([program.path.as_os_str(), SERVE.as_ref()]);
+            let mut server = Server::launch(program, script, 0);
+            stream.frame();
 
-        let mut input = server.process.stdin.as_ref().unwrap();
-        writeln!(input).unwrap();
-        server.wait_for_port();
-        let row = &rows_on(server.port, &stream.frame())[0];
-        assert_eq!(row["pid"], server.pid());
-        assert_eq!(row["process"], "memcached");
-        assert_eq!(row["framework"], "Memcached");
+            let mut input = server.process.stdin.as_ref().unwrap();
+            writeln!(input).unwrap();
+            server.wait_for_port();
+            let row = &rows_on(server.port, &stream.frame())[0];
+            assert_eq!(row["pid"], server.pid());
+            assert_eq!(row["process"], name);
+            assert_eq!(row[key], value, "{row}");
+        }
     }
 
     #[test]

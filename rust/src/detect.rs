@@ -96,10 +96,7 @@ impl<'a> Program<'a> {
 
     /// Whether this is `program`, also under a versioned name such as `python3.12`.
     fn runs(&self, program: &str) -> bool {
-        let version = |c: char| c.is_ascii_digit() || matches!(c, '.' | '-');
-        self.names
-            .iter()
-            .any(|name| name.trim_end_matches(version) == program)
+        self.names.iter().any(|name| unversioned(name) == program)
     }
 
     /// The first argument. Some servers write a title over it.
@@ -229,6 +226,11 @@ fn resolve(cwd: Option<&Path>, path: impl AsRef<Path>) -> Option<PathBuf> {
 pub fn plain(path: &str) -> String {
     let name = basename(path).to_ascii_lowercase();
     name.strip_suffix(".exe").unwrap_or(&name).to_owned()
+}
+
+/// A program's name without the version behind it, as in `python3.12`.
+pub fn unversioned(name: &str) -> &str {
+    name.trim_end_matches(|c: char| c.is_ascii_digit() || matches!(c, '.' | '-'))
 }
 
 fn basename(path: &str) -> &str {

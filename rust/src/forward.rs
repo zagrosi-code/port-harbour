@@ -5,7 +5,7 @@ use std::net::IpAddr;
 
 use serde::Serialize;
 
-use crate::detect::plain;
+use crate::detect::{plain, unversioned};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct Forward {
@@ -64,20 +64,25 @@ pub fn for_listener(rules: &[Rule], ip: IpAddr, port: u16) -> Option<Forward> {
     matches.all(|r| r.forward == first).then_some(first)
 }
 
-/// Whether every TCP listener of this program is a forward, also one that its
-/// arguments do not declare: SSH reads its configuration too, and `kubectl` can
+/// What to say of a listener that no rule explains. Every TCP listener of these
+/// programs is a forward, but SSH reads its configuration too, and `kubectl` can
 /// leave the choice of a port to the system.
-pub fn is_forwarder(name: &str, argv: &[OsString]) -> bool {
-    match plain(name).as_str() {
-        "ssh" => true,
-        "kubectl" => argv.iter().skip(1).any(|word| word == "port-forward"),
-        _ => false,
-    }
+pub fn undeclared(name: &str, argv: &[OsString]) -> Option<Forward> {
+    let kind = match unversioned(&plain(name)) {
+        "ssh" => "ssh",
+        "kubectl" if argv.iter().skip(1).any(|word| word == "port-forward") => "kubectl",
+        _ => return None,
+    };
+    Some(Forward {
+        kind,
+        target_port: None,
+    })
 }
 
 pub fn parse(name: &str, argv: &[OsString]) -> Vec<Rule> {
     let name = plain(name);
-    if !matches!(name.as_str(), "ssh" | "kubectl") || argv.len() > 256 {
+    let name = unversioned(&name);
+    if !matches!(name, "ssh" | "kubectl") || argv.len() > 256 {
         return Vec::new();
     }
     let Some(words): Option<Vec<_>> = argv
@@ -88,7 +93,7 @@ pub fn parse(name: &str, argv: &[OsString]) -> Vec<Rule> {
     else {
         return Vec::new();
     };
-    match name.as_str() {
+    match name {
         "ssh" => ssh(&words),
         _ => kubectl(&words),
     }
@@ -318,19 +323,30 @@ mod tests {
     }
 
     #[test]
-    fn a_forwarder_is_known_without_a_rule() {
-        for (command, expected) in [
-            ("ssh.exe -F work prod", true),
-            ("kubectl --context dev port-forward svc/web :80", true),
-            ("kubectl proxy", false),
-            ("sshd -D", false),
-            ("node port-forward", false),
+    fn a_forward_without_a_rule_still_has_a_kind() {
+        for (command, kind) in [
+            ("ssh.exe -F work prod", Some("ssh")),
+            (
+                "kubectl --context dev port-forward svc/web :80",
+                Some("kubectl"),
+            ),
+            ("kubectl.1.29 port-forward svc/web :80", Some("kubectl")),
+            ("kubectl proxy", None),
+            ("sshd -D", None),
+            ("node port-forward", None),
         ] {
             let argv: Vec<_> = command.split(' ').map(OsString::from).collect();
             let name = argv[0].to_str().unwrap();
-            assert_eq!(is_forwarder(name, &argv), expected, "{command}");
+            let expected = kind.map(|kind| Forward {
+                kind,
+                target_port: None,
+            });
+            assert_eq!(undeclared(name, &argv), expected, "{command}");
             assert!(parse(name, &argv).is_empty(), "{command}");
         }
+        let args = ["port-forward", "svc/web", "9000:80"];
+        let forward = probe("kubectl.1.29", &args, "127.0.0.1", 9000).unwrap();
+        assert_eq!(forward.target_port, Some(80));
     }
 
     #[test]

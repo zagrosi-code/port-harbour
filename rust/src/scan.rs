@@ -43,9 +43,6 @@ pub struct Conn {
     /// Every process that holds the socket. `pid` is the first of them.
     #[serde(skip)]
     pub owners: Vec<u32>,
-    /// Whether this is a forward, even if `forward` cannot tell which one.
-    #[serde(skip)]
-    pub forwarder: bool,
 }
 
 impl Conn {
@@ -86,7 +83,7 @@ struct CachedIdentity {
     memory: u64,
     identity: Identity,
     forwards: Vec<forward::Rule>,
-    forwarder: bool,
+    undeclared: Option<Forward>,
 }
 
 pub struct Scanner {
@@ -195,7 +192,7 @@ impl Scanner {
                             memory: process.memory(),
                             identity,
                             forwards: forward::parse(&name, process.cmd()),
-                            forwarder: forward::is_forwarder(&name, process.cmd()),
+                            undeclared: forward::undeclared(&name, process.cmd()),
                         },
                     );
                 }
@@ -307,11 +304,12 @@ impl Scanner {
             } else {
                 None
             };
-            let forward = if tcp_listener && si.associated_pids.len() == 1 {
-                owner.and_then(|o| forward::for_listener(&o.forwards, ip, port))
-            } else {
-                None
-            };
+            let forward = owner.filter(|_| tcp_listener).and_then(|o| {
+                let declared = forward::for_listener(&o.forwards, ip, port);
+                declared
+                    .filter(|_| si.associated_pids.len() == 1)
+                    .or(o.undeclared)
+            });
             // Connections on a listener's port have its owner too.
             let listener = owner.filter(|_| state == "LISTEN");
             out.push(Conn {
@@ -332,7 +330,6 @@ impl Scanner {
                 memory_bytes: listener.map(|o| o.memory).filter(|&size| size > 0),
                 identity: owner.map(|o| o.identity.clone()).unwrap_or_default(),
                 owners: si.associated_pids,
-                forwarder: tcp_listener && owner.is_some_and(|o| o.forwarder),
             });
         }
         Ok(out)
@@ -448,7 +445,6 @@ pub mod sample {
                 framework: (!framework.is_empty()).then_some(framework),
             },
             owners: Vec::new(),
-            forwarder: false,
         }
     }
 }
