@@ -118,7 +118,9 @@ test("no name in a CSV file can run as a formula, end its cell or begin a line",
     ["=1+1", `"'=1+1"`], ["+1", `"'+1"`], ["-1", `"'-1"`], ["@SUM(A1)", `"'@SUM(A1)"`], ["  =1", `"'  =1"`],
     ["\t=1", `"'\t=1"`], ["\rx", `"'\rx"`], ["\nx", `"'\nx"`], ["\uff1d1", `"'\uff1d1"`], ["\uff0b1", `"'\uff0b1"`],
     ["\uff0d1", `"'\uff0d1"`], ["\uff201", `"'\uff201"`], ['=HYPERLINK("http://x.invalid")', `"'=HYPERLINK(""http://x.invalid"")"`],
-    ["a=b", '"a=b"'], ["shop-web", '"shop-web"']
+    ["a=b", '"a=b"'], ["shop-web", '"shop-web"'], ["a;b", '"a;b"'],
+    // Where lists are separated by semicolons, each of them begins a new cell, also within quotes.
+    ["x;=1+1;", `"x;'=1+1;"`], ["x; -1;\uff1d2", `"x;' -1;'\uff1d2"`], ["x\n=1", `"x\n'=1"`]
   ]) assert.equal(csvCell(name), expected);
 });
 

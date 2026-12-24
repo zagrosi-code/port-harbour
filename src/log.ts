@@ -112,9 +112,13 @@ export function logFile(log: readonly Change[], format: "csv" | "json") {
   return lines.map((line) => `${line.map(csvCell).join(",")}\r\n`).join("");
 }
 
-/** A spreadsheet runs text that begins like a formula, also in full-width characters. The apostrophe makes it plain. */
+/**
+ * Where a spreadsheet would run text as a formula, also in full-width characters. Many countries separate lists by
+ * semicolons, and there the rest of a cell after one is a cell of its own, whatever the quotes say.
+ */
+const FORMULA = /(?<=^|[;\r\n])(?=\s*[=+\-@\uFF1D\uFF0B\uFF0D\uFF20])|^(?=[\t\r\n])/g;
+
+/** The apostrophe makes a formula plain text. */
 export function csvCell(value?: string | number | boolean) {
-  if (typeof value !== "string") return String(value ?? "");
-  const isFormula = /^\s*[=+\-@\uFF1D\uFF0B\uFF0D\uFF20]|^[\t\r\n]/.test(value);
-  return `"${isFormula ? "'" : ""}${value.replaceAll('"', '""')}"`;
+  return typeof value === "string" ? `"${value.replace(FORMULA, "'").replaceAll('"', '""')}"` : String(value ?? "");
 }
