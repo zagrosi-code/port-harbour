@@ -1,6 +1,6 @@
 // What the host sends about Docker, and what may be done with a container. The views read the same.
 import { mayServePages, pageUrl, reachableAddress } from "./addresses";
-import type { SocketRow } from "./listeners";
+import { groupRows, type SocketRow } from "./listeners";
 
 export interface DockerPortMap {
   host_ip: string;
@@ -113,38 +113,44 @@ export function mayBeContainer(row: SocketRow) {
   return row.state === "LISTEN" && (Boolean(row.container_engine) || row.pid === null);
 }
 
-/** The container that publishes the port of this row, if Docker lists one. `rows` are all of this scan. */
-export function containerAt(
-  row: SocketRow, rows: readonly SocketRow[], containers: readonly DockerContainer[]
-): Published | undefined {
-  if (!mayBeContainer(row)) return undefined;
-  const sharers = rows.filter((other) => other.port === row.port && other.proto === row.proto && mayBeContainer(other));
-  const candidates: (Published & { fit: number })[] = [];
-  for (const container of containers) {
-    if (container.remote) continue;
-    for (const { host_ip, host_port, container_port, proto, count = 1 } of container.ports) {
-      if (host_port === null || proto !== row.proto) continue;
-      const nth = row.port - host_port;
-      if (nth < 0 || nth >= count) continue;
-      const fit = fitness(row, host_ip);
-      // Where another listener fits better, the port is published there, and this row is some other server.
-      if (!fit || sharers.some((other) => fitness(other, host_ip) > fit)) continue;
-      candidates.push({ container, port: container_port + nth, fit });
+/** The container behind each row, where Docker lists one at its port. `rows` are all of one scan. */
+export function containersAt(rows: readonly SocketRow[], containers: readonly DockerContainer[]) {
+  const found = new Map<SocketRow, Published>();
+  for (const sharers of groupRows(rows.filter(mayBeContainer), ({ proto, port }) => `${proto} ${port}`).values()) {
+    // Nothing tells which one of two engines the docker command talks to.
+    if (new Set(sharers.flatMap(({ container_engine }) => container_engine ?? [])).size > 1) continue;
+    const offers = offersAt(sharers[0], containers);
+    const alone = offers.every(({ container }) => container === offers[0].container);
+    for (const row of sharers) {
+      const [best] = offers
+        .map((offer) => ({ ...offer, fit: fitness(row, offer.host_ip, alone) }))
+        // Where another listener fits better, the port is published there, and nothing tells what this one is.
+        .filter(({ fit, host_ip }) => fit && sharers.every((other) => fitness(other, host_ip, alone) <= fit))
+        .sort((a, b) => b.fit - a.fit);
+      if (best) found.set(row, { container: best.container, port: best.port });
     }
   }
-  const [found] = candidates.sort((a, b) => b.fit - a.fit);
-  // At another address than Docker lists, any of several containers could be the one.
-  return found?.fit === 1 && candidates.some(({ container }) => container !== found.container) ? undefined : found;
+  return found;
 }
 
-/** How well a row fits an address that a container is published at: 3 is that address and 0 cannot be it. */
-function fitness(row: SocketRow, host_ip: string) {
+/** Every address at which a container of this machine publishes the port. */
+function offersAt({ proto, port }: SocketRow, containers: readonly DockerContainer[]) {
+  return containers.filter(({ remote }) => !remote).flatMap((container) => container.ports.flatMap((map) => {
+    const nth = map.host_port === null ? -1 : port - map.host_port;
+    if (map.proto !== proto || nth < 0 || nth >= (map.count ?? 1)) return [];
+    return { container, port: map.container_port + nth, host_ip: map.host_ip };
+  }));
+}
+
+/** How well a row fits an address that Docker lists: 4 is that very address, and 0 cannot be it. */
+function fitness(row: SocketRow, host_ip: string, alone: boolean) {
   const sameHost = plainHost(row.local.slice(0, row.local.lastIndexOf(":"))) === plainHost(host_ip);
-  if (sameHost && host_ip.includes(":") === row.ipv6) return 3;
+  if (sameHost && host_ip.includes(":") === row.ipv6) return 4;
   // One IPv6 socket can serve both kinds while Docker lists only IPv4, as Docker Desktop does for WSL.
-  if (sameHost && row.ipv6) return 2;
-  // An engine may listen at another address than it was asked to.
-  return row.container_engine ? 1 : 0;
+  const servesBoth = sameHost && row.ipv6;
+  if (!row.container_engine) return servesBoth ? 1 : 0;
+  // An engine may listen at another address than it was asked to. Then any of several containers could be the one.
+  return servesBoth ? 3 : alone ? 2 : 0;
 }
 
 /** "*" for every address. Docker writes 0.0.0.0 and ::, where the scanner writes * and brackets. */

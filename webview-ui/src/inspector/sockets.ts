@@ -1,19 +1,10 @@
-import { containerAt, type Published } from "../../../src/docker";
+import type { Published } from "../../../src/docker";
+import { groupRows } from "../../../src/listeners";
 import { folderName } from "../../../src/rows";
-import { activityLabel, clientTotal, routeLabel, type Conn, type DockerContainer, type Snapshot } from "../types";
+import { activityLabel, clientTotal, routeLabel, type Conn, type Snapshot } from "../types";
 
 export const SCOPES = ["All", "Forwards", "Connected", "Idle"] as const;
 export type Scope = (typeof SCOPES)[number];
-
-/** The container behind each socket that has one. */
-export function findContainers(conns: Conn[], containers: DockerContainer[]) {
-  const published = new Map<Conn, Published>();
-  for (const conn of conns) {
-    const found = containerAt(conn, conns, containers);
-    if (found) published.set(conn, found);
-  }
-  return published;
-}
 
 export function filterSockets(conns: Conn[], published: Map<Conn, Published>, scope: Scope, query: string) {
   return conns.filter((c) => {
@@ -29,17 +20,9 @@ export function filterSockets(conns: Conn[], published: Map<Conn, Published>, sc
 }
 
 export function groupSockets(conns: Conn[]) {
-  const byRoot = new Map<string, Conn[]>();
-  const other: Conn[] = [];
-  for (const c of conns) {
-    if (c.project_root) {
-      const group = byRoot.get(c.project_root);
-      if (group) group.push(c);
-      else byRoot.set(c.project_root, [c]);
-    } else {
-      other.push(c);
-    }
-  }
+  const byRoot = groupRows(conns, ({ project_root }) => project_root || "");
+  const other = byRoot.get("");
+  byRoot.delete("");
   const countsByName = new Map<string, number>();
   const groups = Array.from(byRoot, ([root, sockets]) => {
     const name = folderName(root);
@@ -49,7 +32,7 @@ export function groupSockets(conns: Conn[]) {
   for (const group of groups) {
     if ((countsByName.get(group.name) ?? 0) > 1) group.name = group.root;
   }
-  if (other.length) {
+  if (other) {
     groups.push({ root: "", name: groups.length ? "Other sockets" : "", sockets: other });
   }
   return groups;

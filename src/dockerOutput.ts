@@ -79,7 +79,7 @@ export function plainText(value: unknown, longest = 200): string {
   return truncate(line, longest);
 }
 
-/** Only the result of a health check may follow a colon. Docker also puts commands there, which can hold passwords. */
+/** Only the result of a health check may follow a colon. Whatever else a Docker puts there could hold a password. */
 function eventAction(action: string) {
   return /^health_status: [a-z]+$/.test(action) ? action : plainText(action.split(":", 1)[0]);
 }

@@ -5,10 +5,12 @@ import { CONTAINER_ID, changes, container, dockerWith, flush, listener, makeView
 const OTHER_ID = "0ff5e71d".repeat(8);
 const ACTIONS = ["open", "logs", "start", "stop", "restart"];
 const yes = (_question, _options, word) => word;
+/** What the question before a stop adds. */
+const LOSS = " If it was started with --rm, Docker deletes it as soon as it stops.";
 
 /** An open sidebar over a Docker with these containers. `act` sends what the tab's buttons send. */
-async function moor(t, containers, { found, change, temporary, ...options } = {}) {
-  const host = openHost({ settings: { docker: true }, docker: dockerWith(containers, { found, change, temporary }), ...options });
+async function moor(t, containers, { found, change, ...options } = {}) {
+  const host = openHost({ settings: { docker: true }, docker: dockerWith(containers, { found, change }), ...options });
   t.after(host.deactivate);
   const view = makeView();
   host.sidebar.provider.resolveWebviewView(view);
@@ -39,38 +41,16 @@ test("stop and restart ask first and name the container, and a no leaves it alon
   const host = await moor(t, [container()]);
   await host.act("stop");
   await host.act("restart");
-  const detail = "Image shop/web:1, Compose project shop";
+  const detail = "Image shop/web:1, Compose project shop.";
   assert.deepEqual(host.prompts, [
-    ["Stop container shop-web-1?", { modal: true, detail }, "Stop"],
+    ["Stop container shop-web-1?", { modal: true, detail: detail + LOSS }, "Stop"],
     ["Restart container shop-web-1?", { modal: true, detail }, "Restart"]
   ]);
   assert.deepEqual([host.changes(), host.looks(), host.notices], [[], [], []]);
 
   const alone = await moor(t, [container({ project: "" })]);
-  await alone.act("stop");
-  assert.equal(alone.prompts[0][1].detail, "Image shop/web:1");
-});
-
-test("a stop says when Docker deletes the container with it, which a restart does not do", async (t) => {
-  const host = await moor(t, [container()], { temporary: true });
-  await host.act("stop");
-  await host.act("restart");
-  assert.deepEqual(host.prompts.map(([, { detail }]) => detail), [
-    "Image shop/web:1, Compose project shop. Docker deletes this container as soon as it stops.",
-    "Image shop/web:1, Compose project shop"
-  ]);
-  assert.deepEqual(host.dockerRuns.filter(([command]) => command === "inspect"),
-    [["inspect", "--type", "container", "--format", "{{.HostConfig.AutoRemove}}", CONTAINER_ID]]);
-});
-
-test("a Docker that cannot say whether it deletes the container is told of, and nothing is asked", async (t) => {
-  const answer = dockerWith([container()]);
-  const host = await moor(t, [], { confirm: yes, docker: (args) => {
-    if (args[0] === "inspect") throw Object.assign(new Error("Command failed"), { stderr: "Cannot connect" });
-    return answer(args);
-  } });
-  await host.act("stop");
-  assert.deepEqual([host.prompts, host.changes(), host.notices], [[], [], [["error", "Stop failed for shop-web-1: Cannot connect"]]]);
+  await alone.act("restart");
+  assert.equal(alone.prompts[0][1].detail, "Image shop/web:1.");
 });
 
 test("a container does only what its state allows, whatever a message asks", async (t) => {
@@ -236,7 +216,7 @@ test("what a container is called becomes neither a link nor an icon nor a second
   const host = await moor(t, [container({ name: hostile, image: hostile, project: hostile })], { confirm: yes });
   await host.act("stop");
   await host.act("logs");
-  assert.deepEqual(host.prompts, [[`Stop container ${clean}?`, { modal: true, detail: `Image ${clean}, Compose project ${clean}` }, "Stop"]]);
+  assert.deepEqual(host.prompts, [[`Stop container ${clean}?`, { modal: true, detail: `Image ${clean}, Compose project ${clean}.${LOSS}` }, "Stop"]]);
   assert.deepEqual([host.notices, host.progress], [[["status", `Stopped ${clean}`]], [`Stopping ${clean}`]]);
   assert.equal(host.terminals[0].options.name, `Logs: ${clean}`);
   assert.deepEqual(host.changes(), [["stop", CONTAINER_ID]]);
