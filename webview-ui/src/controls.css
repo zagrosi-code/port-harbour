@@ -23,7 +23,7 @@
 .docker-status { margin-right: 8px; }
 .closed-harbour { display: grid; place-items: center; height: 100%; }
 
-.harbour-controls button, .closed-harbour button, .socket-filter button {
+.harbour-controls button, .closed-harbour button, .socket-filter button, .row-actions button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -38,7 +38,7 @@
   cursor: pointer;
 }
 
-.harbour-controls button:hover, .closed-harbour button:hover, .socket-filter button:hover {
+.harbour-controls button:hover, .closed-harbour button:hover, .socket-filter button:hover, .row-actions button:hover {
   background: #2a1850;
   border-color: #00f5ff;
 }
@@ -47,8 +47,17 @@
 .socket-filter { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 12px; font-size: 11px; }
 .socket-filter button { flex: 1 0 auto; padding-inline: 2px; }
 .socket-filter button[aria-pressed="true"] { color: #00f5ff; border-color: currentColor; }
+.row-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr));
+  gap: 4px;
+  margin: 8px 0;
+  font-size: 11px;
+}
+.row-actions button { padding-inline: 2px; }
 
 button:focus-visible, input:focus-visible { outline: 2px solid #ffde3c; outline-offset: -2px; }
+.selected-socket:focus-visible { outline: 2px solid #ffde3c; outline-offset: 4px; }
 button:disabled { cursor: default; opacity: .55; }
 ::selection { color: #080418; background: #00f5ff; }
 input { caret-color: #00f5ff; }

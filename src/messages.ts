@@ -1,4 +1,7 @@
+import { runRowAction } from "./actions";
 import type { Harbour } from "./harbour";
+import { findRow } from "./listeners";
+import { rowActions } from "./rows";
 import type { HarbourView } from "./views";
 
 /** Answers one message from a mounted view. Its content is untrusted. */
@@ -32,8 +35,12 @@ export function handleWebviewMessage(harbour: Harbour, view: HarbourView, receiv
     case "restartScanner":
       harbour.scanner.start();
       break;
-    case "killPid":
-      void harbour.stopper.stop(message.pid);
+    case "rowAction": {
+      const { snapshot } = harbour.scanner;
+      const row = snapshot && findRow(snapshot, message);
+      const action = row && rowActions(row, snapshot.conns).find((offered) => offered === message.action);
+      if (action) void runRowAction(row, action, harbour.stopper);
       break;
+    }
   }
 }

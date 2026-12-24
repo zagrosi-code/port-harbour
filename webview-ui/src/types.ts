@@ -1,5 +1,7 @@
-import type { SocketRow as Conn, Snapshot } from "../../src/listeners";
+import { isListener, type RowRef, type SocketRow as Conn, type Snapshot } from "../../src/listeners";
+import type { RowAction } from "../../src/rows";
 export type { Conn, Snapshot };
+export { activityLabel, forwardLabel } from "../../src/rows";
 
 export interface DockerPortMap {
   host_ip: string;
@@ -56,11 +58,9 @@ export type HostMessage =
 export type WebviewMessage =
   | { type: "ready" | "syncControls" | "close" | "reopen" }
   | { type: "mute"; muted: boolean }
-  | { type: "markForward"; marked: boolean; local: string; ipv6: boolean; pid: number | null; process: string; user: string }
-  | { type: "restartScanner" }
-  | { type: "killPid"; pid: number }
-  | { type: "setAudio"; channel: AudioChannel; on: boolean }
-  | { type: "setVolume"; value: number };
+  | ({ type: "markForward"; marked: boolean } & RowRef)
+  | ({ type: "rowAction"; action: RowAction } & RowRef)
+  | { type: "restartScanner" };
 
 export type AudioChannel = "horn" | "birds" | "waves" | "music";
 
@@ -97,25 +97,13 @@ export function connKey(c: Conn): string {
   return `${c.proto}${c.ipv6 ? "6" : ""}:${c.local}->${c.remote}#${c.pid ?? "?"}`;
 }
 
-export function forwardLabel(c: Conn): string {
-  if (!c.forward) return "";
-  const label = { ssh: "SSH", socks: "SOCKS", kubectl: "kubectl", marked: "Marked" }[c.forward.kind];
-  return label + " forward" + (c.forward.target_port ? " → " + c.forward.target_port : "");
-}
-
-export function activityLabel(c: Conn): string {
-  if (c.proto !== "TCP" || c.state !== "LISTEN") return "";
-  if (c.clients === undefined) return "Unknown";
-  return c.clients ? `Connected · ${c.clients}` : "Idle";
-}
-
 // A partial snapshot can establish a lower bound, never an exact total.
 export function clientTotal(rows: Conn[]): string {
   let total = 0;
   let known = false;
   let unknown = false;
   for (const c of rows) {
-    if (c.proto !== "TCP" || c.state !== "LISTEN") continue;
+    if (!isListener(c)) continue;
     if (c.clients === undefined) unknown = true;
     else {
       known = true;

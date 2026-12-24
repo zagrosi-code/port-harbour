@@ -1,3 +1,4 @@
+import { folderName } from "../../../src/rows";
 import { activityLabel, clientTotal, forwardLabel, type Conn, type Snapshot } from "../types";
 
 export const SCOPES = ["All", "Forwards", "Connected", "Idle"] as const;
@@ -28,7 +29,7 @@ export function groupSockets(conns: Conn[]) {
   }
   const countsByName = new Map<string, number>();
   const groups = Array.from(byRoot, ([root, sockets]) => {
-    const name = root.split(/[\\/]/).filter(Boolean).pop() ?? root;
+    const name = folderName(root);
     countsByName.set(name, (countsByName.get(name) ?? 0) + 1);
     return { root, name, sockets };
   });

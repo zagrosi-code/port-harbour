@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { activityLabel, connKey, forwardLabel, type Conn, type Snapshot } from "../types";
 import { NEON, portColor } from "./colors";
 import { Section } from "./controls";
@@ -24,10 +25,27 @@ export function SocketsTab({
   const filtered = filterSockets(conns, scope, query);
   const groups = groupSockets(filtered);
   const selectedKey = selected && connKey(selected);
+  const filter = useRef<HTMLInputElement>(null);
+  const details = useRef<HTMLDivElement>(null);
+  const selectedRow = useRef<HTMLButtonElement>(null);
+
+  // The details open above a list that can be long. Focus moves there with them, and back to the row afterwards.
+  const select = (conn: Conn) => {
+    // Another selection scrolls to the top by itself. Choosing the same row again does not.
+    const preventScroll = connKey(conn) !== selectedKey;
+    flushSync(() => onSelect(conn));
+    details.current?.focus({ preventScroll });
+  };
+  const clear = () => {
+    const origin = selectedRow.current ?? filter.current;
+    flushSync(() => onSelect(null));
+    origin?.focus();
+  };
 
   return (
     <>
       <input
+        ref={filter}
         type="text"
         aria-label="Filter sockets"
         placeholder="Find port, project or forward…"
@@ -49,7 +67,11 @@ export function SocketsTab({
           <button key={name} aria-pressed={scope === name} onClick={() => { setScope(name); onSelect(null); }}>{name}</button>
         ))}
       </div>
-      {selected && <SelectedSocket conn={selected} conns={conns} onClear={() => onSelect(null)} />}
+      {selected && (
+        <div ref={details} className="selected-socket" role="group" aria-label={`Port ${selected.port}`} tabIndex={-1}>
+          <SelectedSocket conn={selected} conns={conns} onClear={clear} />
+        </div>
+      )}
       <Section title={`SOCKETS (${filtered.length})`} color={NEON.cyan}>
         {groups.map(({ root, name, sockets }) => (
           <div key={root} role="group" aria-label={name}>
@@ -63,7 +85,10 @@ export function SocketsTab({
             )}
             {sockets.map((c) => {
               const key = connKey(c);
-              return <SocketRow key={key} conn={c} selected={key === selectedKey} onSelect={onSelect} />;
+              const selected = key === selectedKey;
+              return (
+                <SocketRow key={key} conn={c} selected={selected} buttonRef={selected ? selectedRow : undefined} onSelect={select} />
+              );
             })}
           </div>
         ))}
@@ -77,15 +102,17 @@ export function SocketsTab({
   );
 }
 
-function SocketRow({ conn, selected, onSelect }: {
+function SocketRow({ conn, selected, buttonRef, onSelect }: {
   conn: Conn;
   selected: boolean;
+  buttonRef?: React.Ref<HTMLButtonElement>;
   onSelect: (c: Conn) => void;
 }) {
   const label = conn.framework || conn.process;
   const title = conn.project ? `${label} · ${conn.project}` : label;
   return (
     <button
+      ref={buttonRef}
       onClick={() => onSelect(conn)}
       aria-pressed={selected}
       style={{

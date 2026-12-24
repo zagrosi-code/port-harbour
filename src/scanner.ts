@@ -96,9 +96,9 @@ export class Scanner {
   }
 
   /** Marks belong to the latest frame, so publishing it again shows them in every view. */
-  mark(row: Parameters<typeof setForwardMark>[1]) {
+  mark(message: Record<string, unknown>) {
     const { latest } = this;
-    if (latest?.type === "snapshot" && setForwardMark(latest.data, row)) this.publish(latest);
+    if (latest?.type === "snapshot" && setForwardMark(latest.data, message)) this.publish(latest);
   }
 
   private publish(message: ScannerMessage) {

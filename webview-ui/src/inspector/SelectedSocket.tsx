@@ -1,3 +1,5 @@
+import { rowRef } from "../../../src/listeners";
+import { ACTION_LABELS, ownsForward, rowActions, type RowAction } from "../../../src/rows";
 import { activityLabel, forwardLabel, type Conn } from "../types";
 import { vscode } from "../vscode";
 import { NEON, portColor, stateColor } from "./colors";
@@ -8,11 +10,17 @@ export function SelectedSocket({ conn, conns, onClear }: {
   conns: Conn[];
   onClear: () => void;
 }) {
-  const sharedForward = conn.forward || (conn.pid != null &&
-    conns.some(c => c.pid === conn.pid && c.forward));
+  const actions = rowActions(conn, conns);
+  const harmless = actions.filter((action) => action !== "stop");
+  const sharedForward = conn.forward || (conn.pid != null && ownsForward(conn.pid, conns));
 
   return (
     <Section title="SELECTED" color={NEON.yellow}>
+      {harmless.length > 0 && (
+        <div className="row-actions">
+          {harmless.map((action) => <ActionButton key={action} conn={conn} action={action} />)}
+        </div>
+      )}
       <DetailRow label="port" value={String(conn.port)} color={portColor(conn.port)} />
       {conn.forward && <DetailRow label="route" value={forwardLabel(conn)} color={NEON.cyan} />}
       {activityLabel(conn) && (
@@ -41,27 +49,26 @@ export function SelectedSocket({ conn, conns, onClear }: {
         <button
           style={{ ...btnStyle(NEON.cyan), width: "100%", marginTop: 8 }}
           title="Label this listener until it disappears or the scanner stops"
-          onClick={() => vscode().postMessage({
-            type: "markForward", marked: !conn.marked, local: conn.local,
-            ipv6: conn.ipv6, pid: conn.pid, process: conn.process, user: conn.user
-          })}
+          onClick={() => vscode().postMessage({ type: "markForward", marked: !conn.marked, ...rowRef(conn) })}
         >
           {conn.marked ? "Unmark forward" : "Mark as forward"}
         </button>
       )}
       {sharedForward && <p style={{ color: NEON.dim }}>Stop forwarding in the original tool or VS Code’s Ports view.</p>}
       <div style={{ marginTop: 8, display: "flex", gap: 6 }}>
-        {!sharedForward && <button
-          disabled={conn.pid == null}
-          onClick={() => conn.pid != null && vscode().postMessage({ type: "killPid", pid: conn.pid })}
-          style={btnStyle(NEON.red)}
-        >
-          KILL PID
-        </button>}
+        {actions.includes("stop") && <ActionButton conn={conn} action="stop" style={btnStyle(NEON.red)} />}
         <button onClick={onClear} style={btnStyle(NEON.dim)}>
-          CLEAR
+          Clear
         </button>
       </div>
     </Section>
+  );
+}
+
+function ActionButton({ conn, action, style }: { conn: Conn; action: RowAction; style?: React.CSSProperties }) {
+  return (
+    <button style={style} onClick={() => vscode().postMessage({ type: "rowAction", action, ...rowRef(conn) })}>
+      {ACTION_LABELS[action]}
+    </button>
   );
 }

@@ -14,6 +14,7 @@ const socket = {
   local: "127.0.0.1:3010", remote: "*:*", service: "", ipv6: false
 };
 const snapshot = { ts: 42, listening_only: true, scan_ms: 1, conns: [socket] };
+const stopMessage = { ...socket, type: "rowAction", action: "stop" };
 const flush = () => new Promise((resolve) => setImmediate(resolve));
 
 // Exercise the public modules with the same CommonJS boundary as the VS Code host.
@@ -121,7 +122,7 @@ test("preserves flags, partial NDJSON, fanout, confirmation and last-view shutdo
   child.stdout.write(line.subarray(split));
   assert.deepEqual(panel.webview.messages, [{ type: "snapshot", data: snapshot }]);
   assert.deepEqual(sidebar.webview.messages, panel.webview.messages);
-  panel.webview.send({ type: "killPid", pid: 123 });
+  panel.webview.send(stopMessage);
   assert.deepEqual(prompts, [["Send SIGTERM to PID 123?", { modal: true }, "Kill", "Cancel"]]);
   panel.dispose();
   assert.equal(child.signal, undefined);
@@ -164,7 +165,7 @@ test("malformed snapshots and invalid PID messages are ignored", () => {
     children[0].stdout.write(JSON.stringify(data) + "\n");
   }
   assert.deepEqual(panel.webview.messages, [{ type: "snapshot", data: snapshot }]);
-  for (const pid of [null, 0, -1, 1.5, NaN, Infinity]) panel.webview.send({ type: "killPid", pid });
+  for (const pid of [null, 0, -1, 1.5, NaN, Infinity]) panel.webview.send({ ...stopMessage, pid });
   assert.deepEqual(prompts, []);
   panel.dispose();
 });
@@ -177,7 +178,7 @@ test("confirmation applies only to the owner still shown by the current scanner"
       children.at(-1).stdout.write(JSON.stringify({ ...snapshot, conns }) + "\n");
     }
     publish([socket]);
-    panel.webview.send({ type: "killPid", pid: socket.pid });
+    panel.webview.send(stopMessage);
     if (change === "owner changed") publish([{ ...socket, process: "other-process" }]);
     if (change === "listener closed") publish([]);
     if (change === "scanner replaced") {
@@ -197,7 +198,7 @@ test("a refused signal is reported, and a declined confirmation says nothing", a
   for (const [answer, expected] of [["Kill", ["Kill failed: EPERM"]], ["Cancel", []], [undefined, []]]) {
     const { children, panel, notices } = openExtension({ confirm: () => answer, kill: () => { throw new Error("EPERM"); } });
     children[0].stdout.write(JSON.stringify(snapshot) + "\n");
-    panel.webview.send({ type: "killPid", pid: socket.pid });
+    panel.webview.send(stopMessage);
     await flush();
     assert.deepEqual(notices, expected);
     panel.dispose();

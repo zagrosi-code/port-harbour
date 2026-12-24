@@ -1,26 +1,26 @@
 import * as vscode from "vscode";
 import type { Snapshot, SocketRow } from "./listeners";
+import { ownsForward } from "./rows";
 
 /** Stops a process after asking, and only while the scans still show the owner that was asked about. */
 export class ProcessStopper {
   // A modal can outlive several scans. Any observed gap invalidates consent.
-  private pending: { pid: number; owner: SocketRow } | undefined;
+  private pending: { owner: SocketRow } | undefined;
 
   constructor(private readonly latest: () => Snapshot | undefined) {}
 
   /** Call for every new frame, and when the scanner fails or stops. */
   recheck() {
     if (!this.pending) return;
-    const { pid, owner } = this.pending;
-    const current = ownerFor(this.latest(), pid);
+    const { owner } = this.pending;
+    const current = ownerFor(this.latest(), owner.pid);
     if (current?.process !== owner.process || current.user !== owner.user) this.pending = undefined;
   }
 
-  async stop(pid: unknown) {
-    if (!validPid(pid) || this.pending) return;
+  async stop({ pid }: SocketRow) {
     const owner = ownerFor(this.latest(), pid);
-    if (!owner) return;
-    const request = { pid, owner };
+    if (!pid || !owner || this.pending) return;
+    const request = { owner };
     this.pending = request;
     const choice = await vscode.window.showWarningMessage(
       `Send SIGTERM to PID ${pid}?`,
@@ -44,13 +44,8 @@ export class ProcessStopper {
   }
 }
 
-function validPid(pid: unknown): pid is number {
-  return typeof pid === "number" && Number.isInteger(pid) && pid > 0 && pid <= 0x7fffffff;
-}
-
-function ownerFor(snapshot: Snapshot | undefined, pid: number): SocketRow | undefined {
+function ownerFor(snapshot: Snapshot | undefined, pid: number | null): SocketRow | undefined {
   const rows = snapshot?.conns ?? [];
-  // A single process may own many forwards, including a shared editor session.
-  if (rows.some((row) => row.pid === pid && row.forward)) return;
+  if (!pid || ownsForward(pid, rows)) return;
   return rows.find((row) => row.pid === pid);
 }

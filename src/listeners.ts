@@ -48,7 +48,7 @@ export function validSnapshot(value: unknown): value is Snapshot {
         && (row.forward.target_port === undefined || (validPort(row.forward.target_port) && row.forward.target_port > 0)))));
 }
 
-function isListener(row: SocketRow) {
+export function isListener(row: SocketRow) {
   return row.proto === "TCP" && row.state === "LISTEN";
 }
 
@@ -67,16 +67,27 @@ export function observe(snapshot: Snapshot, previous?: Snapshot) {
   }
 }
 
-function identity(c: SocketRow) {
-  return JSON.stringify([c.ipv6, c.local, c.pid, c.process, c.user]);
+/** Which row is meant. A row whose owner changed is another row. */
+export type RowRef = Pick<SocketRow, "proto" | "ipv6" | "local" | "remote" | "pid" | "process" | "user">;
+
+export function rowRef({ proto, ipv6, local, remote, pid, process, user }: SocketRow): RowRef {
+  return { proto, ipv6, local, remote, pid, process, user };
 }
 
-export function setForwardMark(snapshot: Snapshot, msg: Partial<SocketRow> & { marked?: boolean }) {
-  if (typeof msg.marked !== "boolean") return false;
-  const row = snapshot.conns.find(c => isListener(c) && c.local === msg.local
-    && c.ipv6 === msg.ipv6 && c.pid === msg.pid && c.process === msg.process && c.user === msg.user);
-  if (!row || (row.forward && !row.marked)) return false;
-  if (msg.marked) {
+function identity(row: SocketRow) {
+  return JSON.stringify(rowRef(row));
+}
+
+/** Looks up the row a webview message points at. Everything else about it comes from the snapshot. */
+export function findRow(snapshot: Snapshot, message: Record<string, unknown>) {
+  return snapshot.conns.find((row) => Object.entries(rowRef(row)).every(([key, value]) => message[key] === value));
+}
+
+export function setForwardMark(snapshot: Snapshot, message: Record<string, unknown>) {
+  if (typeof message.marked !== "boolean") return false;
+  const row = findRow(snapshot, message);
+  if (!row || !isListener(row) || (row.forward && !row.marked)) return false;
+  if (message.marked) {
     row.marked = true;
     row.forward ??= { kind: "marked" };
   } else {
