@@ -405,7 +405,12 @@ export function drawWeather(
   void sky;
 }
 
-export function drawShootingStars(
+export function drawNightSky(ctx: CanvasRenderingContext2D, frame: number, tod: TimeOfDay) {
+  drawShootingStars(ctx, frame, tod);
+  drawAurora(ctx, frame, tod);
+}
+
+function drawShootingStars(
   ctx: CanvasRenderingContext2D,
   frame: number,
   tod: TimeOfDay
@@ -429,7 +434,7 @@ export function drawShootingStars(
   }
 }
 
-export function drawAurora(
+function drawAurora(
   ctx: CanvasRenderingContext2D,
   frame: number,
   tod: TimeOfDay

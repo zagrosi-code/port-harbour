@@ -1,4 +1,5 @@
-import type { ThemeKind } from "../types";
+import { clientTotal, type ThemeKind } from "../types";
+import { addScenicHit } from "./hits";
 import { bellTower, type Building } from "./skyline";
 import { darken, desat, lighten, PALETTE, strHash, THEMES, type SkyPalette } from "./palette";
 
@@ -431,5 +432,39 @@ function drawLaundry(ctx: CanvasRenderingContext2D, b: Building) {
     // Clothes-peg dot on rope
     ctx.fillStyle = "#241a10";
     ctx.fillRect(lx, ly, 1, 1);
+  }
+}
+
+/** Lets Mikaela's window and every building in the front row be pointed at. */
+export function addBuildingHits(front: Building[]) {
+  const cathedral = front.find((b) => b.isCathedralAnchor);
+  if (cathedral) {
+    const tower = bellTower(cathedral);
+    addScenicHit({
+      key: "princess",
+      x: tower.x + 1,
+      y: tower.top + 24,
+      w: 10,
+      h: 8,
+      label: "Mikaela",
+      lines: ["princess Mikaela", "of the tower", "waving hello"]
+    });
+  }
+  for (const b of front) {
+    const clients = clientTotal(b.ports);
+    addScenicHit({
+      key: `bldg:${b.process}`,
+      x: b.x,
+      y: b.topY,
+      w: b.width,
+      h: b.height,
+      label: b.process,
+      lines: [
+        b.process,
+        `${b.ports.length} listening port${b.ports.length === 1 ? "" : "s"}`,
+        clients === "1" ? "1 client" : `${clients} clients`,
+        `ports: ${b.ports.slice(0, 4).map((p) => p.port).join(" ")}${b.ports.length > 4 ? " …" : ""}`
+      ]
+    });
   }
 }
