@@ -30,9 +30,14 @@ export function SocketsTab({
   const selectedRow = useRef<HTMLButtonElement>(null);
 
   // React clears this ref just before it removes the details. A stopped process takes them away with the next
-  // scan, and focus inside them moves to the filter, unless the editor has it by then.
+  // scan, and focus inside them moves to the filter. While the editor or a question has the focus, that waits.
   const setDetails = useCallback((element: HTMLDivElement | null) => {
-    if (!element && document.hasFocus() && details.current?.contains(document.activeElement)) filter.current?.focus();
+    if (!element && details.current?.contains(document.activeElement)) {
+      if (document.hasFocus()) filter.current?.focus();
+      else window.addEventListener("focus", () => {
+        if (document.activeElement === document.body) filter.current?.focus({ preventScroll: true });
+      }, { once: true });
+    }
     details.current = element;
   }, []);
 
