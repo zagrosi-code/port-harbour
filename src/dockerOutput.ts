@@ -28,10 +28,13 @@ export function parseContainers(text: string): DockerContainer[] {
   });
 }
 
-/** Whether `docker` talks to another machine at this address. A socket or a pipe names no host, and 0.0.0.0 is here. */
+/**
+ * Whether `docker` talks to another machine at this address. A socket or a pipe names no host, and 0.0.0.0 is here.
+ * Nobody needs ssh to reach this machine: at 127.0.0.1 it leads to a virtual one.
+ */
 export function isElsewhere(endpoint: string) {
-  const [, host = ""] = /^\w+:\/\/(?:[^/@]*@)?(\[[^\]]*\]|[^/:\s]*)/.exec(endpoint) ?? [];
-  return !/^(?:|localhost|127\.[\d.]+|0\.0\.0\.0|\[::1?\])$/.test(host);
+  const [, scheme = "", host = ""] = /^(\w+):\/\/(?:[^/@]*@)?(\[[^\]]*\]|[^/:\s]*)/.exec(endpoint) ?? [];
+  return scheme === "ssh" || !/^(?:|localhost|127\.[\d.]+|0\.0\.0\.0|\[::1?\])$/.test(host);
 }
 
 export function parseImages(text: string): DockerImage[] {

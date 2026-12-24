@@ -179,7 +179,7 @@ test("a published port stops its container instead, found by the host and asked 
 
 test("a Docker on another machine names no port of this one and opens none here", async (t) => {
   for (const [endpoint, here] of [
-    ["ssh://dev@build.example", false], ["tcp://192.0.2.7:2376", false], ["http://localhost.example:2375", false], ["tcp://[2001:db8::7]:2375", false],
+    ["ssh://dev@build.example", false], ["ssh://vagrant@127.0.0.1:2222", false], ["tcp://192.0.2.7:2376", false], ["http://localhost.example:2375", false], ["tcp://[2001:db8::7]:2375", false],
     ["unix:///home/dev/.docker/desktop/docker.sock", true], ["npipe:////./pipe/dockerDesktopLinuxEngine", true],
     ["tcp://localhost:2375", true], ["tcp://127.0.0.1:2375", true], ["tcp://[::1]:2375", true], ["tcp://0.0.0.0:2375", true], ["tcp://[::]:2375", true]
   ]) {
