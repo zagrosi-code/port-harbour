@@ -39,10 +39,14 @@ export const printed = (containers) => containers.map((each) => JSON.stringify(e
 
 /**
  * Answers docker commands. `found` is what a look at one container finds, `change` answers start, stop and restart,
- * and `endpoint` is where Docker runs. A list can be a function, to answer differently over time.
+ * `endpoint` is where Docker runs, and `temporary` containers are deleted when they stop. A list can be a function, to
+ * answer differently over time.
  */
-export const dockerWith = (containers, { found = containers, change = () => "", endpoint = "unix:///var/run/docker.sock" } = {}) => (args) => {
+export const dockerWith = (containers, {
+  found = containers, change = () => "", endpoint = "unix:///var/run/docker.sock", temporary = false
+} = {}) => (args) => {
   if (args[0] === "images") return "";
+  if (args[0] === "inspect") return temporary + "\n";
   if (args[0] === "context") return endpoint + "\n";
   if (args[0] !== "ps") return change(args);
   const list = args.includes("--filter") ? found : containers;
@@ -50,7 +54,7 @@ export const dockerWith = (containers, { found = containers, change = () => "", 
 };
 
 /** The docker commands that did something and did not only look. */
-export const changes = (host) => host.dockerRuns.filter(([command]) => !["ps", "images", "context"].includes(command));
+export const changes = (host) => host.dockerRuns.filter(([command]) => !["ps", "images", "context", "inspect"].includes(command));
 
 export function makeView() {
   const messages = [];
