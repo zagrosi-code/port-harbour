@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { isUp } from "../../src/docker";
 import { AboutTab } from "./inspector/AboutTab";
 import { DockerTab } from "./inspector/DockerTab";
 import { SettingsTab } from "./inspector/SettingsTab";
 import { SocketsTab } from "./inspector/SocketsTab";
 import { NEON } from "./inspector/colors";
-import { isUp } from "./inspector/containers";
 import { deriveStats } from "./inspector/sockets";
 import { connKey } from "./types";
 import type {
