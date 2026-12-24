@@ -105,7 +105,7 @@ fn event_loop<B: Backend>(
         match next(terminal.backend(), wait)? {
             Some(Event::Key(k)) if k.kind == KeyEventKind::Press => {
                 let was_asked = app.confirm_kill.is_some();
-                handle_key(app, k)?;
+                handle_key(app, k);
                 if app.confirm_kill.is_some() && !was_asked {
                     // What came before the question is in view does not answer it.
                     while next(terminal.backend(), Duration::ZERO)?.is_some() {}

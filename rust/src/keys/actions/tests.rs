@@ -145,7 +145,7 @@ fn keys_open_the_page_and_the_folder() {
     app.desktop = with_opener(|_| Command::new("portharbour-has-no-such-program"));
     let folder = crate::app::plain_path(&std::env::temp_dir());
     for (key, sight) in [('o', "http://localhost:3000"), ('f', &folder)] {
-        handle_key(&mut app, KeyCode::Char(key).into()).unwrap();
+        handle_key(&mut app, KeyCode::Char(key).into());
         assert_eq!(app.toast.take().unwrap().0, format!("Opening {sight}"));
     }
 }

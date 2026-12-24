@@ -6,7 +6,6 @@ mod table;
 
 use std::time::Duration;
 
-use anyhow::Result;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use crate::app::{App, Part, Show};
@@ -15,7 +14,7 @@ pub use actions::is_offered;
 use table::action;
 pub use table::{Action, LineAction, KEYS};
 
-pub fn handle_key(app: &mut App, k: KeyEvent) -> Result<()> {
+pub fn handle_key(app: &mut App, k: KeyEvent) {
     // Who goes on has read the notice, and it may cover what is needed now.
     app.toast = None;
     // AltGr, which types a character, comes as Ctrl and Alt on Windows.
@@ -24,7 +23,7 @@ pub fn handle_key(app: &mut App, k: KeyEvent) -> Result<()> {
     if ctrl && matches!(k.code, KeyCode::Char('c' | 'C')) {
         app.confirm_kill = None;
         app.should_quit = true;
-        return Ok(());
+        return;
     }
     if app.confirm_kill.is_some() {
         stop::answer(app, k);
@@ -35,7 +34,6 @@ pub fn handle_key(app: &mut App, k: KeyEvent) -> Result<()> {
     } else if let Some(action) = action(k) {
         perform(app, action);
     }
-    Ok(())
 }
 
 /// Takes text that was pasted. Only the filter has a use for it.

@@ -14,14 +14,13 @@ fn shifted_k_navigates_up_without_prompting() {
     handle_key(
         &mut app,
         KeyEvent::new(KeyCode::Char('K'), KeyModifiers::SHIFT),
-    )
-    .unwrap();
+    );
     assert_eq!(app.selected_conn().unwrap().port, 3000);
     assert!(app.confirm_kill.is_none() && app.toast.is_none());
 }
 
 fn press(app: &mut App, code: char, modifiers: KeyModifiers) {
-    handle_key(app, KeyEvent::new(KeyCode::Char(code), modifiers)).unwrap();
+    handle_key(app, KeyEvent::new(KeyCode::Char(code), modifiers));
 }
 
 #[test]
@@ -133,7 +132,7 @@ fn help_scrolls_and_closes() {
         KeyCode::PageUp,
         KeyCode::Up,
     ] {
-        handle_key(&mut app, code.into()).unwrap();
+        handle_key(&mut app, code.into());
         offsets.push(app.help_offset);
     }
     assert_eq!(offsets, [1, 11, 10, 0, 0]);

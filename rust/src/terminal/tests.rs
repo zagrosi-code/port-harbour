@@ -165,9 +165,10 @@ fn a_page_that_does_not_open_is_told_even_while_paused() {
 fn a_key_from_before_the_question_is_no_answer() {
     let mut app = App::new();
     let mut c = listener(3000, None, "", "");
-    // No process has this number, so a failure of this test stops nothing.
-    c.pid = Some(u32::MAX - 1);
-    app.starts.insert(u32::MAX - 1, 1);
+    // No system gives a process this number, so a failure of this test stops nothing.
+    let nobody = i32::MAX as u32;
+    c.pid = Some(nobody);
+    app.starts.insert(nobody, 1);
     app.conns = vec![c];
     app.apply_filter_and_sort();
     (app.paused, app.scan_at) = (true, None);

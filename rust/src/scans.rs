@@ -178,7 +178,7 @@ mod tests {
         }
 
         fn press(&mut self, key: char) {
-            handle_key(&mut self.app, KeyCode::Char(key).into()).unwrap();
+            handle_key(&mut self.app, KeyCode::Char(key).into());
             self.scans.step(&mut self.app);
         }
 

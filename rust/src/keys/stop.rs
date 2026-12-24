@@ -83,7 +83,7 @@ mod tests {
     /// The first row of `app` belongs to `pid`, which only gets `notice`.
     fn assert_left_alone(mut app: App, pid: u32, notice: &str) {
         select_only(&mut app, 0);
-        handle_key(&mut app, KeyCode::Char('k').into()).unwrap();
+        handle_key(&mut app, KeyCode::Char('k').into());
         assert!(app.confirm_kill.is_none());
         assert_eq!(app.toast.take().unwrap().0, notice);
 
@@ -94,7 +94,7 @@ mod tests {
             name: "node".into(),
             port: 9000,
         });
-        handle_key(&mut app, KeyCode::Char('y').into()).unwrap();
+        handle_key(&mut app, KeyCode::Char('y').into());
         assert_eq!(app.toast.unwrap().0, notice);
     }
 
@@ -152,7 +152,7 @@ mod tests {
         let row = rows.position(|c| c.pid == Some(server.pid()) && c.port == server.port);
         select_only(&mut app, row.unwrap());
         for key in ['k', 'y'] {
-            handle_key(&mut app, KeyCode::Char(key).into()).unwrap();
+            handle_key(&mut app, KeyCode::Char(key).into());
         }
         let notice = app.toast.unwrap().0;
         assert!(notice.starts_with(TERMINATION_LABEL), "{notice}");
