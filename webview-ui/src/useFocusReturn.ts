@@ -16,9 +16,9 @@ export function useFocusReturn() {
       trail = [target, ...anchors.reverse()];
     };
     const isLost = () => document.activeElement === document.body;
-    // A click beside every control, as on the scene, takes the focus away for good. One on a scrollbar leaves it.
-    // On a touch screen the focus moves after `pointerup`.
-    const forget = () => { if (isLost()) trail = []; };
+    // A press beside every control, as on the scene, takes the focus away for good, and one on a scrollbar leaves it.
+    // The browser moves the focus only after this event. While VS Code has the keyboard, a press says nothing about it.
+    const forget = () => setTimeout(() => { if (document.hasFocus() && isLost()) trail = []; });
     const restore = (options?: FocusOptions) => {
       if (!trail.length || !isLost()) return;
       const heir = trail.find(({ isConnected }) => isConnected) ?? document.querySelector<HTMLElement>("[data-anchor]");
@@ -31,12 +31,12 @@ export function useFocusReturn() {
       if (trail.length && !trail[0].isConnected && document.hasFocus()) restore();
     });
     document.addEventListener("focusin", remember);
-    document.addEventListener("mouseup", forget);
+    document.addEventListener("mousedown", forget);
     window.addEventListener("focus", comeBack);
     removed.observe(document.body, { childList: true, subtree: true });
     return () => {
       document.removeEventListener("focusin", remember);
-      document.removeEventListener("mouseup", forget);
+      document.removeEventListener("mousedown", forget);
       window.removeEventListener("focus", comeBack);
       removed.disconnect();
     };
