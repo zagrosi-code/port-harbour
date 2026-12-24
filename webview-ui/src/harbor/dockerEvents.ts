@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import type { DockerEvent } from "../types";
 import { darken, PIXEL_H, PIXEL_W, ZONE } from "./palette";
 
@@ -9,7 +10,6 @@ const COURSES = {
   out: { startX: PIXEL_W - 100, endX: PIXEL_W + 30, hull: "#5a3a78" }
 };
 
-/** The latest event, as the view that heard of it shows it for a moment. */
 export interface DockerNotice {
   text: string;
   color: string;
@@ -18,19 +18,22 @@ export interface DockerNotice {
 
 let ships: { kind: keyof typeof COURSES; startT: number }[] = [];
 
-export function noticeOf({ action, name, image, id }: DockerEvent): DockerNotice {
-  return {
-    text: `${action.toUpperCase()} ${truncate(name || image || id, 36)}`,
-    color: actionColor(action),
-    expires: performance.now() + NOTICE_MS
-  };
-}
-
-/** Sends a ship when a container comes or goes. */
-export function sendDockerShip({ action }: DockerEvent) {
-  const startT = performance.now();
-  if (action === "start" || action === "create") ships.push({ kind: "in", startT });
-  else if (action === "die" || action === "stop" || action === "kill") ships.push({ kind: "out", startT });
+/** Sends a ship when a container comes or goes. Returns a notice of the latest event. */
+export function useDockerEvents(events: DockerEvent[]) {
+  const notice = useRef<DockerNotice | null>(null);
+  useEffect(() => {
+    if (!events[0]) return;
+    const { action, name, image, id } = events[0];
+    const now = performance.now();
+    notice.current = {
+      text: `${action.toUpperCase()} ${truncate(name || image || id, 36)}`,
+      color: actionColor(action),
+      expires: now + NOTICE_MS
+    };
+    if (action === "start" || action === "create") ships.push({ kind: "in", startT: now });
+    else if (action === "die" || action === "stop" || action === "kill") ships.push({ kind: "out", startT: now });
+  }, [events]);
+  return notice;
 }
 
 /** A new container sails in. A stopped one explodes at its berth and sails out. */

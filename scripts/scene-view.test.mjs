@@ -219,14 +219,15 @@ test("a Docker event is announced once, however often the view updates", async (
   assert.equal(later.match(/= #00f5ff/g).length, 1, "one ship brings the container");
 });
 
-test("a Docker notice goes with the view that showed it", async () => {
+test("a Docker notice goes with the view that showed it, while its ship sails on", async () => {
   const { visit } = openHarbour();
   const { update, frame, close } = await visit();
   await update({ recentEvents: [{ action: "start", name: "web", id: "c1" }] });
   assert.match(frame(), /START web/);
   await close();
-  const reopened = await visit();
-  assert.doesNotMatch(reopened.frame(), /START web/);
+  const again = (await visit()).frame();
+  assert.doesNotMatch(again, /START web/);
+  assert.match(again, /= #00f5ff/);
 });
 
 test("the jukebox shows at once whether it plays", async () => {

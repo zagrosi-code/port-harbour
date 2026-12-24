@@ -139,7 +139,7 @@ function drawCathedral(ctx: CanvasRenderingContext2D, b: Building) {
   ctx.fillRect(tx + 7, towerTop + 6, 3, 6);
   ctx.fillRect(tx + 3, towerTop + 5, 1, 1);
   ctx.fillRect(tx + 8, towerTop + 5, 1, 1);
-  // Bell, swung to one side when painted in the first 30s of an hour
+  // Two bells, which hang askew when painted in the first 30s of an hour
   const nowDate = new Date();
   if (nowDate.getMinutes() === 0 && nowDate.getSeconds() < 30) {
     const swing = Math.sin(performance.now() * 0.012) * 1.5;
