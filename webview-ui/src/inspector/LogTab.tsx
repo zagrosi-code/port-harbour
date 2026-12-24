@@ -26,9 +26,13 @@ export const LogTab = memo(function LogTab({ log, watches, visible, query, setQu
   const [scope, setScope] = useState<LogScope>("All");
   const [seen, setSeen] = useState(NOTHING);
   const list = useRef<HTMLDivElement>(null);
-  const { shown, waiting } = listed(filterLog(log, scope, query), visible ? seen : NOTHING);
-  const newest = log.reduce((latest, { id }) => Math.max(latest, id), NOTHING);
-  if (!waiting && seen < newest) setSeen(newest);
+  const { shown, waiting, seen: seenNow } = listed(filterLog(log, scope, query), seen, visible);
+  if (seenNow !== seen) setSeen(seenNow);
+  /** Whoever changes the filter asks for all that it finds. */
+  const afresh = <Value,>(change: (value: Value) => void) => (value: Value) => {
+    change(value);
+    setSeen(NOTHING);
+  };
   const showNew = () => {
     flushSync(() => setSeen(NOTHING));
     // The button above the list was in view, and so is the start of the list.
@@ -38,8 +42,8 @@ export const LogTab = memo(function LogTab({ log, watches, visible, query, setQu
   return (
     <>
       <WatchList watches={watches} />
-      <FilterInput label="Filter log" placeholder="Find port, project or program…" value={query} onChange={setQuery} />
-      <ScopeButtons label="Show entries" scopes={LOG_SCOPES} value={scope} onChange={setScope} />
+      <FilterInput label="Filter log" placeholder="Find port, project or program…" value={query} onChange={afresh(setQuery)} />
+      <ScopeButtons label="Show entries" scopes={LOG_SCOPES} value={scope} onChange={afresh(setScope)} />
       <Section title={`LOG (${shown.length})`} color={NEON.cyan}>
         <LogTools
           waiting={waiting}
@@ -131,7 +135,10 @@ function PortName({ port, name }: { port: number; name: Change["server"] }) {
 function EmptyLog() {
   return (
     <>
-      <p>No entries yet. A server that starts, stops, restarts or takes over a port appears here until this window closes.</p>
+      <p>
+        No entries yet. While Port Harbour is open or watches a port, servers that start, stop, restart or take over a port
+        appear here. Reloading or closing the window empties the log.
+      </p>
       <p>To be told about a port without looking, choose Watch port in its details.</p>
     </>
   );

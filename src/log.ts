@@ -54,6 +54,11 @@ function isRow({ kind, restarts = 0 }: Change) {
   return restarts > (kind === "stopped" ? 0 : 1);
 }
 
+/** When an entry got its place in the log. It keeps that while more restarts follow. */
+export function placedAt(entry: Change) {
+  return (isRow(entry) && entry.from) || entry.at;
+}
+
 /** What happened, for a line that has the time and the server already. */
 export function eventLabel(entry: Change) {
   const { kind, server, previous = {}, restarts = 0 } = entry;

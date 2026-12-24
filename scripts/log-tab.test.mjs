@@ -6,12 +6,13 @@ process.env.TZ = "Asia/Kolkata";
 
 const {
   createElement, renderToStaticMarkup, posted, text, find, buttons, labels,
-  HarbourControls, LogTab, LogTools, NOTHING_HEARD, Sidebar, WatchList, defaultSceneSettings, hear, listed, readAudioSettings
+  HarbourControls, LogTab, LogTools, NOTHING, NOTHING_HEARD, Sidebar, WatchList, defaultSceneSettings, filterLog, hear, listed, readAudioSettings
 } = loadWebview(`
+  export { filterLog } from "../../src/log";
   export { HarbourControls } from "./HarbourControls";
   export { Sidebar } from "./Sidebar";
   export { LogTab, LogTools, WatchList } from "./inspector/LogTab";
-  export { listed } from "./inspector/logEntries";
+  export { NOTHING, listed } from "./inspector/logEntries";
   export { readAudioSettings } from "./settings";
   export { NOTHING_HEARD, hear } from "./useLog";
   export { defaultSceneSettings } from "./types";
@@ -61,6 +62,20 @@ test("entries are listed by day, and a span that began on another one says so", 
   assert.doesNotMatch(draw([started(0, { kind: "restarted", restarts: 3, from: NOON - 30_000, up })]).text, /17:30–17:30/);
 });
 
+test("an entry that goes on past midnight stays among those of the day on which it began", () => {
+  const minute = 60_000;
+  const midnight = Date.UTC(2026, 5, 15, 18, 30);
+  const row = { restarts: 9, from: midnight - 10 * minute, at: midnight + 10 * minute, up };
+  const { entries, days } = draw([
+    started(3, { at: midnight + 5 * minute }), started(2, { at: midnight - 5 * minute }), started(1, { kind: "restarted", ...row }),
+    started(0, { kind: "stopped", ...row })
+  ]);
+  assert.deepEqual(days, ["Tuesday 16 June", "Monday 15 June"]);
+  assert.deepEqual(entries.map((entry) => entry.match(/shop (.*) (?:Started|Stopped|Restarted)/)[1]), [
+    "00:05", "23:55", "23:50–16 Jun 00:10", "23:50–16 Jun 00:10"
+  ]);
+});
+
 test("names are shown as text", () => {
   const { html } = draw([started(0, { server: { project: "<img src=x>", program: "<b>" } })], {
     watches: [{ port: 1, name: { program: "<script>" }, now: { is: "taken", by: { program: "<i>" } } }]
@@ -77,18 +92,53 @@ test("a filter narrows the list, and an empty one says why", () => {
   assert.match(none.text, /No matching entries/);
   const empty = draw([]);
   assert.match(empty.text, /No entries yet/);
+  assert.match(empty.text, /Reloading or closing the window empties/, "only the memory holds it");
   assert.match(empty.text, /Watch port/, "an empty log is the place to learn of the other way");
 });
 
-test("newer entries wait, only an empty list takes them at once, and changed ones stay in their place", () => {
-  const ids = ({ shown, waiting }) => [shown.map(({ id }) => id), waiting];
-  const log = [started(3), started(2), started(1)];
-  assert.deepEqual(ids(listed(log, 3)), [[3, 2, 1], 0]);
-  assert.deepEqual(ids(listed(log, 1)), [[1], 2]);
-  assert.deepEqual(ids(listed(log, -1)), [[3, 2, 1], 0]);
-  assert.deepEqual(ids(listed([], 3)), [[], 0]);
-  const amended = [started(3), { ...started(2), kind: "stopped" }, started(1)];
-  assert.deepEqual(listed(amended, 2).shown.map(({ kind }) => kind), ["stopped", "started"]);
+/** Somebody who looks at the list while the log grows. `look` gives the entries on the page, and how many wait. */
+function reader() {
+  let seen = NOTHING;
+  const look = (found, isRead = true) => {
+    const now = listed(found, seen, isRead);
+    seen = now.seen;
+    assert.equal(listed(found, seen, isRead).seen, seen, "drawing it again changes nothing");
+    return [now.shown.map(({ id }) => id), now.waiting];
+  };
+  return { look, ask: () => { seen = NOTHING; } };
+}
+
+test("what has not been shown waits until somebody asks for it, and only an empty list takes it at once", () => {
+  const { look, ask } = reader();
+  const log = [5, 4, 3, 2, 1].map((id) => started(id));
+  assert.deepEqual(look([]), [[], 0]);
+  assert.deepEqual(look(log.slice(3)), [[2, 1], 0]);
+  assert.deepEqual(look(log.slice(2)), [[2, 1], 1]);
+  assert.deepEqual(look(log.slice(1)), [[2, 1], 2]);
+  ask();
+  assert.deepEqual(look(log.slice(1)), [[4, 3, 2, 1], 0]);
+  assert.deepEqual(look(log), [[4, 3, 2, 1], 1]);
+  assert.deepEqual(look([]), [[], 0], "the log was cleared");
+  assert.deepEqual(look([started(6)]), [[6], 0]);
+});
+
+test("out of sight the list goes on, and stands still again as soon as somebody sees it", () => {
+  const { look } = reader();
+  const log = [4, 3, 2, 1].map((id) => started(id));
+  look(log.slice(3));
+  assert.deepEqual(look(log.slice(2), false), [[2, 1], 0]);
+  assert.deepEqual(look(log.slice(1), false), [[3, 2, 1], 0]);
+  assert.deepEqual(look(log.slice(1)), [[3, 2, 1], 0]);
+  assert.deepEqual(look(log), [[3, 2, 1], 1]);
+});
+
+test("an entry that is put right keeps its place, and one that a filter finds only then waits as well", () => {
+  const { look } = reader();
+  const log = [started(3, { kind: "stopped" }), started(2, { kind: "restarted" }), started(1, { kind: "restarted" })];
+  const restarted = (entries) => filterLog(entries, "Restarted", "");
+  assert.deepEqual(look(restarted(log.slice(1))), [[2, 1], 0]);
+  assert.deepEqual(look(restarted(log)), [[2, 1], 0]);
+  assert.deepEqual(look(restarted([started(3, { kind: "restarted" }), ...log.slice(1)])), [[2, 1], 1], "it was the newest, which the filter had left out");
 });
 
 test("the page keeps what the host says of the log and the watches, and whether it is in sight", () => {
