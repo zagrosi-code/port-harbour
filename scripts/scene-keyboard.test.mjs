@@ -408,6 +408,23 @@ test("a press on the picture that brings the page back finds it where it was", a
   assert.notDeepEqual(offset(), before, "without a press, what has the keyboard comes into view");
 });
 
+test("a view that moves while a scan still settles leaves one harbour behind, not two", async () => {
+  const conns = town(40);
+  const { clock, enter, key, draw, update, frame } = await open(conns);
+  await enter();
+  for (let i = 0; i < 4; i++) await key("+");
+  for (let i = 0; i < 9; i++) await key("ArrowRight", { shiftKey: true });
+  await draw();
+  await key("Home");
+  // On a busy computer React takes so long over a scan that a picture is due before it is done.
+  const slow = { ts: TS + 1000, get conns() { clock.now += 6; return conns; } };
+  const scanned = update({ snapshot: slow });
+  await new Promise(setImmediate);
+  frame();
+  await scanned;
+  await draw(3);
+});
+
 test("a harbour without any room, beside a sidebar as wide as the view, offers nothing to the keyboard", async () => {
   const { enter, resize, settle, draw, here, wrapper, canvas } = await open(town(12));
   await enter();

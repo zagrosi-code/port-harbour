@@ -37,8 +37,9 @@ export function useRenderLoop(canvasRef: RefObject<HTMLCanvasElement>, draw: Dra
       progress.current = { countedAt: last.countedAt, steps: 0, width, height };
     };
     const loop = () => {
-      if (!document.hidden) drawIfDue();
+      // Asked for first: drawing can move the view, and so let React end this loop for a new one.
       request = requestAnimationFrame(loop);
+      if (!document.hidden) drawIfDue();
     };
     request = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(request);
