@@ -1,5 +1,5 @@
 import type { ThemeKind } from "../types";
-import type { Building } from "./skyline";
+import { bellTower, type Building } from "./skyline";
 import { darken, desat, lighten, PALETTE, strHash, THEMES, type SkyPalette } from "./palette";
 
 export function drawBuilding(ctx: CanvasRenderingContext2D, b: Building, sky: SkyPalette, theme: ThemeKind) {
@@ -124,10 +124,7 @@ function drawRoof(ctx: CanvasRenderingContext2D, b: Building, theme: ThemeKind) 
 
 function drawCathedral(ctx: CanvasRenderingContext2D, b: Building) {
   // Big bell tower rising from this building's roof.
-  const tx = b.x + Math.floor(b.width / 2) - 6;
-  const towerBottom = b.topY - 4;
-  const towerH = 40;
-  const towerTop = towerBottom - towerH;
+  const { x: tx, top: towerTop, height: towerH } = bellTower(b);
   // Body
   ctx.fillStyle = PALETTE.towerWall;
   ctx.fillRect(tx, towerTop, 12, towerH);

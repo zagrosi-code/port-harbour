@@ -1,4 +1,4 @@
-import { clientTotal, connKey } from "../types";
+import { clientTotal } from "../types";
 import {
   darken,
   drawPixelText,
@@ -20,7 +20,11 @@ import {
 } from "../types";
 import { type Building } from "./skyline";
 import { drawBoats, type ShipHit } from "./boats";
+import { drawConstructionCranes } from "./cranes";
+import { drawDockerNotice, drawDockerShips, drawTicker } from "./dockerEvents";
 import { addScenicHit, clearScenicHits } from "./hits";
+import { drawPortMaster } from "./portMaster";
+import { drawHeatMap, drawNetworkGraph, drawSparklines } from "./traffic";
 import {
   drawAurora,
   drawClouds,
@@ -41,86 +45,6 @@ import {
   drawWaterAndReflection
 } from "./water";
 
-const portHistory = new Map<string, number[]>();
-
-const HISTORY_LEN = 30;
-
-const constructionEffects: { proc: string; startT: number }[] = [];
-
-export function markNewBuildings(buildings: Building[], previous: ReadonlySet<string> | null) {
-  const processes = new Set(buildings.filter((b) => !b.back).map((b) => b.process));
-  if (previous) {
-    for (const proc of processes) {
-      if (!previous.has(proc)) constructionEffects.push({ proc, startT: performance.now() });
-    }
-  }
-  return processes;
-}
-
-type MasterPhase =
-  | "idle"
-  | "to_door"
-  | "in_door"
-  | "from_door"
-  | "to_path"
-  | "throw"
-  | "kiss"
-  | "fainted"
-  | "rising"
-  | "returning";
-
-const portMaster: { phase: MasterPhase; phaseStart: number } = {
-  phase: "idle",
-  phaseStart: 0
-};
-
-export function triggerPortMasterRomance() {
-  if (portMaster.phase !== "idle") return;
-  portMaster.phase = "to_door";
-  portMaster.phaseStart = performance.now();
-}
-
-export function recordPortTraffic(counts: ReadonlyMap<Conn, number>) {
-  const seen = new Set<string>();
-  for (const [conn, count] of counts) {
-    const key = connKey(conn);
-    seen.add(key);
-    const samples = portHistory.get(key) ?? [];
-    samples.push(count);
-    if (samples.length > HISTORY_LEN) samples.shift();
-    portHistory.set(key, samples);
-  }
-  for (const key of portHistory.keys()) {
-    if (!seen.has(key)) portHistory.delete(key);
-  }
-}
-
-interface SailAnim {
-  id: string;
-  kind: "in" | "out";
-  startT: number;
-  duration: number;
-  startX: number;
-  endX: number;
-  y: number;
-  hull: string;
-  label: string;
-}
-
-const sailAnims: SailAnim[] = [];
-
-export function queueSailAnim(a: SailAnim) {
-  sailAnims.push(a);
-}
-
-export interface ActiveBubble {
-  text: string;
-  expires: number;
-  x: number;
-  y: number;
-  color: string;
-}
-
 interface SceneState {
   buildings: Building[];
   listenConns: Conn[];
@@ -129,7 +53,6 @@ interface SceneState {
   runningContainers: DockerContainer[];
   stoppedContainers: DockerContainer[];
   images: DockerImage[];
-  bubbles: ActiveBubble[];
   selectedKey: string | null;
   frame: number;
   sky: SkyPalette;
@@ -188,7 +111,7 @@ export function drawScene(
   drawImagesOnHorizon(ctx, s.images, s.frame);
 
   drawMessageInBottle(ctx, s.frame);
-  drawSailAnims(ctx);
+  drawDockerShips(ctx);
   const hits = drawBoats(ctx, front, s.clients, s.selectedKey, s.frame, s.tod, s.listenConns);
   drawWorkersOnSeawall(ctx, s.frame, front.length);
   drawDollyTheDog(ctx, s.frame);
@@ -222,9 +145,9 @@ export function drawScene(
   drawHolidayDecor(ctx, s.frame);
   drawWeather(ctx, s.frame, s.weather, s.sky);
   drawHeatShimmerOnPalazzo(ctx, s.runningContainers.length, s.frame);
-  drawHeatMap(ctx, s.heatMap, s.clients, s.buildings, s.frame);
-  drawNetworkGraph(ctx, s.networkGraph, hits, s.clients, s.frame);
-  drawSparklineAboveSelected(ctx, s.selectedKey, hits);
+  if (s.heatMap) drawHeatMap(ctx, s.clients, front, s.frame);
+  if (s.networkGraph) drawNetworkGraph(ctx, hits, s.clients, s.frame);
+  drawSparklines(ctx, s.selectedKey, hits);
   drawPirateFlagDay13(ctx, front);
   drawFireworksNYE(ctx, s.frame);
   if (s.boatSpotlight) drawSelectedSpotlight(ctx, s.selectedKey, hits);
@@ -232,7 +155,7 @@ export function drawScene(
   if (s.crtMode) drawCRTOverlay(ctx);
   drawMiniMap(ctx, s.buildings, hits, s.runningContainers.length);
   drawTicker(ctx, s.tickerEvents);
-  drawBubbles(ctx, s.bubbles);
+  drawDockerNotice(ctx);
   drawHud(ctx, s.listenConns.length, s.total, s.runningContainers.length);
 
   ctx.restore();
@@ -286,236 +209,6 @@ function drawPoleFlag(
     ctx.fillRect(sx, sy - 1, 2, 1);
     ctx.fillRect(sx - 1, sy, 4, 1);
     ctx.fillRect(sx, sy + 1, 2, 1);
-  }
-}
-
-function drawPortMaster(
-  ctx: CanvasRenderingContext2D,
-  front: Building[],
-  frame: number
-) {
-  const cathedral = front.find((b) => b.isCathedralAnchor);
-  if (!cathedral) return;
-  // Stop short of directly under cathedral so bouquet visibly arcs across.
-  const pathX = cathedral.x + Math.floor(cathedral.width / 2) + 40;
-  // Pick a building to enter (3rd front, not cathedral, not too far)
-  const doorBldg = front.find((b) => !b.isCathedralAnchor) ?? front[0];
-  const doorX = doorBldg.x + Math.floor(doorBldg.width / 2);
-  const postX = 90; // his usual post (near lighthouse area)
-  const y = ZONE.seawallTop;
-  const now = performance.now();
-  const t = now - portMaster.phaseStart;
-
-  const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
-  const advance = (next: MasterPhase) => {
-    portMaster.phase = next;
-    portMaster.phaseStart = now;
-  };
-
-  let x = postX;
-  let bouquet = false;
-  let fainted = false;
-  let facingRight = true;
-  let hidden = false;
-
-  switch (portMaster.phase) {
-    case "idle":
-      x = postX;
-      break;
-    case "to_door": {
-      const d = 2800;
-      const f = Math.min(1, t / d);
-      x = lerp(postX, doorX, f);
-      facingRight = doorX > postX;
-      if (f >= 1) advance("in_door");
-      break;
-    }
-    case "in_door":
-      x = doorX;
-      hidden = true;
-      if (t > 1400) advance("from_door");
-      break;
-    case "from_door":
-      x = doorX;
-      bouquet = true;
-      facingRight = pathX > doorX;
-      if (t > 600) advance("to_path");
-      break;
-    case "to_path": {
-      const d = 2800;
-      const f = Math.min(1, t / d);
-      x = lerp(doorX, pathX, f);
-      bouquet = true;
-      facingRight = pathX > doorX;
-      if (f >= 1) advance("throw");
-      break;
-    }
-    case "throw": {
-      x = pathX;
-      bouquet = false; // released
-      drawBouquetArc(ctx, pathX, y, cathedral, t);
-      if (t > 1400) advance("kiss");
-      break;
-    }
-    case "kiss":
-      x = pathX;
-      drawHeartFall(ctx, pathX, y, cathedral, t);
-      if (t > 2200) advance("fainted");
-      break;
-    case "fainted":
-      x = pathX;
-      fainted = true;
-      // Floating "♥" above fainted master
-      if ((frame >> 3) % 2 === 0) {
-        ctx.fillStyle = "#e25c66";
-        ctx.fillRect(x - 1, y - 8, 1, 1);
-        ctx.fillRect(x + 2, y - 8, 1, 1);
-        ctx.fillRect(x, y - 9, 3, 1);
-        ctx.fillRect(x, y - 7, 1, 1);
-        ctx.fillRect(x + 2, y - 7, 1, 1);
-        ctx.fillRect(x + 1, y - 6, 1, 1);
-      }
-      if (t > 2200) advance("rising");
-      break;
-    case "rising":
-      x = pathX;
-      // partial stand
-      fainted = t < 400;
-      if (t > 900) advance("returning");
-      break;
-    case "returning": {
-      const d = 3600;
-      const f = Math.min(1, t / d);
-      x = lerp(pathX, postX, f);
-      facingRight = postX > pathX;
-      if (f >= 1) advance("idle");
-      break;
-    }
-  }
-
-  if (!hidden) drawMasterSprite(ctx, Math.floor(x), y, frame, bouquet, fainted, facingRight);
-}
-
-function drawMasterSprite(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  frame: number,
-  bouquet: boolean,
-  fainted: boolean,
-  facingRight: boolean
-) {
-  if (fainted) {
-    // Lying down (horizontal)
-    ctx.fillStyle = "#1a3a78"; // coat
-    ctx.fillRect(x - 2, y - 1, 5, 1);
-    ctx.fillStyle = "#e2b692"; // skin (head)
-    ctx.fillRect(x + 3, y - 1, 1, 1);
-    // Hat fell off
-    ctx.fillStyle = "#3a2516";
-    ctx.fillRect(x - 1, y, 2, 1);
-    // Stars (dazed)
-    ctx.fillStyle = "#ffde3c";
-    ctx.fillRect(x, y - 4, 1, 1);
-    ctx.fillRect(x + 2, y - 5, 1, 1);
-    return;
-  }
-  const bob = Math.floor(frame / 5) % 2;
-  // Legs
-  ctx.fillStyle = "#241a10";
-  if (bob === 0) {
-    ctx.fillRect(x, y, 1, 1);
-    ctx.fillRect(x + 1, y - 1, 1, 1);
-  } else {
-    ctx.fillRect(x, y - 1, 1, 1);
-    ctx.fillRect(x + 1, y, 1, 1);
-  }
-  // Coat (navy blue, gold-trimmed = master uniform)
-  ctx.fillStyle = "#1a3a78";
-  ctx.fillRect(x, y - 5 - bob, 2, 3);
-  // Gold trim
-  ctx.fillStyle = "#ffde3c";
-  ctx.fillRect(x, y - 4 - bob, 1, 1);
-  ctx.fillRect(x + 1, y - 3 - bob, 1, 1);
-  // Head
-  ctx.fillStyle = "#e2b692";
-  ctx.fillRect(x, y - 7 - bob, 2, 2);
-  // Captain's hat (bicorne style)
-  ctx.fillStyle = "#1a1a3c";
-  ctx.fillRect(x - 1, y - 8 - bob, 4, 1);
-  ctx.fillStyle = "#ffde3c";
-  ctx.fillRect(x, y - 9 - bob, 2, 1);
-  // Bouquet held forward
-  if (bouquet) {
-    const bx = facingRight ? x + 2 : x - 2;
-    ctx.fillStyle = "#5fa371";
-    ctx.fillRect(bx, y - 4 - bob, 1, 2);
-    // Flowers
-    ctx.fillStyle = "#e25c66";
-    ctx.fillRect(bx - 1, y - 6 - bob, 1, 1);
-    ctx.fillRect(bx + 1, y - 6 - bob, 1, 1);
-    ctx.fillStyle = "#ffde3c";
-    ctx.fillRect(bx, y - 7 - bob, 1, 1);
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(bx + 1, y - 5 - bob, 1, 1);
-  }
-}
-
-function drawBouquetArc(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  cathedral: Building,
-  t: number
-) {
-  const targetX = cathedral.x + Math.floor(cathedral.width / 2);
-  const targetY = cathedral.topY - 4 - 40 + 25;
-  const T = 1400;
-  const k = Math.min(1, t / T);
-  const arcX = x + (targetX - x) * k;
-  const arcY = (y - 7) + (targetY - (y - 7)) * k - Math.sin(k * Math.PI) * 16;
-  // Spinning bouquet: rotate flower colors via phase
-  const spin = Math.floor(t / 60) % 4;
-  const ax = Math.floor(arcX);
-  const ay = Math.floor(arcY);
-  ctx.fillStyle = "#5fa371";
-  ctx.fillRect(ax, ay, 1, 2);
-  const colors = ["#e25c66", "#ffde3c", "#ffffff", "#b464ff"];
-  // Petals positioned by spin phase
-  const positions = [
-    [-1, -2], [1, -2], [0, -3], [-1, -1], [1, -1], [0, -4]
-  ];
-  for (let i = 0; i < positions.length; i++) {
-    const [dx, dy] = positions[(i + spin) % positions.length];
-    ctx.fillStyle = colors[(i + spin) % colors.length];
-    ctx.fillRect(ax + dx, ay + dy, 1, 1);
-  }
-}
-
-function drawHeartFall(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  cathedral: Building,
-  t: number
-) {
-  const startX = cathedral.x + Math.floor(cathedral.width / 2);
-  const startY = cathedral.topY - 4 - 40 + 28;
-  const T = 2200;
-  const k = Math.min(1, t / T);
-  const easeK = k * k;
-  const hx = startX + (x - startX) * easeK;
-  const hy = startY + (y - 8 - startY) * easeK + Math.sin(k * Math.PI * 2) * 2;
-  // Pixel heart
-  ctx.fillStyle = "#e25c66";
-  ctx.fillRect(Math.floor(hx) - 1, Math.floor(hy), 1, 1);
-  ctx.fillRect(Math.floor(hx) + 1, Math.floor(hy), 1, 1);
-  ctx.fillRect(Math.floor(hx), Math.floor(hy) + 1, 3, 1);
-  ctx.fillRect(Math.floor(hx) + 1, Math.floor(hy) + 2, 1, 1);
-  // Sparkle trail
-  if (k < 0.9) {
-    ctx.fillStyle = "rgba(255,222,60,0.6)";
-    ctx.fillRect(Math.floor(hx) + 2, Math.floor(hy) - 1, 1, 1);
   }
 }
 
@@ -741,62 +434,6 @@ function drawSeaSerpent(ctx: CanvasRenderingContext2D, frame: number) {
     label: "Sea serpent",
     lines: ["ancient leviathan", "rises from deep"]
   });
-}
-
-function drawConstructionCranes(ctx: CanvasRenderingContext2D, front: Building[]) {
-  const now = performance.now();
-  const DURATION = 8000;
-  for (let i = constructionEffects.length - 1; i >= 0; i--) {
-    if (now - constructionEffects[i].startT > DURATION) constructionEffects.splice(i, 1);
-  }
-  for (const eff of constructionEffects) {
-    const b = front.find((bb) => bb.process === eff.proc);
-    if (!b) continue;
-    const t = (now - eff.startT) / DURATION;
-    const fade = t > 0.85 ? (1 - (t - 0.85) / 0.15) : 1;
-    const cx = b.x + Math.floor(b.width / 2);
-    // Crane sits at seawall edge, towering up into sky
-    const baseY = ZONE.seawallTop;
-    const mastH = 36;
-    const armSwing = Math.sin(t * Math.PI * 4) * 6;
-    // Base footing
-    ctx.fillStyle = "#3a2516";
-    ctx.fillRect(cx - 2, baseY - 2, 5, 2);
-    // Mast (vertical, lattice pattern)
-    ctx.fillStyle = "#ffde3c";
-    ctx.fillRect(cx, baseY - mastH, 1, mastH);
-    ctx.fillRect(cx + 2, baseY - mastH, 1, mastH);
-    // Lattice X bars every 4px
-    ctx.fillStyle = "#a37a2e";
-    for (let y = baseY - mastH + 4; y < baseY - 2; y += 4) {
-      ctx.fillRect(cx, y, 3, 1);
-    }
-    // Counterweight at top
-    ctx.fillStyle = "#3a2516";
-    ctx.fillRect(cx - 1, baseY - mastH, 5, 2);
-    // Operator cab
-    ctx.fillStyle = "#ffde3c";
-    ctx.fillRect(cx - 2, baseY - mastH + 2, 7, 3);
-    ctx.fillStyle = PALETTE.window;
-    ctx.fillRect(cx, baseY - mastH + 3, 2, 1);
-    // Arm
-    ctx.fillStyle = "#ffde3c";
-    ctx.fillRect(cx + 2 + Math.round(armSwing), baseY - mastH + 6, 16, 1);
-    ctx.fillRect(cx + 2 + Math.round(armSwing), baseY - mastH + 7, 16, 1);
-    // Hook line + hook
-    ctx.fillStyle = "#241a10";
-    const hookX = cx + Math.round(armSwing) + 14;
-    const hookDrop = 10 + Math.floor((t * 60) % 10);
-    ctx.fillRect(hookX, baseY - mastH + 8, 1, hookDrop);
-    ctx.fillRect(hookX - 1, baseY - mastH + 8 + hookDrop, 3, 1);
-    // Flash label
-    if (fade > 0.4) {
-      ctx.font = "5px monospace";
-      ctx.fillStyle = `rgba(255,222,60,${fade.toFixed(2)})`;
-      ctx.textBaseline = "top";
-      ctx.fillText("NEW", cx - 8, baseY - mastH - 8);
-    }
-  }
 }
 
 function registerBuildingHits(front: Building[]) {
@@ -1781,96 +1418,6 @@ function drawChild(
   ctx.fillRect(x + 1, y - 1, 1, 1);
 }
 
-function drawHeatMap(
-  ctx: CanvasRenderingContext2D,
-  on: boolean,
-  estab: ReadonlyMap<Conn, number>,
-  buildings: Building[],
-  frame: number
-) {
-  if (!on) return;
-  const front = buildings.filter((b) => !b.back);
-  for (const b of front) {
-    const traffic = b.ports.reduce(
-      (acc, p) => acc + (estab.get(p) ?? 0),
-      0
-    );
-    if (traffic <= 0) continue;
-    const intensity = Math.min(1, traffic / 10);
-    const pulse = (Math.sin(frame * 0.1) + 1) / 2;
-    ctx.fillStyle = `rgba(255,64,96,${(intensity * (0.25 + pulse * 0.15)).toFixed(2)})`;
-    ctx.fillRect(b.x, b.topY, b.width, b.height);
-  }
-}
-
-function drawNetworkGraph(
-  ctx: CanvasRenderingContext2D,
-  on: boolean,
-  hits: ShipHit[],
-  estab: ReadonlyMap<Conn, number>,
-  frame: number
-) {
-  if (!on) return;
-  // Draw glowing lines between all boats with traffic. Pulse along line.
-  for (let i = 0; i < hits.length; i++) {
-    for (let j = i + 1; j < hits.length; j++) {
-      const a = hits[i];
-      const b = hits[j];
-      const ax = a.x + a.w / 2;
-      const ay = a.y + a.h / 2;
-      const bx = b.x + b.w / 2;
-      const by = b.y + b.h / 2;
-      const traffic =
-        (estab.get(a.conn) ?? 0) + (estab.get(b.conn) ?? 0);
-      const intensity = Math.min(1, 0.2 + traffic * 0.1);
-      ctx.strokeStyle = `rgba(0,245,255,${(0.35 * intensity).toFixed(2)})`;
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(ax, ay);
-      ctx.lineTo(bx, by);
-      ctx.stroke();
-      // Pulse dot moving along line
-      const t = ((frame + i * 7 + j * 11) % 90) / 90;
-      const px = ax + (bx - ax) * t;
-      const py = ay + (by - ay) * t;
-      ctx.fillStyle = "rgba(255,233,168,0.9)";
-      ctx.fillRect(Math.floor(px), Math.floor(py), 1, 1);
-    }
-  }
-}
-
-function drawSparklineAboveSelected(
-  ctx: CanvasRenderingContext2D,
-  selectedKey: string | null,
-  hits: ShipHit[]
-) {
-  // Sparkline above every active boat + bigger one for selected.
-  for (const hit of hits) {
-    const hist = portHistory.get(hit.key);
-    if (!hist || hist.length < 2) continue;
-    const max = Math.max(...hist);
-    if (max === 0) continue;
-    const isSelected = hit.key === selectedKey;
-    const w = isSelected ? 40 : Math.min(28, hit.w + 4);
-    const h = isSelected ? 8 : 4;
-    const sx = hit.x + Math.floor((hit.w - w) / 2);
-    const sy = hit.y - h - 2;
-    if (isSelected) {
-      ctx.fillStyle = "rgba(20,12,40,0.7)";
-      ctx.fillRect(sx, sy, w, h);
-    }
-    ctx.fillStyle = isSelected
-      ? "rgba(255,233,168,0.8)"
-      : "rgba(255,233,168,0.55)";
-    for (let i = 0; i < hist.length; i++) {
-      const x = sx + Math.floor((i / Math.max(1, hist.length - 1)) * (w - 1));
-      const val = hist[i] / max;
-      const yy = sy + h - 1 - Math.floor(val * (h - 2));
-      ctx.fillRect(x, yy, 1, 1);
-    }
-  }
-}
-
 function drawPirateFlagDay13(ctx: CanvasRenderingContext2D, front: Building[]) {
   const d = new Date();
   if (d.getDate() !== 13) return;
@@ -2205,89 +1752,6 @@ function drawVignette(ctx: CanvasRenderingContext2D) {
   ctx.fillRect(0, 0, PIXEL_W, PIXEL_H);
 }
 
-function drawSailAnims(ctx: CanvasRenderingContext2D) {
-  const now = performance.now();
-  for (let i = sailAnims.length - 1; i >= 0; i--) {
-    if (now > sailAnims[i].startT + sailAnims[i].duration) {
-      sailAnims.splice(i, 1);
-    }
-  }
-  for (const a of sailAnims) {
-    const t = Math.max(0, Math.min(1, (now - a.startT) / a.duration));
-    const x = a.startX + (a.endX - a.startX) * t;
-    const y = a.y + Math.sin(t * Math.PI * 4) * 0.6;
-    // For sail-out: explosion at start, then smoke trail receding
-    if (a.kind === "out" && t < 0.18) {
-      // Boom!
-      const ex = a.startX;
-      const ey = a.y;
-      const ringR = t * 30;
-      ctx.strokeStyle = `rgba(255,150,40,${(1 - t * 5).toFixed(2)})`;
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.arc(ex, ey, ringR, 0, Math.PI * 2);
-      ctx.stroke();
-      // Flame particles
-      for (let k = 0; k < 12; k++) {
-        const ang = (k / 12) * Math.PI * 2;
-        const r = 3 + t * 18;
-        ctx.fillStyle = k % 2 === 0 ? "#ff8c28" : "#ffde3c";
-        ctx.fillRect(Math.floor(ex + Math.cos(ang) * r), Math.floor(ey + Math.sin(ang) * r), 1, 1);
-      }
-      continue;
-    }
-    ctx.fillStyle = a.hull;
-    ctx.fillRect(Math.floor(x), Math.floor(y), 14, 3);
-    ctx.fillStyle = darken(a.hull, 0.3);
-    ctx.fillRect(Math.floor(x), Math.floor(y) + 2, 14, 1);
-    ctx.fillStyle = "#cfd4d4";
-    ctx.fillRect(Math.floor(x) + 4, Math.floor(y) - 2, 5, 2);
-    ctx.fillStyle = "#241a10";
-    ctx.fillRect(Math.floor(x) + 11, Math.floor(y) - 2, 1, 2);
-    ctx.fillStyle = "rgba(218,218,228,0.6)";
-    ctx.fillRect(Math.floor(x) + 11, Math.floor(y) - 4, 2, 1);
-    const dir = a.kind === "in" ? -1 : 1;
-    for (let k = 0; k < 5; k++) {
-      ctx.fillStyle = `rgba(255,255,255,${(0.4 - k * 0.07).toFixed(2)})`;
-      ctx.fillRect(Math.floor(x) + (dir > 0 ? 14 : -1) + dir * k * 3, Math.floor(y) + 1, 2, 1);
-    }
-    if (a.kind === "in" && t < 0.6) {
-      ctx.fillStyle = "#39ff14";
-      ctx.fillRect(Math.floor(x) + 6, Math.floor(y) - 6, 3, 2);
-    }
-  }
-}
-
-function drawTicker(ctx: CanvasRenderingContext2D, events: DockerEvent[]) {
-  if (events.length === 0) return;
-  // Build a single scrolling line across bottom of canvas.
-  const items = events
-    .slice(0, 12)
-    .map((e) => `${e.action} ${e.name || e.image || e.id.slice(0, 10)}`)
-    .join("  •  ");
-  ctx.font = "5px monospace";
-  ctx.textBaseline = "top";
-  const fullText = `  •  ${items}  •  `;
-  const tw = ctx.measureText(fullText).width;
-  const speedPxPerSec = 24;
-  const off = (performance.now() * 0.001 * speedPxPerSec) % tw;
-  const y = PIXEL_H - 9;
-  // BG strip
-  ctx.fillStyle = "rgba(20,12,40,0.85)";
-  ctx.fillRect(0, y - 1, PIXEL_W, 9);
-  ctx.fillStyle = "rgba(255,222,60,0.6)";
-  ctx.fillRect(0, y - 1, PIXEL_W, 1);
-  // Render text twice for seamless wrap
-  ctx.fillStyle = "#ffe9a8";
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(0, y - 1, PIXEL_W, 9);
-  ctx.clip();
-  ctx.fillText(fullText, -off, y + 1);
-  ctx.fillText(fullText, -off + tw, y + 1);
-  ctx.restore();
-}
-
 function drawWorkersOnSeawall(ctx: CanvasRenderingContext2D, frame: number, buildings: number) {
   const count = Math.min(6, Math.max(2, Math.floor(buildings / 3)));
   for (let i = 0; i < count; i++) {
@@ -2398,29 +1862,6 @@ function drawWorker(
   }
 }
 
-function drawBubbles(ctx: CanvasRenderingContext2D, bubbles: ActiveBubble[]) {
-  if (bubbles.length === 0) return;
-  const b = bubbles[bubbles.length - 1];
-  const ttl = Math.max(0, (b.expires - performance.now()) / 2400);
-  if (ttl <= 0) return;
-  const alpha = ttl < 0.2 ? ttl * 5 : ttl > 0.8 ? (1 - ttl) * 5 : 1;
-  ctx.font = "6px monospace";
-  ctx.textBaseline = "top";
-  const text = b.text;
-  const tw = Math.min(PIXEL_W - 220, ctx.measureText(text).width + 18);
-  const x = Math.floor((PIXEL_W - tw) / 2);
-  const y = 22;
-  ctx.fillStyle = `rgba(36,26,16,${(0.82 * alpha).toFixed(2)})`;
-  ctx.fillRect(x, y, tw, 11);
-  ctx.fillStyle = b.color;
-  ctx.fillRect(x, y, 3, 11);
-  ctx.fillStyle = `rgba(255,233,168,${(0.9 * alpha).toFixed(2)})`;
-  ctx.fillRect(x, y, tw, 1);
-  ctx.fillRect(x, y + 10, tw, 1);
-  ctx.fillStyle = `rgba(255,251,230,${alpha.toFixed(2)})`;
-  ctx.fillText(text, x + 7, y + 3);
-}
-
 function drawHud(
   ctx: CanvasRenderingContext2D,
   listen: number,
@@ -2439,24 +1880,3 @@ function drawHud(
   );
 }
 
-export function actionColor(action: string): string {
-  switch (action) {
-    case "start":
-    case "create":
-      return "#5fa371";
-    case "die":
-    case "stop":
-    case "kill":
-      return "#c97a72";
-    case "pause":
-      return "#e8c25a";
-    case "pull":
-      return "#7ec5d8";
-    default:
-      return "#9b8fc4";
-  }
-}
-
-export function truncate(s: string, max: number): string {
-  return s.length <= max ? s : s.slice(0, max - 1) + "…";
-}

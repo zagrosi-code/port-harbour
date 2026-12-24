@@ -11,23 +11,18 @@ import {
   type SceneSettings,
   type Snapshot
 } from "./types";
-import {
-  actionColor,
-  type ActiveBubble,
-  markNewBuildings,
-  drawScene,
-  queueSailAnim,
-  recordPortTraffic,
-  triggerPortMasterRomance,
-  truncate
-} from "./harbor/renderer";
+import { drawScene } from "./harbor/renderer";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { type ShipHit } from "./harbor/boats";
+import { markNewBuildings } from "./harbor/cranes";
+import { showDockerEvent } from "./harbor/dockerEvents";
 import { type Building, buildSkyline } from "./harbor/skyline";
 import { hitAt } from "./harbor/hits";
 import { createStillLayers } from "./harbor/layers";
+import { triggerPortMasterRomance } from "./harbor/portMaster";
 import { drawScenicTooltip, drawTooltip } from "./harbor/tooltips";
-import { getSmoothSky, getTimeOfDay, PIXEL_H, PIXEL_W, ZONE } from "./harbor/palette";
+import { recordPortTraffic } from "./harbor/traffic";
+import { getSmoothSky, getTimeOfDay, PIXEL_H, PIXEL_W } from "./harbor/palette";
 
 interface Props {
   snapshot: Snapshot | null;
@@ -57,7 +52,6 @@ export function Harbor({
   const hitsRef = useRef<ShipHit[]>([]);
   const frameRef = useRef(0);
   const rafRef = useRef<number | null>(null);
-  const bubblesRef = useRef<ActiveBubble[]>([]);
   const [paintStillLayers] = useState(createStillLayers);
   const boatSpotlight = useRef(false);
   const crtMode = useRef(false);
@@ -145,47 +139,7 @@ export function Harbor({
   }, [zoom]);
 
   useEffect(() => {
-    const latest = recentEvents[0];
-    if (!latest) return;
-    bubblesRef.current = [
-      {
-        text: `${latest.action.toUpperCase()} ${truncate(latest.name || latest.image || latest.id, 36)}`,
-        expires: performance.now() + 2400,
-        x: 0,
-        y: 0,
-        color: actionColor(latest.action)
-      }
-    ];
-    // Sail-in / sail-out animation per docker event.
-    if (latest.action === "start" || latest.action === "create") {
-      queueSailAnim({
-        id: latest.id || String(performance.now()),
-        kind: "in",
-        startT: performance.now(),
-        duration: 5500,
-        startX: -20,
-        endX: PIXEL_W - 100,
-        y: ZONE.waterTop + 30,
-        hull: "#00f5ff",
-        label: latest.name || latest.image || latest.id
-      });
-    } else if (
-      latest.action === "die" ||
-      latest.action === "stop" ||
-      latest.action === "kill"
-    ) {
-      queueSailAnim({
-        id: latest.id || String(performance.now()),
-        kind: "out",
-        startT: performance.now(),
-        duration: 5500,
-        startX: PIXEL_W - 100,
-        endX: PIXEL_W + 30,
-        y: ZONE.waterTop + 30,
-        hull: "#5a3a78",
-        label: latest.name || latest.image || latest.id
-      });
-    }
+    if (recentEvents[0]) showDockerEvent(recentEvents[0]);
   }, [recentEvents]);
 
   const hoverRef = useRef({ px: -1, py: -1 });
@@ -211,8 +165,6 @@ export function Harbor({
       }
       lastFrameTime = nowFrame;
       if (!sceneSettings.paused) frameRef.current += 1;
-      const now = nowFrame;
-      bubblesRef.current = bubblesRef.current.filter((b) => b.expires > now);
       const tod = getTimeOfDay();
       const sky = getSmoothSky();
       hitsRef.current = drawScene(ctx, canvas, {
@@ -223,7 +175,6 @@ export function Harbor({
         runningContainers,
         stoppedContainers,
         images,
-        bubbles: bubblesRef.current,
         selectedKey,
         frame: frameRef.current,
         sky,
