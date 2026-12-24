@@ -42,10 +42,7 @@ pub fn run(cli: Cli) -> Result<()> {
     mark_pastes(true);
     let res = event_loop(&mut terminal, &mut app, &mut scans, |_, wait| {
         let asked = Instant::now();
-        let event = match event::poll(wait)? {
-            true => Some(event::read()?),
-            false => None,
-        };
+        let event = event::poll(wait)?.then(event::read).transpose()?;
         Ok((asked.elapsed(), event))
     });
     mark_pastes(false);
@@ -93,8 +90,8 @@ fn event_loop<B: Backend>(
     scans: &mut Scans,
     mut next: impl FnMut(&B, Duration) -> io::Result<(Duration, Option<Event>)>,
 ) -> Result<()> {
-    // The time since the last key, and that key if it answers the question once it turns
-    // out to stand alone.
+    // How long no key has come, and the last one if it may answer the stop question. It has
+    // to stand alone for that, or it could be a letter of a pasted text.
     let mut quiet = Duration::ZERO;
     let mut answer = None;
     while !app.should_quit {
