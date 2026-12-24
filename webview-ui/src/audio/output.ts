@@ -1,8 +1,8 @@
-/** What sounds are played through, from the first click until the harbour is muted. */
+/** What sounds are played through, from a first click until the harbour is muted, hidden or closed. */
 export interface Output {
   ctx: AudioContext;
   master: GainNode;
-  /** Set by a mute. A sound that had to wait must look at this before it starts. */
+  /** A sound that had to wait must look at this before it starts. */
   closed: boolean;
 }
 

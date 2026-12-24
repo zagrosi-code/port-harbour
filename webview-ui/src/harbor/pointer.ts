@@ -55,10 +55,8 @@ export function usePointer(
     },
     canvasHandlers: {
       onClick(e: MouseEvent) {
-        const { moved } = drag.current;
-        drag.current.moved = false;
         const point = pointAt(e);
-        if (!moved && point) onClick(point);
+        if (!drag.current.moved && point) onClick(point);
       },
       onMouseLeave() {
         hover.current = null;

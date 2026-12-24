@@ -33,7 +33,7 @@ export function useView() {
     canvasRef,
     panX,
     panY,
-    /** Puts the top left corner of the picture here in the wrapper, as far as its edges allow. */
+    /** Puts the top left corner here in the wrapper, as far as the edges allow. A picture that fits is centred. */
     panTo(x: number, y: number) {
       const canvas = canvasRef.current;
       const wrapper = wrapperRef.current;

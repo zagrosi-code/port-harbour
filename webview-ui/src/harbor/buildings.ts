@@ -139,7 +139,7 @@ function drawCathedral(ctx: CanvasRenderingContext2D, b: Building) {
   ctx.fillRect(tx + 7, towerTop + 6, 3, 6);
   ctx.fillRect(tx + 3, towerTop + 5, 1, 1);
   ctx.fillRect(tx + 8, towerTop + 5, 1, 1);
-  // Bell visible swinging in first 30s of hour
+  // Bell, swung to one side when painted in the first 30s of an hour
   const nowDate = new Date();
   if (nowDate.getMinutes() === 0 && nowDate.getSeconds() < 30) {
     const swing = Math.sin(performance.now() * 0.012) * 1.5;
@@ -151,7 +151,7 @@ function drawCathedral(ctx: CanvasRenderingContext2D, b: Building) {
     ctx.fillRect(tx + 3, towerTop + 8, 2, 2);
     ctx.fillRect(tx + 8, towerTop + 8, 2, 2);
   }
-  // Clock face — hands point at real current time.
+  // Clock face. Its hands show when it was painted.
   ctx.fillStyle = "#fdf6e3";
   ctx.fillRect(tx + 3, towerTop + 16, 6, 6);
   const now = new Date();
