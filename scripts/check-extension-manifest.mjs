@@ -31,8 +31,8 @@ assert.ok(hasCommand("harbour.tidyUp"), "Tidy Up command is missing");
 for (const { command, title, category } of manifest.contributes.commands) {
   assert.ok(!title.startsWith(category), `VS Code itself puts "${category}: " before the title of ${command}`);
 }
-const { shortTitle } = manifest.contributes.commands.find(({ command }) => command === "harbour.show");
-assert.match(shortTitle ?? "", /Harbour/, "The button above the sidebar shows no category, so it needs a name of its own");
+const show = manifest.contributes.commands.find(({ command }) => command === "harbour.show");
+assert.equal(show.title, "Open in Editor", "The button above the sidebar shows this title alone, without the category");
 
 const leftoverHours = manifest.contributes.configuration.properties["harbour.leftoverHours"];
 // src/leftovers.ts has the same two numbers.
