@@ -1,7 +1,10 @@
 import { clientTotal, type ThemeKind } from "../types";
+import { darken, desat, lighten } from "./colors";
+import type { SkyPalette } from "./daylight";
+import { strHash } from "./hash";
 import { addScenicHit } from "./hits";
+import { PALETTE, THEMES } from "./palette";
 import { bellTower, type Building } from "./skyline";
-import { darken, desat, lighten, PALETTE, strHash, THEMES, type SkyPalette } from "./palette";
 
 export function drawBuilding(ctx: CanvasRenderingContext2D, b: Building, sky: SkyPalette, theme: ThemeKind) {
   const ambient = sky.ambient;

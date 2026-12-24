@@ -1,6 +1,7 @@
 import type { ThemeKind } from "../types";
 import { drawBuilding } from "./buildings";
-import { PIXEL_H, PIXEL_W, type SkyPalette, type TimeOfDay } from "./palette";
+import type { SkyPalette, TimeOfDay } from "./daylight";
+import { PIXEL_H, PIXEL_W } from "./palette";
 import { drawBackdrop } from "./sky";
 import type { Building } from "./skyline";
 

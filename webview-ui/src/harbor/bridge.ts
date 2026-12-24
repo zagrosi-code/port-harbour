@@ -1,4 +1,6 @@
-import { darken, PALETTE, type SkyPalette, type TimeOfDay } from "./palette";
+import { darken } from "./colors";
+import type { SkyPalette, TimeOfDay } from "./daylight";
+import { PALETTE } from "./palette";
 import type { Building } from "./skyline";
 
 /** The alley between the 4th and the 5th building, if it is wide enough for a bridge. */

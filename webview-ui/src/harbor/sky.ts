@@ -1,17 +1,7 @@
 import type { ThemeKind } from "../types";
-import {
-  THEMES,
-  darken,
-  desat,
-  mixColor,
-  PALETTE,
-  parseColor,
-  PIXEL_H,
-  PIXEL_W,
-  type SkyPalette,
-  type TimeOfDay,
-  ZONE
-} from "./palette";
+import { darken, desat, mixColor, parseColor } from "./colors";
+import type { SkyPalette, TimeOfDay } from "./daylight";
+import { PALETTE, PIXEL_H, PIXEL_W, THEMES, ZONE } from "./palette";
 
 /** The view behind the town. It changes only with the light and the theme. */
 export function drawBackdrop(ctx: CanvasRenderingContext2D, sky: SkyPalette, theme: ThemeKind) {

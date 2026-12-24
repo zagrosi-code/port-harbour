@@ -1,5 +1,6 @@
+import type { TimeOfDay } from "./daylight";
 import { addScenicHit } from "./hits";
-import { PIXEL_W, type TimeOfDay, ZONE } from "./palette";
+import { PIXEL_W, ZONE } from "./palette";
 import { bellTower, type Building } from "./skyline";
 import { walk } from "./walk";
 

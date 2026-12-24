@@ -1,5 +1,7 @@
-import { parseColor, PIXEL_H, PIXEL_W, type SkyPalette, type TimeOfDay, ZONE } from "./palette";
 import type { DockerImage, WeatherKind } from "../types";
+import { parseColor } from "./colors";
+import type { SkyPalette, TimeOfDay } from "./daylight";
+import { PIXEL_H, PIXEL_W, ZONE } from "./palette";
 
 function drawSunGlintLane(
   ctx: CanvasRenderingContext2D,

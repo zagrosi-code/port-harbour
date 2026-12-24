@@ -1,5 +1,6 @@
 import { type Conn } from "../types";
-import { THEMES, PIXEL_W, strHash, ZONE } from "./palette";
+import { strHash } from "./hash";
+import { PIXEL_W, THEMES, ZONE } from "./palette";
 
 type RoofKind = "flat" | "peaked" | "hipped";
 

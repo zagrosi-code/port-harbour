@@ -1,6 +1,8 @@
 import type { Conn } from "../types";
+import { darken } from "./colors";
 import type { VesselKind } from "./fleet";
-import { darken, PALETTE, pixelTextWidth } from "./palette";
+import { PALETTE } from "./palette";
+import { pixelTextWidth } from "./pixelText";
 import type { Point } from "./pointer";
 
 /** Where a vessel can be pointed at. */

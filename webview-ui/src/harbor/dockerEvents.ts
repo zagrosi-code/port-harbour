@@ -1,7 +1,8 @@
 import { useEffect, useRef } from "react";
 import { truncate } from "../../../src/text";
 import type { DockerEvent } from "../types";
-import { darken, PIXEL_H, PIXEL_W, ZONE } from "./palette";
+import { darken } from "./colors";
+import { PIXEL_H, PIXEL_W, ZONE } from "./palette";
 
 const NOTICE_MS = 2400;
 const CROSSING_MS = 5500;
