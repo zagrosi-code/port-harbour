@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { loadWebview } from "./webview.mjs";
 
@@ -269,4 +270,11 @@ test("the inspector has a tab for the log, and counts one thing as one", () => {
   }));
   assert.match(footer(), /1 container · 1 image/);
   assert.match(footer({ containers: [], images: [{}, {}] }), /0 containers · 2 images/);
+});
+
+test("the colours of the log have names, which a high-contrast theme can give other values", () => {
+  const css = readFileSync(new URL("../webview-ui/src/inspector/log.css", import.meta.url), "utf8");
+  const named = css.match(/var\(--[a-z]+, #[\da-f]{6}\)/g);
+  assert.deepEqual(named, ["var(--dim, #ada1ca)", "var(--focus, #ffde3c)", "var(--text, #e6e6f0)", "var(--cyan, #00f5ff)"]);
+  assert.equal(css.match(/#[\da-f]{3,8}\b|\b(?:rgba?|hsla?)\(/gi).length, named.length);
 });

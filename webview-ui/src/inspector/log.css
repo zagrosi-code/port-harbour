@@ -1,6 +1,6 @@
-.log { font-size: 11px; color: #ada1ca; }
-.log:focus-visible { outline: 2px solid #ffde3c; outline-offset: 4px; }
-.log h3 { margin: 12px 0 4px; font-size: 12px; color: #e6e6f0; }
+.log { font-size: 11px; color: var(--dim, #ada1ca); }
+.log:focus-visible { outline: 2px solid var(--focus, #ffde3c); outline-offset: 4px; }
+.log h3 { margin: 12px 0 4px; font-size: 12px; color: var(--text, #e6e6f0); }
 .log p { margin: 0 0 8px; font-size: 12px; }
 .log-list { margin: 0; padding: 0; list-style: none; }
 .log-entry {
@@ -21,4 +21,4 @@
 .watched .row-actions button, .log-tools button { padding-inline: 8px; }
 
 .row-actions.log-tools { display: flex; justify-content: flex-end; }
-.log-tools > [aria-label] { margin-right: auto; color: #00f5ff; border-color: currentColor; }
+.log-tools > [aria-label] { margin-right: auto; color: var(--cyan, #00f5ff); border-color: currentColor; }
