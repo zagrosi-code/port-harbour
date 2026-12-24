@@ -199,8 +199,7 @@ export function Sidebar({
         ))}
       </div>
 
-      {/* Tab content */}
-      <div ref={content} style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: "12px" }}>
+      <TabPanel name={tab} content={content}>
         {tab === "sockets" && (
           <SocketsTab
             snapshot={snapshot}
@@ -236,7 +235,20 @@ export function Sidebar({
         {tab === "about" && (
           <AboutTab snapshot={snapshot} docker={docker} stats={stats} />
         )}
-      </div>
+      </TabPanel>
     </aside>
+  );
+}
+
+/** What the chosen tab shows. About has no control for the keyboard to stop at, so there the panel takes it and scrolls. */
+export function TabPanel({ name, content, children }: {
+  name: TabKey;
+  content?: React.Ref<HTMLDivElement>;
+  children: React.ReactNode;
+}) {
+  return (
+    <div ref={content} className="tab-panel" {...(name === "about" && { tabIndex: 0, role: "region", "aria-label": "About" })}>
+      {children}
+    </div>
   );
 }

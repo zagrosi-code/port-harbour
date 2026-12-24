@@ -15,6 +15,9 @@ import { loadPersistedState, savePersistedState, vscode } from "./vscode";
 
 type Controls = Extract<HostMessage, { type: "controls" }>;
 
+/** For whoever goes from heading to heading. The sidebar writes the same in sight, but only while it is open. */
+const TITLE = <h1 className="unseen">Port Harbour</h1>;
+
 export function App() {
   const [controls, setControls] = useState<Controls>({
     type: "controls", muted: false, visible: false, closed: false, docker: true
@@ -43,6 +46,7 @@ export function App() {
   if (controls.closed) {
     return (
       <main className="closed-harbour">
+        {TITLE}
         <button data-anchor onClick={() => vscode().postMessage({ type: "reopen" })}>Open Harbour</button>
       </main>
     );
@@ -113,6 +117,7 @@ function Harbour({ muted, remote, dockerEnabled, toggleMute }: {
       }}
     >
       <main style={{ position: "relative", overflow: "hidden" }}>
+        {TITLE}
         <Harbor
           snapshot={snapshot}
           docker={docker}
