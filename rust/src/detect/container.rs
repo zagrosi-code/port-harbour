@@ -1,21 +1,20 @@
-//! The processes with which container engines publish ports. Stopping one cuts off
-//! containers that run on, or stops them all.
+//! The processes with which container engines publish ports. Stopping one takes the
+//! ports from running containers, or stops the containers too.
 
 use super::{plain, Program};
 
 pub fn engine(program: &Program) -> Option<&'static str> {
     let args = program.args();
+    let starts = |script| args.iter().any(|arg| plain(arg) == script);
     program.names.iter().find_map(|name| {
         Some(match name.as_str() {
             "com.docker.backend" | "docker-proxy" | "dockerd" => "docker",
-            // Docker without root. Other tools start RootlessKit too.
-            "rootlesskit" | "docker-rootlesskit"
-                if args.iter().any(|arg| plain(arg) == "dockerd-rootless.sh") =>
-            {
-                "docker"
-            }
-            "conmon" | "gvproxy" | "rootlessport" => "podman",
-            // Podman without root. Virtual machines use this program too.
+            // Engines without root. Other tools use RootlessKit too.
+            "rootlesskit" | "docker-rootlesskit" if starts("dockerd-rootless.sh") => "docker",
+            "rootlesskit" if starts("containerd-rootless.sh") => "containerd",
+            "conmon" | "rootlessport" => "podman",
+            // People use these for their own virtual machines too.
+            "gvproxy" if args.iter().any(|arg| arg.ends_with("/podman.sock")) => "podman",
             "pasta" | "pasta.avx2" | "passt" | "passt.avx2" if args.contains(&"--netns") => {
                 "podman"
             }
@@ -58,16 +57,25 @@ mod tests {
             (
                 "docker",
                 "rootlesskit|--net=slirp4netns|/usr/bin/dockerd-rootless.sh",
-                "rootlesskit|--net=slirp4netns|/usr/bin/containerd-rootless.sh",
+                "rootlesskit|--net=slirp4netns|buildkitd",
             ),
             (
                 "docker",
                 "docker-rootlesskit|dockerd-rootless.sh",
-                "docker-rootlesskit|buildkitd",
+                "docker-rootlesskit|bash",
+            ),
+            (
+                "containerd",
+                "rootlesskit|--net=slirp4netns|/usr/bin/containerd-rootless.sh",
+                "rootlesskit|bash",
             ),
             ("podman", "/usr/libexec/podman/rootlessport", "podman|port"),
             ("podman", "conmon|--api-version|1", "conmonrs"),
-            ("podman", "gvproxy.exe", "win-sshproxy.exe"),
+            (
+                "podman",
+                "gvproxy.exe|-forward-dest|/run/user/1000/podman/podman.sock",
+                "gvproxy.exe|-listen|unix:///tmp/vm.sock",
+            ),
             (
                 "podman",
                 "pasta|--config-net|--netns|/run/user/1000/netns/a",
