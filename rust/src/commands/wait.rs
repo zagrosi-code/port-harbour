@@ -83,7 +83,7 @@ fn answers(_port: u16) -> bool {
 
 #[cfg(all(test, target_os = "macos"))]
 mod tests {
-    use super::answers;
+    use super::*;
     use std::net::TcpListener;
 
     #[test]
@@ -93,7 +93,12 @@ mod tests {
             let port = listener.local_addr().unwrap().port();
             assert!(answers(port), "{host}");
             drop(listener);
-            assert!(!answers(port), "{host}");
+            // A process that another test starts holds a copy for a moment.
+            let closed = (0..100).any(|_| {
+                sleep(Duration::from_millis(20));
+                !answers(port)
+            });
+            assert!(closed, "{host}");
         }
     }
 }

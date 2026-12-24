@@ -32,7 +32,7 @@ pub const TERMINATION_LABEL: &str = "SIGTERM";
 pub fn owns_forward(conns: &[Conn], pid: u32) -> bool {
     conns
         .iter()
-        .any(|c| c.pid == Some(pid) && c.forward.is_some())
+        .any(|c| c.pid == Some(pid) && (c.forwarder || c.forward.is_some()))
 }
 
 fn verify_target<'a>(target: &KillTarget, system: &'a System) -> Result<&'a sysinfo::Process> {

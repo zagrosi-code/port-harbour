@@ -64,6 +64,17 @@ pub fn for_listener(rules: &[Rule], ip: IpAddr, port: u16) -> Option<Forward> {
     matches.all(|r| r.forward == first).then_some(first)
 }
 
+/// Whether every TCP listener of this program is a forward, also one that its
+/// arguments do not declare: SSH reads its configuration too, and `kubectl` can
+/// leave the choice of a port to the system.
+pub fn is_forwarder(name: &str, argv: &[OsString]) -> bool {
+    match plain(name).as_str() {
+        "ssh" => true,
+        "kubectl" => argv.iter().skip(1).any(|word| word == "port-forward"),
+        _ => false,
+    }
+}
+
 pub fn parse(name: &str, argv: &[OsString]) -> Vec<Rule> {
     let name = plain(name);
     if !matches!(name.as_str(), "ssh" | "kubectl") || argv.len() > 256 {
@@ -304,6 +315,22 @@ mod tests {
             .target_port,
             None
         );
+    }
+
+    #[test]
+    fn a_forwarder_is_known_without_a_rule() {
+        for (command, expected) in [
+            ("ssh.exe -F work prod", true),
+            ("kubectl --context dev port-forward svc/web :80", true),
+            ("kubectl proxy", false),
+            ("sshd -D", false),
+            ("node port-forward", false),
+        ] {
+            let argv: Vec<_> = command.split(' ').map(OsString::from).collect();
+            let name = argv[0].to_str().unwrap();
+            assert_eq!(is_forwarder(name, &argv), expected, "{command}");
+            assert!(parse(name, &argv).is_empty(), "{command}");
+        }
     }
 
     #[test]

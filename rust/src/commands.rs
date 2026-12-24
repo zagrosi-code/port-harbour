@@ -4,7 +4,7 @@ mod kill;
 mod listing;
 mod wait;
 
-use std::io::{self, stdout, Write};
+use std::io::{self, stderr, stdout, Write};
 use std::process::ExitCode;
 
 use crate::cli::Command;
@@ -47,7 +47,8 @@ fn say(text: &str) -> io::Result<()> {
 
 /// Explains on stderr why there is no result.
 fn complain(message: &str) {
-    eprintln!("portharbour: {}", printable(message));
+    // Without a reader, the exit code has to say it alone.
+    let _ = writeln!(stderr(), "portharbour: {}", printable(message));
 }
 
 /// Text from other programs may hold codes that would drive the terminal.

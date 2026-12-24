@@ -40,6 +40,9 @@ pub struct Conn {
     /// Every process that holds the socket. `pid` is the first of them.
     #[serde(skip)]
     pub owners: Vec<u32>,
+    /// Whether this is a forward, even if `forward` cannot tell which one.
+    #[serde(skip)]
+    pub forwarder: bool,
 }
 
 impl Conn {
@@ -78,6 +81,7 @@ struct CachedIdentity {
     memory: u64,
     identity: Identity,
     forwards: Vec<forward::Rule>,
+    forwarder: bool,
 }
 
 pub struct Scanner {
@@ -179,6 +183,7 @@ impl Scanner {
                             memory: process.memory(),
                             identity,
                             forwards: forward::parse(&name, process.cmd()),
+                            forwarder: forward::is_forwarder(&name, process.cmd()),
                         },
                     );
                 }
@@ -313,6 +318,7 @@ impl Scanner {
                 memory_bytes: listener.map(|o| o.memory).filter(|&size| size > 0),
                 identity: owner.map(|o| o.identity.clone()).unwrap_or_default(),
                 owners: si.associated_pids,
+                forwarder: tcp_listener && owner.is_some_and(|o| o.forwarder),
             });
         }
         Ok(out)
@@ -428,6 +434,7 @@ pub mod sample {
                 framework: (!framework.is_empty()).then_some(framework),
             },
             owners: Vec::new(),
+            forwarder: false,
         }
     }
 }

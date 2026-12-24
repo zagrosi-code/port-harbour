@@ -94,11 +94,12 @@ pub enum Command {
         json: bool,
     },
 
-    /// Stop the process that listens on a port.
+    /// Stop the process that listens on a TCP port.
     ///
-    /// Asks first, and refuses when the port has several owners or its owner runs
-    /// a port forward. Sends SIGTERM, or ends the process by force on Windows, and
-    /// does not wait for the end: `wait <PORT> --free` does.
+    /// Asks first. Refuses when the port has several owners, as far as the system
+    /// shows them to this user, and when its owner runs a port forward. Sends
+    /// SIGTERM, or ends the process by force on Windows, and does not wait for the
+    /// end: `wait <PORT> --free` does.
     #[command(after_help = EXIT_CODES)]
     Kill {
         /// A port from 1 to 65535.

@@ -23,6 +23,7 @@ fn start(args: &[&str]) -> Child {
     Command::new(env!("CARGO_BIN_EXE_portharbour"))
         .args(args)
         .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
         .spawn()
         .unwrap()
 }
@@ -167,9 +168,37 @@ fn wait_answers_at_once_or_when_the_port_changes() {
 fn a_reader_that_leaves_does_not_change_the_exit_code() {
     let _turn = turn();
     let port = free_port().to_string();
-    let mut waiting = start(&["wait", &port, "--timeout", "0.5", "--json"]);
-    drop(waiting.stdout.take());
-    assert_eq!(waiting.wait().unwrap().code(), Some(1));
+    let command = ["wait", &port, "--timeout", "0.5", "--json"];
+    for args in [&command[..], &command[..4]] {
+        let mut waiting = start(args);
+        drop((waiting.stdout.take(), waiting.stderr.take()));
+        assert_eq!(waiting.wait().unwrap().code(), Some(1), "{args:?}");
+    }
+}
+
+/// Without its answer, a script would take the process for a survivor.
+#[test]
+#[cfg(target_os = "linux")]
+fn a_full_disk_does_not_hide_that_the_signal_was_sent() {
+    let _turn = turn();
+    let mut server = Server::start("memcached", 0, &[SERVE]);
+    let output = Command::new(env!("CARGO_BIN_EXE_portharbour"))
+        .args(["kill", &server.port.to_string(), "--yes", "--json"])
+        .stdout(std::fs::File::create("/dev/full").unwrap())
+        .output()
+        .unwrap();
+    assert_eq!(code(&output), Some(2));
+    let sent = format!("SIGTERM → memcached (PID {})", server.pid());
+    assert!(text(&output.stderr).contains(&sent));
+    assert!(ends(&mut server));
+}
+
+/// Waits up to five seconds for the server's end.
+fn ends(server: &mut Server) -> bool {
+    (0..100).any(|_| {
+        std::thread::sleep(Duration::from_millis(50));
+        !server.is_running()
+    })
 }
 
 fn killed(port: u16, args: &[&str]) -> (Option<i32>, Value) {
@@ -207,11 +236,7 @@ fn kill_stops_a_single_owner_once_it_may() {
         answer,
         json!({"port": port, "signalled": true, "owners": owners})
     );
-    let ended = (0..100).any(|_| {
-        std::thread::sleep(Duration::from_millis(50));
-        !server.is_running()
-    });
-    assert!(ended, "the server got the signal");
+    assert!(ends(&mut server));
 
     let (code, answer) = killed(port, &["--yes"]);
     assert_eq!(
@@ -258,15 +283,24 @@ fn kill_leaves_a_port_forward_to_its_own_tool() {
     let _turn = turn();
     let port = free_port();
     let forward = format!("{port}:80");
-    let mut server = Server::start("kubectl", port, &["port-forward", SERVE, &forward]);
+    let server = Server::start("kubectl", port, &["port-forward", SERVE, &forward]);
     let row = rows_on(port, &scanner(&["list", "--json"]));
     assert_eq!(
         row[0]["forward"],
         json!({"kind": "kubectl", "target_port": 80})
     );
 
-    let (code, answer) = killed(port, &["--yes"]);
-    assert_eq!((code, &answer["signalled"]), (Some(2), &json!(false)));
-    assert_eq!(answer["reason"], "forward");
-    assert!(server.is_running());
+    // SSH also reads forwards from its configuration, and kubectl can leave the
+    // choice of a port to the system.
+    let ssh = Server::start("ssh", 0, &[SERVE]);
+    let kubectl = Server::start("kubectl", 0, &["port-forward", SERVE, ":80"]);
+    for mut server in [server, ssh, kubectl] {
+        let (code, answer) = killed(server.port, &["--yes"]);
+        assert_eq!((code, &answer["signalled"]), (Some(2), &json!(false)));
+        assert_eq!(answer["reason"], "forward");
+        assert!(server.is_running());
+    }
+    let mut proxy = Server::start("kubectl", 0, &["proxy", SERVE]);
+    assert_eq!(killed(proxy.port, &["--yes"]).0, Some(0));
+    assert!(ends(&mut proxy));
 }
