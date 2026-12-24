@@ -22,7 +22,7 @@ const STEADY = 600_000;
 const UNSEEN = " while Port Harbour was not looking";
 
 /** Who listens at a watched port: the one that is meant, somebody else or nobody. */
-export type WatchState = { is: "up" } | { is: "down" } | { is: "taken"; by: ServerName };
+type WatchState = { is: "up" } | { is: "down" } | { is: "taken"; by: ServerName };
 
 const OWNERS = ["folder", "compose", "container", "program"] as const;
 

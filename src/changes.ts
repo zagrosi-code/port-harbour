@@ -22,7 +22,7 @@ export interface ServerName {
   container?: string;
 }
 
-export interface Uptime {
+interface Uptime {
   ms: number;
   /** Set if nobody saw it come or go, so that it may have been longer. */
   atLeast: boolean;

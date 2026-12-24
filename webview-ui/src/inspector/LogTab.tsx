@@ -128,7 +128,7 @@ function PortName({ port, name }: { port: number; name: Change["server"] }) {
 function EmptyLog() {
   return (
     <>
-      <p>Nothing has happened since Port Harbour began to look. A server that starts, stops, restarts or takes over a port appears here.</p>
+      <p>No entries yet. A server that starts, stops, restarts or takes over a port appears here until this window closes.</p>
       <p>To be told about a port without looking, choose Watch port in its details.</p>
     </>
   );

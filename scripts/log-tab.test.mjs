@@ -76,7 +76,7 @@ test("a filter narrows the list, and an empty one says why", () => {
   assert.deepEqual(none.entries, []);
   assert.match(none.text, /No matching entries/);
   const empty = draw([]);
-  assert.match(empty.text, /Nothing has happened since Port Harbour began to look/);
+  assert.match(empty.text, /No entries yet/);
   assert.match(empty.text, /Watch port/, "an empty log is the place to learn of the other way");
 });
 
