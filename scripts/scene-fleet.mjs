@@ -1,0 +1,54 @@
+// Harbours full of vessels, and what must hold for each vessel in them.
+import assert from "node:assert/strict";
+import { listener } from "./scene-harness.mjs";
+import { contrast, openPaper } from "./scene-paper.mjs";
+
+/** A listener of every kind of vessel. */
+export const SAMPLES = {
+  plain: {},
+  frontend: { framework: "Vite" },
+  api: { framework: "Express" },
+  database: { framework: "Redis" },
+  container: { container_engine: "docker" },
+  forward: { forward: { kind: "ssh", target_port: 80 } },
+  ghost: { framework: "Vite", leftover: true }
+};
+
+/** This many listeners of every kind, some of them busy, on ports of two to five digits. */
+export function town(count) {
+  const kinds = Object.values(SAMPLES);
+  const ports = [80, 443, 3000, 8080, 49152];
+  return Array.from({ length: count }, (_, i) =>
+    listener(ports[i % 5] + i * 13, `process-${i % 9}`, { ...kinds[i % 8 % 7], ...(i % 4 ? { clients: i % 3 } : {}) }));
+}
+
+/** Forwards have the longest vessels. The boats among them lie where the last forward leaves the least room. */
+export function forwards(count) {
+  const kindOf = (i) => i === count - 1 || i < count - 5 ? SAMPLES.forward : SAMPLES.plain;
+  return Array.from({ length: count }, (_, i) => listener(20_000 + i, "ssh", { ...kindOf(i), clients: i % 3 }));
+}
+
+/** Draws the vessels of these listeners, and nothing else. */
+export function sail(scene, conns, { frame = 0, selected, tod = "day" } = {}) {
+  const front = scene.buildSkyline(conns, "mediterranean").filter((b) => !b.back);
+  const clients = new Map(conns.filter((c) => c.clients !== undefined).map((c) => [c, c.clients]));
+  const paper = openPaper();
+  const hits = scene.drawBoats(paper.ctx, front, clients, selected ? scene.connKey(selected) : null, frame, tod, conns);
+  return { paper, hits, of: (conn) => hits.find((hit) => hit.key === scene.connKey(conn)) };
+}
+
+/** Each lies in the harbour, with a number that can be read and pointed at. */
+export function assertEachIsClear(scene, conns) {
+  for (let frame = 0; frame < 12_000; frame += 397) {
+    const { paper, hits } = sail(scene, conns, { frame, selected: conns[frame % conns.length] });
+    assert.deepEqual(hits.map(({ conn }) => conn.port).sort(), conns.map(({ port }) => port).sort());
+    for (const hit of hits) {
+      const what = `${hit.conn.port} in frame ${frame}`;
+      assert.ok(hit.x >= 0 && hit.x + hit.w <= 640 && hit.y >= 230 && hit.y + hit.h <= 352, `${what} is in the harbour`);
+      const number = paper.read(hit.conn.port, hit);
+      assert.ok(number, `${what} can be read`);
+      for (const ground of number.ground) assert.ok(contrast(number.ink, ground) >= 4.5, `${what} stands out from ${ground}`);
+      for (const [x, y] of number.strokes) assert.equal(scene.hitAt(hits, x + 0.5, y + 0.5).shipHit, hit, `${what} answers`);
+    }
+  }
+}
