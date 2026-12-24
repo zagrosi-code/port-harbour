@@ -4,8 +4,6 @@ mod support;
 #[path = "support/tool.rs"]
 mod tool;
 
-use std::net::TcpListener;
-
 use serde_json::{json, Value};
 use support::server::{turn, Server, SERVE};
 use support::{rows_on, scanner};
@@ -154,9 +152,7 @@ fn a_process_that_forwards_is_left_alone_where_no_listener_shows_it() {
     );
 
     // This proxy offers files, and only its own page is at a port.
-    let free = TcpListener::bind(("127.0.0.1", 0)).unwrap();
-    let port = free.local_addr().unwrap().port();
-    drop(free);
+    let port = Server::start("node", 0, &[SERVE]).port;
     let page = ["--health-check", "--http-port", &port.to_string()].map(str::to_owned);
     let args = ["--unix-socket", "/cloudsql", "a:b:c"].into_iter();
     let args: Vec<_> = args.chain(page.iter().map(String::as_str)).collect();
