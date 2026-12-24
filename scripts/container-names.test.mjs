@@ -206,6 +206,15 @@ test("closed, the palette looks at Docker once, briefly, and only for a port tha
     assert.deepEqual(alone.notices, []);
     if (options.settings) assert.deepEqual(alone.dockerRuns, []);
   }
+
+  const look = Promise.withResolvers();
+  const turnedOff = closed([published], { docker: () => look.promise });
+  const listed = turnedOff.command("harbour.findPort");
+  await flush();
+  turnedOff.configure({ docker: false });
+  look.resolve(printed([container()]));
+  await listed;
+  assert.deepEqual(shown(turnedOff.picks[0]), [["8080", "com.docker.backend (900) · Idle"]], "turned off during the look");
 });
 
 test("a port that passed to another container while the list was open is left alone", async (t) => {

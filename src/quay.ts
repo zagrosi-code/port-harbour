@@ -40,8 +40,8 @@ export class Quay {
     if (this.latest || !this.enabled) return this.known;
     // Without an answer the ports are still worth showing, only under the name of Docker's process.
     const found = await listContainers(AbortSignal.timeout(BRIEF_SECONDS * 1000)).catch(() => []);
-    // A poll that answered meanwhile is newer.
-    if (!this.latest) this.known = found;
+    // A poll that answered meanwhile is newer, and a Docker turned off meanwhile stays out of sight.
+    if (!this.latest && this.enabled) this.known = found;
     return this.known;
   }
 
@@ -99,7 +99,8 @@ export class Quay {
     if (this.busy.has(id)) return;
     const asks = change !== "start";
     if (asks && !(await this.confirm(container, change, answered))) return;
-    if (!this.enabled) return; // Turned off while the question was open.
+    // While the question was open, Docker was turned off or another view had something else done to the container.
+    if (!this.enabled || this.busy.has(id)) return;
     this.busy.set(id, change);
     if (this.latest) this.broadcast(this.message);
     try {

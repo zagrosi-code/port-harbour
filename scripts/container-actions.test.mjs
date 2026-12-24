@@ -135,6 +135,24 @@ test("one question at a time, for containers and processes together", async (t) 
   }
 });
 
+test("a yes no longer counts while Docker works on the container for another view", async (t) => {
+  const answer = Promise.withResolvers();
+  let state = "running";
+  const host = await moor(t, () => [container({ state })], {
+    found: [container()], confirm: () => answer.promise, change: () => new Promise(() => {})
+  });
+  await host.act("stop");
+  state = "exited";
+  host.configure({ docker: false });
+  host.configure({ docker: true });
+  await flush();
+  await host.act("start");
+  answer.resolve("Stop");
+  await flush();
+  assert.deepEqual([host.prompts.length, host.looks(), host.changes()], [1, [], [["start", CONTAINER_ID]]]);
+  assert.equal(host.shown().busy, "start");
+});
+
 test("a container shows what Docker is doing to it until Docker tells its new state", async (t) => {
   const work = Promise.withResolvers();
   let state = "running";
