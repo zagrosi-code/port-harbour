@@ -3,12 +3,37 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { compileFunction } from "node:vm";
 import { build } from "esbuild";
 
 const source = new URL("../webview-ui/src/", import.meta.url);
+
+// What draws the vessels, and what is drawn around them. Its calls are kept apart from the scenery's.
+const vesselParts = {
+  boats: ["drawBoats"],
+  hud: ["drawMiniMap"],
+  screen: ["drawSpotlight"],
+  tooltips: ["drawTooltip"],
+  traffic: ["drawNetworkGraph", "drawSparklines"]
+};
+const keepVesselsApart = {
+  name: "keep vessels apart",
+  setup({ onResolve, onLoad }) {
+    onResolve({ filter: new RegExp(`/(${Object.keys(vesselParts).join("|")})(\\.ts)?$`) }, ({ path, namespace }) =>
+      namespace === "vessels" ? undefined : { path: basename(path, ".ts"), namespace: "vessels" });
+    onLoad({ filter: /./, namespace: "vessels" }, ({ path }) => ({
+      resolveDir: fileURLToPath(source),
+      contents: [
+        `import * as part from "./harbor/${path}.ts";`,
+        `export * from "./harbor/${path}.ts";`,
+        ...vesselParts[path].map((name) => `export const ${name} = (...given) => window.asVessels(() => part.${name}(...given));`)
+      ].join("\n")
+    }));
+  }
+};
+
 const { outputFiles } = await build({
   stdin: {
     contents: [
@@ -22,7 +47,7 @@ const { outputFiles } = await build({
     ].join("\n"),
     resolveDir: fileURLToPath(source)
   },
-  bundle: true, write: false, format: "cjs",
+  bundle: true, write: false, format: "cjs", plugins: [keepVesselsApart],
   define: { "process.env.NODE_ENV": '"production"' }
 });
 
@@ -58,6 +83,7 @@ export function openHarbour({ reducedMotion = false, random = () => 0.5 } = {}) 
   let canvases = 0;
   let requests = 0;
   let calls = [];
+  let part = "scenery";
 
   class Element {
     nodeType = 1;
@@ -82,7 +108,7 @@ export function openHarbour({ reducedMotion = false, random = () => 0.5 } = {}) 
   function createCanvas() {
     const canvas = new Element("canvas");
     canvas.name = `canvas${++canvases}`;
-    const record = (text) => { calls.push(`${canvas.name}.${text}`); };
+    const record = (text) => { calls.push({ part, text: `${canvas.name}.${text}` }); };
     const size = { width: 300, height: 150 };
     for (const side of ["width", "height"]) {
       Object.defineProperty(canvas, side, {
@@ -114,7 +140,15 @@ export function openHarbour({ reducedMotion = false, random = () => 0.5 } = {}) 
   const window = {
     document, HTMLIFrameElement: class {},
     addEventListener: (type, handle) => type === "keydown" && keyHandlers.add(handle),
-    removeEventListener: (_, handle) => keyHandlers.delete(handle)
+    removeEventListener: (_, handle) => keyHandlers.delete(handle),
+    asVessels(draw) {
+      part = "vessels";
+      try {
+        return draw();
+      } finally {
+        part = "scenery";
+      }
+    }
   };
   document.defaultView = window;
   document.body = new Element("body");
@@ -160,8 +194,9 @@ export function openHarbour({ reducedMotion = false, random = () => 0.5 } = {}) 
     await update(given);
     const [canvas, { children: [minus, reset, plus] }] = container.children[0].children;
 
+    let buttons = 0;
     const fire = (type, target, clientX, clientY, button = 0) => {
-      const event = { type, target, clientX, clientY, button };
+      const event = { type, target, clientX, clientY, button, buttons };
       for (const capture of [true, false]) {
         for (const handler of container.handlers) {
           if (handler.type === type && handler.capture === capture) handler.handle(event);
@@ -169,14 +204,20 @@ export function openHarbour({ reducedMotion = false, random = () => 0.5 } = {}) 
       }
       return settle();
     };
-    const press = (x, y, button) => fire("mousedown", canvas, x, y, button);
+    const press = (x, y, button = 0) => {
+      buttons = button === 0 ? 1 : 2;
+      return fire("mousedown", canvas, x, y, button);
+    };
     const move = (x, y) => fire("mousemove", canvas, x, y);
     const release = async (x, y) => {
+      buttons = 0;
       await fire("mouseup", canvas, x, y);
       await fire("click", canvas, x, y);
     };
     return {
       canvas, update, press, move, release,
+      /** Lets go of the button where the harbour cannot see it. */
+      releaseElsewhere() { buttons = 0; },
       async discoveries() {
         await settle();
         return [...discoveries];
@@ -198,7 +239,7 @@ export function openHarbour({ reducedMotion = false, random = () => 0.5 } = {}) 
         frames.clear();
         for (const draw of due) draw(clock.now);
         assert.ok(frames.size <= 1, "a view asks for one picture at a time");
-        return calls.slice(before).join("\n");
+        return calls.slice(before).map(({ text }) => text).join("\n");
       },
       leave: () => fire("mouseout", canvas),
       zoomOut: () => fire("click", minus),
@@ -229,9 +270,18 @@ export function openHarbour({ reducedMotion = false, random = () => 0.5 } = {}) 
 
   return {
     scene, clock, document, window, createCanvas, visit, find,
-    /** The calls made on every canvas since this was last asked. */
-    takeCalls() {
-      const taken = calls;
+    /** The calls that a part of the scene has made on every canvas since this was last asked. */
+    takeCalls(wanted) {
+      const taken = [];
+      let scenery = 0;
+      let last;
+      for (const { part, text } of calls) {
+        // Vessels are drawn at a certain point, over some of the scenery and under the rest.
+        if (part === "vessels" && last !== part && wanted === part) taken.push(`over ${scenery} calls of the scenery:`);
+        if (part === "scenery") scenery++;
+        if (part === wanted) taken.push(text);
+        last = part;
+      }
       calls = [];
       return taken;
     }
