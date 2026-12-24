@@ -62,6 +62,18 @@
         "icon": "$(close)"
       },
       {
+        "command": "harbour.findPort",
+        "title": "Find Port…",
+        "category": "Port Harbour",
+        "icon": "$(search)"
+      },
+      {
+        "command": "harbour.stopProcess",
+        "title": "Stop Process or Container on Port…",
+        "category": "Port Harbour",
+        "icon": "$(debug-stop)"
+      },
+      {
         "command": "harbour.openSidebar",
         "title": "Port Harbour: Show in Activity Bar",
         "category": "Port Harbour",
@@ -118,7 +130,7 @@
         "harbour.docker": {
           "type": "boolean",
           "default": true,
-          "description": "Enable Docker scanning."
+          "description": "Show Docker containers, start and stop them, and name the ports they publish. When off, Port Harbour runs no docker command."
         },
         "harbour.dockerIntervalMs": {
           "type": "number",

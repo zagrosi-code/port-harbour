@@ -12,6 +12,8 @@ export interface SocketRow {
   framework?: string;
   project?: string;
   project_root?: string;
+  /** Set when the process belongs to a container engine, such as "docker", and not to one server. */
+  container_engine?: string;
   ipv6: boolean;
   clients?: number;
   forward?: { kind: "ssh" | "socks" | "kubectl" | "marked"; target_port?: number };
@@ -24,6 +26,17 @@ export interface Snapshot {
   scan_ms: number;
   listening_only: boolean;
   conns: SocketRow[];
+}
+
+/** What the scanner printed, or nothing if it is not a snapshot. */
+export function parseSnapshot(text: string): Snapshot | undefined {
+  const snapshot: unknown = JSON.parse(text);
+  if (!validSnapshot(snapshot)) return undefined;
+  for (const row of snapshot.conns) {
+    // Windows reports long-path names, which terminals and windows do not accept.
+    row.project_root &&= row.project_root.replace(/^\\\\\?\\(UNC\\)?/, (_, share) => (share ? "\\\\" : ""));
+  }
+  return snapshot;
 }
 
 function validPort(port: number) {
@@ -40,7 +53,7 @@ export function validSnapshot(value: unknown): value is Snapshot {
       && (row.pid === null || (Number.isInteger(row.pid) && row.pid >= 0 && row.pid <= 0xffffffff))
       && typeof row.ipv6 === "boolean"
       && ["proto", "state", "process", "user", "local", "remote", "service"].every((k) => typeof row[k] === "string")
-      && ["project", "project_root", "framework"].every((k) => row[k] == null || typeof row[k] === "string")
+      && ["project", "project_root", "framework", "container_engine"].every((k) => row[k] == null || typeof row[k] === "string")
       && row.lastConnected === undefined && row.marked === undefined
       && (row.clients === undefined || (isListener(row) && Number.isSafeInteger(row.clients) && row.clients >= 0))
       && (row.forward === undefined || (isListener(row) && row.forward
@@ -48,7 +61,7 @@ export function validSnapshot(value: unknown): value is Snapshot {
         && (row.forward.target_port === undefined || (validPort(row.forward.target_port) && row.forward.target_port > 0)))));
 }
 
-function isListener(row: SocketRow) {
+export function isListener(row: SocketRow) {
   return row.proto === "TCP" && row.state === "LISTEN";
 }
 
@@ -67,16 +80,28 @@ export function observe(snapshot: Snapshot, previous?: Snapshot) {
   }
 }
 
-function identity(c: SocketRow) {
-  return JSON.stringify([c.ipv6, c.local, c.pid, c.process, c.user]);
+/** Which row is meant. A row whose owner changed is another row. */
+export type RowRef = Pick<SocketRow, "proto" | "ipv6" | "local" | "remote" | "pid" | "process" | "user">;
+
+export function rowRef({ proto, ipv6, local, remote, pid, process, user }: SocketRow): RowRef {
+  return { proto, ipv6, local, remote, pid, process, user };
 }
 
-export function setForwardMark(snapshot: Snapshot, msg: Partial<SocketRow> & { marked?: boolean }) {
-  if (typeof msg.marked !== "boolean") return false;
-  const row = snapshot.conns.find(c => isListener(c) && c.local === msg.local
-    && c.ipv6 === msg.ipv6 && c.pid === msg.pid && c.process === msg.process && c.user === msg.user);
-  if (!row || (row.forward && !row.marked)) return false;
-  if (msg.marked) {
+/** The same process on the same socket. A running scanner keeps the first name it saw, so the next may read another. */
+function identity({ ipv6, local, pid }: SocketRow) {
+  return JSON.stringify([ipv6, local, pid]);
+}
+
+/** Looks up the row a webview message points at. Everything else about it comes from the snapshot. */
+export function findRow(snapshot: Snapshot, message: Record<string, unknown>) {
+  return snapshot.conns.find((row) => Object.entries(rowRef(row)).every(([key, value]) => message[key] === value));
+}
+
+export function setForwardMark(snapshot: Snapshot, message: Record<string, unknown>) {
+  if (typeof message.marked !== "boolean") return false;
+  const row = findRow(snapshot, message);
+  if (!row || !isListener(row) || (row.forward && !row.marked)) return false;
+  if (message.marked) {
     row.marked = true;
     row.forward ??= { kind: "marked" };
   } else {

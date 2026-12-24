@@ -22,6 +22,7 @@ function view() {
       async postMessage(message) { messages.push(structuredClone(message)); return true; }
     },
     visible: true, messages,
+    reveal() {}, show() {},
     onDidChangeViewState(handler) { this.change = () => handler({ webviewPanel: this }); },
     onDidChangeVisibility(handler) { this.change = handler; },
     onDidDispose(handler) { this.dispose = handler; }
@@ -41,7 +42,7 @@ test("mute follows both views, close releases the scanner, reopening starts exac
     ExtensionMode: { Development: 2 }, StatusBarAlignment: { Left: 1 }, ViewColumn: { Active: 1 },
     env: { remoteName: "ssh-remote" }, Uri: { joinPath: () => ({ fsPath: "" }) },
     commands: { registerCommand: (id, callback) => commands.set(id, callback) },
-    workspace: { getConfiguration: () => ({ get: key => ({ binaryPath: "portharbour", docker: false })[key] }) },
+    workspace: { onDidChangeConfiguration() {}, getConfiguration: () => ({ get: key => ({ binaryPath: "portharbour", docker: false })[key] }) },
     window: {
       createStatusBarItem: () => ({ show() {} }),
       registerWebviewViewProvider: (_, value) => { provider = value; },
@@ -81,10 +82,10 @@ test("mute follows both views, close releases the scanner, reopening starts exac
   children[0].stdout.write(JSON.stringify(frame(row)) + "\n");
   sidebar.webview.send({ ...row, type: "markForward", marked: true });
   assert.equal(panel.messages.at(-1).data.conns[0].forward.kind, "marked");
-  panel.webview.send({ type: "killPid", pid: row.pid });
+  panel.webview.send({ ...row, type: "rowAction", action: "stop" });
   assert.deepEqual(prompts, []);
   sidebar.webview.send({ ...row, type: "markForward", marked: false });
-  panel.webview.send({ type: "killPid", pid: row.pid });
+  panel.webview.send({ ...row, type: "rowAction", action: "stop" });
   assert.equal(prompts.length, 1);
   children[0].stdout.write(JSON.stringify(frame()) + "\n");
   children[0].stdout.write(JSON.stringify(frame(listener({ local: "*:3000", port: 3000 }))) + "\n");

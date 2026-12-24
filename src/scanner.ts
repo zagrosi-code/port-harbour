@@ -1,0 +1,162 @@
+import { execFile, spawn, type ChildProcess } from "node:child_process";
+import * as fs from "node:fs";
+import * as path from "node:path";
+import { createInterface } from "node:readline";
+import { promisify } from "node:util";
+import * as vscode from "vscode";
+import { observe, parseSnapshot, setForwardMark, type Snapshot } from "./listeners";
+
+type ScannerMessage =
+  | { type: "snapshot"; data: Snapshot }
+  | { type: "error" | "info"; message: string };
+
+const run = promisify(execFile);
+const SCAN_SECONDS = 10;
+const BINARY_MISSING =
+  "Port Harbour binary not found. Build it with `cargo build --release` in the `rust/` folder, or set `harbour.binaryPath` in settings.";
+
+/** Streams from the scanner binary and keeps the latest message for a view that mounts late. */
+export class Scanner {
+  latest: ScannerMessage | undefined;
+  /** The newest frame, streamed or not. It outlives a stream, and the next frame takes over its marks. */
+  known: Snapshot | undefined;
+  private child: ChildProcess | undefined;
+
+  /** `onChange` also runs without a message, when a stop or restart leaves nothing known. */
+  constructor(
+    private readonly context: vscode.ExtensionContext,
+    private readonly onChange: (message?: ScannerMessage) => void
+  ) {}
+
+  get running(): boolean {
+    return this.child !== undefined;
+  }
+
+  /** The newest frame of a running stream. An error, an exit or a stop leaves none. */
+  get live(): Snapshot | undefined {
+    return this.latest?.type === "snapshot" ? this.latest.data : undefined;
+  }
+
+  /** What listens now: the streamed frame, or one scan while nothing streams. No view shows that scan. */
+  async current(): Promise<Snapshot> {
+    const scanned = this.live ?? (await this.scan());
+    // A stream that answered during the scan is newer.
+    return this.live ?? (this.known = scanned);
+  }
+
+  /** Scans once, starting now, also while a stream runs. Only the caller sees the result. */
+  async scan(...flags: string[]): Promise<Snapshot> {
+    const binPath = resolveBinary(this.context);
+    if (!binPath) throw new Error(BINARY_MISSING);
+    const { stdout } = await run(binPath, ["--once", ...flags], {
+      // Unlike `timeout`, this also gives up on a scanner that does not end when told to.
+      signal: AbortSignal.timeout(SCAN_SECONDS * 1000), maxBuffer: 16 * 1024 * 1024, windowsHide: true
+    }).catch((err: Error) => {
+      throw err.name === "AbortError" ? new Error(`the scanner did not answer within ${SCAN_SECONDS} seconds`) : err;
+    });
+    const snapshot = this.read(stdout);
+    if (!snapshot) throw new Error("the scanner did not send a snapshot");
+    return snapshot;
+  }
+
+  /** Every frame takes over the marks and times of the rows it continues. */
+  private read(text: string): Snapshot | undefined {
+    const snapshot = parseSnapshot(text);
+    if (snapshot) observe(snapshot, this.known);
+    return snapshot;
+  }
+
+  start() {
+    this.stop();
+
+    const binPath = resolveBinary(this.context);
+    if (!binPath) {
+      this.publish({ type: "error", message: BINARY_MISSING });
+      return;
+    }
+
+    const cfg = vscode.workspace.getConfiguration("harbour");
+    const args = ["--stream", "--interval", String(cfg.get<number>("intervalMs") ?? 1000)];
+    if (cfg.get<boolean>("showAll")) args.push("--all");
+
+    let scanner;
+    try {
+      scanner = spawn(binPath, args, { stdio: ["ignore", "pipe", "pipe"] });
+    } catch (err) {
+      this.publish({ type: "error", message: `Failed to spawn scanner: ${(err as Error).message}` });
+      return;
+    }
+
+    this.child = scanner;
+    const lines = createInterface({ input: scanner.stdout });
+    lines.on("line", (line: string) => {
+      if (this.child !== scanner || !line.trim()) return;
+      try {
+        const snapshot = this.read(line);
+        if (!snapshot) return;
+        this.known = snapshot;
+        this.publish({ type: "snapshot", data: snapshot });
+      } catch {
+        console.error("[harbour] invalid scanner JSON");
+      }
+    });
+    scanner.stderr.on("data", (chunk: Buffer) => {
+      if (this.child === scanner) console.error("[harbour scanner]", chunk.toString());
+    });
+    scanner.on("error", (err) => {
+      if (this.child !== scanner) return;
+      this.child = undefined;
+      this.publish({ type: "error", message: `Scanner error: ${err.message}` });
+    });
+    // close follows stdout EOF, so the final snapshot arrives before the exit notice.
+    scanner.on("close", (code, signal) => {
+      if (this.child !== scanner) return;
+      this.child = undefined;
+      this.publish({ type: "info", message: `Scanner exited (code=${code}, signal=${signal ?? "none"})` });
+    });
+  }
+
+  stop() {
+    const previous = this.child;
+    this.child = undefined;
+    this.latest = undefined;
+    this.onChange();
+    try {
+      previous?.kill("SIGTERM");
+    } catch {
+      /* ignore */
+    }
+  }
+
+  /** Marks belong to the latest frame, so publishing it again shows them in every view. */
+  mark(message: Record<string, unknown>) {
+    const { latest } = this;
+    if (latest?.type === "snapshot" && setForwardMark(latest.data, message)) this.publish(latest);
+  }
+
+  private publish(message: ScannerMessage) {
+    this.latest = message;
+    this.onChange(message);
+  }
+}
+
+function resolveBinary(context: vscode.ExtensionContext): string | undefined {
+  const configured = vscode.workspace.getConfiguration("harbour").get<string>("binaryPath");
+  if (configured) {
+    if (configured === "portharbour" || configured === "portharbour.exe") return configured;
+    return fs.existsSync(configured) ? configured : undefined;
+  }
+  const bundled = path.join(context.extensionPath, "bin", platformBinaryName());
+  const localBuild = path.join(context.extensionPath, "rust", "target", "release", binaryName());
+  const candidates = context.extensionMode === vscode.ExtensionMode.Development ? [localBuild, bundled] : [bundled];
+  return candidates.find((candidate) => fs.existsSync(candidate));
+}
+
+function binaryName(): string {
+  return process.platform === "win32" ? "portharbour.exe" : "portharbour";
+}
+
+function platformBinaryName(): string {
+  const suffix = process.platform === "win32" ? ".exe" : "";
+  return `portharbour-${process.platform}-${process.arch}${suffix}`;
+}
