@@ -68,7 +68,7 @@ test("dragging centres a picture smaller than its surroundings", async () => {
 });
 
 test("a click goes to the vessel, the princess, the jukebox, then the building", async () => {
-  const { scene, takeCalls, visit, find } = openHarbour();
+  const { scene, visit, find } = openHarbour();
   const { connKey } = scene;
   const log = [];
   scene.audio.prime = () => log.push("prime");
@@ -84,11 +84,7 @@ test("a click goes to the vessel, the princess, the jukebox, then the building",
     await click(x, y);
     return log.slice();
   };
-  const spotlit = () => {
-    takeCalls();
-    frame();
-    return takeCalls().some((call) => call.endsWith("fill(evenodd)"));
-  };
+  const spotlit = () => frame().includes("fill(evenodd)");
   frame();
 
   // Two vessels, a quarter of the way in from either side.
@@ -104,6 +100,20 @@ test("a click goes to the vessel, the princess, the jukebox, then the building",
   assert.deepEqual(await clicked(400, 200), ["prime", "TCP:127.0.0.1:5432->*:*#5432"]);
   assert.equal(spotlit(), false, "a building does not light up its vessel");
   assert.deepEqual(await clicked(20, 20), ["prime", null]);
+});
+
+test("the back row peeks over the roofs and cannot be chosen", async () => {
+  const { scene, visit } = openHarbour();
+  const conns = [listener(80, "nginx")];
+  const selected = [];
+  const { frame, click } = await visit({ snapshot: { conns }, onSelect: (key) => selected.push(key) });
+  frame();
+  const skyline = scene.buildSkyline(conns, "mediterranean");
+  const front = skyline.find((b) => !b.back);
+  const behind = skyline.find((b) => b.back && b.topY < front.topY);
+  await click(behind.x + 10, front.topY - 1);
+  await click(behind.x + 10, front.topY + 1);
+  assert.deepEqual(selected, [null, scene.connKey(conns[0])]);
 });
 
 test("a drag is not a click", async () => {
@@ -145,28 +155,89 @@ test("pointing works at any size and records what was discovered", async () => {
   assert.deepEqual(await discoveries(), ["lighthouse"]);
 });
 
+test("pointing and clicking follow a moved picture", async () => {
+  const { scene, visit, find } = openHarbour();
+  const selected = [];
+  const conn = listener(3000, "node");
+  const { zoomIn, press, move, release, click, frame, discoveries } = await visit({
+    snapshot: { conns: [conn] }, onSelect: (key) => selected.push(key)
+  });
+  for (let i = 0; i < 4; i++) await zoomIn();
+  await press(300, 200);
+  await move(200, 150);
+  await release(200, 150);
+  frame();
+  const shown = (x, y) => [x * 2 - 100, y * 2 - 50];
+  await click(...shown(273, 262));
+  assert.deepEqual(selected, [scene.connKey(conn)]);
+  await move(...shown(...find("lighthouse")));
+  frame();
+  assert.deepEqual(await discoveries(), ["lighthouse"]);
+});
+
+test("nothing can be pointed at left of the picture", async () => {
+  const { visit, find } = openHarbour();
+  const { canvas, resize, press, move, release, frame, discoveries } = await visit();
+  resize(1000, 360);
+  await press(300, 200);
+  await move(200, 100);
+  await release(200, 100);
+  assert.deepEqual(offset(canvas), ["180px", "0px"]);
+
+  // A bottle drifts in, and most of it is still beyond the edge.
+  for (let i = 0; i < 160; i++) frame();
+  const [x, y] = find("bottle");
+  assert.equal(x, 0);
+  await move(180 - 5, y);
+  frame();
+  assert.deepEqual(await discoveries(), []);
+  await move(180, y);
+  frame();
+  assert.deepEqual(await discoveries(), ["bottle"]);
+});
+
 test("frames stop for a hidden view, a pause and a fast display", async () => {
-  const { scene, document, takeCalls, visit } = openHarbour();
+  const { scene, document, visit } = openHarbour();
   const { update, frame, close } = await visit();
-  const drawn = (ms) => {
-    takeCalls();
-    frame(ms);
-    return takeCalls().join("\n");
-  };
-  drawn();
-  const moving = drawn();
-  assert.notEqual(drawn(), moving);
-  assert.equal(drawn(20), "", "at most thirty frames a second");
-  assert.notEqual(drawn(20), "");
+  frame();
+  const moving = frame();
+  assert.notEqual(frame(), moving);
+  assert.equal(frame(20), "", "at most thirty frames a second");
+  assert.notEqual(frame(20), "");
   document.hidden = true;
-  assert.equal(drawn(), "");
+  assert.equal(frame(), "");
   document.hidden = false;
 
   await update({ sceneSettings: { ...scene.defaultSceneSettings(), paused: true } });
-  const still = drawn();
+  const still = frame();
   assert.notEqual(still, "");
-  assert.equal(drawn(), still);
+  assert.equal(frame(), still);
   assert.equal(await close(), 0, "nothing keeps running once the view is gone");
+});
+
+test("a Docker event is announced once, however often the view updates", async () => {
+  const { visit } = openHarbour();
+  const { update, frame } = await visit();
+  await update({ recentEvents: [{ action: "start", name: "web", id: "c1" }] });
+  assert.match(frame(1000), /START web/);
+  await update({ snapshot: { conns: [] } });
+  const later = frame(1500);
+  assert.doesNotMatch(later, /START web/);
+  assert.equal(later.match(/= #00f5ff/g).length, 1, "one ship brings the container");
+});
+
+test("the jukebox shows at once whether it plays", async () => {
+  const { scene, visit } = openHarbour();
+  const { update, frame } = await visit({
+    jukeboxSeen: false, sceneSettings: { ...scene.defaultSceneSettings(), paused: true }
+  });
+  frame();
+  const inviting = frame();
+  await update({ jukeboxSeen: true });
+  const silent = frame();
+  assert.notEqual(silent, inviting);
+  await update({ musicOn: true });
+  assert.notEqual(frame(), silent);
 });
 
 test("reset brings back the whole picture", async () => {

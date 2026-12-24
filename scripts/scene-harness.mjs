@@ -51,10 +51,11 @@ export function fingerprint(name, lines) {
 export function openHarbour({ reducedMotion = false, random = () => 0.5 } = {}) {
   const clock = { date: new Date(2026, 5, 16, 12, 34), now: 1_000_000 };
   const page = { width: 640, height: 360 };
-  const frames = new Set();
+  const frames = new Map();
   const keyHandlers = new Set();
   const resizeHandlers = new Set();
   let canvases = 0;
+  let requests = 0;
   let calls = [];
 
   class Element {
@@ -124,8 +125,8 @@ export function openHarbour({ reducedMotion = false, random = () => 0.5 } = {}) 
     Date: class extends Date { constructor() { super(clock.date); } },
     Math: Object.assign(Object.create(Math), { random }),
     matchMedia: () => ({ matches: reducedMotion }),
-    requestAnimationFrame: (draw) => { frames.add(draw); return draw; },
-    cancelAnimationFrame: (draw) => frames.delete(draw),
+    requestAnimationFrame: (draw) => { frames.set(++requests, draw); return requests; },
+    cancelAnimationFrame: (request) => frames.delete(request),
     ResizeObserver: class {
       constructor(handle) { this.handle = handle; }
       observe() { resizeHandlers.add(this.handle); }
@@ -182,11 +183,14 @@ export function openHarbour({ reducedMotion = false, random = () => 0.5 } = {}) 
         await press(x, y);
         await release(x, y);
       },
+      /** Lets the display ask for its next picture, and returns the calls that drew it. */
       frame(ms = 40) {
         clock.now += ms;
-        const due = [...frames];
+        const before = calls.length;
+        const due = [...frames.values()];
         frames.clear();
         for (const draw of due) draw(clock.now);
+        return calls.slice(before).join("\n");
       },
       move: (x, y) => fire("mousemove", canvas, x, y),
       leave: () => fire("mouseout", canvas),

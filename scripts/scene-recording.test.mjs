@@ -34,12 +34,13 @@ function record(t, scenes, page) {
       listenConns: conns, total: "7", clients: new Map(conns.map((c) => [c, c.clients]).filter(([, n]) => n !== undefined)),
       frame: 0, sky: scene.getSmoothSky(), tod: scene.getTimeOfDay(), theme: "mediterranean", weather: "clear",
       heatMap: false, networkGraph: false, crtMode: false, musicOn: false, jukeboxSeen: true,
-      selectedKey: null, boatSpotlight: false, bgCache, buildingsCache, ...given
+      runningContainers: [], stoppedContainers: [], images: [], tickerEvents: [],
+      selectedKey: null, boatSpotlight: false, bgCache, buildingsCache,
+      // Only the renderer that was recorded first asks for these.
+      bubbles: [],
+      ...given
     };
-    // A list that a scene does not mention is empty.
-    const ships = scene.drawScene(canvas.getContext("2d"), canvas, new Proxy(state, {
-      get: (_, key) => key in state ? state[key] : []
-    }));
+    const ships = scene.drawScene(canvas.getContext("2d"), canvas, state);
 
     const targets = [];
     for (let y = 0; y < 360; y += 3) {
