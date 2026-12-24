@@ -5,7 +5,6 @@ mod app;
 mod detect;
 mod filter;
 mod forward;
-mod palette;
 mod scan;
 mod ui;
 
