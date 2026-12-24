@@ -37,11 +37,12 @@ export function App() {
       audio.setBlocked(true);
     };
   }, []);
+  useFocusReturn();
 
   if (controls.closed) {
     return (
       <div className="closed-harbour">
-        <button onClick={() => vscode().postMessage({ type: "reopen" })}>Open Harbour</button>
+        <button data-anchor onClick={() => vscode().postMessage({ type: "reopen" })}>Open Harbour</button>
       </div>
     );
   }
@@ -85,7 +86,6 @@ function Harbour({ muted, remote, dockerEnabled, toggleMute }: {
   useEffect(() => savePersistedState("sidebarOpen", sidebarOpen), [sidebarOpen]);
   useEffect(() => audio.applySettings(audioSettings), [audioSettings]);
   useAmbientSound();
-  useFocusReturn();
 
   const toggleJukebox = () => {
     audio.prime();

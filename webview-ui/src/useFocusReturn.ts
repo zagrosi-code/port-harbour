@@ -2,7 +2,8 @@ import { useEffect } from "react";
 
 /**
  * Keeps the keyboard where it was. VS Code empties the focus of a page that loses it, as to a question, and a scan can
- * remove the focused control, such as Stop on what has stopped. Then the nearest `data-anchor` before it takes over.
+ * remove the focused control, such as Stop on what has stopped. Then the nearest `data-anchor` before it takes over,
+ * or the first of the page if another one was drawn, as by Close.
  */
 export function useFocusReturn() {
   useEffect(() => {
@@ -14,10 +15,13 @@ export function useFocusReturn() {
         .filter((anchor) => anchor.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING);
       trail = [target, ...anchors.reverse()];
     };
-    // A click beside the control, as on the scene, takes the focus away for good.
-    const forget = ({ target }: Event) => { if (target instanceof Node && !trail[0]?.contains(target)) trail = []; };
+    const isLost = () => document.activeElement === document.body;
+    // A click beside every control, as on the scene, takes the focus away for good. One on a scrollbar leaves it.
+    const forget = () => { if (isLost()) trail = []; };
     const restore = (options?: FocusOptions) => {
-      if (document.activeElement === document.body) trail.find(({ isConnected }) => isConnected)?.focus(options);
+      if (!trail.length || !isLost()) return;
+      const heir = trail.find(({ isConnected }) => isConnected) ?? document.querySelector<HTMLElement>("[data-anchor]");
+      heir?.focus(options);
     };
     // The page comes back as it was left, so it must not scroll.
     const comeBack = () => restore({ preventScroll: true });
@@ -26,12 +30,12 @@ export function useFocusReturn() {
       if (trail.length && !trail[0].isConnected && document.hasFocus()) restore();
     });
     document.addEventListener("focusin", remember);
-    document.addEventListener("pointerdown", forget);
+    document.addEventListener("pointerup", forget);
     window.addEventListener("focus", comeBack);
     removed.observe(document.body, { childList: true, subtree: true });
     return () => {
       document.removeEventListener("focusin", remember);
-      document.removeEventListener("pointerdown", forget);
+      document.removeEventListener("pointerup", forget);
       window.removeEventListener("focus", comeBack);
       removed.disconnect();
     };

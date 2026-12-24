@@ -71,6 +71,7 @@ export function Sidebar({
           padding: "8px 4px",
           cursor: "pointer"
         }}
+        data-anchor
         onClick={onToggleOpen}
         title="Open sidebar"
         aria-label="Expand sidebar"
