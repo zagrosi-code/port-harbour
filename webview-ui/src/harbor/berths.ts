@@ -42,8 +42,11 @@ export function placeVessels(
   const { rows, top, pitch, left, span, inset } =
     LAYOUTS.find((layout) => total <= FULL * layout.span * layout.rows.length) ?? LAYOUTS[2];
   const rowOf = (berth: number) => rows[berth % rows.length];
+  const crowded = total > span * rows.length;
   let before = 0;
-  const middles = berths.map(({ width }) => {
+  const middles = berths.map(({ width }, berth) => {
+    // In a crowd they lie over one another, and each has its left end free, where the number is.
+    if (crowded) return width / 2 + (berth / (berths.length - 1)) * (PIXEL_W - YACHT_W - GAP);
     const middle = left + ((before + width / 2 - inset) / (total - 2 * inset)) * span;
     before += width;
     return Math.min(PIXEL_W - width / 2, Math.max(width / 2, middle));

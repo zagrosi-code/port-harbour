@@ -9,13 +9,25 @@ const NUMERALS = [
   " #  ### ### ##    # ##  ### #   ### ##  "
 ];
 
+/** What translucent paint, such as smoke, makes of the solid colour below it. */
+function blend(paint, ground) {
+  if (!paint.startsWith("rgba(") || !ground?.startsWith("#")) return paint;
+  const [r, g, b, alpha] = paint.match(/[\d.]+/g).map(Number);
+  const mixed = [r, g, b].map((part, i) =>
+    Math.round(part * alpha + parseInt(ground.slice(1 + i * 2, 3 + i * 2), 16) * (1 - alpha)));
+  return `#${mixed.map((part) => part.toString(16).padStart(2, "0")).join("")}`;
+}
+
 export function openPaper() {
   const pixels = new Map();
   // The harbour is 640 pixels wide, and little hangs over its edges.
   const place = (x, y) => y * 1000 + x;
   const paint = (x, y, w, h, color) => {
     for (let py = Math.floor(y); py < y + h; py++) {
-      for (let px = Math.floor(x); px < x + w; px++) pixels.set(place(px, py), color);
+      for (let px = Math.floor(x); px < x + w; px++) {
+        const spot = place(px, py);
+        pixels.set(spot, blend(color, pixels.get(spot)));
+      }
     }
   };
   const ctx = {

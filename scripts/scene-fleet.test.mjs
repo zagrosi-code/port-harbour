@@ -35,6 +35,12 @@ function town(count) {
     listener(ports[i % 5] + i * 13, `process-${i % 9}`, { ...kinds[i % 7 % 6], ...(i % 4 ? { clients: i % 3 } : {}) }));
 }
 
+/** Forwards have the longest vessels. The boats among them lie where the last forward leaves the least room. */
+function forwards(count) {
+  return Array.from({ length: count }, (_, i) =>
+    listener(20_000 + i, "ssh", i === count - 1 || i < count - 5 ? SAMPLES.forward : SAMPLES.plain));
+}
+
 /** Draws the vessels of these listeners, and nothing else. */
 function sail(scene, conns, { frame = 0, selected, tod = "day" } = {}) {
   const front = scene.buildSkyline(conns, "mediterranean").filter((b) => !b.back);
@@ -58,12 +64,14 @@ function contrast(one, other) {
   return (lighter + 0.05) / (darker + 0.05);
 }
 
-for (const count of [1, 2, 6, 12, 23, 40, 70]) {
-  test(`each of ${count} listeners has a vessel with a number to read and to point at`, () => {
+for (const [who, conns] of [
+  ...[1, 2, 6, 12, 23, 40, 70, 90].map((count) => [`${count} listeners`, town(count)]),
+  ...[40, 48, 60, 90].map((count) => [`${count} listeners, mostly forwards,`, forwards(count)])
+]) {
+  test(`each of ${who} has a vessel with a number to read and to point at`, () => {
     const { scene } = openHarbour();
-    const conns = town(count);
     for (let frame = 0; frame < 12_000; frame += 397) {
-      const { paper, hits } = sail(scene, conns, { frame, selected: conns[frame % count] });
+      const { paper, hits } = sail(scene, conns, { frame, selected: conns[frame % conns.length] });
       assert.deepEqual(hits.map(({ conn }) => conn.port).sort(), conns.map(({ port }) => port).sort());
       for (const hit of hits) {
         const what = `${hit.conn.port} in frame ${frame}`;
