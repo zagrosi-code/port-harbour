@@ -56,3 +56,23 @@ test("a town with room to spare has an alley, and a bridge across it", () => {
   }
   assert.ok(bridges >= 3, "towns of an ordinary size have one");
 });
+
+test("the bridge goes from wall to wall, however high the two houses are", () => {
+  const { scene } = openHarbour();
+  const steps = new Set();
+  for (const busy of [1, 3, 7, 15]) {
+    for (let town = 0; town < 40; town++) {
+      const house = (i) => Array.from({ length: i < 4 ? busy : 1 }, (_, j) => listener(3000 + 100 * i + j, `town-${town}-${i}`));
+      const front = scene.buildSkyline([0, 1, 2, 3, 4, 5].flatMap(house), "mediterranean").filter(({ back }) => !back);
+      const [left, right] = front.slice(3);
+      const { ctx, pixels } = openPaper();
+      scene.drawBridge(ctx, front);
+      scene.drawBunting(ctx, front);
+      const rows = [...pixels.keys()].map((spot) => Math.floor(spot / 1000));
+      if (!rows.length) continue;
+      steps.add(Math.abs(left.topY - right.topY));
+      assert.ok(Math.min(...rows) >= Math.max(left.topY, right.topY), `roofs at ${left.topY} and ${right.topY}, bridge at ${Math.min(...rows)}`);
+    }
+  }
+  assert.deepEqual([...steps].sort((one, other) => one - other).slice(0, 4), [0, 13, 26, 39], "up to three storeys apart");
+});

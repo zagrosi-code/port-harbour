@@ -10,7 +10,9 @@ function bridgeSpan(front: Building[]) {
   const gapStart = a.x + a.width - 2;
   const gapEnd = b.x + 2;
   if (gapEnd - gapStart < 6) return;
-  return { gapStart, gapEnd, bridgeY: Math.min(a.topY, b.topY) + 20 };
+  // Its deck meets both walls below their roofs, even if one house is much lower.
+  const bridgeY = Math.max(Math.min(a.topY, b.topY) + 20, Math.max(a.topY, b.topY) + 7);
+  return { gapStart, gapEnd, bridgeY };
 }
 
 export function drawBridge(ctx: CanvasRenderingContext2D, front: Building[], still: boolean) {
