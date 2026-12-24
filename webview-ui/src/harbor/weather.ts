@@ -73,3 +73,17 @@ export function drawWeather(
     ctx.fillRect(0, 70, PIXEL_W, PIXEL_H - 70);
   }
 }
+
+export function drawRainPuddles(ctx: CanvasRenderingContext2D, weather: WeatherKind) {
+  if (weather !== "rain" && weather !== "storm") return;
+  // Puddles on seawall (dark wet patches with lamp reflections).
+  const puddles = [60, 200, 360, 480];
+  for (const x of puddles) {
+    const y = ZONE.seawallTop + ZONE.seawallHeight - 2;
+    ctx.fillStyle = "rgba(40,80,120,0.45)";
+    ctx.fillRect(x, y, 12, 1);
+    ctx.fillRect(x + 1, y - 1, 10, 1);
+    ctx.fillStyle = "rgba(255,222,60,0.25)";
+    ctx.fillRect(x + 5, y, 2, 1);
+  }
+}

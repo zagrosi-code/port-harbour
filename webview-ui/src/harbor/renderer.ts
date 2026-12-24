@@ -7,6 +7,7 @@ import { drawConstructionCranes } from "./cranes";
 import type { SkyPalette, TimeOfDay } from "./daylight";
 import { type DockerNotice, drawDockerNotice, drawDockerShips, drawTicker } from "./dockerEvents";
 import { clearScenicHits } from "./hits";
+import { drawImagesOnHorizon } from "./horizon";
 import { drawHud, drawMiniMap } from "./hud";
 import { drawLighthouse } from "./lighthouse";
 import { drawFireworks, drawHolidayDecor, drawPirateFlag, drawUFO } from "./occasions";
@@ -16,6 +17,7 @@ import { drawChildren, drawMailman, drawOldManAndPigeons, drawSailors, drawUmbre
 import { drawPortMaster } from "./portMaster";
 import { drawFlags, drawJukebox, drawQuay } from "./quay";
 import { drawCrt, drawSpotlight, drawVignette } from "./screen";
+import { drawSeaLife } from "./seaLife";
 import {
   drawMermaid,
   drawMessageInBottle,
@@ -29,8 +31,8 @@ import type { Building } from "./skyline";
 import { drawBackChimneySmoke, drawChimneySmoke } from "./smoke";
 import { drawHeatMap, drawNetworkGraph, drawSparklines } from "./traffic";
 import type { ShipHit } from "./vessel";
-import { drawImagesOnHorizon, drawMoonShimmer, drawRainPuddles, drawSeaLife, drawWaterAndReflection } from "./water";
-import { drawWeather } from "./weather";
+import { drawMoonShimmer, drawWaterAndReflection } from "./water";
+import { drawRainPuddles, drawWeather } from "./weather";
 
 interface SceneState {
   buildings: Building[];
