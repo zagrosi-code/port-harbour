@@ -204,6 +204,15 @@ test("the palette names the container of a port, and offers to stop it", async (
   assert.deepEqual([stopping.prompts.length, changes(stopping), stopping.kills], [1, [["stop", CONTAINER_ID]], []]);
 });
 
+test("the palette says so when Docker is still at work on the container of a port", async (t) => {
+  const docker = dockerWith([container()], { change: () => new Promise(() => {}) });
+  const host = await open(t, [published], undefined, { docker, pick: choose("8080"), confirm: yes });
+  await host.send({ type: "containerAction", action: "restart", id: CONTAINER_ID });
+  await host.command("harbour.stopProcess");
+  assert.deepEqual([host.prompts.length, changes(host)], [1, [["restart", CONTAINER_ID]]]);
+  assert.deepEqual(host.notices, [["info", "Restarting shop-web-1 is still under way."]]);
+});
+
 test("the two processes that carry one port for a container are one entry", async () => {
   // Without Docker Desktop, IPv4 and IPv6 have a docker-proxy each.
   const rows = [published, { ...published, pid: 901, ipv6: true }];

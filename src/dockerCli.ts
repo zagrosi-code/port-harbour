@@ -9,8 +9,11 @@ const run = promisify(execFile);
 
 /** No look at Docker may take longer. */
 export const LOOK_SECONDS = 20;
-/** Docker waits for the program in a container to finish, for as long as the container was set up to. */
-const CHANGE_SECONDS = 120;
+/**
+ * Docker waits for the program in a container to finish, for as long as the container was set up to. Giving up earlier
+ * would report a failure that is none, and Docker 23 and 24 would then kill the program.
+ */
+const CHANGE_SECONDS = 600;
 
 export async function listContainers(signal: AbortSignal): Promise<DockerContainer[]> {
   const [containers, remote] = await Promise.all([

@@ -36,6 +36,7 @@ export class ContainerLogs {
 /** Shows what a container printed. It has no `handleInput`, so nothing in a log can type. */
 class LogTerminal implements vscode.Pseudoterminal {
   ended = false;
+  private stopped = false;
   private readonly writer = new vscode.EventEmitter<string>();
   readonly onDidWrite = this.writer.event;
   private docker: ReturnType<typeof followLogs> | undefined;
@@ -47,6 +48,10 @@ class LogTerminal implements vscode.Pseudoterminal {
   constructor(private readonly id: string, private readonly onClose: () => void) {}
 
   open() {
+    if (this.stopped) {
+      this.end("End of the log.");
+      return;
+    }
     this.docker = followLogs(this.id);
     this.read(this.docker.stdout);
     this.read(this.docker.stderr);
@@ -60,6 +65,7 @@ class LogTerminal implements vscode.Pseudoterminal {
   }
 
   stop() {
+    this.stopped = true;
     this.docker?.kill("SIGTERM");
   }
 
@@ -115,6 +121,6 @@ class LogTerminal implements vscode.Pseudoterminal {
 /** A log may colour its text. Anything more could rename the terminal, erase it or fill the clipboard. */
 function colourOnly(line: string) {
   return line
-    .replace(/\x1b(?:\[[0-?]*[ -/]*[@-~]|[\]PX^_].*?(?:\x07|\x1b\\|$)|[ -/]*[0-~])/g, (code) => (/^\x1b\[[\d;:]*m$/.test(code) ? code : ""))
+    .replace(/\x1b(?:\[[0-?]*[ -/]*[@-~]|[\]PX^_][^\x07\x1b\r]*(?:\x07|\x1b\\)?|[ -/]*[0-~])/g, (code) => (/^\x1b\[[\d;:]*m$/.test(code) ? code : ""))
     .replace(/\x1b(?!\[[\d;:]*m)|[\x00-\x08\x0b\x0c\x0e-\x1a\x1c-\x1f\x7f-\x9f]/g, "");
 }

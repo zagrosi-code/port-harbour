@@ -67,7 +67,7 @@ export class Quay {
     this.known = [];
   }
 
-  /** Ends every docker process that runs for this window. */
+  /** Ends all that watches Docker or follows a log. What Docker is doing to a container is for Docker to finish. */
   dispose() {
     this.unwatch();
     this.logs.dispose();
@@ -96,11 +96,11 @@ export class Quay {
 
   private async change(container: DockerContainer, change: ContainerChange, answered?: () => void) {
     const { id, name } = container;
-    if (this.busy.has(id)) return;
+    if (this.tellIfBusy(container)) return;
     const asks = change !== "start";
     if (asks && !(await this.confirm(container, change, answered))) return;
     // While the question was open, Docker was turned off or another view had something else done to the container.
-    if (!this.enabled || this.busy.has(id)) return;
+    if (!this.enabled || this.tellIfBusy(container)) return;
     this.busy.set(id, change);
     if (this.latest) this.broadcast(this.message);
     try {
@@ -109,6 +109,7 @@ export class Quay {
           vscode.window.showInformationMessage(`Container ${name} changed since the question opened, so nothing was done.`);
           return;
         }
+        if (!this.enabled) return;
         await changeContainer(change, id);
         vscode.window.setStatusBarMessage(`${CHANGED[change]} ${name}`, 3000);
       });
@@ -117,6 +118,13 @@ export class Quay {
       // Until Docker tells the new state, the views keep showing what they were told last.
       this.watcher?.refresh();
     }
+  }
+
+  /** Whether Docker is still at work on it. A view shows that, but the list of ports does not. */
+  private tellIfBusy({ id, name }: DockerContainer) {
+    const change = this.busy.get(id);
+    if (change) vscode.window.showInformationMessage(`${CHANGING[change]} ${name} is still under way.`);
+    return change !== undefined;
   }
 
   private confirm({ name, image, project }: DockerContainer, change: ContainerChange, answered?: () => void) {

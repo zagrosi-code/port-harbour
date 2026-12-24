@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { CONTAINER_ID, changes, container, dockerWith, flush, listener, makeView, openHost } from "./extension-host.mjs";
+import { CONTAINER_ID, changes, container, dockerWith, flush, listener, makeView, openHost, printed } from "./extension-host.mjs";
 
 const OTHER_ID = "0ff5e71d".repeat(8);
 const ACTIONS = ["open", "logs", "start", "stop", "restart"];
@@ -150,6 +150,7 @@ test("a yes no longer counts while Docker works on the container for another vie
   answer.resolve("Stop");
   await flush();
   assert.deepEqual([host.prompts.length, host.looks(), host.changes()], [1, [], [["start", CONTAINER_ID]]]);
+  assert.deepEqual(host.notices, [["info", "Starting shop-web-1 is still under way."]]);
   assert.equal(host.shown().busy, "start");
 });
 
@@ -203,7 +204,7 @@ test("a container command that hangs is given up", async (t) => {
   } });
   t.mock.method(AbortSignal, "timeout", (ms) => { limits.push(ms); return new AbortController().signal; });
   await host.act("stop");
-  assert.ok(limits.includes(120_000), "a container may take long to stop");
+  assert.ok(limits.includes(600_000), "a container may take long to stop, and some versions of Docker cut that short with the command");
   assert.deepEqual(host.notices, [["error", "Stop failed for shop-web-1: Docker did not answer in time."]]);
 });
 
@@ -304,11 +305,14 @@ test("a log can colour its lines, and do nothing else to the terminal", async (t
     ["\u001b\u001b[2K]52;c;cm0gLXJm\u0007joined", "]52;c;cm0gLXJmjoined"],
     ["\u009d52;c;cm0gLXJm\u009ceight\u009b2J bit", "52;c;cm0gLXJmeight2J bit"],
     ["bell\u0007 back\bspace \u000eshift", "bell backspace shift"],
-    ["open\u001b]0;never closed", "open"]
+    ["open\u001b]0;never closed", "open"],
+    ["\u001b]".repeat(50_000) + "\rend", "\rend"]
   ];
+  const started = performance.now();
   log.docker.stdout.write(lines.map(([raw]) => at(1, raw + "\n")).join(""));
   await flush();
   t.mock.timers.tick(50);
+  assert.ok(performance.now() - started < 1000, "no line may hold up the other extensions");
   assert.deepEqual(log.text.split("\r\n").slice(0, -1), lines.map(([, shown]) => shown));
 });
 
@@ -434,6 +438,22 @@ test("harbour.docker counts at once: off ends every docker process and runs no o
   question.resolve("Stop");
   await flush();
   assert.deepEqual([asking.looks(), asking.changes(), asking.notices], [[], [], []], "a yes from before");
+
+  const look = Promise.withResolvers();
+  const answers = dockerWith([container()]);
+  const looking = await moor(t, [], { confirm: yes, docker: (args) => (args.includes("--filter") ? look.promise : answers(args)) });
+  await looking.act("stop");
+  looking.configure({ docker: false });
+  look.resolve(printed([container()]));
+  await flush();
+  assert.deepEqual([looking.looks().length, looking.changes(), looking.notices], [1, [], []], "during the look after a yes");
+
+  const early = await moor(t, [container()]);
+  await early.act("logs");
+  early.configure({ docker: false });
+  const log = readTerminal(early);
+  assert.deepEqual(early.dockerChildren.map(({ args }) => args[0]), ["events"], "before the terminal was on screen");
+  assert.match(log.text, /End of the log\./);
 
   const unseen = openHost();
   unseen.configure({ docker: true });
