@@ -3,6 +3,8 @@
 #[cfg(test)]
 mod tests;
 
+use std::cmp::Reverse;
+
 use super::{App, Entry, Line, Project};
 use crate::scan::Conn;
 
@@ -16,6 +18,10 @@ pub enum Target {
 
 fn same_address(a: &Conn, b: &Conn) -> bool {
     (a.proto, a.ipv6, &a.local, &a.remote) == (b.proto, b.ipv6, &b.local, &b.remote)
+}
+
+fn same_socket(a: &Conn, b: &Conn) -> bool {
+    a.pid == b.pid && same_address(a, b)
 }
 
 impl App {
@@ -53,9 +59,12 @@ impl App {
     /// Takes the selected line as the user's choice. A filter, a fold or a restart can hide
     /// that for a while, and it is selected again as soon as it is back.
     pub fn choose(&mut self) {
+        let here = self.target();
         // A folded header stands for the row from which it was folded.
-        if self.line_of(&self.chosen) != Some(self.cursor) {
-            self.chosen = self.target().or(self.chosen.take());
+        let closest = self.closest(&here);
+        let is_choice = closest.is_some_and(|(line, bonds)| line == self.cursor && bonds[1]);
+        if !is_choice || self.selected_entry().is_some() {
+            self.chosen = here.or(self.chosen.take());
         }
     }
 
@@ -88,16 +97,33 @@ impl App {
     /// the cursor stays with what was `shown`, or else in its place.
     fn arrange_around(&mut self, shown: &Option<Target>) {
         self.arrange();
-        let chosen = self.line_of(&self.chosen);
-        let nearest = || self.cursor.min(self.lines.len().saturating_sub(1));
-        let line = chosen.or(self.line_of(shown)).unwrap_or_else(nearest);
-        self.cursor = self.stop_at(line);
+        let closest = self.closest(shown);
+        let nearest = self.cursor.min(self.lines.len().saturating_sub(1));
+        self.cursor = closest.map_or_else(|| self.stop_at(nearest), |(line, _)| line);
         // An open project has no line of its own, so its first row is meant from now on. At
         // the start, the first row of all counts as chosen.
-        let is_choice = chosen.is_some() || self.chosen.is_none();
-        if is_choice && self.selected_entry().is_some() {
+        let is_chosen = closest.is_some_and(|(_, bonds)| bonds[0]);
+        if (is_chosen || self.chosen.is_none()) && self.selected_entry().is_some() {
             self.chosen = self.target();
         }
+    }
+
+    /// The line with the strongest bond to the user's choice, or else to what was `shown`.
+    /// A server that was started again has another process at its address, but other
+    /// programs can be there too.
+    fn closest(&self, shown: &Option<Target>) -> Option<(usize, [bool; 4])> {
+        let bonds = self.lines.iter().map(|line| {
+            [
+                self.shows(line, &self.chosen, same_socket),
+                self.shows(line, &self.chosen, same_address),
+                self.shows(line, shown, same_socket),
+                self.shows(line, shown, same_address),
+            ]
+        });
+        bonds
+            .enumerate()
+            .filter(|(_, bonds)| bonds.contains(&true))
+            .min_by_key(|(_, bonds)| Reverse(*bonds))
     }
 
     /// Whether the cursor may be on this line.
@@ -121,29 +147,20 @@ impl App {
         })
     }
 
-    /// Where `target` is, or the folded header that hides it.
-    fn line_of(&self, target: &Option<Target>) -> Option<usize> {
-        let line = match target.as_ref()? {
-            Target::Listener(sockets) => {
-                let find = |same: fn(&Conn, &Conn) -> bool| {
-                    let is_it = |entry: &Entry| {
-                        let mut sides = self.sockets(*entry);
-                        sides.any(|c| sockets.iter().any(|old| same(c, old)))
-                    };
-                    self.lines.iter().position(|line| match line {
-                        Line::Entry(entry) => is_it(entry),
-                        Line::Header(group) => group.folded && group.entries.iter().any(is_it),
-                    })
-                };
-                // A server that was started again has another process at its address.
-                find(|a, b| a.pid == b.pid && same_address(a, b)).or_else(|| find(same_address))?
+    /// Whether `line` is `target` or the folded header that hides it.
+    fn shows(&self, line: &Line, target: &Option<Target>, same: fn(&Conn, &Conn) -> bool) -> bool {
+        let is_it = |entry: &Entry| match target {
+            Some(Target::Listener(sockets)) => {
+                let mut sides = self.sockets(*entry);
+                sides.any(|c| sockets.iter().any(|old| same(c, old)))
             }
-            // An order without headers has only its rows.
-            Target::Project(project) => self.lines.iter().position(|line| match line {
-                Line::Entry(entry) => Project::of(&self.conns[entry.first]) == *project,
-                Line::Header(group) => group.project == *project,
-            })?,
+            // While it is open, these are its rows.
+            Some(Target::Project(project)) => Project::of(&self.conns[entry.first]) == *project,
+            None => false,
         };
-        Some(self.stop_at(line))
+        match line {
+            Line::Entry(entry) => is_it(entry),
+            Line::Header(group) => group.folded && group.entries.iter().any(is_it),
+        }
     }
 }

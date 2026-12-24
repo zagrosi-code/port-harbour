@@ -2,31 +2,59 @@
 
 use super::*;
 
-/// What the user chose last, by what is written on the line.
+/// What a line is about, by what is written on it.
 #[derive(Clone, Debug)]
 enum Mine {
-    Port(u16),
+    Server { port: u16, pid: Option<u32> },
     Project(Project),
 }
 
 impl Mine {
-    fn selected(app: &App) -> Self {
-        match &app.lines[app.cursor] {
-            Line::Entry(entry) => Self::Port(app.conns[entry.first].port),
+    fn selected(app: &App) -> Option<Self> {
+        Some(match app.lines.get(app.cursor)? {
+            Line::Entry(entry) => {
+                let c = &app.conns[entry.first];
+                Self::Server {
+                    port: c.port,
+                    pid: c.pid,
+                }
+            }
             Line::Header(group) => Self::Project(group.project.clone()),
-        }
+        })
     }
 
-    /// Its line, or the folded header that hides it.
-    fn line(&self, app: &App) -> Option<usize> {
-        let is_it = |entry: &Entry| match self {
-            Self::Port(port) => app.conns[entry.first].port == *port,
-            Self::Project(project) => Project::of(&app.conns[entry.first]) == *project,
+    /// Its lines, or the folded headers that hide it. `anyone` at its port counts, or only
+    /// itself.
+    fn lines(mine: &Option<Self>, app: &App, anyone: bool) -> Vec<usize> {
+        let is_it = |entry: &Entry| {
+            let c = &app.conns[entry.first];
+            match mine {
+                Some(Self::Server { port, pid }) => c.port == *port && (anyone || c.pid == *pid),
+                Some(Self::Project(project)) => Project::of(c) == *project,
+                None => false,
+            }
         };
-        app.lines.iter().position(|line| match line {
+        let is_mine = |line: &Line| match line {
             Line::Entry(entry) => is_it(entry),
             Line::Header(group) => group.folded && group.entries.iter().any(is_it),
-        })
+        };
+        (0..app.lines.len())
+            .filter(|&i| is_mine(&app.lines[i]))
+            .collect()
+    }
+
+    /// What the user chooses by doing something with the selected line.
+    fn choose(mine: &mut Option<Self>, app: &App) {
+        let [itself, at_its_port] = [false, true].map(|anyone| Self::lines(mine, app, anyone));
+        let place = if itself.is_empty() {
+            at_its_port
+        } else {
+            itself
+        };
+        // A folded header may stand for the row that it hides.
+        if app.selected_conn().is_some() || !place.contains(&app.cursor) {
+            *mine = Self::selected(app).or(mine.take());
+        }
     }
 }
 
@@ -41,26 +69,35 @@ fn what_the_user_chose_is_selected_whenever_it_is_in_view() {
             .wrapping_add(1_442_695_040_888_963_407);
         (seed >> 33) as usize % below
     };
-    let all: Vec<Conn> = (0..12)
+    // Some ports have two programs, in different projects.
+    let mut all: Vec<Conn> = (0..12)
         .map(|i| {
-            let root = [None, Some("/a/tea"), Some("/b/tea"), Some("/work/shop")][i % 4];
-            let mut c = listener(3000 + i as u16, root, "", "");
-            (c.pid, c.ipv6) = (Some(i as u32 / 5), i % 3 == 0);
+            let root = [None, Some("/a/tea"), Some("/b/tea"), Some("/work/shop")][i / 3];
+            let port = i as u16 % 8;
+            let mut c = listener(3000 + port, root, "", "");
+            (c.pid, c.ipv6) = (Some(i as u32), port % 3 == 0);
             c
         })
         .collect();
     let mut app = App::new();
     let mut mine: Option<Mine> = None;
-    for step in 0..4000 {
-        let before = app.selected_conn().map(|c| Mine::Port(c.port));
+    for step in 0..6000 {
+        let before = Mine::selected(&app);
         let action = random(6);
         match action {
             0 | 1 => {
+                for server in &mut all {
+                    if random(8) == 0 {
+                        // It was started again.
+                        server.pid = server.pid.map(|pid| pid + 100);
+                    }
+                }
                 let there = all.iter().filter(|_| random(4) > 0).cloned().collect();
                 app.replace_connections(there);
             }
             2 => {
                 app.choose();
+                Mine::choose(&mut mine, &app);
                 app.toggle_fold();
             }
             3 => {
@@ -72,7 +109,10 @@ fn what_the_user_chose_is_selected_whenever_it_is_in_view() {
                 app.sort_reverse = random(2) == 0;
                 app.apply_filter_and_sort();
             }
-            _ => app.move_cursor(random(9) as isize - 4),
+            _ => {
+                app.move_cursor(random(9) as isize - 4);
+                Mine::choose(&mut mine, &app);
+            }
         }
         if app.lines.is_empty() {
             continue;
@@ -81,23 +121,24 @@ fn what_the_user_chose_is_selected_whenever_it_is_in_view() {
         assert!(app.cursor < app.lines.len(), "{state}");
         assert!(app.is_stop(app.cursor), "{state}");
 
-        let line = |mine: &Option<Mine>| mine.as_ref()?.line(&app);
-        let wanted = match action {
-            // Folding is about the row in view, which may be another one.
-            2 if before.is_some() => line(&before),
-            5 => None,
-            _ => line(&mine).or(line(&before)),
-        };
-        assert!(wanted.is_none_or(|line| line == app.cursor), "{state}");
+        let [itself, at_its_port] = [false, true].map(|anyone| Mine::lines(&mine, &app, anyone));
+        let [same, at_same_port] = [false, true].map(|anyone| Mine::lines(&before, &app, anyone));
+        // Who took its place keeps it.
+        let successor = at_its_port.iter().filter(|line| same.contains(line));
+        let successor = successor.copied().collect();
+        let wanted = [&itself, &successor, &at_its_port, &same, &at_same_port];
+        let wanted = wanted.into_iter().find(|lines| !lines.is_empty());
+        // A move goes wherever the user wants.
+        let is_moved = action == 5;
+        assert!(
+            is_moved || wanted.is_none_or(|lines| lines.contains(&app.cursor)),
+            "{state}"
+        );
 
-        // A folded header may stand for the row that it hides.
-        let is_mine = line(&mine) == Some(app.cursor);
-        let is_row = app.selected_conn().is_some();
-        if mine.is_none() || (is_mine && is_row) || (!is_mine && matches!(action, 2 | 5)) {
-            mine = match (action, before) {
-                (2, Some(before)) => Some(before),
-                _ => Some(Mine::selected(&app)),
-            };
+        // An open project is its first row from now on, and so is the start of the list.
+        let is_open = matches!(mine, Some(Mine::Project(_))) && itself.contains(&app.cursor);
+        if (mine.is_none() || is_open) && app.selected_conn().is_some() {
+            mine = Mine::selected(&app);
         }
     }
 }

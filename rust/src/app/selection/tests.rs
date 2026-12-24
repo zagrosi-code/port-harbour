@@ -184,3 +184,39 @@ fn a_server_keeps_the_selection_when_it_loses_or_gets_its_other_side() {
         assert_eq!(selected(&app), "3000");
     }
 }
+
+/// Programs that look for others on the network all listen at one address.
+#[test]
+fn programs_at_one_address_are_told_apart() {
+    let row = |pid: u32| {
+        let mut c = listener(5353, None, "", "");
+        (c.pid, c.process) = (Some(pid), format!("app{pid}"));
+        c
+    };
+    let pid = |app: &App| app.selected_conn().unwrap().pid.unwrap();
+    let mut app = App::new();
+    app.replace_connections([7, 8, 9].map(row).to_vec());
+    app.move_cursor(1);
+    filter(&mut app, "app9");
+    assert_eq!(pid(&app), 9);
+    filter(&mut app, "");
+    assert_eq!(pid(&app), 8);
+    app.replace_connections([7, 9].map(row).to_vec());
+    app.replace_connections([7, 8, 9].map(row).to_vec());
+    assert_eq!(pid(&app), 8);
+
+    // The user takes the one that a filter shows.
+    filter(&mut app, "app9");
+    app.choose();
+    filter(&mut app, "");
+    assert_eq!(pid(&app), 9);
+
+    // Started again, any of them will do, but it has to stay the same one.
+    app.replace_connections([11, 12].map(row).to_vec());
+    let successor = pid(&app);
+    for is_reverse in [true, false] {
+        app.sort_reverse = is_reverse;
+        app.apply_filter_and_sort();
+        assert_eq!(pid(&app), successor);
+    }
+}
