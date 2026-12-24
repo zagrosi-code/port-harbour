@@ -17,7 +17,7 @@ import { useRenderLoop } from "./harbor/renderLoop";
 import { litBerth } from "./harbor/screen";
 import { SightList } from "./harbor/SightList";
 import type { Sight } from "./harbor/sights";
-import { type Building, buildingKey, buildSkyline } from "./harbor/skyline";
+import { type Building, buildSkyline } from "./harbor/skyline";
 import { drawScenicTooltip, drawSightTooltip, drawTooltip, type TooltipColors } from "./harbor/tooltips";
 import { recordPortTraffic } from "./harbor/traffic";
 import type { ShipHit } from "./harbor/vessel";
@@ -111,7 +111,8 @@ export function Harbor({
     chosenHere.current = key;
     onSelect(key);
   };
-  const press = ({ vessel, scenery, building }: { vessel?: string; scenery?: string; building?: Building }) => {
+  /** What a click does on a vessel, on a sight, or on the house behind this place. */
+  const press = ({ x, y }: Point, { vessel, scenery }: { vessel?: string; scenery?: string }) => {
     // Browsers keep audio silent until the first click or key.
     audio.prime();
     if (vessel) {
@@ -123,23 +124,22 @@ export function Harbor({
     } else if (scenery === "jukebox") {
       onToggleJukebox();
     } else {
+      const building = buildings.find((b) =>
+        !b.back && x >= b.x && x <= b.x + b.width && y >= b.topY && y <= b.baseY
+      );
       // A building selects the first port of its process, and leaves its vessel unlit.
       boatSpotlight.current = false;
       select(building ? connKey(building.ports[0]) : null);
     }
   };
-  const pointer = usePointer(view, ({ x, y }) => {
-    const { shipHit, scenic } = hitAt(shipsRef.current, x, y);
-    const building = buildings.find((b) =>
-      !b.back && x >= b.x && x <= b.x + b.width && y >= b.topY && y <= b.baseY
-    );
-    press({ vessel: shipHit?.key, scenery: scenic?.key, building });
+  const pointer = usePointer(view, (point) => {
+    const { shipHit, scenic } = hitAt(shipsRef.current, point.x, point.y);
+    press(point, { vessel: shipHit?.key, scenery: scenic?.key });
   });
   const keyboard = useKeyboard(view, selection, {
     onReach: pointer.forget,
-    onPress: ({ kind, key }) => press(kind === "Vessels" ? { vessel: key } : {
-      scenery: key, building: buildings.find((b) => buildingKey(b) === key)
-    })
+    onPress: ({ kind, key, area: { x, y, w, h } }) =>
+      press({ x: x + w / 2, y: y + h / 2 }, kind === "Vessels" ? { vessel: key } : { scenery: key })
   });
 
   // A listener chosen in the inspector has its vessel lit up and brought into view. A click here moves nothing.

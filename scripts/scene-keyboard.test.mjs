@@ -152,7 +152,9 @@ test("Enter and Space do what a click does", async () => {
   scene.audio.playHorn = (volume) => log.push(`horn ${volume}`);
   for (const [words, place] of [
     ["port 3000", [96, 260]], ["princess", find("princess")], ["click to play music", find("jukebox")],
-    ["postgres, 1 listening port", [400, 200]], ["whale", find("whale")]
+    ["postgres, 1 listening port", [400, 200]], ["whale", find("whale")],
+    // A house stands behind these two.
+    ["beacon on rocky isle", find("lighthouse")], ["feeds the pigeons", find("oldman")]
   ]) {
     log.length = 0;
     await click(...place);
