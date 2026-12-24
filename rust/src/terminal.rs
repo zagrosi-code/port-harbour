@@ -41,6 +41,10 @@ pub fn run(cli: Cli) -> Result<()> {
     let mut terminal = take_screen(ratatui::init);
     mark_pastes(true);
     let res = event_loop(&mut terminal, &mut app, &mut scans, |_, wait| {
+        // What is there already was not waited for, even if this computer stands still here.
+        if event::poll(Duration::ZERO)? {
+            return Ok((Duration::ZERO, Some(event::read()?)));
+        }
         let asked = Instant::now();
         let event = event::poll(wait)?.then(event::read).transpose()?;
         Ok((asked.elapsed(), event))
