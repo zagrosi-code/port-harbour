@@ -1,4 +1,4 @@
-//! What a listener row says about its process.
+//! What a row says about its process.
 
 mod support;
 
@@ -106,12 +106,13 @@ fn an_engine_that_listens_nowhere_is_named_too() {
     let host = TcpListener::bind(("127.0.0.1", 0)).unwrap();
     let port = host.local_addr().unwrap().port();
     let client = |name, arg| Server::start(name, port, &[SERVE, CLIENT, arg]);
-    // One name says enough, the other needs the last argument.
+    // Linux cuts the first and the last name to the same 15 characters. The other
+    // two differ in their last argument only.
     let clients = [
         (client("com.docker.backend", "run/any.sock"), Some("docker")),
         (client("gvproxy", "run/podman.sock"), Some("podman")),
         (client("gvproxy", "run/any.sock"), None),
-        (client("com.docker.build", "run/podman.sock"), None),
+        (client("com.docker.backup", "run/podman.sock"), None),
     ];
     let output = scanner(&["--once", "--all"]);
 

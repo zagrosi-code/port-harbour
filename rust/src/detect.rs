@@ -200,10 +200,10 @@ pub fn container_engine(name: &str, exe: Option<&Path>, args: &[OsString]) -> Op
     container::engine(&Program::new(name, exe, args, None))
 }
 
-/// Whether a process with this name can belong to a container engine, but only its
-/// arguments tell.
-pub fn engine_needs_arguments(name: &str) -> bool {
-    container::needs_arguments(&plain(name))
+/// Whether the name of a process is not enough to tell if it belongs to a container
+/// engine.
+pub fn engine_is_unclear(name: &str) -> bool {
+    container::is_unclear(&plain(name))
 }
 
 /// Separates a launcher's own options from the command it starts. A `valued`
