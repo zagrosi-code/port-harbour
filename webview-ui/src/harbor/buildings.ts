@@ -1,5 +1,6 @@
-import type { ThemeKind } from "../types";
-import type { Building } from "./skyline";
+import { clientTotal, type ThemeKind } from "../types";
+import { addScenicHit } from "./hits";
+import { bellTower, type Building } from "./skyline";
 import { darken, desat, lighten, PALETTE, strHash, THEMES, type SkyPalette } from "./palette";
 
 export function drawBuilding(ctx: CanvasRenderingContext2D, b: Building, sky: SkyPalette, theme: ThemeKind) {
@@ -124,10 +125,7 @@ function drawRoof(ctx: CanvasRenderingContext2D, b: Building, theme: ThemeKind) 
 
 function drawCathedral(ctx: CanvasRenderingContext2D, b: Building) {
   // Big bell tower rising from this building's roof.
-  const tx = b.x + Math.floor(b.width / 2) - 6;
-  const towerBottom = b.topY - 4;
-  const towerH = 40;
-  const towerTop = towerBottom - towerH;
+  const { x: tx, top: towerTop, height: towerH } = bellTower(b);
   // Body
   ctx.fillStyle = PALETTE.towerWall;
   ctx.fillRect(tx, towerTop, 12, towerH);
@@ -141,7 +139,7 @@ function drawCathedral(ctx: CanvasRenderingContext2D, b: Building) {
   ctx.fillRect(tx + 7, towerTop + 6, 3, 6);
   ctx.fillRect(tx + 3, towerTop + 5, 1, 1);
   ctx.fillRect(tx + 8, towerTop + 5, 1, 1);
-  // Bell visible swinging in first 30s of hour
+  // Two bells, which hang askew when painted in the first 30s of an hour
   const nowDate = new Date();
   if (nowDate.getMinutes() === 0 && nowDate.getSeconds() < 30) {
     const swing = Math.sin(performance.now() * 0.012) * 1.5;
@@ -153,7 +151,7 @@ function drawCathedral(ctx: CanvasRenderingContext2D, b: Building) {
     ctx.fillRect(tx + 3, towerTop + 8, 2, 2);
     ctx.fillRect(tx + 8, towerTop + 8, 2, 2);
   }
-  // Clock face — hands point at real current time.
+  // Clock face. Its hands show when it was painted.
   ctx.fillStyle = "#fdf6e3";
   ctx.fillRect(tx + 3, towerTop + 16, 6, 6);
   const now = new Date();
@@ -434,5 +432,39 @@ function drawLaundry(ctx: CanvasRenderingContext2D, b: Building) {
     // Clothes-peg dot on rope
     ctx.fillStyle = "#241a10";
     ctx.fillRect(lx, ly, 1, 1);
+  }
+}
+
+/** Lets Mikaela's window and every building in the front row be pointed at. */
+export function addBuildingHits(front: Building[]) {
+  const cathedral = front.find((b) => b.isCathedralAnchor);
+  if (cathedral) {
+    const tower = bellTower(cathedral);
+    addScenicHit({
+      key: "princess",
+      x: tower.x + 1,
+      y: tower.top + 24,
+      w: 10,
+      h: 8,
+      label: "Mikaela",
+      lines: ["princess Mikaela", "of the tower", "waving hello"]
+    });
+  }
+  for (const b of front) {
+    const clients = clientTotal(b.ports);
+    addScenicHit({
+      key: `bldg:${b.process}`,
+      x: b.x,
+      y: b.topY,
+      w: b.width,
+      h: b.height,
+      label: b.process,
+      lines: [
+        b.process,
+        `${b.ports.length} listening port${b.ports.length === 1 ? "" : "s"}`,
+        clients === "1" ? "1 client" : `${clients} clients`,
+        `ports: ${b.ports.slice(0, 4).map((p) => p.port).join(" ")}${b.ports.length > 4 ? " …" : ""}`
+      ]
+    });
   }
 }

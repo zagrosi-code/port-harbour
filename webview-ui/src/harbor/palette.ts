@@ -245,11 +245,11 @@ const FONT5: Record<string, number[]> = {
   ":": [0b000, 0b010, 0b000, 0b010, 0b000]
 };
 
-export const FONT_W = 3;
+const FONT_W = 3;
 
 const FONT_H = 5;
 
-export const FONT_GAP = 1;
+const FONT_GAP = 1;
 
 export function pixelTextWidth(text: string): number {
   return text.length * (FONT_W + FONT_GAP) - FONT_GAP;
