@@ -159,3 +159,28 @@ fn a_page_that_does_not_open_is_told_even_while_paused() {
     // The first notice would hide a late one.
     assert!(started.elapsed() < Duration::from_secs(3));
 }
+
+/// Without a sign for pasted text, all of it is waiting when the question opens.
+#[test]
+fn a_key_from_before_the_question_is_no_answer() {
+    let mut app = App::new();
+    let mut c = listener(3000, None, "", "");
+    // No process has this number, so a failure of this test stops nothing.
+    c.pid = Some(u32::MAX - 1);
+    app.starts.insert(u32::MAX - 1, 1);
+    app.conns = vec![c];
+    app.apply_filter_and_sort();
+    (app.paused, app.scan_at) = (true, None);
+    let mut keys = [Some('k'), Some('y'), None, Some('n'), Some('q')].into_iter();
+    let mut pictures = String::new();
+    let app = view(
+        app,
+        |_| Ok(found(3000)),
+        |picture| {
+            pictures += picture;
+            keys.next().flatten()
+        },
+    );
+    assert!(pictures.contains("KILL PROCESS"));
+    assert!(app.toast.is_none(), "{:?}", app.toast);
+}

@@ -7,13 +7,14 @@ use std::time::Duration;
 use std::{io, panic, thread};
 
 use anyhow::{Context, Result};
-use crossterm::event::{self, Event, KeyEventKind};
+use crossterm::event::{self, DisableBracketedPaste, EnableBracketedPaste, Event, KeyEventKind};
+use crossterm::execute;
 use ratatui::backend::Backend;
 use ratatui::Terminal;
 
 use crate::app::{App, Part, Show};
 use crate::cli::Cli;
-use crate::keys::handle_key;
+use crate::keys::{handle_key, paste};
 use crate::scan::Scanner;
 use crate::scans::{Scan, Scans};
 use crate::ui;
@@ -36,6 +37,7 @@ pub fn run(cli: Cli) -> Result<()> {
 
     let mut terminal = ratatui::init();
     keep_the_screen();
+    mark_pastes(true);
     let res = event_loop(&mut terminal, &mut app, &mut scans, |_, wait| {
         Ok(if event::poll(wait)? {
             Some(event::read()?)
@@ -43,11 +45,26 @@ pub fn run(cli: Cli) -> Result<()> {
             None
         })
     });
+    mark_pastes(false);
     ratatui::restore();
     if let Err(ref e) = res {
         eprintln!("portharbour error: {e:#}");
     }
     res
+}
+
+/// Asks the terminal to say what was pasted, so that no letter of it acts as a key.
+fn mark_pastes(on: bool) {
+    // crossterm reads the marks on Unix only.
+    if cfg!(windows) {
+        return;
+    }
+    // If the terminal is gone, drawing fails too and says so.
+    let _ = if on {
+        execute!(io::stdout(), EnableBracketedPaste)
+    } else {
+        execute!(io::stdout(), DisableBracketedPaste)
+    };
 }
 
 /// ratatui gives the screen back when any thread panics. Only this one may do that:
@@ -57,6 +74,7 @@ fn keep_the_screen() {
     let view = thread::current().id();
     panic::set_hook(Box::new(move |info| {
         if thread::current().id() == view {
+            mark_pastes(false);
             give_back(info);
         }
     }));
@@ -70,12 +88,19 @@ fn event_loop<B: Backend>(
     scans: &mut Scans,
     mut next: impl FnMut(&B, Duration) -> io::Result<Option<Event>>,
 ) -> Result<()> {
+    let mut was_asked = false;
     while !app.should_quit {
         scans.step(app);
         if let Some(failure) = app.desktop.failure() {
             app.set_toast(failure);
         }
         terminal.draw(|f| ui::draw(f, app))?;
+        let is_asked = app.confirm_kill.is_some();
+        if is_asked && !was_asked {
+            // What was typed or pasted before the question was in view does not answer it.
+            while next(terminal.backend(), Duration::ZERO)?.is_some() {}
+        }
+        was_asked = is_asked;
 
         // Platform pollers accept a narrower timeout than the CLI interval.
         // Capping a single wait preserves the requested scan schedule.
@@ -84,10 +109,10 @@ fn event_loop<B: Backend>(
             .min(app.toast_time_left().unwrap_or(Duration::MAX))
             .min(app.desktop.wait())
             .min(Duration::from_secs(86_400));
-        if let Some(Event::Key(k)) = next(terminal.backend(), wait)? {
-            if k.kind == KeyEventKind::Press {
-                handle_key(app, k)?;
-            }
+        match next(terminal.backend(), wait)? {
+            Some(Event::Key(k)) if k.kind == KeyEventKind::Press => handle_key(app, k)?,
+            Some(Event::Paste(text)) => paste(app, &text),
+            _ => {}
         }
     }
     Ok(())

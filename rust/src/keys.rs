@@ -36,6 +36,14 @@ pub fn handle_key(app: &mut App, k: KeyEvent) -> Result<()> {
     Ok(())
 }
 
+/// Takes text that was pasted. Only the filter has a use for it.
+pub fn paste(app: &mut App, text: &str) {
+    if app.filter_mode {
+        app.filter.extend(text.chars().filter(|c| !c.is_control()));
+        app.apply_filter_and_sort();
+    }
+}
+
 fn perform(app: &mut App, action: Action) {
     match action {
         Action::Up => app.move_cursor(-1),

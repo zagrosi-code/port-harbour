@@ -179,3 +179,16 @@ fn a_page_that_cannot_open_says_why() {
     press(&mut app, 'o', KeyModifiers::NONE);
     assert_eq!(app.toast.unwrap().0, "PostgreSQL serves no page");
 }
+
+#[test]
+fn pasted_text_goes_into_the_filter_and_presses_no_key() {
+    let mut app = App::new();
+    app.conns = vec![listener(3000, None, "", "")];
+    app.apply_filter_and_sort();
+    paste(&mut app, "quit\n");
+    assert!(!app.should_quit && app.filter.is_empty());
+    app.filter_mode = true;
+    paste(&mut app, "30\r\n00\u{1b}");
+    assert!(app.filter_mode && app.filter == "3000");
+    assert_eq!(app.matches, 1);
+}
