@@ -1,4 +1,5 @@
-import { type Conn } from "../types";
+import { groupRows } from "../../../src/listeners";
+import type { Conn, ThemeKind } from "../types";
 import { strHash } from "./hash";
 import { PIXEL_W, THEMES, ZONE } from "./palette";
 
@@ -18,10 +19,8 @@ export interface Building {
   hasLaundry: boolean;
   hasFlowers: boolean;
   hasBalcony: boolean;
-  hasArchedWindow: boolean;
   roof: RoofKind;
   process: string;
-  port: number;
   ports: Conn[];
   isCathedralAnchor?: boolean;
   back?: boolean;
@@ -37,22 +36,12 @@ export function bellTower(cathedral: Building) {
   };
 }
 
-export function buildSkyline(
-  listen: Conn[],
-  theme: import("../types").ThemeKind
-): Building[] {
-  const groups = new Map<string, Conn[]>();
-  for (const c of listen) {
-    const k = c.process || "?";
-    if (!groups.has(k)) groups.set(k, []);
-    groups.get(k)!.push(c);
-  }
-  let entries = Array.from(groups.entries())
-    .map(([process, ports]) => ({ process, ports }))
-    .sort((a, b) => b.ports.length - a.ports.length);
-
+export function buildSkyline(listen: Conn[], theme: ThemeKind): Building[] {
   const maxBuildings = 18;
-  if (entries.length > maxBuildings) entries = entries.slice(0, maxBuildings);
+  const entries = [...groupRows(listen, (conn) => conn.process || "?")]
+    .map(([process, ports]) => ({ process, ports }))
+    .sort((a, b) => b.ports.length - a.ports.length)
+    .slice(0, maxBuildings);
 
   const startX = 0;
   const endX = PIXEL_W - 96;
@@ -102,10 +91,8 @@ export function buildSkyline(
       hasLaundry: (hash >> 4) % 3 === 0,
       hasFlowers: (hash >> 5) % 3 === 0,
       hasBalcony: (hash >> 6) % 4 === 0,
-      hasArchedWindow: (hash >> 7) % 3 === 0,
       roof: roofKind,
       process: e.process,
-      port: e.ports[0]?.port ?? 0,
       ports: e.ports,
       isCathedralAnchor: isCathedral
     });
@@ -138,10 +125,8 @@ export function buildSkyline(
       hasLaundry: false,
       hasFlowers: false,
       hasBalcony: false,
-      hasArchedWindow: false,
       roof: pickRoof(hash),
       process: `__back_${i}`,
-      port: 0,
       ports: [],
       back: true
     });
