@@ -31,12 +31,6 @@ export async function findContainer(id: string): Promise<DockerContainer | undef
   return parseContainers(found).find((container) => container.id === id);
 }
 
-/** Whether Docker deletes the container as soon as it stops, as after `docker run --rm`. */
-export async function isTemporary(id: string): Promise<boolean> {
-  const args = ["inspect", "--type", "container", "--format", "{{.HostConfig.AutoRemove}}", id];
-  return (await docker(args, AbortSignal.timeout(LOOK_SECONDS * 1000))).trim() === "true";
-}
-
 export async function listImages(signal: AbortSignal): Promise<DockerImage[]> {
   return parseImages(await docker(["images", "--no-trunc", "--format", "{{json .}}"], signal));
 }

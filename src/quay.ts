@@ -5,7 +5,7 @@ import {
   CHANGING, CONTAINER_LABELS, containerActions, webPages,
   type ContainerAction, type ContainerChange, type DockerContainer, type DockerSnapshot
 } from "./docker";
-import { changeContainer, findContainer, isTemporary, listContainers } from "./dockerCli";
+import { changeContainer, findContainer, listContainers } from "./dockerCli";
 import { DockerScanner } from "./dockerScanner";
 import type { Questions } from "./questions";
 
@@ -127,11 +127,11 @@ export class Quay {
     return change !== undefined;
   }
 
-  private async confirm({ id, name, image, project }: DockerContainer, change: ContainerChange, answered?: () => void) {
+  private confirm({ name, image, project }: DockerContainer, change: ContainerChange, answered?: () => void) {
     const word = CONTAINER_LABELS[change];
-    let detail = `Image ${image}${project ? `, Compose project ${project}` : ""}`;
-    // A restart keeps such a container.
-    if (change === "stop" && (await isTemporary(id))) detail += ". Docker deletes this container as soon as it stops.";
+    let detail = `Image ${image}${project ? `, Compose project ${project}` : ""}.`;
+    // Finding out whether it was would hold up the question. A restart keeps such a container.
+    if (change === "stop") detail += " If it was started with --rm, Docker deletes it as soon as it stops.";
     return this.questions.ask(`${word} container ${name}?`, word, { detail, answered });
   }
 }
