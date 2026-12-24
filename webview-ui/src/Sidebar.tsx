@@ -18,6 +18,7 @@ import type {
   SceneSettings,
   Snapshot
 } from "./types";
+import { focusLate } from "./useFocusReturn";
 import { useLog } from "./useLog";
 
 interface Props {
@@ -74,11 +75,11 @@ export function Sidebar({
     target?.focus();
     isAwaited.current = !target;
   });
-  // A page that has only just opened shows no listener before the first scan. By then somebody can be elsewhere.
+  // A page that has only just opened shows no listener before the first scan.
   useEffect(() => {
     if (!snapshot || !isAwaited.current) return;
     isAwaited.current = false;
-    if (document.activeElement === document.body) content.current?.querySelector<HTMLElement>(".selected-socket")?.focus();
+    focusLate(content.current?.querySelector<HTMLElement>(".selected-socket"));
   }, [snapshot]);
   const selection = selected && connKey(selected);
   useEffect(() => {

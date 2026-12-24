@@ -6,7 +6,8 @@ process.env.TZ = "Asia/Kolkata";
 
 const {
   createElement, renderToStaticMarkup, posted, text, find, buttons, labels,
-  HarbourControls, LogTab, LogTools, NOTHING, NOTHING_HEARD, Sidebar, WatchList, defaultSceneSettings, filterLog, hear, listed, readAudioSettings
+  HarbourControls, LogTab, LogTools, NOTHING, NOTHING_HEARD, Sidebar, WatchList,
+  defaultSceneSettings, filterLog, focusLate, hear, listed, readAudioSettings
 } = loadWebview(`
   export { filterLog } from "../../src/log";
   export { HarbourControls } from "./HarbourControls";
@@ -14,6 +15,7 @@ const {
   export { LogTab, LogTools, WatchList } from "./inspector/LogTab";
   export { NOTHING, listed } from "./inspector/logEntries";
   export { readAudioSettings } from "./settings";
+  export { focusLate } from "./useFocusReturn";
   export { NOTHING_HEARD, hear } from "./useLog";
   export { defaultSceneSettings } from "./types";
 `);
@@ -74,6 +76,20 @@ test("an entry that goes on past midnight stays among those of the day on which 
   assert.deepEqual(entries.map((entry) => entry.match(/shop (.*) (?:Started|Stopped|Restarted)/)[1]), [
     "00:05", "23:55", "23:50–16 Jun 00:10", "23:50–16 Jun 00:10"
   ]);
+});
+
+test("an entry keeps its place under a day also when it becomes one about restarts", () => {
+  // Nobody was looking during the night, and in the morning it crashes.
+  const night = { from: NOON - 24 * HOUR, up };
+  const log = (kind) => [started(2, { at: NOON + 1000 }), started(1, { kind, restarts: 1, ...night }), started(0, { at: NOON - 1000 })];
+  for (const [kind, words] of [["restarted", "Restarted while nobody was looking"], ["stopped", "Stopped after 1 restart"]]) {
+    const { entries, days } = draw(log(kind));
+    assert.deepEqual(days, ["Tuesday 16 June"]);
+    assert.deepEqual(entries.map((entry) => entry.match(/shop (.*) (?:Started|Stopped|Restarted)/)[1]), ["17:30", "15 Jun 17:30–17:30", "17:29"]);
+    assert.match(entries[1], new RegExp(words));
+  }
+  // Without anything older the day is that of the time which stands there.
+  assert.deepEqual(draw(log("restarted").slice(1, 2)).days, ["Tuesday 16 June"]);
 });
 
 test("names are shown as text", () => {
@@ -141,6 +157,19 @@ test("an entry that is put right keeps its place, and one that a filter finds on
   assert.deepEqual(look(restarted([started(3, { kind: "restarted" }), ...log.slice(1)])), [[2, 1], 1], "it was the newest, which the filter had left out");
 });
 
+test("under a filter, what has left the list waits like any other when it is found again", () => {
+  const { look, ask } = reader();
+  // The newest one crashes again and again, and each time it stops for a moment.
+  const log = (kind) => filterLog([started(5, { kind }), started(4, { kind: "restarted" }), started(3, { kind: "restarted" })], "Restarted", "");
+  assert.deepEqual(look(log("restarted")), [[5, 4, 3], 0]);
+  assert.deepEqual(look(log("stopped")), [[4, 3], 0]);
+  assert.deepEqual(look(log("restarted")), [[4, 3], 1]);
+  assert.deepEqual(look(log("stopped")), [[4, 3], 0]);
+  assert.deepEqual(look(log("restarted")), [[4, 3], 1]);
+  ask();
+  assert.deepEqual(look(log("restarted")), [[5, 4, 3], 0]);
+});
+
 test("the page keeps what the host says of the log and the watches, and whether it is in sight", () => {
   const log = [started(1)];
   const watches = [{ port: 3000, name: SHOP, now: { is: "up" } }];
@@ -158,6 +187,25 @@ test("the page keeps what the host says of the log and the watches, and whether 
   }
   for (const other of [controls(true), { type: "snapshot", data: {} }, { type: "show" }, {}, null, undefined, "log"]) {
     assert.equal(hear(known, other), known, "the same, so that nothing is drawn again");
+  }
+});
+
+test("a listener that comes into sight late gets the keyboard only if nobody has taken it elsewhere", (t) => {
+  const { document } = globalThis;
+  t.after(() => { globalThis.document = document; });
+  const body = {};
+  const calls = [];
+  for (const [hasFocus, activeElement, expected] of [
+    [true, body, 1],
+    [true, {}, 0],
+    // VS Code empties the focus of a page that loses it, so this is somebody who types in the editor.
+    [false, body, 0]
+  ]) {
+    calls.length = 0;
+    globalThis.document = { body, activeElement, hasFocus: () => hasFocus };
+    focusLate({ focus: () => calls.push("focus") });
+    focusLate(null);
+    assert.equal(calls.length, expected);
   }
 });
 
@@ -197,7 +245,7 @@ test("the watched ports are listed with their state, and each can be ended", () 
   assert.match(all, /WATCHED \(5\)/);
   assert.deepEqual(entries, [
     "3000 Next.js · shop End watch Listening", "4000 blog End watch Nothing listens", "5432 shop-db-1 · shop End watch Now postgres",
-    "6000 Next.js · shop End watch Now another Next.js · shop", "7000 Next.js · shop End watch Not scanned right now"
+    "6000 Next.js · shop End watch Now another Next.js · shop", "7000 Next.js · shop End watch Not known right now"
   ]);
   const list = WatchList({ watches });
   assert.deepEqual(find(list, "button").map(({ props }) => props.title), [3000, 4000, 5432, 6000, 7000].map((port) => `Stop watching port ${port}`));

@@ -54,10 +54,10 @@ export const LogTab = memo(function LogTab({ log, watches, visible, query, setQu
           onClear={() => vscode().postMessage({ type: "clearLog" })}
         />
         <div ref={list} className="log" role="group" aria-label="Log, newest first" tabIndex={-1}>
-          {groupByDay(shown).map(({ day, entries }) => (
+          {groupByDay(shown).map(({ day, name, entries }) => (
             <div key={day}>
-              <h3>{day}</h3>
-              <ul className="log-list">{entries.map((entry) => <Entry key={entry.id} entry={entry} />)}</ul>
+              <h3>{name}</h3>
+              <ul className="log-list">{entries.map((entry) => <Entry key={entry.id} entry={entry} day={day} />)}</ul>
             </div>
           ))}
           {!shown.length && (log.length ? <p>No matching entries</p> : <EmptyLog />)}
@@ -92,7 +92,7 @@ export function WatchList({ watches }: { watches: readonly WatchedPort[] }) {
     <Section title={`WATCHED (${watches.length})`} color={NEON.yellow}>
       <ul className="log-list">
         {watches.map(({ port, name, now }) => {
-          const state = now ? stateLabel(now, name) : "Not scanned right now";
+          const state = now ? stateLabel(now, name) : "Not known right now";
           return (
             <li key={port} className="log-entry watched">
               <PortName port={port} name={name} />
@@ -108,12 +108,12 @@ export function WatchList({ watches }: { watches: readonly WatchedPort[] }) {
   );
 }
 
-function Entry({ entry }: { entry: Change }) {
+function Entry({ entry, day }: { entry: Change; day: string }) {
   const uptime = uptimeLabel(entry);
   return (
     <li className="log-entry">
       <PortName port={entry.port} name={entry.server} />
-      <time dateTime={localTime(entry.at)}>{timeLabel(entry)}</time>
+      <time dateTime={localTime(entry.at)}>{timeLabel(entry, day)}</time>
       <span><span style={{ color: EVENT_COLORS[entry.kind] }}>{eventLabel(entry)}</span>{uptime && `, ${uptime}`}</span>
     </li>
   );
