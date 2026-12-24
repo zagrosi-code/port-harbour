@@ -58,15 +58,15 @@ export function usePointer(
           if (drag.current.moved) panTo(startPanX + dx, startPanY + dy);
         }
         mouse.current = { clientX: e.clientX, clientY: e.clientY };
+      },
+      onMouseLeave() {
+        mouse.current = null;
       }
     },
     canvasHandlers: {
       onClick(e: MouseEvent) {
         const point = pointAt(e);
         if (!drag.current.moved && point) onClick(point);
-      },
-      onMouseLeave() {
-        mouse.current = null;
       }
     }
   };

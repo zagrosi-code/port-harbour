@@ -192,7 +192,8 @@ export function openHarbour({ reducedMotion = false, random = () => 0.5 } = {}) 
       return settle();
     };
     await update(given);
-    const [canvas, { children: [minus, reset, plus] }] = container.children[0].children;
+    const [wrapper] = container.children;
+    const [canvas, { children: [minus, reset, plus] }] = wrapper.children;
 
     let buttons = 0;
     const fire = (type, target, clientX, clientY, button = 0) => {
@@ -242,6 +243,8 @@ export function openHarbour({ reducedMotion = false, random = () => 0.5 } = {}) 
         return calls.slice(before).map(({ text }) => text).join("\n");
       },
       leave: () => fire("mouseout", canvas),
+      /** Goes off the page from the space beside a narrow picture. */
+      leaveMargin: () => fire("mouseout", wrapper),
       zoomOut: () => fire("click", minus),
       reset: () => fire("click", reset),
       zoomIn: () => fire("click", plus),

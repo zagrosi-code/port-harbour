@@ -222,6 +222,25 @@ test("nothing can be pointed at left of the picture", async () => {
   assert.deepEqual(await discoveries(), ["bottle"]);
 });
 
+test("a mouse that has left points at nothing, wherever the picture grows", async () => {
+  const { visit, find } = openHarbour();
+  const { canvas, resize, update, move, leaveMargin, frame, discoveries } = await visit();
+  frame();
+  const place = find("lighthouse").map((n) => n * 2);
+  resize(1200, 460);
+  await move(...place);
+  assert.ok(parseFloat(canvas.style.left) > place[0], "beside the picture");
+  await leaveMargin();
+  resize(1200, 720);
+  await update({});
+  assert.deepEqual(offset(canvas), ["0px", "0px"]);
+  frame();
+  assert.deepEqual(await discoveries(), []);
+  await move(...place);
+  frame();
+  assert.deepEqual(await discoveries(), ["lighthouse"]);
+});
+
 test("frames stop for a hidden view, a pause and a fast display", async () => {
   const { scene, document, visit } = openHarbour();
   const { update, frame, close } = await visit();
