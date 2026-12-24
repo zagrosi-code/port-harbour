@@ -17,6 +17,7 @@ export function useFocusReturn() {
     };
     const isLost = () => document.activeElement === document.body;
     // A click beside every control, as on the scene, takes the focus away for good. One on a scrollbar leaves it.
+    // On a touch screen the focus moves after `pointerup`.
     const forget = () => { if (isLost()) trail = []; };
     const restore = (options?: FocusOptions) => {
       if (!trail.length || !isLost()) return;
@@ -30,12 +31,12 @@ export function useFocusReturn() {
       if (trail.length && !trail[0].isConnected && document.hasFocus()) restore();
     });
     document.addEventListener("focusin", remember);
-    document.addEventListener("pointerup", forget);
+    document.addEventListener("mouseup", forget);
     window.addEventListener("focus", comeBack);
     removed.observe(document.body, { childList: true, subtree: true });
     return () => {
       document.removeEventListener("focusin", remember);
-      document.removeEventListener("pointerup", forget);
+      document.removeEventListener("mouseup", forget);
       window.removeEventListener("focus", comeBack);
       removed.disconnect();
     };
