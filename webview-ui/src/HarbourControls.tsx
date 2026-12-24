@@ -1,3 +1,4 @@
+import { counted } from "../../src/text";
 import { audio } from "./audio";
 import type { DockerSnapshot } from "./types";
 import { vscode } from "./vscode";
@@ -19,7 +20,7 @@ export function HarbourControls({ status, remote, docker, dockerEnabled, muted, 
         {remote && <strong>{remote} · </strong>}{status}
       </span>
       <span className="docker-status">
-        Docker · {docker?.available ? `${docker.containers.length} containers · ${docker.images.length} images` : missing}
+        Docker · {docker?.available ? `${counted(docker.containers.length, "container")} · ${counted(docker.images.length, "image")}` : missing}
       </span>
       <button aria-pressed={muted} onClick={onToggleMute} title={muted ? "Unmute both harbour views" : "Mute both harbour views"}>
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true">
