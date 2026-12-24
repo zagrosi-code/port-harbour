@@ -52,6 +52,16 @@ const web = {
 const engine = { pid: 900, process: "com.docker.backend", container_engine: "docker" };
 const publishedRow = listener({ port: 8080, local: "*:8080", ...engine });
 
+test("a watch begins and ends with one button, which keeps its place and with it the keyboard", () => {
+  // React keeps an element only for the same key, and the browser keeps the focus only on one that does not move.
+  const actions = (watched) => find(select(listener({ project_root: "/srv/shop", watched })), "div")
+    .find(({ props }) => props.className === "row-actions").props.children.map(({ key, props }) => [key, props.label]);
+  const [before, after] = [actions(undefined), actions(true)];
+  const place = before.findIndex(([, label]) => label === "Watch port");
+  assert.equal(after[place][1], "End watch");
+  assert.deepEqual(after.map(([key]) => key), before.map(([key]) => key));
+});
+
 test("a published port names its container and offers to stop that, never Docker itself", () => {
   const details = select(publishedRow, [publishedRow], { container: web, port: 80 });
   assert.deepEqual(labels(details), ["Open in browser", "Copy address", "Watch port", "Mark as forward", "Stop container", "Clear"]);
