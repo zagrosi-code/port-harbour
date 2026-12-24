@@ -6,13 +6,14 @@ process.env.TZ = "Asia/Kolkata";
 
 const {
   createElement, renderToStaticMarkup, posted, text, find, buttons, labels,
-  HarbourControls, LogTab, LogTools, Sidebar, WatchList, defaultSceneSettings, listed, readAudioSettings
+  HarbourControls, LogTab, LogTools, NOTHING_HEARD, Sidebar, WatchList, defaultSceneSettings, hear, listed, readAudioSettings
 } = loadWebview(`
   export { HarbourControls } from "./HarbourControls";
   export { Sidebar } from "./Sidebar";
   export { LogTab, LogTools, WatchList } from "./inspector/LogTab";
   export { listed } from "./inspector/logEntries";
   export { readAudioSettings } from "./settings";
+  export { NOTHING_HEARD, hear } from "./useLog";
   export { defaultSceneSettings } from "./types";
 `);
 
@@ -25,7 +26,7 @@ const started = (id, extra) => ({ id, kind: "started", port: 3000, server: SHOP,
 
 const plain = (html) => html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
 function draw(log, { watches = [], query = "" } = {}) {
-  const html = renderToStaticMarkup(createElement(LogTab, { log, watches, query, setQuery() {} }));
+  const html = renderToStaticMarkup(createElement(LogTab, { log, watches, visible: true, query, setQuery() {} }));
   const all = (tag) => [...html.matchAll(new RegExp(`<${tag}[ >].*?</${tag}>`, "g"))].map(([found]) => plain(found));
   return { html, text: plain(html), entries: all("li"), days: all("h3"), buttons: all("button") };
 }
@@ -88,6 +89,26 @@ test("newer entries wait, only an empty list takes them at once, and changed one
   assert.deepEqual(ids(listed([], 3)), [[], 0]);
   const amended = [started(3), { ...started(2), kind: "stopped" }, started(1)];
   assert.deepEqual(listed(amended, 2).shown.map(({ kind }) => kind), ["stopped", "started"]);
+});
+
+test("the page keeps what the host says of the log and the watches, and whether it is in sight", () => {
+  const log = [started(1)];
+  const watches = [{ port: 3000, name: SHOP, now: { is: "up" } }];
+  const controls = (visible) => ({ type: "controls", muted: false, visible, closed: false, docker: true });
+  const told = [
+    [{ type: "log", entries: log }, { log }], [{ type: "watches", watches }, { watches }], [controls(false), { visible: false }],
+    [controls(true), { visible: true }], [{ type: "log", entries: [] }, { log: [] }]
+  ];
+  let known = NOTHING_HEARD;
+  assert.deepEqual(known, { log: [], watches: [], visible: true });
+  for (const [message, news] of told) {
+    const before = known;
+    known = hear(known, message);
+    assert.deepEqual(known, { ...before, ...news });
+  }
+  for (const other of [controls(true), { type: "snapshot", data: {} }, { type: "show" }, {}, null, undefined, "log"]) {
+    assert.equal(hear(known, other), known, "the same, so that nothing is drawn again");
+  }
 });
 
 test("nothing in the tab speaks up by itself", () => {

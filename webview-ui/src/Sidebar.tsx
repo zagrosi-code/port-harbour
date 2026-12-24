@@ -58,7 +58,7 @@ export function Sidebar({
   /** How often VS Code has led here to the log, which then has to show its newest entries. */
   const [visits, setVisits] = useState(0);
   const content = useRef<HTMLDivElement>(null);
-  const { log, watches } = useLog((row) => {
+  const { log, watches, visible } = useLog((row) => {
     flushSync(() => {
       if (!open) onToggleOpen();
       setTab(row ? "sockets" : "log");
@@ -203,7 +203,9 @@ export function Sidebar({
             recentEvents={recentEvents}
           />
         )}
-        {tab === "log" && <LogTab key={visits} log={log} watches={watches} query={logFilter} setQuery={setLogFilter} />}
+        {tab === "log" && (
+          <LogTab key={visits} log={log} watches={watches} visible={visible} query={logFilter} setQuery={setLogFilter} />
+        )}
         {tab === "settings" && (
           <SettingsTab
             sceneSettings={sceneSettings}

@@ -1,5 +1,5 @@
 import "./log.css";
-import { memo, useEffect, useRef, useState } from "react";
+import { memo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { LOG_SCOPES, eventLabel, filterLog, localTime, nameParts, uptimeLabel, type LogScope } from "../../../src/log";
 import { stateLabel } from "../../../src/watches";
@@ -15,24 +15,20 @@ const EVENT_COLORS: Record<Change["kind"], string> = {
 const STATE_COLORS: Record<WatchedPort["now"]["is"], string> = { up: NEON.green, down: NEON.red, taken: NEON.orange };
 
 /** What happened at the ports, the newest first, below those that VS Code tells about. */
-export const LogTab = memo(function LogTab({ log, watches, query, setQuery }: {
+export const LogTab = memo(function LogTab({ log, watches, visible, query, setQuery }: {
   log: readonly Change[];
   watches: readonly WatchedPort[];
+  /** Out of sight nobody reads the list, so it goes on. */
+  visible: boolean;
   query: string;
   setQuery: (query: string) => void;
 }) {
   const [scope, setScope] = useState<LogScope>("All");
   const [seen, setSeen] = useState(NOTHING);
   const list = useRef<HTMLDivElement>(null);
-  const { shown, waiting } = listed(filterLog(log, scope, query), seen);
+  const { shown, waiting } = listed(filterLog(log, scope, query), visible ? seen : NOTHING);
   const newest = log.reduce((latest, { id }) => Math.max(latest, id), NOTHING);
   if (!waiting && seen < newest) setSeen(newest);
-  // While the page is out of sight, nobody reads the list.
-  useEffect(() => {
-    const catchUp = () => { if (!document.hidden) setSeen(NOTHING); };
-    document.addEventListener("visibilitychange", catchUp);
-    return () => document.removeEventListener("visibilitychange", catchUp);
-  }, []);
   const showNew = () => {
     flushSync(() => setSeen(NOTHING));
     // The button above the list was in view, and so is the start of the list.
