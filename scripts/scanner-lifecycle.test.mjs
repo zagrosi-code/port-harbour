@@ -62,10 +62,11 @@ function makeView() {
   };
 }
 
-function openExtension({ binaryPath = "portharbour", extensionMode = 1, exists = () => false, html, docker = false, confirm = () => "Cancel" } = {}) {
+function openExtension({ binaryPath = "portharbour", extensionMode = 1, exists = () => false, html, docker = false, confirm = () => "Cancel", kill = () => true } = {}) {
   const commands = new Map();
   const children = [];
   const prompts = [];
+  const notices = [];
   const kills = [];
   const panel = makeView();
   const settings = { binaryPath, docker, intervalMs: 700, showAll: true };
@@ -79,7 +80,8 @@ function openExtension({ binaryPath = "portharbour", extensionMode = 1, exists =
       createStatusBarItem: () => ({ show() {} }),
       createWebviewPanel: () => panel,
       showWarningMessage: async (...args) => { prompts.push(args); return confirm(); },
-      showInformationMessage() {}
+      showInformationMessage: (text) => notices.push(text),
+      showErrorMessage: (text) => notices.push(text)
     },
     workspace: { getConfiguration: () => ({ get: (key) => settings[key] }) }
   };
@@ -87,7 +89,7 @@ function openExtension({ binaryPath = "portharbour", extensionMode = 1, exists =
   execFile[promisify.custom] = async () => ({ stdout: "" });
   const extension = load(extensionModule, {
     vscode,
-    process: { platform: process.platform, arch: process.arch, kill: (...args) => kills.push(args) },
+    process: { platform: process.platform, arch: process.arch, kill: (...args) => { kills.push(args); return kill(); } },
     "node:fs": { existsSync: exists, readFileSync: () => html },
     "node:child_process": {
       execFile,
@@ -101,7 +103,7 @@ function openExtension({ binaryPath = "portharbour", extensionMode = 1, exists =
   });
   extension.activate({ subscriptions: [], extensionUri: { fsPath: "." }, extensionPath: ".", extensionMode });
   commands.get("harbour.show")();
-  return { children, panel, prompts, kills, provider, show: commands.get("harbour.show") };
+  return { children, panel, prompts, notices, kills, provider, show: commands.get("harbour.show") };
 }
 
 test("preserves flags, partial NDJSON, fanout, confirmation and last-view shutdown", () => {
@@ -170,7 +172,7 @@ test("malformed snapshots and invalid PID messages are ignored", () => {
 test("confirmation applies only to the owner still shown by the current scanner", async () => {
   for (const change of ["none", "owner changed", "listener closed", "scanner replaced"]) {
     const choice = Promise.withResolvers();
-    const { children, panel, kills } = openExtension({ confirm: () => choice.promise });
+    const { children, panel, notices, kills } = openExtension({ confirm: () => choice.promise });
     function publish(conns) {
       children.at(-1).stdout.write(JSON.stringify({ ...snapshot, conns }) + "\n");
     }
@@ -185,6 +187,19 @@ test("confirmation applies only to the owner still shown by the current scanner"
     choice.resolve("Kill");
     await flush();
     assert.deepEqual(kills, change === "none" ? [[socket.pid, "SIGTERM"]] : [], change);
+    assert.deepEqual(notices, [change === "none" ? "SIGTERM sent to PID 123"
+      : "PID 123 changed since confirmation opened. Refresh and try again."]);
+    panel.dispose();
+  }
+});
+
+test("a refused signal is reported, and a declined confirmation says nothing", async () => {
+  for (const [answer, expected] of [["Kill", ["Kill failed: EPERM"]], ["Cancel", []], [undefined, []]]) {
+    const { children, panel, notices } = openExtension({ confirm: () => answer, kill: () => { throw new Error("EPERM"); } });
+    children[0].stdout.write(JSON.stringify(snapshot) + "\n");
+    panel.webview.send({ type: "killPid", pid: socket.pid });
+    await flush();
+    assert.deepEqual(notices, expected);
     panel.dispose();
   }
 });
