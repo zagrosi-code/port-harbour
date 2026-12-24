@@ -63,7 +63,6 @@
 
 button:focus-visible, input:focus-visible, .choices label:has(:focus-visible) { outline: 2px solid #ffde3c; outline-offset: -2px; }
 .selected-socket:focus-visible { outline: 2px solid #ffde3c; outline-offset: 4px; }
-button:disabled { cursor: default; opacity: .55; }
 ::selection { color: #080418; background: #00f5ff; }
 input { caret-color: #00f5ff; }
 input::placeholder { color: #afa2cd; }
