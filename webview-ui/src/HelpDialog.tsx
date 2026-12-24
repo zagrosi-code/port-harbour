@@ -78,6 +78,18 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
           <li>🎮 Konami code → CRT mode</li>
           <li>“Pause world” in Settings stops all motion. So does asking your system for less motion.</li>
         </ul>
+        <h3 style={{ color: "#ff00aa", margin: "0 0 4px", fontSize: 13 }}>Without a mouse</h3>
+        <ul style={{ paddingLeft: 18, margin: "0 0 12px" }}>
+          <li>
+            <kbd>Tab</kbd> leads to the picture. The arrow keys go from vessel to vessel, then to the buildings and the
+            scenery, <kbd>Home</kbd> to the first and <kbd>End</kbd> to the last.
+          </li>
+          <li><kbd>Enter</kbd> or <kbd>Space</kbd> does what a click does. <kbd>Esc</kbd> leads on to the sidebar.</li>
+          <li>
+            <kbd>+</kbd> and <kbd>-</kbd> zoom, <kbd>0</kbd> goes back to the usual size, and <kbd>Shift</kbd> with an
+            arrow key moves the view.
+          </li>
+        </ul>
       </div>
     </dialog>
   );

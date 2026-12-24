@@ -16,6 +16,7 @@ export function useView() {
   const [zoom, setZoom] = useState(1);
   const [panX, setPanX] = useState(0);
   const [panY, setPanY] = useState(0);
+  const [isCovered, setCovered] = useState(false);
   /** What is kept in view, and where it was in the last frame. */
   const followed = useRef<{ find: () => Area | undefined; at?: Area } | null>(null);
 
@@ -41,6 +42,7 @@ export function useView() {
     const wrapper = wrapperRef.current;
     if (!canvas || !wrapper) return;
     const fit = () => {
+      setCovered(wrapper.clientWidth === 0);
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const height = wrapper.clientHeight * zoom;
       const width = height * (PIXEL_W / PIXEL_H);
@@ -67,9 +69,17 @@ export function useView() {
   return {
     wrapperRef,
     canvasRef,
+    /** Whether the sidebar is as wide as the view, and leaves no room for the harbour. */
+    isCovered,
+    zoom,
     panX,
     panY,
     panTo,
+    /** Moves the view by eighths of what it shows. */
+    panBy(right: number, down: number) {
+      const wrapper = wrapperRef.current;
+      if (wrapper) panTo(panX - right * wrapper.clientWidth / 8, panY - down * wrapper.clientHeight / 8);
+    },
     /** The part of the scene that is in view now, in whole pixels. */
     seen(): Area | undefined {
       const canvas = canvasRef.current;

@@ -34,6 +34,10 @@ export function usePointer(
       // Left of a narrow picture, whatever is about to drift in does not answer yet.
       return point && point.x >= 0 ? point : null;
     },
+    /** Leaves the word to the keyboard until the mouse moves again. */
+    forget() {
+      mouse.current = null;
+    },
     /** As of this render. Pressing and letting go do not cause one. */
     dragging: drag.current.active,
     wrapperHandlers: {

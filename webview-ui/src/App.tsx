@@ -42,9 +42,9 @@ export function App() {
 
   if (controls.closed) {
     return (
-      <div className="closed-harbour">
+      <main className="closed-harbour">
         <button data-anchor onClick={() => vscode().postMessage({ type: "reopen" })}>Open Harbour</button>
-      </div>
+      </main>
     );
   }
 
@@ -113,7 +113,7 @@ function Harbour({ muted, remote, dockerEnabled, toggleMute }: {
         transition: still ? undefined : "grid-template-columns 0.2s ease-out"
       }}
     >
-      <div style={{ position: "relative", overflow: "hidden" }}>
+      <main style={{ position: "relative", overflow: "hidden" }}>
         <Harbor
           snapshot={snapshot}
           docker={docker}
@@ -125,7 +125,7 @@ function Harbour({ muted, remote, dockerEnabled, toggleMute }: {
           jukeboxSeen={jukeboxSeen}
           onToggleJukebox={toggleJukebox}
         />
-      </div>
+      </main>
       <Sidebar
         snapshot={snapshot}
         docker={docker}

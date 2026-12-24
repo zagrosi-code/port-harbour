@@ -26,6 +26,11 @@ export interface Building {
   back?: boolean;
 }
 
+/** What the building of a process is called among all that answers. */
+export function buildingKey({ process }: Building) {
+  return `bldg:${process}`;
+}
+
 /** Where the bell tower stands on the roof of the cathedral. */
 export function bellTower(cathedral: Building) {
   const height = 40;

@@ -2,6 +2,8 @@ import { truncate } from "../../../src/text";
 import { type Conn, forwardLabel, statusLabel } from "../types";
 import type { ScenicHit } from "./hits";
 import { PIXEL_H, PIXEL_W } from "./palette";
+import type { Point } from "./pointer";
+import type { Sight } from "./sights";
 import type { Area } from "./view";
 
 interface Look {
@@ -11,11 +13,37 @@ interface Look {
   mark?: string;
 }
 
-/** Draws a box beside the mouse, all of it in view. */
+const VESSEL: Look = { background: "rgba(36,26,16,0.85)", border: "#ffe9a8", indent: 4 };
+const SCENERY: Look = { background: "rgba(36,26,16,0.9)", border: "#e25c66", indent: 7, mark: "#ffde3c" };
+
+/** Finds a place for a box of this size, all of it in view. */
+type Placing = (w: number, h: number, seen: Area) => Point;
+
+function besideMouse(px: number, py: number): Placing {
+  return (w, h, seen) => {
+    let x = Math.floor(px) + 6;
+    let y = Math.floor(py) - h - 4;
+    if (x + w > seen.x + seen.w - 2) x = Math.max(seen.x + 2, Math.floor(px) - w - 6);
+    if (y < seen.y + 2) y = Math.min(Math.floor(py) + 8, seen.y + seen.h - h - 2);
+    return { x, y };
+  };
+}
+
+/** Leaves room for the mark around what the keyboard is on. */
+function overSight({ area }: Sight): Placing {
+  return (w, h, seen) => {
+    const above = Math.floor(area.y) - h - 8;
+    const below = Math.min(Math.ceil(area.y + area.h) + 8, seen.y + seen.h - h - 2);
+    return {
+      x: Math.max(seen.x + 2, Math.min(Math.floor(area.x), seen.x + seen.w - w - 2)),
+      y: above < seen.y + 2 ? below : above
+    };
+  };
+}
+
 function drawBox(
   ctx: CanvasRenderingContext2D,
-  px: number,
-  py: number,
+  placing: Placing,
   lines: string[],
   { background, border, indent, mark }: Look,
   seen: Area = { x: 0, y: 0, w: PIXEL_W, h: PIXEL_H }
@@ -25,10 +53,7 @@ function drawBox(
   const widths = lines.map((l) => Math.ceil(ctx.measureText(l).width));
   const w = Math.min(Math.max(...widths) + 8, seen.w - 4);
   const h = lines.length * 7 + 6;
-  let x = Math.floor(px) + 6;
-  let y = Math.floor(py) - h - 4;
-  if (x + w > seen.x + seen.w - 2) x = Math.max(seen.x + 2, Math.floor(px) - w - 6);
-  if (y < seen.y + 2) y = Math.min(Math.floor(py) + 8, seen.y + seen.h - h - 2);
+  const { x, y } = placing(w, h, seen);
   ctx.fillStyle = background;
   ctx.fillRect(x, y, w, h);
   ctx.fillStyle = border;
@@ -55,9 +80,7 @@ export function drawScenicTooltip(
   hit: ScenicHit,
   seen?: Area
 ) {
-  drawBox(ctx, px, py, hit.lines, {
-    background: "rgba(36,26,16,0.9)", border: "#e25c66", indent: 7, mark: "#ffde3c"
-  }, seen);
+  drawBox(ctx, besideMouse(px, py), hit.lines, SCENERY, seen);
 }
 
 export function drawTooltip(
@@ -68,6 +91,16 @@ export function drawTooltip(
   now?: number,
   seen?: Area
 ) {
+  drawBox(ctx, besideMouse(px, py), vesselLines(conn, now), VESSEL, seen);
+}
+
+/** Says what the keyboard is on. */
+export function drawSightTooltip(ctx: CanvasRenderingContext2D, sight: Sight, seen?: Area) {
+  drawBox(ctx, overSight(sight), sight.lines, sight.kind === "Vessels" ? VESSEL : SCENERY, seen);
+}
+
+/** What there is to say of a vessel. */
+export function vesselLines(conn: Conn, now?: number): string[] {
   const status = statusLabel(conn, now);
   const lines = [`port ${conn.port}${conn.framework ? "  " + conn.framework : ""}`];
   if (conn.forward) lines.push(forwardLabel(conn));
@@ -80,5 +113,5 @@ export function drawTooltip(
     `${conn.process}${conn.pid != null ? "  pid " + conn.pid : ""}`,
     conn.local
   );
-  drawBox(ctx, px, py, lines, { background: "rgba(36,26,16,0.85)", border: "#ffe9a8", indent: 4 }, seen);
+  return lines;
 }

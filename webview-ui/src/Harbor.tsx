@@ -5,7 +5,8 @@ import { markNewBuildings } from "./harbor/cranes";
 import { useCrtMode } from "./harbor/crtMode";
 import { discover } from "./harbor/discoveries";
 import { useDockerEvents } from "./harbor/dockerEvents";
-import { hitAt } from "./harbor/hits";
+import { allScenicHits, hitAt } from "./harbor/hits";
+import { useKeyboard } from "./harbor/keyboard";
 import { createStillLayers } from "./harbor/layers";
 import { getSmoothSky, getTimeOfDay } from "./harbor/daylight";
 import { PIXEL_H, PIXEL_W } from "./harbor/palette";
@@ -14,8 +15,10 @@ import { triggerPortMasterRomance } from "./harbor/portMaster";
 import { drawScene } from "./harbor/renderer";
 import { useRenderLoop } from "./harbor/renderLoop";
 import { litBerth } from "./harbor/screen";
-import { type Building, buildSkyline } from "./harbor/skyline";
-import { drawScenicTooltip, drawTooltip } from "./harbor/tooltips";
+import { SightList } from "./harbor/SightList";
+import type { Sight } from "./harbor/sights";
+import { type Building, buildingKey, buildSkyline } from "./harbor/skyline";
+import { drawScenicTooltip, drawSightTooltip, drawTooltip } from "./harbor/tooltips";
 import { recordPortTraffic } from "./harbor/traffic";
 import type { ShipHit } from "./harbor/vessel";
 import { type Area, useView } from "./harbor/view";
@@ -108,26 +111,35 @@ export function Harbor({
     chosenHere.current = key;
     onSelect(key);
   };
-  const { hover, dragging, wrapperHandlers, canvasHandlers } = usePointer(view, ({ x, y }) => {
-    // Browsers keep audio silent until the first click.
+  const press = ({ vessel, scenery, building }: { vessel?: string; scenery?: string; building?: Building }) => {
+    // Browsers keep audio silent until the first click or key.
     audio.prime();
-    const { shipHit, scenic } = hitAt(shipsRef.current, x, y);
-    if (shipHit) {
+    if (vessel) {
       boatSpotlight.current = true;
-      select(shipHit.key);
+      select(vessel);
       audio.playHorn(0.5);
-    } else if (scenic?.key === "princess") {
+    } else if (scenery === "princess") {
       triggerPortMasterRomance();
-    } else if (scenic?.key === "jukebox") {
+    } else if (scenery === "jukebox") {
       onToggleJukebox();
     } else {
       // A building selects the first port of its process, and leaves its vessel unlit.
-      const building = buildings.find((b) =>
-        !b.back && x >= b.x && x <= b.x + b.width && y >= b.topY && y <= b.baseY
-      );
       boatSpotlight.current = false;
       select(building ? connKey(building.ports[0]) : null);
     }
+  };
+  const pointer = usePointer(view, ({ x, y }) => {
+    const { shipHit, scenic } = hitAt(shipsRef.current, x, y);
+    const building = buildings.find((b) =>
+      !b.back && x >= b.x && x <= b.x + b.width && y >= b.topY && y <= b.baseY
+    );
+    press({ vessel: shipHit?.key, scenery: scenic?.key, building });
+  });
+  const keyboard = useKeyboard(view, selection, {
+    onReach: pointer.forget,
+    onPress: ({ kind, key }) => press(kind === "Vessels" ? { vessel: key } : {
+      scenery: key, building: buildings.find((b) => buildingKey(b) === key)
+    })
   });
 
   // A listener chosen in the inspector has its vessel lit up and brought into view. A click here moves nothing.
@@ -136,7 +148,8 @@ export function Harbor({
     const elsewhere = selectedKey !== chosenHere.current;
     chosenHere.current = null;
     if (elsewhere) boatSpotlight.current = true;
-    view.follow(elsewhere ? () => litBerth(selectedKey, shipsRef.current) : null);
+    // The keyboard keeps in view what it is on.
+    if (!keyboard.isHere()) view.follow(elsewhere ? () => litBerth(selectedKey, shipsRef.current) : null);
   }, [selection]);
 
   const crtMode = useCrtMode();
@@ -172,9 +185,15 @@ export function Harbor({
       jukeboxSeen,
       ...paintStillLayers(buildings, sky, tod, sceneSettings.theme)
     });
+    keyboard.see(shipsRef.current, allScenicHits(), snapshot?.ts);
     view.keepUp();
-    const point = hover();
-    if (point) drawHover(ctx, canvas, shipsRef.current, point, snapshot?.ts, view.seen());
+    describe(ctx, canvas, {
+      ships: shipsRef.current,
+      point: pointer.hover(),
+      sight: keyboard.described(),
+      now: snapshot?.ts,
+      seen: view.seen
+    });
   }, [
     snapshot,
     buildings,
@@ -198,46 +217,52 @@ export function Harbor({
       style={{
         position: "absolute",
         inset: 0,
-        overflow: "hidden",
+        // Nothing that takes the keyboard may scroll the picture.
+        overflow: "clip",
         background: "linear-gradient(to bottom, #0a0a2a 0%, #1a2a5c 38%, #214a5c 60%, #0a1a3c 100%)",
         imageRendering: "pixelated"
       }}
-      {...wrapperHandlers}
+      {...pointer.wrapperHandlers}
     >
       <canvas
         ref={view.canvasRef}
+        aria-hidden="true"
         style={{
           imageRendering: "pixelated",
-          cursor: dragging ? "grabbing" : "crosshair",
+          cursor: pointer.dragging ? "grabbing" : "crosshair",
           display: "block",
           position: "absolute",
           left: `${view.panX}px`,
           top: `${view.panY}px`
         }}
-        {...canvasHandlers}
+        {...pointer.canvasHandlers}
       />
-      <ZoomControls zoomBy={view.zoomBy} reset={view.reset} />
+      {!view.isCovered && (
+        <>
+          <SightList {...keyboard.list} selectedKey={selectedKey} panX={view.panX} panY={view.panY} zoom={view.zoom} />
+          <ZoomControls zoomBy={view.zoomBy} reset={view.reset} />
+        </>
+      )}
     </div>
   );
 }
 
-/** Says what is under the mouse. Scenery found this way is a discovery. */
-function drawHover(
-  ctx: CanvasRenderingContext2D,
-  canvas: HTMLCanvasElement,
-  ships: ShipHit[],
-  { x, y }: Point,
-  now?: number,
-  seen?: Area
-) {
-  const { shipHit, scenic } = hitAt(ships, x, y);
-  if (!shipHit && !scenic) return;
+/** Says what is under the mouse, or else what the keyboard is on. Scenery found this way is a discovery. */
+function describe(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement, { ships, point, sight, now, seen }: {
+  ships: ShipHit[];
+  point: Point | null;
+  sight?: Sight;
+  now?: number;
+  seen: () => Area | undefined;
+}) {
+  const { shipHit, scenic } = point ? hitAt(ships, point.x, point.y) : {};
+  if (!shipHit && !scenic && !sight) return;
   ctx.save();
   ctx.scale(canvas.width / PIXEL_W, canvas.height / PIXEL_H);
-  if (shipHit) drawTooltip(ctx, x, y, shipHit.conn, now, seen);
-  else if (scenic) {
-    drawScenicTooltip(ctx, x, y, scenic, seen);
-    discover(scenic.key);
-  }
+  if (point && shipHit) drawTooltip(ctx, point.x, point.y, shipHit.conn, now, seen());
+  else if (point && scenic) drawScenicTooltip(ctx, point.x, point.y, scenic, seen());
+  else if (sight) drawSightTooltip(ctx, sight, seen());
   ctx.restore();
+  if (scenic) discover(scenic.key);
+  else if (sight && !shipHit && sight.kind !== "Vessels") discover(sight.key);
 }

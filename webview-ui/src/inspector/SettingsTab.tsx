@@ -82,6 +82,7 @@ export function SettingsTab({
           <span style={{ color: NEON.dim, width: 50 }}>volume</span>
           <input
             type="range"
+            aria-label="volume"
             min={0}
             max={1}
             step={0.05}

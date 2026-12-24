@@ -6,7 +6,7 @@ import { drawBalcony, drawDoor, drawFlowers, drawLaundry, drawWindows, drawWindo
 import { strHash } from "./hash";
 import { addScenicHit } from "./hits";
 import { drawRoof } from "./roofs";
-import { bellTower, type Building } from "./skyline";
+import { bellTower, type Building, buildingKey } from "./skyline";
 
 export function drawBuilding(ctx: CanvasRenderingContext2D, b: Building, sky: SkyPalette, theme: ThemeKind) {
   const ambient = sky.ambient;
@@ -61,7 +61,7 @@ export function addBuildingHits(front: Building[]) {
   for (const b of front) {
     const clients = clientTotal(b.ports);
     addScenicHit({
-      key: `bldg:${b.process}`,
+      key: buildingKey(b),
       x: b.x,
       y: b.topY,
       w: b.width,

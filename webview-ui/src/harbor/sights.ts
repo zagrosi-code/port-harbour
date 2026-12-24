@@ -1,0 +1,103 @@
+import type { ScenicHit } from "./hits";
+import { PIXEL_H, PIXEL_W } from "./palette";
+import { vesselLines } from "./tooltips";
+import type { ShipHit } from "./vessel";
+import type { Area } from "./view";
+
+/** Something in the picture that the keyboard can reach. */
+export interface Sight {
+  key: string;
+  kind: SightKind;
+  /** What its tooltip says. */
+  lines: string[];
+  /** The same without ages and numbers of clients, which change all the time. */
+  gist: string;
+  /** Where it is drawn, as far as that is in the picture. */
+  area: Area;
+  /** Where up and down lead, from the top of the picture to the bottom. */
+  row: number;
+  /** The middle of its place in the row. */
+  column: number;
+  /** Where the process of a vessel listens. */
+  address?: string;
+}
+
+/** Scenery is told apart by how its keys begin. */
+const SCENERY = [
+  { kind: "Buildings", prefix: "bldg:", row: 0 },
+  { kind: "Containers", prefix: "cont:", row: PIXEL_H + 1 },
+  { kind: "Scenery", prefix: "", row: PIXEL_H + 2 }
+] as const;
+
+type SightKind = "Vessels" | (typeof SCENERY)[number]["kind"];
+
+/** In the order in which the keyboard goes through them. */
+export const SIGHT_KINDS: SightKind[] = ["Vessels", ...SCENERY.map(({ kind }) => kind)];
+
+/** "3 clients", "Up 2 hours" */
+const PASSING = /\b(?:(?:less than |about )?an? |[1-9]\d*\+? )(client|second|minute|hour|day|week|month|year)s?\b/gi;
+
+/** Everything in a frame that has a tooltip. What moves about keeps the place in its row where it was first seen. */
+export function listSights(ships: ShipHit[], scenery: readonly ScenicHit[], before: Sight[], now?: number): Sight[] {
+  const vessels = ships.map(({ key, conn, home, ...box }): Sight => ({
+    key, kind: "Vessels", area: inPicture(box), row: home.y, column: home.x,
+    lines: vesselLines(conn, now), gist: vesselLines({ ...conn, clients: conn.clients && 1 }).join(),
+    address: `${conn.proto} ${conn.local}`
+  }));
+  const others = scenery.map(({ key, lines, ...box }): Sight => {
+    const { kind, row } = SCENERY.find(({ prefix }) => key.startsWith(prefix)) ?? SCENERY[2];
+    const known = kind === "Scenery" ? before.find((sight) => sight.key === key) : undefined;
+    return {
+      key, kind, lines, area: inPicture(box), row, column: known?.column ?? box.x + box.w / 2,
+      gist: lines.join().replace(PASSING, (_, unit: string) => unit === "client" ? "clients" : "")
+    };
+  });
+  return [...vessels, ...others].filter(({ area }) => area.w > 0 && area.h > 0).sort(inOrder);
+}
+
+export function inOrder(one: Sight, other: Sight) {
+  return SIGHT_KINDS.indexOf(one.kind) - SIGHT_KINDS.indexOf(other.kind) || one.row - other.row || one.column - other.column;
+}
+
+/** Cuts off what is beyond the edges of the scene. */
+export function inPicture({ x, y, w, h }: Area): Area {
+  const [left, top] = [Math.max(0, x), Math.max(0, y)];
+  return { x: left, y: top, w: Math.min(PIXEL_W, x + w) - left, h: Math.min(PIXEL_H, y + h) - top };
+}
+
+/** What is said of a sight. */
+export function wordsOf({ lines }: Sight) {
+  return lines.join(", ").replace(/ +/g, " ");
+}
+
+/** Where a key leads from here, if it is one that leads anywhere. Past the last sight, it stays there. */
+export function sightAfter(key: string, here: Sight, sights: Sight[]): Sight | undefined {
+  const at = sights.indexOf(here);
+  switch (key) {
+    case "ArrowRight": return sights[at + 1] ?? here;
+    case "ArrowLeft": return sights[at - 1] ?? here;
+    case "ArrowDown": return nearest(here, sights.filter(({ row }) => row > here.row));
+    case "ArrowUp": return nearest(here, sights.filter(({ row }) => row < here.row));
+    case "Home": return sights[0];
+    case "End": return sights.at(-1);
+  }
+}
+
+/** The nearest one in the nearest row. */
+function nearest(here: Sight, sights: Sight[]) {
+  const distance = ({ row, column }: Sight) => Math.abs(row - here.row) * PIXEL_W + Math.abs(column - here.column);
+  return sights.reduce((best, sight) => distance(sight) < distance(best) ? sight : best, sights[0] ?? here);
+}
+
+/**
+ * Who takes over the keyboard from a sight that is gone: a new process at the same address, or else the next of its kind,
+ * the one before, or anyone.
+ */
+export function heirOf(gone: Sight, before: Sight[], sights: Sight[]): Sight | undefined {
+  const at = before.indexOf(gone);
+  const others = [...before.slice(at + 1), ...before.slice(0, at).reverse()].filter(({ kind }) => kind === gone.kind);
+  const find = (key: string) => sights.find((sight) => sight.key === key);
+  return sights.find(({ address }) => address !== undefined && address === gone.address)
+    ?? find(others.find(({ key }) => find(key))?.key ?? "")
+    ?? sights[0];
+}
