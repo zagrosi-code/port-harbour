@@ -16,6 +16,7 @@ mod snapshot;
 mod terminal;
 mod terminate;
 mod ui;
+mod units;
 
 use std::process::ExitCode;
 
