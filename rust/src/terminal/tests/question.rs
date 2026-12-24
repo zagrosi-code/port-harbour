@@ -35,14 +35,14 @@ fn ask(keys: &str) -> (String, App) {
 fn only_a_yes_that_comes_alone_stops_a_process() {
     for (keys, is_yes) in [
         ("k.y q", true),
-        ("k..\r..q", true),
         ("ky..n.q", false),
         ("k.yes..n.q", false),
         ("k.y\r..n.q", false),
-        ("k.\"\r..n.q", false),
-        ("k.\r\"..n.q", false),
-        // This is typed into the wrong window.
+        ("k.\"y..n.q", false),
+        ("k.y\"..n.q", false),
+        // These are typed into the wrong window.
         ("mak.e.\r.q", false),
+        ("link..\r..q", false),
     ] {
         let (pictures, app) = ask(keys);
         assert_eq!(pictures.contains("kill failed"), is_yes, "{keys:?}");

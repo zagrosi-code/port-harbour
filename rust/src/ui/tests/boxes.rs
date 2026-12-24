@@ -28,7 +28,7 @@ fn prompts_and_notices_cover_the_table() {
         "SIGTERM → PID 4101 (node)"
     };
     let question = ["╔ ⚠  KILL PROCESS ═", signal, "holding port 3000"];
-    let answer = "[Y/Enter] confirm   [N/Esc] cancel";
+    let answer = "[Y] confirm   [N/Esc] cancel";
     let notice = ["╭────────────────────╮", "│ copied → clipboard │"];
     let bar = " y confirm  n cancel  Ctrl+C quit";
     let all = [&question[..], &[answer, bar], &notice].concat();

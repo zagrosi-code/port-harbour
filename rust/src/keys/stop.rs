@@ -41,13 +41,14 @@ pub fn ask(app: &mut App, target: KillTarget) {
     }
 }
 
-/// Whether `k` says yes to the question. With Alt it does not: Esc, and what is pressed
-/// soon after it, can come as one key.
+/// Whether `k` says yes to the question. Enter does not: a command that ends in a `k`, such
+/// as `npm link`, would ask and confirm when it is typed into the wrong window. Nor does `y`
+/// with Alt: Esc, and what is pressed soon after it, can come as one key.
 pub fn confirms(k: KeyEvent) -> bool {
     let is_combined = k
         .modifiers
         .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT);
-    !is_combined && matches!(k.code, KeyCode::Char('y' | 'Y') | KeyCode::Enter)
+    !is_combined && matches!(k.code, KeyCode::Char('y' | 'Y'))
 }
 
 /// Takes the answer to the question. Whatever else is typed is a no, as it may not even be
@@ -104,7 +105,7 @@ pub mod tests {
             (KeyCode::Char('Y'), Held::CONTROL, false),
             // Esc and what is pressed soon after it can come as one key.
             (KeyCode::Char('y'), Held::ALT, false),
-            (KeyCode::Enter, Held::ALT, false),
+            (KeyCode::Enter, Held::NONE, false),
             (KeyCode::Esc, Held::NONE, false),
             // Some terminals send this for a turn of the wheel.
             (KeyCode::Up, Held::NONE, true),
