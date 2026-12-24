@@ -5,7 +5,7 @@ mod support;
 use std::net::{TcpListener, TcpStream, UdpSocket};
 
 use serde_json::Value;
-use support::{rows_on, scanner, turn, Server, SERVE};
+use support::{rows_on, scanner, turn, Server, BUSY, SERVE};
 
 #[test]
 fn listeners_report_when_their_process_started_and_its_memory() {
@@ -62,6 +62,31 @@ fn a_worker_on_its_parents_socket_is_named_after_it() {
         assert_eq!(row["framework"], "Memcached", "{row}");
     }
     assert!(server.is_running());
+}
+
+/// What a container publishes belongs to a process of its engine.
+#[test]
+fn listeners_of_a_container_engine_name_it() {
+    let _turn = turn();
+    let engine = Server::start("com.docker.backend", 0, &[SERVE, BUSY]);
+    let look_alike = Server::start("com.docker.build", 0, &[SERVE]);
+    let output = scanner(&["--once", "--all"]);
+
+    let frame: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let rows = frame["conns"].as_array().unwrap();
+    let mut kinds = Vec::new();
+    for row in rows.iter().filter(|row| row["pid"] == engine.pid()) {
+        let listens = row["state"] == "LISTEN";
+        assert_eq!(row.get("container_engine").is_some(), listens, "{row}");
+        assert!(!listens || row["container_engine"] == "docker", "{row}");
+        kinds.push((row["proto"].as_str().unwrap(), listens));
+    }
+    kinds.sort_unstable();
+    let connection = ("TCP", false);
+    let listeners = [("TCP", true), ("UDP", true)];
+    assert_eq!(kinds, [[connection; 2], listeners].concat());
+    let row = &rows_on(look_alike.port, &output.stdout)[0];
+    assert!(row.get("container_engine").is_none(), "{row}");
 }
 
 /// Start scripts and version managers become the server that they start, under the
@@ -122,6 +147,7 @@ mod successors {
         for (name, key, value) in [
             ("memcached", "framework", json!("Memcached")),
             ("ssh", "forward", json!({"kind": "ssh"})),
+            ("gvproxy", "container_engine", json!("podman")),
         ] {
             let program = Program::named(name);
             let mut script = Command::new("sh");

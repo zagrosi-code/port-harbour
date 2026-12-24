@@ -9,13 +9,16 @@ use serde_json::json;
 
 use super::{complain, printable, say, Outcome};
 use crate::scan::{Conn, Scanner};
-use crate::terminate::{owns_forward, terminate, KillTarget, FORWARD_NOTICE, TERMINATION_LABEL};
+use crate::terminate::{
+    owns_forward, terminate, KillTarget, CONTAINER_NOTICE, FORWARD_NOTICE, TERMINATION_LABEL,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 enum Reason {
     NothingFound,
     UnknownOwner,
+    ContainerEngine,
     SeveralOwners,
     OwnerChanged,
     Forward,
@@ -129,6 +132,11 @@ fn only_owner(scanner: &mut Scanner, port: u16) -> Result<KillTarget, Refusal> {
             process: pid.map_or("?".into(), |pid| scanner.pid_info(pid).0),
         })
         .collect();
+    // An engine can have several processes on a port.
+    let mut rows = conns.iter().filter(|c| c.port == port);
+    if !owners.is_empty() && rows.all(|c| c.container_engine.is_some()) {
+        return refuse(Reason::ContainerEngine, CONTAINER_NOTICE.into(), owners);
+    }
     if owners.len() > 1 {
         let names: Vec<String> = owners
             .iter()

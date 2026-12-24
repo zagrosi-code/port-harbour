@@ -7,7 +7,7 @@ use std::process::{Child, Command, Output, Stdio};
 use std::time::Duration;
 
 use serde_json::{json, Value};
-use support::{rows_on, scanner, turn, Server, SERVE};
+use support::{rows_on, scanner, turn, Program, Server, SERVE};
 
 const SECRET: &str = "token-3f9a71c2";
 
@@ -309,4 +309,33 @@ fn kill_leaves_a_port_forward_to_its_own_tool() {
     assert!(row.get("forward").is_none(), "{row}");
     assert_eq!(killed(proxy.port, &["--yes"]).0, Some(0));
     assert!(ends(&mut proxy));
+}
+
+#[test]
+fn kill_leaves_containers_to_their_engine() {
+    let _turn = turn();
+    // Docker can have two processes on a port, and both are its own.
+    let second = Program::named("docker-proxy");
+    let args = [SERVE, second.path.to_str().unwrap()];
+    let mut engine = Server::start("docker-proxy", 0, &args);
+    let owners = |answer: &Value| answer["owners"].as_array().unwrap().len();
+    let own = if cfg!(unix) { 2 } else { 1 };
+
+    let (code, answer) = killed(engine.port, &["--yes"]);
+    assert_eq!((code, &answer["signalled"]), (Some(2), &json!(false)));
+    assert_eq!(answer["reason"], "container_engine");
+    assert_eq!(owners(&answer), own, "{answer}");
+    let message = answer["message"].as_str().unwrap();
+    assert!(message.contains("Stop the container instead"), "{message}");
+    let refused = scanner(&["kill", &engine.port.to_string(), "--yes"]);
+    assert_eq!(refused.status.code(), Some(2));
+    assert!(text(&refused.stderr).contains(message));
+
+    // With someone else on the port, everyone is named.
+    let _datagrams = UdpSocket::bind(("127.0.0.1", engine.port)).unwrap();
+    let (code, answer) = killed(engine.port, &["--yes"]);
+    assert_eq!((code, &answer["signalled"]), (Some(2), &json!(false)));
+    assert_eq!(answer["reason"], "several_owners");
+    assert_eq!(owners(&answer), own + 1, "{answer}");
+    assert!(engine.is_running());
 }

@@ -1,6 +1,7 @@
 //! Local process and project evidence for socket ownership.
 
 mod beam;
+mod container;
 mod daemon;
 mod dotnet;
 #[cfg(test)]
@@ -192,6 +193,11 @@ pub fn detect(name: &str, exe: Option<&Path>, args: &[OsString], cwd: Option<&Pa
         project::identify(&mut identity, &dir, runtime);
     }
     identity
+}
+
+/// The container engine that a process belongs to.
+pub fn container_engine(name: &str, exe: Option<&Path>, args: &[OsString]) -> Option<&'static str> {
+    container::engine(&Program::new(name, exe, args, None))
 }
 
 /// Separates a launcher's own options from the command it starts. A `valued`

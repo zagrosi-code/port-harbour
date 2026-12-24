@@ -1,0 +1,92 @@
+//! The processes with which container engines publish ports. Stopping one cuts off
+//! containers that run on, or stops them all.
+
+use super::{plain, Program};
+
+pub fn engine(program: &Program) -> Option<&'static str> {
+    let args = program.args();
+    program.names.iter().find_map(|name| {
+        Some(match name.as_str() {
+            "com.docker.backend" | "docker-proxy" | "dockerd" => "docker",
+            // Docker without root. Other tools start RootlessKit too.
+            "rootlesskit" | "docker-rootlesskit"
+                if args.iter().any(|arg| plain(arg) == "dockerd-rootless.sh") =>
+            {
+                "docker"
+            }
+            "conmon" | "gvproxy" | "rootlessport" => "podman",
+            // Podman without root. Virtual machines use this program too.
+            "pasta" | "pasta.avx2" | "passt" | "passt.avx2" if args.contains(&"--netns") => {
+                "podman"
+            }
+            "orbstack helper" => "orbstack",
+            // Only on Windows. Elsewhere Rancher Desktop and Colima start Lima.
+            "host-switch" => "rancher desktop",
+            "limactl" => "lima",
+            _ => return None,
+        })
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::ffi::OsString;
+    use std::path::Path;
+
+    use crate::detect::container_engine;
+
+    #[test]
+    fn engines_answer_to_the_processes_that_publish_ports() {
+        // One of the names has a space, so a bar separates the arguments.
+        let engine = |command: &str| {
+            let args: Vec<_> = command.split('|').map(OsString::from).collect();
+            container_engine(args[0].to_str().unwrap(), None, &args)
+        };
+        for (expected, command, look_alike) in [
+            ("docker", "com.docker.backend", "com.docker.build"),
+            (
+                "docker",
+                r"C:\Docker\resources\com.docker.backend.exe",
+                "com.docker.service.exe",
+            ),
+            (
+                "docker",
+                "/usr/bin/docker-proxy|-host-port|5432",
+                "docker-compose|up",
+            ),
+            ("docker", "dockerd|-H|fd://", "docker|run|-p|5432:5432"),
+            (
+                "docker",
+                "rootlesskit|--net=slirp4netns|/usr/bin/dockerd-rootless.sh",
+                "rootlesskit|--net=slirp4netns|/usr/bin/containerd-rootless.sh",
+            ),
+            (
+                "docker",
+                "docker-rootlesskit|dockerd-rootless.sh",
+                "docker-rootlesskit|buildkitd",
+            ),
+            ("podman", "/usr/libexec/podman/rootlessport", "podman|port"),
+            ("podman", "conmon|--api-version|1", "conmonrs"),
+            ("podman", "gvproxy.exe", "win-sshproxy.exe"),
+            (
+                "podman",
+                "pasta|--config-net|--netns|/run/user/1000/netns/a",
+                "pasta|--config-net",
+            ),
+            ("podman", "pasta.avx2|--netns|a", "pasta.avx2"),
+            ("podman", "passt|--netns|a", "passt|--socket|/tmp/vm"),
+            ("podman", "passt.avx2|--netns|a", "passt.avx2|--netns-only"),
+            ("orbstack", "OrbStack Helper|vmgr", "OrbStack"),
+            ("rancher desktop", "host-switch.exe", "vm-switch"),
+            ("lima", "limactl|hostagent", "lima-guestagent"),
+        ] {
+            assert_eq!(engine(command), Some(expected), "{command}");
+            assert_eq!(engine(look_alike), None, "{look_alike}");
+        }
+        // Linux cuts the name of a process, not that of its executable.
+        let args = ["docker-rootlesskit", "dockerd-rootless.sh"].map(OsString::from);
+        let exe = Path::new("/usr/bin/docker-rootlesskit");
+        let cut = container_engine("docker-rootless", Some(exe), &args);
+        assert_eq!(cut, Some("docker"));
+    }
+}

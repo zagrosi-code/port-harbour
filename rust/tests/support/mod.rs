@@ -1,7 +1,7 @@
 //! Servers for the tests: this test program, started again in its own process.
 
 use std::io::{self, BufRead, BufReader, Read, Write};
-use std::net::TcpListener;
+use std::net::{TcpListener, TcpStream, UdpSocket};
 use std::path::{Path, PathBuf};
 use std::process::{self, Child, Command, Output, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -18,6 +18,8 @@ use serde_json::Value;
 const PORT: &str = "PORTHARBOUR_TEST_PORT";
 /// The one test that a server process runs. It belongs in its arguments.
 pub const SERVE: &str = "serve_until_stopped";
+/// Among its arguments, this gives a server datagrams and a connection as well.
+pub const BUSY: &str = "busy";
 
 /// Lets one test run at a time. While a test starts a process, that process holds
 /// copies of every socket in this one, so another test would see too many owners.
@@ -134,6 +136,11 @@ fn serve_until_stopped() {
         return;
     };
     let listener = TcpListener::bind(("127.0.0.1", port)).unwrap();
+    let _busy = env::args().any(|arg| arg == BUSY).then(|| {
+        let client = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        let datagrams = UdpSocket::bind(("127.0.0.1", 0)).unwrap();
+        (client, listener.accept().unwrap(), datagrams)
+    });
     #[cfg(unix)]
     let worker = env::args_os()
         .skip(1)

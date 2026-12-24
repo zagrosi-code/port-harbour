@@ -4,7 +4,7 @@ use anyhow::Result;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use crate::app::App;
-use crate::terminate::{owns_forward, terminate, KillTarget, FORWARD_NOTICE, TERMINATION_LABEL};
+use crate::terminate::{refusal, terminate, KillTarget, TERMINATION_LABEL};
 
 pub fn handle_key(app: &mut App, k: KeyEvent) -> Result<()> {
     if app.confirm_kill.is_some() {
@@ -91,8 +91,8 @@ fn handle_kill_key(app: &mut App, k: KeyEvent) -> Result<()> {
     match k.code {
         KeyCode::Char('y') | KeyCode::Char('Y') | KeyCode::Enter => {
             if let Some(target) = app.confirm_kill.take() {
-                if owns_forward(&app.conns, target.pid) {
-                    app.set_toast(FORWARD_NOTICE.into());
+                if let Some(notice) = refusal(&app.conns, target.pid) {
+                    app.set_toast(notice.into());
                     return Ok(());
                 }
                 let message = match terminate(&target) {
@@ -112,12 +112,9 @@ fn handle_kill_key(app: &mut App, k: KeyEvent) -> Result<()> {
 }
 
 fn prompt_kill(app: &mut App) {
-    if app
-        .selected_conn()
-        .and_then(|c| c.pid)
-        .is_some_and(|pid| owns_forward(&app.conns, pid))
-    {
-        app.set_toast(FORWARD_NOTICE.into());
+    let pid = app.selected_conn().and_then(|c| c.pid);
+    if let Some(notice) = pid.and_then(|pid| refusal(&app.conns, pid)) {
+        app.set_toast(notice.into());
         return;
     }
     let target = app.selected_conn().and_then(|c| {
@@ -155,6 +152,9 @@ fn copy_pid(app: &mut App) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::forward::undeclared;
+    use crate::scan::{sample::listener, Conn};
+    use crate::terminate::{CONTAINER_NOTICE, FORWARD_NOTICE};
 
     #[test]
     fn shifted_k_navigates_up_without_prompting() {
@@ -170,6 +170,34 @@ mod tests {
         assert!(app.confirm_kill.is_none() && app.toast.is_none());
     }
 
+    #[test]
+    fn what_serves_more_than_one_port_is_left_alone() {
+        let mut row = listener(9000, None, "", "");
+        row.pid = Some(std::process::id());
+        let [mut forward, mut engine] = [row.clone(), row.clone()];
+        forward.forward = undeclared("ssh", &[]);
+        engine.container_engine = Some("docker");
+        for (listener, notice) in [(forward, FORWARD_NOTICE), (engine, CONTAINER_NOTICE)] {
+            let mut app = App::new();
+            // The selected row is a connection of the same process.
+            app.conns = vec![row.clone(), listener];
+            app.filtered = vec![0];
+            handle_key(&mut app, KeyCode::Char('k').into()).unwrap();
+            assert!(app.confirm_kill.is_none());
+            assert_eq!(app.toast.take().unwrap().0, notice);
+
+            // An older question gets the same answer.
+            app.confirm_kill = Some(KillTarget {
+                start_time: 1,
+                pid: std::process::id(),
+                name: "node".into(),
+                port: 9000,
+            });
+            handle_key(&mut app, KeyCode::Char('y').into()).unwrap();
+            assert_eq!(app.toast.unwrap().0, notice);
+        }
+    }
+
     /// The process keeps its number and its start time, not its name.
     #[test]
     #[cfg(unix)]
@@ -179,7 +207,6 @@ mod tests {
         use std::process::Command;
 
         use crate::holder::Holder;
-        use crate::scan::Conn;
 
         let mut script = Command::new("sh");
         script

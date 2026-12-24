@@ -22,6 +22,7 @@ impl fmt::Display for KillTarget {
 }
 
 pub const FORWARD_NOTICE: &str = "Stop this forward in the tool that started it";
+pub const CONTAINER_NOTICE: &str = "Stop the container instead of its engine";
 
 #[cfg(windows)]
 pub const TERMINATION_LABEL: &str = "Force terminate";
@@ -33,6 +34,17 @@ pub fn owns_forward(conns: &[Conn], pid: u32) -> bool {
     conns
         .iter()
         .any(|c| c.pid == Some(pid) && c.forward.is_some())
+}
+
+/// What to say instead of stopping `pid`, if it does more than serve one port.
+pub fn refusal(conns: &[Conn], pid: u32) -> Option<&'static str> {
+    if owns_forward(conns, pid) {
+        return Some(FORWARD_NOTICE);
+    }
+    conns
+        .iter()
+        .any(|c| c.pid == Some(pid) && c.container_engine.is_some())
+        .then_some(CONTAINER_NOTICE)
 }
 
 fn verify_target<'a>(target: &KillTarget, system: &'a System) -> Result<&'a sysinfo::Process> {

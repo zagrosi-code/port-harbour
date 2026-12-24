@@ -7,7 +7,7 @@ use std::net::{IpAddr, SocketAddr};
 use std::time::{Duration, Instant};
 
 use crate::activity::Clients;
-use crate::detect::{detect, Identity};
+use crate::detect::{container_engine, detect, Identity};
 use crate::forward::{self, Forward};
 use anyhow::Result;
 use netstat2::{
@@ -38,6 +38,9 @@ pub struct Conn {
     /// The memory a listener's process occupied when `identity` was read.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub memory_bytes: Option<u64>,
+    /// The container engine, in lower case, that a listener's process belongs to.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub container_engine: Option<&'static str>,
     #[serde(flatten)]
     pub identity: Identity,
     /// Every process that holds the socket. `pid` is the first of them.
@@ -84,6 +87,7 @@ struct CachedIdentity {
     identity: Identity,
     forwards: Vec<forward::Rule>,
     undeclared: Option<Forward>,
+    container_engine: Option<&'static str>,
 }
 
 pub struct Scanner {
@@ -182,7 +186,7 @@ impl Scanner {
             for &pid in &missing {
                 if let Some(process) = self.sys.process(pid) {
                     let name = process.name().to_string_lossy();
-                    let identity = detect(&name, process.exe(), process.cmd(), process.cwd());
+                    let (exe, cmd) = (process.exe(), process.cmd());
                     self.identities.insert(
                         pid,
                         CachedIdentity {
@@ -190,9 +194,10 @@ impl Scanner {
                             name: process.name().to_owned(),
                             checked_at: now,
                             memory: process.memory(),
-                            identity,
-                            forwards: forward::parse(&name, process.cmd()),
-                            undeclared: forward::undeclared(&name, process.cmd()),
+                            identity: detect(&name, exe, cmd, process.cwd()),
+                            forwards: forward::parse(&name, cmd),
+                            undeclared: forward::undeclared(&name, cmd),
+                            container_engine: container_engine(&name, exe, cmd),
                         },
                     );
                 }
@@ -328,6 +333,7 @@ impl Scanner {
                 // The system reports 0 for what it does not know.
                 started_at: listener.map(|o| o.start_time * 1000).filter(|&at| at > 0),
                 memory_bytes: listener.map(|o| o.memory).filter(|&size| size > 0),
+                container_engine: listener.and_then(|o| o.container_engine),
                 identity: owner.map(|o| o.identity.clone()).unwrap_or_default(),
                 owners: si.associated_pids,
             });
@@ -439,6 +445,7 @@ pub mod sample {
             forward: None,
             started_at: None,
             memory_bytes: None,
+            container_engine: None,
             identity: Identity {
                 project_root: root.map(Into::into),
                 project: (!project.is_empty()).then(|| project.to_owned()),
