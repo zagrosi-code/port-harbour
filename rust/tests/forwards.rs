@@ -151,7 +151,8 @@ fn a_process_that_forwards_is_left_alone_where_no_listener_shows_it() {
         (&json!(child.pid()), &json!("socat"))
     );
 
-    // This proxy offers files, and only its own page is at a port.
+    // This proxy offers files, and only its own page is at a port. The server that had the
+    // port has ended here.
     let port = Server::start("node", 0, &[SERVE]).port;
     let page = ["--health-check", "--http-port", &port.to_string()].map(str::to_owned);
     let args = ["--unix-socket", "/cloudsql", "a:b:c"].into_iter();

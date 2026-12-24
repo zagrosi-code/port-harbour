@@ -104,14 +104,14 @@ fn a_tunnel_can_lead_to_another_address_of_this_computer() {
         let mut rows = frame["conns"].as_array().unwrap().iter();
         rows.find(|row| row["pid"] == open.pid()).unwrap()["internet"].clone()
     };
-    // Nothing is sent: this only asks from which address the system would.
+    // Nothing is sent: this only asks from which address the system would. Without a network
+    // there is none.
     let socket = std::net::UdpSocket::bind("0.0.0.0:0").unwrap();
-    socket.connect("192.0.2.1:9").unwrap();
-    let own = socket.local_addr().unwrap().ip();
-    for (host, expected) in [
-        (own, json!("cloudflared")),
-        ([192, 0, 2, 1].into(), json!(null)),
-    ] {
+    let route = socket.connect("192.0.2.1:9");
+    let own = route.is_ok().then(|| socket.local_addr().unwrap().ip());
+    let own = own.map(|own| (own, json!("cloudflared")));
+    let foreign = ([192, 0, 2, 1].into(), json!(null));
+    for (host, expected) in own.into_iter().chain([foreign]) {
         let url = format!("http://{host}:{}", open.port);
         let _tunnel = listening(tool("cloudflared", &["tunnel", "--url", &url]));
         assert_eq!(opened_by(), expected, "{url}");
