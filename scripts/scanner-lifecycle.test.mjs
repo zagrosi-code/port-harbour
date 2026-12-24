@@ -266,13 +266,13 @@ function startDocker() {
   const streams = [];
   function execFile() {}
   execFile[promisify.custom] = (_binary, args, options) => {
-    const job = { ...Promise.withResolvers(), command: args[0], options };
+    const job = { ...Promise.withResolvers(), command: args[0], args, options };
     jobs.push(job);
     return job.promise;
   };
   const { DockerScanner } = load(dockerModule, {
-    "node:child_process": { spawn: () => {
-      const stream = makeProcess();
+    "node:child_process": { spawn: (binary, args) => {
+      const stream = Object.assign(makeProcess(), { binary, args });
       streams.push(stream);
       return stream;
     }, execFile }
@@ -311,6 +311,53 @@ test("preserves Docker snapshots, events and daemon-unavailable results", async 
   assert.equal(messages[2].data.available, false);
   scanner.dispose();
   assert.equal(events.signal, "SIGTERM");
+});
+
+test("Docker is asked in fixed words, and lines that cannot be read are left out", async () => {
+  const { scanner, messages, jobs, events } = startDocker();
+  assert.deepEqual(jobs.map(({ args }) => args), [
+    ["ps", "-as", "--no-trunc", "--format", "{{json .}}"],
+    ["images", "--no-trunc", "--format", "{{json .}}"]
+  ]);
+  assert.deepEqual([events.binary, ...events.args], ["docker", "events", "--format", "{{json .}}", "--filter", "type=container"]);
+
+  const container = (Names, Ports) => JSON.stringify({ ID: "12345678901234", Image: "demo", Names, State: "exited", Ports });
+  jobs[0].resolve({ stdout: ["not json", "", container("web",
+    "0.0.0.0:8080->80/tcp, [::]:8080->80/tcp, 0.0.0.0:8080->80/tcp, 9229/tcp, 127.0.0.1:5353->53/udp, :::9090->90/tcp"),
+  container("idle", ""), "{"].join("\n") });
+  jobs[1].resolve({ stdout: [{ ID: "sha256:abcdefabcdefabcdef", Repository: "shop", Tag: "1.0", Size: "1.5GB", CreatedAt: "yesterday" },
+    { ID: "0123", VirtualSize: "12kB", CreatedSince: "2 days ago" }, { Size: "0B" }, { Size: "a lot" }].map((image) => JSON.stringify(image)).join("\n") });
+  await flush();
+  const [{ data: { containers, images } }] = messages;
+  assert.deepEqual(containers.map(({ name }) => name), ["web", "idle"]);
+  assert.deepEqual(containers[0].ports.map(({ host_ip, host_port, container_port, proto }) => [host_ip, host_port, container_port, proto]), [
+    ["0.0.0.0", 8080, 80, "TCP"], ["[::]", 8080, 80, "TCP"], ["", null, 9229, "TCP"], ["127.0.0.1", 5353, 53, "UDP"], ["::", 9090, 90, "TCP"]
+  ]);
+  assert.deepEqual(containers[1].ports, []);
+  assert.deepEqual(images, [
+    { id: "abcdefabcdef", repository: "shop", tag: "1.0", size: "1.5GB", size_bytes: 1.5 * 1024 ** 3, created: "yesterday" },
+    { id: "0123", repository: "<none>", tag: "<none>", size: "12kB", size_bytes: 12 * 1024, created: "2 days ago" },
+    { id: "", repository: "<none>", tag: "<none>", size: "0B", size_bytes: 0, created: "" },
+    { id: "", repository: "<none>", tag: "<none>", size: "a lot", size_bytes: 0, created: "" }
+  ]);
+  scanner.dispose();
+});
+
+test("an event keeps what Docker says about it, and a line without an action is no event", () => {
+  const { scanner, messages, events } = startDocker();
+  const sent = (raw) => {
+    messages.length = 0;
+    events.stdout.write((typeof raw === "string" ? raw : JSON.stringify(raw)) + "\n");
+    return messages.map(({ data }) => data);
+  };
+  for (const raw of ["", "not json", "null", "{}", { Action: 7 }]) assert.deepEqual(sent(raw), []);
+  assert.deepEqual(sent({ Type: "container", Action: "die", Actor: { ID: "abc", Attributes: { name: "web", image: "shop:1", exitCode: "3" } }, time: 5 }),
+    [{ type: "container", action: "die", id: "abc", name: "web", image: "shop:1", time: 5 }]);
+  const before = Date.now() / 1000;
+  const [bare] = sent({ Action: "health_status: healthy", from: "shop:2" });
+  assert.ok(bare.time >= before && bare.time <= Date.now() / 1000);
+  assert.deepEqual({ ...bare, time: 0 }, { type: "container", action: "health_status: healthy", id: "", name: undefined, image: "shop:2", time: 0 });
+  scanner.dispose();
 });
 
 test("slow Docker scans stay single-flight and disposal cancels pending work", async () => {
