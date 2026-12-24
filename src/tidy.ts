@@ -4,8 +4,12 @@ import { leftoverHours } from "./leftovers";
 import { groupRows, type Snapshot, type SocketRow } from "./listeners";
 import { scanning } from "./palette";
 import { ageLabel, projectName } from "./rows";
+import { leftoverRule } from "./servers";
 import { PATIENCE_SECONDS, type Outcome, type Result } from "./stop";
 import { plainText } from "./text";
+
+/** How many lists were opened. Each closes the one before, which must then leave the keyboard to it. */
+let lists = 0;
 
 /** Lists the servers that were forgotten from earlier work, and stops those that the user picks and confirms. */
 export async function tidyUp(harbour: Harbour, answered?: () => void) {
@@ -19,10 +23,12 @@ export async function tidyUp(harbour: Harbour, answered?: () => void) {
   if (!found) return;
   const servers = serversOf(found);
   if (!servers.length) {
-    vscode.window.showInformationMessage(leftovers.canTell ? nothingLeft() : cannotTell());
+    vscode.window.showInformationMessage(leftovers.canTell
+      ? `No leftover servers. ${leftoverRule(`more than ${leftoverHours()} h ago`)}` : cannotTell());
     return;
   }
   const watched = ageLabel(scanner.since, found.ts);
+  const nth = ++lists;
   const picked = await vscode.window.showQuickPick(servers, {
     title: "Tidy up leftover servers",
     placeHolder: "Choose which to stop. "
@@ -30,7 +36,7 @@ export async function tidyUp(harbour: Harbour, answered?: () => void) {
     canPickMany: true, ignoreFocusOut: true, matchOnDescription: true, matchOnDetail: true
   });
   if (!picked?.length) {
-    answered?.();
+    if (nth === lists) answered?.();
     return;
   }
   const [title, them] = picked.length === 1 ? ["Stop 1 leftover server?", "it"] : [`Stop ${picked.length} leftover servers?`, "them"];
@@ -38,14 +44,10 @@ export async function tidyUp(harbour: Harbour, answered?: () => void) {
   tell(await stopper.stopLeftovers(picked.map(({ rows }) => rows), title, { detail, answered }));
 }
 
-function nothingLeft() {
-  return "No leftover servers. A development server counts as one if its project is not open in this window, it started more "
-    + `than ${leftoverHours()} h ago, and no client was seen.`;
-}
-
 function cannotTell() {
   return vscode.workspace.workspaceFolders?.length
-    ? "Port Harbour cannot look up the folders of this window, and so it calls no server left over."
+    ? "Port Harbour cannot look up every project folder, and so it calls no server left over. One may be on a drive that "
+      + "does not answer, or not on this computer."
     : "Open a folder first. Without one, Port Harbour cannot tell which projects you work on in this window, and calls no "
       + "server left over.";
 }
@@ -76,7 +78,7 @@ const SAID: Record<Outcome, string> = {
   running: `Still running ${PATIENCE_SECONDS} seconds after SIGTERM`,
   closed: "Closed its port, but has not ended yet",
   replaced: "Ended, but its port is in use again",
-  changed: "Left alone, changed since you chose",
+  changed: "Left alone, may have changed since you chose",
   needed: "Left alone, may be in use again",
   gone: "Had already ended",
   stopped: "Stopped"

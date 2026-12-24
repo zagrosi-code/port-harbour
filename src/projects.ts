@@ -3,9 +3,12 @@ import * as os from "node:os";
 import * as path from "node:path";
 import * as vscode from "vscode";
 
-/** Where a folder really is, whatever links or letters led to it, and the repository that all its worktrees share. */
+/** Where a folder really is, whatever links or letters led to it, and what Git has there. */
 interface Place {
   path: string;
+  /** The top folder of its clone or worktree. */
+  tree?: string;
+  /** The repository that a clone shares with all its worktrees. */
   repository?: string;
 }
 
@@ -21,10 +24,10 @@ interface Survey {
 
 const MINUTE = 60_000;
 
-/** Tells the projects that this window works on from others. */
-export class OpenProjects {
-  /** Every project that was asked about in this run. */
-  private readonly roots = new Set<string>();
+/** Tells the projects that surely nobody works on from the others. */
+export class Projects {
+  /** Every project that was seen in this run, and whether one of its servers may have had a client. */
+  private readonly seen = new Map<string, boolean>();
   private survey: Survey | undefined;
   private looking: Promise<void> | undefined;
 
@@ -33,14 +36,26 @@ export class OpenProjects {
     return this.survey?.folders === openFolders() ? this.survey.open : undefined;
   }
 
-  /** Whether it is surely no project of this window. What is not known is looked up beside, for the next time. */
-  isElsewhere(root: string): boolean {
-    this.roots.add(root);
-    const { survey, open } = this;
-    const isFresh = survey?.folders === openFolders() && survey.projects.has(root) && performance.now() - survey.at < MINUTE;
+  /** Remembers a project, and for the rest of this run also that somebody uses it. */
+  note(root: string, isUsed: boolean) {
+    this.seen.set(root, isUsed || this.seen.get(root) === true);
+  }
+
+  /**
+   * Whether a project is neither open in this window nor in use. What is not known is looked up beside, for the next
+   * time, and until then speaks against it.
+   */
+  isForgotten(root: string): boolean {
+    const { seen, survey, open } = this;
+    const isFresh = survey?.folders === openFolders() && performance.now() - survey.at < MINUTE
+      && [...seen.keys()].every((each) => survey.projects.has(each));
     if (!isFresh) void this.lookUp();
     const project = survey?.projects.get(root);
-    return Boolean(open && project && !open.some((folder) => belongTogether(folder, project)));
+    if (!survey || !open || !project || open.some((folder) => belongTogether(folder, project))) return false;
+    return [...seen].every(([each, isUsed]) => {
+      const other = survey.projects.get(each);
+      return !isUsed || (survey.projects.has(each) && !(other && areServedTogether(other, project)));
+    });
   }
 
   /** Looks everything up anew, or waits for a look that is under way. */
@@ -60,7 +75,7 @@ export class OpenProjects {
     const open = await attempt(() => placesOf(vscode.workspace.workspaceFolders ?? []));
     const home = await attempt(async () => realpath(os.homedir()).catch(() => os.homedir()));
     const projects = new Map<string, Place | undefined>();
-    for (const root of [...this.roots]) {
+    for (const root of [...this.seen.keys()]) {
       const place = await attempt(() => placeOf(root));
       projects.set(root, place && home !== undefined && !isInstalled(place, home) ? place : undefined);
     }
@@ -106,21 +121,21 @@ async function placesOf(folders: readonly vscode.WorkspaceFolder[]) {
 async function placeOf(folder: string): Promise<Place> {
   // Unlike its namesake in node:fs, this one asks the system, which also knows how the letters are written.
   const real = await realpath(folder);
-  return { path: real, repository: await repositoryAround(real) };
+  return { path: real, ...(await treeAround(real)) };
 }
 
-/** Git keeps one repository for a clone and all its worktrees. */
-async function repositoryAround(folder: string): Promise<string | undefined> {
-  const git = path.join(folder, ".git");
+/** Finds the clone or worktree that a folder lies in. */
+async function treeAround(tree: string): Promise<Omit<Place, "path">> {
+  const git = path.join(tree, ".git");
   const found = await stat(git).catch(unlessMissing);
-  if (found?.isDirectory()) return realpath(git);
+  if (found?.isDirectory()) return { tree, repository: await realpath(git) };
   if (found) {
     // A worktree has a file here that names its own part of the repository, and that part names the whole.
     const own = await readPath(git, "gitdir: ");
-    return realpath(await readPath(path.join(own, "commondir")).catch(unlessMissing) ?? own);
+    return { tree, repository: await realpath(await readPath(path.join(own, "commondir")).catch(unlessMissing) ?? own) };
   }
-  const parent = path.dirname(folder);
-  return parent === folder ? undefined : repositoryAround(parent);
+  const parent = path.dirname(tree);
+  return parent === tree ? {} : treeAround(parent);
 }
 
 /**
@@ -139,8 +154,16 @@ async function readPath(file: string, label = "") {
 
 /** Whether one lies in the other, or both are trees of one repository. */
 function belongTogether(one: Place, other: Place) {
-  return holds(one.path, other.path) || holds(other.path, one.path)
-    || (one.repository !== undefined && one.repository === other.repository);
+  return areNested(one, other) || (one.repository !== undefined && one.repository === other.repository);
+}
+
+/** Whether a client of one speaks for the other. A clone is one project with many parts, and each worktree is other work. */
+function areServedTogether(one: Place, other: Place) {
+  return one.tree || other.tree ? one.tree === other.tree : areNested(one, other);
+}
+
+function areNested(one: Place, other: Place) {
+  return holds(one.path, other.path) || holds(other.path, one.path);
 }
 
 function holds(outer: string, inner: string) {

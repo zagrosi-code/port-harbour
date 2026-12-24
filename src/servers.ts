@@ -31,3 +31,9 @@ export function isDevelopmentServer(framework = "") {
   const kind = serverKind(framework);
   return (kind === "frontend" || kind === "api") && !LASTING.has(framework);
 }
+
+/** Says which servers are left over, for whoever finds none. */
+export function leftoverRule(started: string) {
+  return `A development server counts as one if its project is not open in this window, it started ${started}, and its project `
+    + "certainly had no client. That is never certain where several processes share a port, as with uvicorn --reload.";
+}

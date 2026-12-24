@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { containersAt, type Published } from "../../../src/docker";
+import { leftoverRule } from "../../../src/servers";
 import { connKey, statusLabel, type Conn, type DockerContainer, type Snapshot } from "../types";
 import { vscode } from "../vscode";
 import { NEON, portColor } from "./colors";
@@ -11,7 +12,7 @@ import { SCOPES, filterSockets, groupSockets, noteLabel, type Scope } from "./so
 /** What a filter says when nothing at all is behind it. */
 const EMPTY: Partial<Record<Scope, string>> = {
   Forwards: "No forwards detected. In All, select a TCP listener and choose Mark as forward for a port you recognise from VS Code’s Ports view.",
-  Leftover: "No leftover servers. A development server counts as one if its project is not open in this window, it started longer ago than harbour.leftoverHours says, and no client was seen. Without an open folder, Port Harbour cannot tell."
+  Leftover: `No leftover servers. ${leftoverRule("longer ago than harbour.leftoverHours says")} Nor can Port Harbour tell without an open folder on this computer, or while a drive does not answer.`
 };
 
 export function SocketsTab({

@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test, { after } from "node:test";
-import { frame, listenerAt, makeView, openHost } from "./extension-host.mjs";
+import { flush, frame, listenerAt, makeView, openHost } from "./extension-host.mjs";
 
 const HOUR = 3_600_000;
 const NOW = Date.UTC(2026, 5, 16, 12);
@@ -83,7 +83,7 @@ test("with nothing left over it says what would be", async () => {
   assert.match((await tidyUp(open([admin], { settings: { leftoverHours: 100 } })))[0][1], /more than 100 h ago/);
   const remote = { scheme: "vscode-vfs", fsPath: here, toString: () => "vscode-vfs://github/shop" };
   for (const [folders, said] of [
-    [undefined, /^info Open a folder first\. .*cannot tell/], [[here, remote], /^info .*cannot look up the folders of this window/]
+    [undefined, /^info Open a folder first\. .*cannot tell/], [[here, remote], /^info .*cannot look up every project folder/]
   ]) {
     const host = open([admin], { folders });
     assert.match((await tidyUp(host))[0].join(" "), said);
@@ -108,11 +108,11 @@ test("each is looked at again right before its own signal, and the others go on"
     ["a client came", [server(1, { clients: 1 })], "Left alone, may be in use again: old-api (5191)."],
     ["the count became unknown", [server(1, { clients: undefined })], "Left alone, may be in use again: old-api (5191)."],
     ["it runs a forward now", [api, listenerAt(9000, { pid: 201, forward: { kind: "ssh" } })],
-      "Left alone, changed since you chose: old-api (5191)."],
-    ["another process has the port", [server(1, { pid: 999 }), elsewhere], "Left alone, changed since you chose: old-api (5191)."],
-    ["it left the port", [elsewhere], "Left alone, changed since you chose: old-api (5191)."],
+      "Left alone, may have changed since you chose: old-api (5191)."],
+    ["another process has the port", [server(1, { pid: 999 }), elsewhere], "Left alone, may have changed since you chose: old-api (5191)."],
+    ["it left the port", [elsewhere], "Left alone, may have changed since you chose: old-api (5191)."],
     ["the number went to a later process", [server(1, { started_at: NOW - HOUR })],
-      "Left alone, changed since you chose: old-api (5191)."],
+      "Left alone, may have changed since you chose: old-api (5191)."],
     ["it ended", [], "Had already ended: old-api (5191)."],
     ["it started again", [server(1, { pid: 999, started_at: NOW })], "Had already ended: old-api (5191)."]
   ]) {
@@ -144,8 +144,8 @@ test("what was seen while the list or the question was open counts, however brie
     ["list", connected, "Left alone, may be in use again: old-admin (5190)."],
     ["question", connected, "Left alone, may be in use again: old-admin (5190)."],
     ["question", hidden, "Left alone, may be in use again: old-admin (5190)."],
-    ["question", gone, "Left alone, changed since you chose: old-admin (5190)."],
-    ["question", other, "Left alone, changed since you chose: old-admin (5190)."]
+    ["question", gone, "Left alone, may have changed since you chose: old-admin (5190)."],
+    ["question", other, "Left alone, may have changed since you chose: old-admin (5190)."]
   ]) {
     const waiting = Promise.withResolvers();
     const host = open([admin, api], when === "list"
@@ -171,10 +171,16 @@ test("a folder opened after the choice protects its servers", async () => {
   assert.deepEqual(await tidyUp(host), [["warning", "Left alone, may be in use again: old-admin (5190). Stopped: old-api (5191)."]]);
 });
 
-test("a harbour that is opened while the servers are stopped changes nothing for them", async () => {
-  const host = open([admin, api], { kill: () => { host.sidebar.provider.resolveWebviewView(makeView()); return true; } });
-  assert.deepEqual(await tidyUp(host), [["info", "Stopped: old-admin (5190), old-api (5191)."]]);
-  assert.equal(host.children.length, 1);
+test("a scanner that starts while the servers are stopped changes nothing for them", async () => {
+  for (const crashed of [false, true]) {
+    const host = open([admin, api], { kill: () => { host.command("harbour.show"); return true; } });
+    if (crashed) {
+      host.sidebar.provider.resolveWebviewView(makeView());
+      host.children[0].emit("close", 1, null);
+    }
+    assert.deepEqual(await tidyUp(host), [["info", "Stopped: old-admin (5190), old-api (5191)."]]);
+    assert.equal(host.children.length, crashed ? 2 : 1);
+  }
 });
 
 test("one that cannot be looked at or signalled does not hold up the rest", async () => {
@@ -237,6 +243,24 @@ test("names from a project's files can neither run a command nor draw an icon", 
     assert.doesNotMatch(shown, /\]\(|\$\(/);
     assert.match(shown, /old/);
   }
+});
+
+test("a list that another takes the place of leaves the keyboard to it", async () => {
+  const lists = [Promise.withResolvers(), Promise.withResolvers()];
+  const host = open([admin], { pick: () => lists[host.picks.length - 1].promise });
+  const view = makeView();
+  host.sidebar.provider.resolveWebviewView(view);
+  host.now = NOW;
+  host.publish(admin);
+  for (const nth of [1, 2]) {
+    view.webview.send({ type: "tidyUp" });
+    await until(() => host.picks.length === nth);
+  }
+  lists[0].resolve();
+  await flush();
+  assert.equal(view.shown, undefined);
+  lists[1].resolve();
+  await until(() => view.shown);
 });
 
 test("the inspector starts it too, and gets the keyboard back after the list and after the question", async () => {

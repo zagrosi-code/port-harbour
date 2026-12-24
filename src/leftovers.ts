@@ -1,7 +1,7 @@
 import * as os from "node:os";
 import * as vscode from "vscode";
 import { groupRows, isListener, type Snapshot, type SocketRow } from "./listeners";
-import { OpenProjects } from "./openProjects";
+import { Projects } from "./projects";
 import { rowActions } from "./rows";
 import { isDevelopmentServer } from "./servers";
 
@@ -19,13 +19,13 @@ export function leftoverHours() {
  * one, so whatever cannot be told is never left over.
  */
 export class Leftovers {
-  private readonly projects = new OpenProjects();
+  private readonly projects = new Projects();
   private readonly user = told(() => os.userInfo().username.toLowerCase());
   /**
-   * What had a client in this run: the whole project, for another of its servers can be idle meanwhile, and each process
-   * that may have had one. A number that the system gives out again only spares one more.
+   * The processes that may have had a client in this run, or whose clients another one has. A number that the system
+   * gives out again only spares one more.
    */
-  private readonly served = new Set<SocketRow["project_root"] | SocketRow["pid"]>();
+  private readonly served = new Set<SocketRow["pid"]>();
 
   /** Whether this window knows which projects it works on. Without that nothing is left over. */
   get canTell(): boolean {
@@ -38,8 +38,10 @@ export class Leftovers {
     // macOS lists every process on a socket, but only the one that answers has the clients. Linux gives such no count.
     for (const rows of groupRows(sockets.filter(isListener), ({ ipv6, local }) => `${ipv6} ${local}`).values()) {
       for (const { pid, project_root, clients } of rows) {
-        if (clients) this.served.add(project_root);
-        if (clients !== 0 || rows.length > 1) this.served.add(pid);
+        // A count that is not known may hide a client.
+        const isUsed = clients !== 0;
+        if (project_root) this.projects.note(project_root, isUsed);
+        if (isUsed || rows.length > 1) this.served.add(pid);
       }
     }
     const latest = ts - leftoverHours() * 60 * MINUTE;
@@ -50,9 +52,8 @@ export class Leftovers {
       const [first] = rows;
       const { pid, user, framework, project_root, started_at = Infinity } = first;
       const isLeft = started_at >= earliest && started_at <= latest && user.toLowerCase() === this.user
-        && isDevelopmentServer(framework) && !this.served.has(pid) && !this.served.has(project_root)
-        && rows.every(({ clients }) => clients === 0) && rowActions(first, conns).includes("stop")
-        && Boolean(project_root && this.projects.isElsewhere(project_root));
+        && isDevelopmentServer(framework) && !this.served.has(pid) && rows.every(({ clients }) => clients === 0)
+        && rowActions(first, conns).includes("stop") && Boolean(project_root && this.projects.isForgotten(project_root));
       for (const row of rows) {
         if (isLeft) row.leftover = true;
         else delete row.leftover;

@@ -123,11 +123,11 @@ export class Scanner {
   }
 
   stop() {
-    const { child: previous, latest } = this;
+    const { child: previous, live } = this;
     this.child = undefined;
     this.latest = undefined;
     this.since = undefined;
-    if (latest) this.onChange();
+    if (live) this.onChange();
     try {
       previous?.kill("SIGTERM");
     } catch {

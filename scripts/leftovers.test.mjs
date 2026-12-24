@@ -50,6 +50,19 @@ function open({ folders = [here], ...options } = {}) {
 const isLeft = async (folders, project_root, options) =>
   (await open({ folders, ...options }).see(forgotten({ project_root })))[0];
 
+/** An idle server next to the forgotten one. */
+const another = (extra) => forgotten({ pid: 125, port: 5191, local: "127.0.0.1:5191", ...extra });
+
+/** Whether the server of a project is left over while one of another project has a client. */
+const isLeftBeside = async (used, project_root) =>
+  (await open().see(another({ project_root: used, clients: 1 }), forgotten({ project_root })))[1];
+
+/** Lets the disk answer until something has happened. On a busy computer that can take a while. */
+async function until(happened) {
+  for (const end = Date.now() + 10_000; Date.now() < end; await flush()) if (happened()) return;
+  assert.fail(`not within ten seconds: ${happened}`);
+}
+
 test("a forgotten development server is left over, and any one thing that speaks against it rules it out", async () => {
   const host = open();
   assert.deepEqual(await host.see(forgotten()), [true]);
@@ -82,25 +95,48 @@ test("a process is judged as a whole, because a signal ends all of it", async ()
   }
 });
 
-test("one client speaks for its whole project, and for as long as the window is open", async () => {
-  const other = { pid: 125, port: 5191, local: "127.0.0.1:5191" };
+test("a client, or a count that may hide one, speaks for its whole project as long as the window is open", async () => {
+  for (const clients of [1, undefined]) {
+    const host = open();
+    assert.deepEqual(await host.see(forgotten(), another()), [true, true]);
+    assert.deepEqual(await host.see(forgotten({ clients }), another()), [false, false]);
+    assert.deepEqual(await host.see(forgotten(), another()), [false, false]);
+    await host.see();
+    assert.deepEqual(await host.see(forgotten({ port: 5192, local: "127.0.0.1:5192" })), [false], "at another port");
+    host.view.webview.send({ type: "restartScanner" });
+    assert.deepEqual(await host.see(forgotten()), [false], "after a new start of the scanner");
+    const project_root = folder("home", "work", "older-shop");
+    assert.deepEqual(await host.see(forgotten({ pid: 126, project_root })), [true], "another project");
+  }
   const host = open();
-  assert.deepEqual(await host.see(forgotten(), forgotten(other)), [true, true]);
-  assert.deepEqual(await host.see(forgotten({ clients: 1 }), forgotten(other)), [false, false]);
-  assert.deepEqual(await host.see(forgotten(), forgotten(other)), [false, false]);
-  await host.see();
-  assert.deepEqual(await host.see(forgotten({ port: 5192, local: "127.0.0.1:5192" })), [false], "at another port");
-  host.view.webview.send({ type: "restartScanner" });
-  assert.deepEqual(await host.see(forgotten()), [false], "after a new start of the scanner");
-  const project_root = folder("home", "work", "older-shop");
-  assert.deepEqual(await host.see(forgotten({ pid: 126, project_root })), [true], "another project");
+  await host.see(forgotten({ clients: 1, project_root: undefined }));
+  assert.deepEqual(await host.see(forgotten()), [false], "before its project was found");
 });
 
-test("a count that was unknown once may have hidden a client of that process", async () => {
-  const other = forgotten({ pid: 125, port: 5191, local: "127.0.0.1:5191" });
+test("the parts of one project are used together, also where each has a root of its own", async () => {
+  const mono = folder("home", "work", "mono");
+  const [web, api] = ["web", "api"].map((name) => folder("home", "work", "mono", name));
+  assert.equal(await isLeftBeside(web, mono), false, "a client in a folder of it");
+  assert.equal(await isLeftBeside(mono, web), false, "a client in the folder around it");
+  assert.equal(await isLeftBeside(web, api), true, "a client in the folder beside it");
+  folder("home", "work", "mono", ".git");
+  assert.equal(await isLeftBeside(web, api), false, "a client elsewhere in the same clone");
+  assert.equal(await isLeftBeside(folder("home", "work"), mono), true, "a client in a folder around the clone");
+  assert.equal(await isLeftBeside(path.join(place, "gone"), mono), true, "a client in a folder that is gone");
+});
+
+test("nothing is left over until it is known where a project with a client lies", async () => {
+  const elder = folder("home", "work", "elder-shop");
   const host = open();
-  assert.deepEqual(await host.see(forgotten({ clients: undefined }), other), [false, true]);
-  assert.deepEqual(await host.see(forgotten(), other), [false, true]);
+  assert.deepEqual(await host.see(forgotten()), [true]);
+  host.publish(forgotten(), another({ clients: 1, project_root: elder }));
+  assert.deepEqual(host.marks(), [false, false], "seen for the first time");
+  assert.deepEqual(await host.see(forgotten(), another({ clients: 1, project_root: elder })), [true, false]);
+  // Every project is looked up when its first server is seen, so a client that comes later changes nothing for the others.
+  const later = { pid: 126, project_root: folder("home", "work", "later-shop") };
+  assert.deepEqual(await host.see(forgotten(), another(later)), [true, true]);
+  host.publish(forgotten(), another({ ...later, clients: 1 }));
+  assert.deepEqual(host.marks(), [true, false], "seen before");
 });
 
 test("processes that share a socket are not left over, for only the one that answers has the clients", async () => {
@@ -153,6 +189,7 @@ test("the worktrees of one repository belong together", async () => {
   assert.equal(await isLeft([main], one), false, "a server in a worktree of the open clone");
   assert.equal(await isLeft([one], main), false, "a server in the clone of an open worktree");
   assert.equal(await isLeft([folder("home", ".agents", "one", "apps")], two), false, "a server in the worktree beside it");
+  assert.equal(await isLeftBeside(one, two), true, "a client in the worktree beside it, which is other work");
   assert.equal(await isLeft([here], one), true, "a worktree of a project that is not open, though in a hidden folder");
 
   fs.writeFileSync(path.join(two, ".git"), "gitdir: nowhere\n");
@@ -174,21 +211,21 @@ test("nothing is left over where the window cannot tell what it works on", async
 test("the harbour finds them by itself, and looks at the folders again after a while", async (t) => {
   const root = folder("home", "work", "moving");
   const host = open();
-  /** Publishes frames as a scanner does, until the server is marked or no longer is. */
-  const becomes = async (left) => {
-    for (let i = 0; i < 1000; i++) {
-      host.publish(forgotten({ project_root: root }));
-      if (host.marks()[0] === left) return true;
-      await flush();
-    }
-    return false;
+  /** Publishes a frame as a scanner does. */
+  const isMarked = (row = forgotten({ project_root: root })) => {
+    host.publish(row);
+    return host.marks()[0];
   };
-  assert.ok(await becomes(true));
+  await until(isMarked);
+  await until(() => isMarked(another()));
   fs.writeFileSync(path.join(root, ".git"), "gitdir: nowhere\n");
-  assert.ok(!(await becomes(false)), "not at every frame");
+  for (let i = 0; i < 500; i++) {
+    assert.ok(isMarked(), "not at every frame");
+    await flush();
+  }
   const start = performance.now();
   t.mock.method(performance, "now", () => start + 61_000);
-  assert.ok(await becomes(false));
+  await until(() => !isMarked());
 });
 
 test("a drive that stops answering is asked once, and until it answers nothing is known", async (t) => {
@@ -210,11 +247,12 @@ test("a drive that stops answering is asked once, and until it answers nothing i
   for (const time of ["first", "second", "third"]) {
     let told = false;
     void host.command("harbour.tidyUp").then(() => { told = true; });
-    for (let i = 0; i < 1000 && !told; i++) {
-      await flush();
+    await until(() => asked);
+    await until(() => {
       t.mock.timers.tick(100);
-    }
-    assert.match(host.notices.at(-1)[1], /cannot look up the folders of this window/, time);
+      return told;
+    });
+    assert.match(host.notices.at(-1)[1], /cannot look up every project folder/, time);
     host.publish(slow);
     assert.deepEqual([asked, host.marks()], [1, [false]], time);
   }
