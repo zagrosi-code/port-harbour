@@ -109,7 +109,7 @@ test("a closed harbour answers only its own controls, and a view that is gone an
   const [panel] = host.panels;
   host.publish(listener());
   host.command("harbour.close");
-  const controls = { type: "controls", muted: true, visible: true, closed: true, remote: "wsl" };
+  const controls = { type: "controls", muted: true, visible: true, closed: true, docker: false, remote: "wsl" };
   assert.deepEqual(view.messages.at(-1), controls);
 
   view.messages.length = 0;

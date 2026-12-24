@@ -130,7 +130,7 @@
         "harbour.docker": {
           "type": "boolean",
           "default": true,
-          "description": "Enable Docker scanning."
+          "description": "Show Docker containers, start and stop them, and name the ports they publish. When off, Port Harbour runs no docker command."
         },
         "harbour.dockerIntervalMs": {
           "type": "number",

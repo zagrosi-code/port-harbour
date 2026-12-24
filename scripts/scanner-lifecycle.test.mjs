@@ -84,7 +84,7 @@ function openExtension({ binaryPath = "portharbour", extensionMode = 1, exists =
       showInformationMessage: (text) => notices.push(text),
       showErrorMessage: (text) => notices.push(text)
     },
-    workspace: { getConfiguration: () => ({ get: (key) => settings[key] }) }
+    workspace: { onDidChangeConfiguration() {}, getConfiguration: () => ({ get: (key) => settings[key] }) }
   };
   function execFile() {}
   execFile[promisify.custom] = async (binary) => ({ stdout: binary === "docker" ? "" : JSON.stringify(snapshot) });
@@ -123,7 +123,7 @@ test("preserves flags, partial NDJSON, fanout, confirmation and last-view shutdo
   assert.deepEqual(panel.webview.messages, [{ type: "snapshot", data: snapshot }]);
   assert.deepEqual(sidebar.webview.messages, panel.webview.messages);
   panel.webview.send(stopMessage);
-  assert.deepEqual(prompts, [["Send SIGTERM to PID 123?", { modal: true }, "Kill", "Cancel"]]);
+  assert.deepEqual(prompts, [["Send SIGTERM to PID 123?", { modal: true }, "Kill"]]);
   panel.dispose();
   assert.equal(child.signal, undefined);
   sidebar.dispose();
@@ -389,6 +389,22 @@ test("a Docker command that hangs is given up, even if it never ends, and the ne
   timeout.mock.restore();
   tick();
   assert.equal(jobs.length, 4);
+  scanner.dispose();
+});
+
+test("asking again at once overtakes a poll that began before", async () => {
+  const { scanner, messages, jobs } = startDocker();
+  scanner.refresh();
+  assert.equal(jobs.length, 4);
+  assert.ok(jobs.slice(0, 2).every(({ options }) => options.signal.aborted));
+  jobs[0].resolve({ stdout: container({ name: "before" }) });
+  jobs[1].resolve({ stdout: "" });
+  await flush();
+  assert.deepEqual(messages, []);
+  jobs[2].resolve({ stdout: container({ name: "after" }) });
+  jobs[3].resolve({ stdout: "" });
+  await flush();
+  assert.deepEqual(messages.map(({ data }) => data.containers[0].name), ["after"]);
   scanner.dispose();
 });
 

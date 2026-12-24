@@ -8,6 +8,7 @@ import { audio } from "./audio";
 import { readAudioSettings, readSceneSettings } from "./settings";
 import { connKey, type Conn, type HostMessage } from "./types";
 import { useAmbientSound } from "./useAmbientSound";
+import { useFocusReturn } from "./useFocusReturn";
 import { useHostMessages } from "./useHostMessages";
 import { loadPersistedState, savePersistedState, vscode } from "./vscode";
 
@@ -15,7 +16,7 @@ type Controls = Extract<HostMessage, { type: "controls" }>;
 
 export function App() {
   const [controls, setControls] = useState<Controls>({
-    type: "controls", muted: false, visible: false, closed: false
+    type: "controls", muted: false, visible: false, closed: false, docker: true
   });
   useEffect(() => {
     const sync = () => {
@@ -79,6 +80,7 @@ function Harbour({ muted, remote, toggleMute }: { muted: boolean; remote?: strin
   useEffect(() => savePersistedState("sidebarOpen", sidebarOpen), [sidebarOpen]);
   useEffect(() => audio.applySettings(audioSettings), [audioSettings]);
   useAmbientSound();
+  useFocusReturn();
 
   const toggleJukebox = () => {
     audio.prime();

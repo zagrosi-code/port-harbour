@@ -1,11 +1,11 @@
-import type { DockerContainer, DockerEvent, DockerImage, DockerSnapshot } from "../../src/docker";
+import type { ContainerAction, DockerContainer, DockerEvent, DockerImage, DockerSnapshot } from "../../src/docker";
 import { isListener, type RowRef, type SocketRow as Conn, type Snapshot } from "../../src/listeners";
 import type { RowAction } from "../../src/rows";
 export type { Conn, DockerContainer, DockerEvent, DockerImage, DockerSnapshot, Snapshot };
 export { activityLabel, forwardLabel } from "../../src/rows";
 
 export type HostMessage =
-  | { type: "controls"; muted: boolean; visible: boolean; closed: boolean; remote?: string }
+  | { type: "controls"; muted: boolean; visible: boolean; closed: boolean; docker: boolean; remote?: string }
   | { type: "snapshot"; data: Snapshot }
   | { type: "docker_snapshot"; data: DockerSnapshot }
   | { type: "docker_event"; data: DockerEvent }
@@ -17,6 +17,7 @@ export type WebviewMessage =
   | { type: "mute"; muted: boolean }
   | ({ type: "markForward"; marked: boolean } & RowRef)
   | ({ type: "rowAction"; action: RowAction } & RowRef)
+  | { type: "containerAction"; action: ContainerAction; id: string; port?: number }
   | { type: "restartScanner" };
 
 export type AudioChannel = "horn" | "birds" | "waves" | "music";

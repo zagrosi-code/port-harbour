@@ -5,15 +5,12 @@ import { ACTION_LABELS, folderName, rowAddress, rowUrl, type RowAction } from ".
 import type { ProcessStopper } from "./stop";
 
 /** Runs one offered action. The row must come from the host's own scan, never from a message. */
-export async function runRowAction(row: SocketRow, action: RowAction, stopper: ProcessStopper) {
+export async function runRowAction(row: SocketRow, action: RowAction, stopper: ProcessStopper, answered?: () => void) {
   try {
     switch (action) {
-      case "open": {
-        // A remote window forwards the port here. openExternal would resolve the result a second time.
-        const url = await vscode.env.asExternalUri(vscode.Uri.parse(rowUrl(row)));
-        await vscode.commands.executeCommand("vscode.open", url);
+      case "open":
+        await openPage(rowUrl(row));
         break;
-      }
       case "copy": {
         const address = rowAddress(row);
         await vscode.env.clipboard.writeText(address);
@@ -31,12 +28,18 @@ export async function runRowAction(row: SocketRow, action: RowAction, stopper: P
         break;
       }
       case "stop":
-        await stopper.stop(row);
+        await stopper.stop(row, answered);
         break;
     }
   } catch (err) {
     vscode.window.showErrorMessage(`${ACTION_LABELS[action]} failed: ${(err as Error).message}`);
   }
+}
+
+export async function openPage(address: string) {
+  // A remote window forwards the port here. openExternal would resolve the result a second time.
+  const url = await vscode.env.asExternalUri(vscode.Uri.parse(address));
+  await vscode.commands.executeCommand("vscode.open", url);
 }
 
 function projectFolder({ project_root = "" }: SocketRow) {

@@ -26,6 +26,9 @@ export function activate(context: vscode.ExtensionContext) {
     vscode.commands.registerCommand("harbour.close", () => active.close()),
     vscode.commands.registerCommand("harbour.findPort", () => findPort(active)),
     vscode.commands.registerCommand("harbour.stopProcess", () => stopProcess(active)),
+    vscode.workspace.onDidChangeConfiguration((change) => {
+      if (change.affectsConfiguration("harbour.docker")) active.applyDockerSetting();
+    }),
     vscode.window.registerWebviewViewProvider(SIDEBAR_VIEW_ID, active.views, {
       webviewOptions: { retainContextWhenHidden: true }
     }),

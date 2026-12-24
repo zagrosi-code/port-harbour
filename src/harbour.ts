@@ -1,19 +1,18 @@
 import * as vscode from "vscode";
-import type { DockerSnapshot } from "./docker";
-import { DockerScanner } from "./dockerScanner";
+import { Quay } from "./quay";
+import { Questions } from "./questions";
 import { Scanner } from "./scanner";
 import { ProcessStopper } from "./stop";
 import { Views, type HarbourView } from "./views";
 
-/** One window's harbour: up to two views over one scanner, one Docker watcher and one mute switch. */
+/** One window's harbour: up to two views over one scanner, one quay of containers and one mute switch. */
 export class Harbour {
   readonly views: Views;
   readonly scanner: Scanner;
   readonly stopper: ProcessStopper;
+  readonly quay: Quay;
   private closed = false;
   private muted: boolean;
-  private docker: DockerScanner | undefined;
-  private latestDocker: { type: "docker_snapshot"; data: DockerSnapshot } | undefined;
 
   constructor(
     private readonly context: vscode.ExtensionContext,
@@ -30,7 +29,9 @@ export class Harbour {
       this.stopper.recheck();
       if (message) this.views.broadcast(message);
     });
-    this.stopper = new ProcessStopper(this.scanner);
+    const questions = new Questions();
+    this.stopper = new ProcessStopper(this.scanner, questions);
+    this.quay = new Quay(questions, (message) => this.views.broadcast(message));
   }
 
   get isClosed(): boolean {
@@ -80,25 +81,38 @@ export class Harbour {
 
   sendControls(view: HarbourView) {
     this.views.post(view, {
-      type: "controls", muted: this.muted, visible: view.visible, closed: this.closed, remote: vscode.env.remoteName
+      type: "controls", muted: this.muted, visible: view.visible, closed: this.closed, docker: this.quay.enabled,
+      remote: vscode.env.remoteName
     });
   }
 
   /** Catches up a view that mounted after the last scan. */
   replay(view: HarbourView) {
     if (this.scanner.latest) this.views.post(view, this.scanner.latest);
-    if (this.latestDocker) this.views.post(view, this.latestDocker);
+    if (this.quay.message) this.views.post(view, this.quay.message);
   }
 
   ensureScanners() {
-    if (this.closed || !this.views.mounted.length) return;
+    if (!this.inUse) return;
     if (!this.scanner.running) this.scanner.start();
-    if (!this.docker) this.startDocker();
+    this.quay.watch();
+  }
+
+  /** `harbour.docker` counts at once, in both directions. */
+  applyDockerSetting() {
+    if (!this.quay.enabled) this.quay.dispose();
+    else if (this.inUse) this.quay.watch();
+    this.syncControls();
   }
 
   dispose() {
     this.views.dispose();
     this.stopScannersIfIdle();
+    this.quay.dispose();
+  }
+
+  private get inUse() {
+    return !this.closed && this.views.mounted.length > 0;
   }
 
   private syncControls() {
@@ -106,24 +120,8 @@ export class Harbour {
   }
 
   private stopScannersIfIdle() {
-    if (!this.closed && this.views.mounted.length) return;
+    if (this.inUse) return;
     this.scanner.stop();
-    this.docker?.dispose();
-    this.docker = undefined;
-    this.latestDocker = undefined;
-  }
-
-  private startDocker() {
-    const cfg = vscode.workspace.getConfiguration("harbour");
-    if (cfg.get<boolean>("docker", true) === false) return;
-    this.docker = new DockerScanner((message) => {
-      if (message.type === "snapshot") {
-        this.latestDocker = { type: "docker_snapshot", data: message.data };
-        this.views.broadcast(this.latestDocker);
-      } else {
-        this.views.broadcast({ type: "docker_event", data: message.data });
-      }
-    }, cfg.get<number>("dockerIntervalMs") ?? 3000);
-    this.docker.start();
+    this.quay.unwatch();
   }
 }

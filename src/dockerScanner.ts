@@ -1,11 +1,8 @@
 // Watches Docker through its command line: a poll for containers and images, and the event stream.
-import { spawn, type ChildProcess } from "node:child_process";
 import { createInterface } from "node:readline";
 import type { DockerEvent, DockerSnapshot } from "./docker";
-import { listContainers, listImages } from "./dockerCli";
+import { followEvents, listContainers, listImages, LOOK_SECONDS } from "./dockerCli";
 import { parseEvent } from "./dockerOutput";
-
-const POLL_SECONDS = 20;
 
 type DockerMessage =
   | { type: "snapshot"; data: DockerSnapshot }
@@ -13,7 +10,7 @@ type DockerMessage =
 
 export class DockerScanner {
   private interval: NodeJS.Timeout | undefined;
-  private eventsChild: ChildProcess | undefined;
+  private eventsChild: ReturnType<typeof followEvents> | undefined;
   private poll: AbortController | undefined;
   private disposed = false;
 
@@ -29,9 +26,17 @@ export class DockerScanner {
     this.startEventsStream();
   }
 
+  /** Asks again now. A poll under way may have begun before what this one is to find. */
+  refresh() {
+    this.poll?.abort();
+    this.poll = undefined;
+    void this.tick();
+  }
+
   dispose() {
     this.disposed = true;
     this.poll?.abort();
+    this.poll = undefined;
     if (this.interval) clearInterval(this.interval);
     this.interval = undefined;
     if (this.eventsChild) {
@@ -49,7 +54,7 @@ export class DockerScanner {
     const poll = new AbortController();
     this.poll = poll;
     // While one poll hangs, no other starts and the views show old data.
-    AbortSignal.timeout(POLL_SECONDS * 1000).addEventListener("abort", () => poll.abort());
+    AbortSignal.timeout(LOOK_SECONDS * 1000).addEventListener("abort", () => poll.abort());
     const started = Date.now();
     let found: Omit<DockerSnapshot, "scan_ms">;
     try {
@@ -60,8 +65,8 @@ export class DockerScanner {
       poll.abort();
       found = { available: false, error: (err as Error).message, containers: [], images: [] };
     }
+    if (this.poll !== poll) return;
     this.poll = undefined;
-    if (this.disposed) return;
     if (found.available && !this.eventsChild) this.startEventsStream();
     this.listener({ type: "snapshot", data: { ...found, scan_ms: Date.now() - started } });
   }
@@ -69,8 +74,7 @@ export class DockerScanner {
   private startEventsStream() {
     let events;
     try {
-      events = spawn("docker", ["events", "--format", "{{json .}}", "--filter", "type=container"],
-        { stdio: ["ignore", "pipe", "ignore"] });
+      events = followEvents();
     } catch {
       return;
     }
