@@ -7,8 +7,9 @@ use std::time::{Duration, Instant};
 use netstat2::SocketInfo;
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind, Users};
 
-use crate::detect::{container_engine, detect, engine_is_unclear, Identity};
+use crate::detect::{container, detect, Identity};
 use crate::forward::{self, Forward};
+use crate::program::Program;
 
 // Re-read project files periodically so a rename or a changed manifest appears
 // in streaming mode without doing filesystem work on every socket tick.
@@ -106,7 +107,7 @@ impl Processes {
         let unclear = sockets.iter().filter_map(|si| {
             let pid = Pid::from_u32(*si.associated_pids.first()?);
             let name = self.sys.process(pid)?.name().to_string_lossy();
-            engine_is_unclear(&name).then_some(pid)
+            container::is_unclear(&name).then_some(pid)
         });
         let listeners = ports.iter().map(|&(pid, _, _)| pid);
         let wanted: HashSet<_> = listeners.chain(unclear).collect();
@@ -135,7 +136,7 @@ impl Processes {
             for &pid in &missing {
                 if let Some(process) = self.sys.process(pid) {
                     let name = process.name().to_string_lossy();
-                    let (exe, cmd) = (process.exe(), process.cmd());
+                    let program = Program::of(process);
                     self.identities.insert(
                         pid,
                         CachedIdentity {
@@ -143,10 +144,10 @@ impl Processes {
                             name: process.name().to_owned(),
                             checked_at: now,
                             memory: process.memory(),
-                            identity: detect(&name, exe, cmd, process.cwd()),
-                            forwards: forward::parse(&name, cmd),
-                            undeclared: forward::undeclared(&name, cmd),
-                            container_engine: container_engine(&name, exe, cmd),
+                            identity: detect(&program),
+                            forwards: forward::parse(&name, process.cmd()),
+                            undeclared: forward::undeclared(&name, process.cmd()),
+                            container_engine: container::engine(&program),
                         },
                     );
                 }

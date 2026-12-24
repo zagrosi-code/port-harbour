@@ -2,7 +2,8 @@
 
 use std::path::Path;
 
-use super::{Launch, Program, Runtime};
+use super::{Launch, Runtime};
+use crate::program::Program;
 
 pub fn launch(program: &Program) -> Option<(Runtime, Launch)> {
     let exe = program.exe.as_deref()?;

@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use super::{detect, Identity};
+use crate::program::Program;
 
 pub struct Fixture(pub PathBuf);
 
@@ -52,5 +53,5 @@ pub fn probe_program(
     cwd: Option<&Path>,
 ) -> Identity {
     let args = args.iter().map(OsString::from).collect::<Vec<_>>();
-    detect(name, exe, &args, cwd)
+    detect(&Program::new(name, exe, &args, cwd))
 }

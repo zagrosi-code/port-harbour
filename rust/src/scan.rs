@@ -6,9 +6,10 @@ use std::net::{IpAddr, SocketAddr};
 
 use crate::activity::Clients;
 use crate::conn::Conn;
-use crate::detect::container_engine;
+use crate::detect::container;
 use crate::forward;
 use crate::processes::Processes;
+use crate::program::Program;
 use crate::services::well_known;
 use anyhow::Result;
 use netstat2::{get_sockets_info, AddressFamilyFlags, ProtocolFlags, ProtocolSocketInfo, TcpState};
@@ -115,7 +116,7 @@ impl Scanner {
             let container_engine =
                 match pid.and_then(|n| self.processes.identities.get(&Pid::from_u32(n))) {
                     Some(known) => known.container_engine,
-                    None => container_engine(&process, None, &[]),
+                    None => container::engine(&Program::new(&process, None, &[], None)),
                 };
             out.push(Conn {
                 port,

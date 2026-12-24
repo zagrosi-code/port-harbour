@@ -1,7 +1,8 @@
 //! Ruby launchers and process titles.
 
 use super::project::read_text;
-use super::{plain, split_options, Launch, Program, Runtime};
+use super::{split_options, Launch, Runtime};
+use crate::program::{plain, Program};
 
 pub fn launch(program: &Program) -> Option<(Runtime, Launch)> {
     let label = if is_puma_title(program.title()) {

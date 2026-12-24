@@ -1,7 +1,7 @@
 //! Local process and project evidence for socket ownership.
 
 mod beam;
-mod container;
+pub mod container;
 mod daemon;
 mod dotnet;
 #[cfg(test)]
@@ -15,10 +15,11 @@ mod python;
 mod ruby;
 mod source;
 
-use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
+
+use crate::program::Program;
 
 #[derive(Debug, Default, Clone, PartialEq, Eq, Serialize)]
 pub struct Identity {
@@ -59,87 +60,10 @@ enum Launch {
     Application(&'static str, PathBuf),
 }
 
-/// A process as the operating system describes it.
-struct Program<'a> {
-    /// In lower case, without a path or `.exe`: the executable, then the process
-    /// name, which a link or the program itself can change.
-    names: Vec<String>,
-    exe: Option<PathBuf>,
-    words: Vec<&'a str>,
-    cwd: Option<&'a Path>,
-}
-
-impl<'a> Program<'a> {
-    fn new(name: &str, exe: Option<&Path>, args: &'a [OsString], cwd: Option<&'a Path>) -> Self {
-        let words: Vec<&str> = args
-            .iter()
-            .take(256)
-            .map(|arg| arg.to_str().filter(|s| s.len() <= 32768).unwrap_or(""))
-            .collect();
-        let exe = exe
-            .and_then(Path::to_str)
-            // Linux marks an executable that was replaced while it runs.
-            .map(|path| path.strip_suffix(" (deleted)").unwrap_or(path))
-            .filter(|path| !path.is_empty());
-        let mut names = vec![plain(name)];
-        match exe {
-            Some(path) => names.insert(0, plain(path)),
-            // The system hides another user's executable, but not its arguments.
-            None => names.extend(words.first().map(|word| plain(word))),
-        }
-        Self {
-            names,
-            exe: exe.map(|path| resolve(cwd, path).unwrap_or_else(|| path.into())),
-            words,
-            cwd,
-        }
-    }
-
-    /// Whether this is `program`, also under a versioned name such as `python3.12`.
-    fn runs(&self, program: &str) -> bool {
-        self.names.iter().any(|name| unversioned(name) == program)
-    }
-
-    /// The first argument. Some servers write a title over it.
-    fn title(&self) -> &'a str {
-        self.words.first().copied().unwrap_or_default()
-    }
-
-    fn args(&self) -> &[&'a str] {
-        self.words.get(1..).unwrap_or_default()
-    }
-
-    fn resolve(&self, path: impl AsRef<Path>) -> Option<PathBuf> {
-        resolve(self.cwd, path)
-    }
-
-    /// The launched file, unless a package brought it along.
-    fn own_file(&self, runtime: Runtime, path: &Path) -> Option<PathBuf> {
-        let path = self.resolve(path)?;
-        let mut candidates = vec![path.clone()];
-        if runtime == Runtime::Node {
-            // Node completes `dist/main` by itself.
-            let mut named = path.clone().into_os_string();
-            named.push(".js");
-            candidates.extend([named.into(), path.join("index.js")]);
-        }
-        let file = candidates.into_iter().find(|file| file.is_file())?;
-        file.canonicalize().ok().filter(|file| {
-            !file.components().any(|part| {
-                matches!(
-                    part.as_os_str().to_str(),
-                    Some("node_modules" | "site-packages")
-                )
-            })
-        })
-    }
-}
-
-pub fn detect(name: &str, exe: Option<&Path>, args: &[OsString], cwd: Option<&Path>) -> Identity {
+pub fn detect(program: &Program) -> Identity {
     // Read the launcher's positional arguments only. Later application arguments
     // (including URLs, file names and tokens) cannot establish process identity.
-    let program = Program::new(name, exe, args, cwd);
-    if let Some(label) = daemon::label(&program) {
+    if let Some(label) = daemon::label(program) {
         return Identity {
             framework: Some(label),
             ..Identity::default()
@@ -155,11 +79,11 @@ pub fn detect(name: &str, exe: Option<&Path>, args: &[OsString], cwd: Option<&Pa
         beam::launch,
         native::launch,
     ];
-    let Some((runtime, launch)) = launchers.iter().find_map(|launch| launch(&program)) else {
+    let Some((runtime, launch)) = launchers.iter().find_map(|launch| launch(program)) else {
         return Identity::default();
     };
 
-    let here = || cwd.map(Path::to_path_buf);
+    let here = || program.cwd.map(Path::to_path_buf);
     let folder = |file: PathBuf| file.parent().map(Path::to_path_buf);
     let (framework, origin) = match launch {
         Launch::Service(label) => (Some(label), None),
@@ -172,12 +96,12 @@ pub fn detect(name: &str, exe: Option<&Path>, args: &[OsString], cwd: Option<&Pa
             (Some(label), dir)
         }
         Launch::Entry(label, path) => {
-            let file = program.own_file(runtime, &path);
+            let file = own_file(program, runtime, &path);
             let label = label.or_else(|| source::framework(runtime, file.as_deref()?));
             (label, file.and_then(folder))
         }
         Launch::Application(server, path) => {
-            let file = program.own_file(runtime, &path);
+            let file = own_file(program, runtime, &path);
             let label = file.as_deref().and_then(|f| source::framework(runtime, f));
             (
                 Some(label.unwrap_or(server)),
@@ -195,15 +119,25 @@ pub fn detect(name: &str, exe: Option<&Path>, args: &[OsString], cwd: Option<&Pa
     identity
 }
 
-/// The container engine that a process belongs to.
-pub fn container_engine(name: &str, exe: Option<&Path>, args: &[OsString]) -> Option<&'static str> {
-    container::engine(&Program::new(name, exe, args, None))
-}
-
-/// Whether the name of a process is not enough to tell if it belongs to a container
-/// engine.
-pub fn engine_is_unclear(name: &str) -> bool {
-    container::is_unclear(&plain(name))
+/// The launched file, unless a package brought it along.
+fn own_file(program: &Program, runtime: Runtime, path: &Path) -> Option<PathBuf> {
+    let path = program.resolve(path)?;
+    let mut candidates = vec![path.clone()];
+    if runtime == Runtime::Node {
+        // Node completes `dist/main` by itself.
+        let mut named = path.clone().into_os_string();
+        named.push(".js");
+        candidates.extend([named.into(), path.join("index.js")]);
+    }
+    let file = candidates.into_iter().find(|file| file.is_file())?;
+    file.canonicalize().ok().filter(|file| {
+        !file.components().any(|part| {
+            matches!(
+                part.as_os_str().to_str(),
+                Some("node_modules" | "site-packages")
+            )
+        })
+    })
 }
 
 /// Separates a launcher's own options from the command it starts. A `valued`
@@ -221,32 +155,6 @@ fn split_options<'w, 'a>(
         at += if valued.contains(word) { 2 } else { 1 };
     }
     words.split_at(at.min(words.len()))
-}
-
-fn resolve(cwd: Option<&Path>, path: impl AsRef<Path>) -> Option<PathBuf> {
-    let path = path.as_ref();
-    if path.as_os_str().is_empty() {
-        None
-    } else if path.is_absolute() {
-        Some(path.to_owned())
-    } else {
-        cwd.map(|d| d.join(path))
-    }
-}
-
-/// A program's name without its path, capitals and `.exe`.
-pub fn plain(path: &str) -> String {
-    let name = basename(path).to_ascii_lowercase();
-    name.strip_suffix(".exe").unwrap_or(&name).to_owned()
-}
-
-/// A program's name without the version behind it, as in `python3.12`.
-pub fn unversioned(name: &str) -> &str {
-    name.trim_end_matches(|c: char| c.is_ascii_digit() || matches!(c, '.' | '-'))
-}
-
-fn basename(path: &str) -> &str {
-    path.rsplit(['/', '\\']).next().unwrap_or(path)
 }
 
 #[cfg(test)]

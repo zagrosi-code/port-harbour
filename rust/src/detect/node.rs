@@ -1,7 +1,8 @@
 //! Programs on Node, Deno and Bun.
 
 use super::project::read_json;
-use super::{split_options, Launch, Program, Runtime};
+use super::{split_options, Launch, Runtime};
+use crate::program::Program;
 
 const WEBPACK: &str = "webpack-dev-server";
 const SERVE: &[&str] = &["serve", "server", "s"];

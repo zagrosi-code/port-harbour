@@ -1,7 +1,7 @@
 //! The processes with which container engines publish ports. Stopping one takes the
 //! ports from running containers, or stops the containers too.
 
-use super::Program;
+use crate::program::{plain, Program};
 use Evidence::{Arguments, Name};
 
 /// What tells the engine of a program.
@@ -54,6 +54,7 @@ fn gvproxy(args: &[&str]) -> Option<&'static str> {
     podman.then_some("podman")
 }
 
+/// The container engine that a process belongs to.
 pub fn engine(program: &Program) -> Option<&'static str> {
     program.names.iter().find_map(|name| {
         let (_, evidence) = PROGRAMS.iter().find(|(known, _)| name == known)?;
@@ -67,9 +68,10 @@ pub fn engine(program: &Program) -> Option<&'static str> {
 /// Whether the name of a process leaves its engine open: only the arguments tell, or
 /// Linux has cut the name after 15 characters, which other programs can share.
 pub fn is_unclear(name: &str) -> bool {
+    let name = plain(name);
     PROGRAMS
         .iter()
-        .any(|(known, evidence)| match known.strip_prefix(name) {
+        .any(|(known, evidence)| match known.strip_prefix(&*name) {
             Some("") => matches!(evidence, Arguments(_)),
             Some(_) => name.len() == 15,
             None => false,
@@ -81,14 +83,15 @@ mod tests {
     use std::ffi::OsString;
     use std::path::Path;
 
-    use crate::detect::{container_engine, engine_is_unclear};
+    use super::is_unclear;
+    use crate::program::Program;
 
     #[test]
     fn engines_answer_to_the_processes_that_publish_ports() {
         // One of the names has a space, so a bar separates the arguments.
         let engine = |command: &str| {
             let args: Vec<_> = command.split('|').map(OsString::from).collect();
-            container_engine(args[0].to_str().unwrap(), None, &args)
+            super::engine(&Program::new(args[0].to_str().unwrap(), None, &args, None))
         };
         for (expected, command, look_alike) in [
             ("docker", "com.docker.backend", "com.docker.build"),
@@ -165,12 +168,13 @@ mod tests {
     #[test]
     fn some_names_leave_the_engine_open() {
         // Linux cuts the name of a process, not that of its executable.
-        let engine = |name, exe: &str| container_engine(name, Some(Path::new(exe)), &[]);
+        let engine =
+            |name, exe: &str| super::engine(&Program::new(name, Some(Path::new(exe)), &[], None));
         let cut = "com.docker.back";
         assert_eq!(engine(cut, "/opt/com.docker.backend"), Some("docker"));
         assert_eq!(engine(cut, "/opt/com.docker.backup"), None);
         for name in [cut, "docker-rootless", "rootlesskit", "gvproxy.exe"] {
-            assert!(engine_is_unclear(name), "{name}");
+            assert!(is_unclear(name), "{name}");
         }
         // No other process costs a look at its path and arguments.
         for name in [
@@ -183,7 +187,7 @@ mod tests {
             "node",
             "",
         ] {
-            assert!(!engine_is_unclear(name), "{name}");
+            assert!(!is_unclear(name), "{name}");
         }
     }
 }

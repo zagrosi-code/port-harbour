@@ -12,6 +12,7 @@ mod forward;
 mod keys;
 mod pages;
 mod processes;
+mod program;
 mod scan;
 mod scans;
 #[cfg(test)]

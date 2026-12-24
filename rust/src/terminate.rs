@@ -6,7 +6,8 @@ use anyhow::{ensure, Context, Result};
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, Signal, System, UpdateKind};
 
 use crate::conn::Conn;
-use crate::detect::container_engine;
+use crate::detect::container;
+use crate::program::Program;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct KillTarget {
@@ -45,8 +46,7 @@ pub fn refusal(conns: &[Conn], pid: u32) -> Option<&'static str> {
     // A row can be old, and that of a connection can go by the name alone.
     let system = observe(pid);
     let process = system.process(Pid::from_u32(pid))?;
-    let name = process.name().to_string_lossy();
-    container_engine(&name, process.exe(), process.cmd()).map(|_| CONTAINER_NOTICE)
+    container::engine(&Program::of(process)).map(|_| CONTAINER_NOTICE)
 }
 
 /// Reads one process as it is now.

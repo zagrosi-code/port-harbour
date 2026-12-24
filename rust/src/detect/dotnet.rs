@@ -3,7 +3,8 @@
 use std::path::Path;
 
 use super::project::read_json;
-use super::{split_options, Launch, Program, Runtime};
+use super::{split_options, Launch, Runtime};
+use crate::program::Program;
 
 pub fn launch(program: &Program) -> Option<(Runtime, Launch)> {
     let assembly = if program.runs("dotnet") {
