@@ -65,14 +65,15 @@ export function placeVessels(
     const drift = Math.min(room, reach);
     const phase = (tick + berth * 47) * 0.01;
     const cx = Math.round(middle + Math.sin(phase) * drift);
-    const y = ZONE.waterTop + top + rowOf(berth) * pitch + Math.round(waveAt(cx, tick) * (traffic ? 0.4 : 0.15));
+    const calm = ZONE.waterTop + top + rowOf(berth) * pitch;
+    const y = calm + Math.round(waveAt(cx, tick) * (traffic ? 0.4 : 0.15));
     const width = berthWidth - GAP;
     const x = cx - width / 2;
     return [{
       conn, kind, berth, x, y, width, tick, clients: traffic,
       mirrored: yacht && drift > 0 && Math.cos(phase) < 0,
       selected: key === selectedKey,
-      hit: { key, x: x - 1, y: y - 18, w: width + 2, h: 26, deck: y, conn }
+      hit: { key, x: x - 1, y: y - 18, w: width + 2, h: 26, deck: y, home: { x: middle, y: calm - 5 }, conn }
     }];
   }).sort((a, b) => rowOf(a.berth) - rowOf(b.berth));
 }

@@ -11,7 +11,7 @@ import { type Point, usePointer } from "./harbor/pointer";
 import { triggerPortMasterRomance } from "./harbor/portMaster";
 import { drawScene } from "./harbor/renderer";
 import { useRenderLoop } from "./harbor/renderLoop";
-import { spotlightArea } from "./harbor/screen";
+import { litBerth } from "./harbor/screen";
 import { type Building, buildSkyline } from "./harbor/skyline";
 import { drawScenicTooltip, drawTooltip } from "./harbor/tooltips";
 import { recordPortTraffic } from "./harbor/traffic";
@@ -128,7 +128,7 @@ export function Harbor({
     const elsewhere = selectedKey !== chosenHere.current;
     chosenHere.current = null;
     if (elsewhere) boatSpotlight.current = true;
-    view.follow(elsewhere ? () => spotlightArea(selectedKey, shipsRef.current) : null);
+    view.follow(elsewhere ? () => litBerth(selectedKey, shipsRef.current) : null);
   }, [selectedKey]);
 
   const crtMode = useCrtMode();
@@ -164,7 +164,8 @@ export function Harbor({
       ...paintStillLayers(buildings, sky, tod, sceneSettings.theme)
     });
     view.keepUp();
-    if (hover.current) drawHover(ctx, canvas, shipsRef.current, hover.current, view.seen());
+    const point = hover();
+    if (point) drawHover(ctx, canvas, shipsRef.current, point, view.seen());
   }, [
     buildings,
     listenConns,

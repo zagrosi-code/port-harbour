@@ -1,16 +1,15 @@
 import { PIXEL_H, PIXEL_W } from "./palette";
 import type { ShipHit } from "./vessel";
+import type { Area } from "./view";
 
 // Effects over the whole picture.
 
 const SPOTLIGHT_R = 60;
 
-/** The part of the scene that is lit around the selected vessel. */
-export function spotlightArea(selectedKey: string | null, hits: ShipHit[]) {
-  const hit = hits.find((h) => h.key === selectedKey);
-  return hit && {
-    x: hit.x + hit.w / 2 - SPOTLIGHT_R, y: hit.y + hit.h / 2 - SPOTLIGHT_R, w: 2 * SPOTLIGHT_R, h: 2 * SPOTLIGHT_R
-  };
+/** The part of the scene that is lit when the selected vessel does not drift. */
+export function litBerth(selectedKey: string | null, hits: ShipHit[]): Area | undefined {
+  const home = hits.find((h) => h.key === selectedKey)?.home;
+  return home && { x: home.x - SPOTLIGHT_R, y: home.y - SPOTLIGHT_R, w: 2 * SPOTLIGHT_R, h: 2 * SPOTLIGHT_R };
 }
 
 /** Darkens everything but the selected vessel. */
@@ -19,12 +18,12 @@ export function drawSpotlight(
   selectedKey: string | null,
   hits: ShipHit[]
 ) {
-  const area = spotlightArea(selectedKey, hits);
-  if (!area) return;
+  const hit = hits.find((h) => h.key === selectedKey);
+  if (!hit) return;
   // Dim everything outside a circular spotlight around hit.
+  const cx = hit.x + hit.w / 2;
+  const cy = hit.y + hit.h / 2;
   const r = SPOTLIGHT_R;
-  const cx = area.x + r;
-  const cy = area.y + r;
   ctx.save();
   ctx.fillStyle = "rgba(0,0,0,0.45)";
   // Draw dim layer with a circular hole.

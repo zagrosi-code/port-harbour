@@ -85,14 +85,14 @@ export function useView() {
       followed.current = find && { find };
       settle();
     },
-    /** After a frame, goes after what is followed if that has turned up elsewhere, but not if it only drifts. */
+    /** After a frame, goes after what is followed if that has turned up elsewhere. */
     keepUp() {
       const target = followed.current;
-      const area = target?.find();
-      if (!target || !area) return;
+      if (!target) return;
       const { at } = target;
+      const area = target.find();
       target.at = area;
-      if (!at || Math.abs(area.x - at.x) > 2 || Math.abs(area.y - at.y) > 2) settle();
+      if (area && (area.x !== at?.x || area.y !== at.y)) settle();
     },
     zoomBy(step: number) {
       setZoom((z) => Math.min(3, Math.max(0.5, z + step)));

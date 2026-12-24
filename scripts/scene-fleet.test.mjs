@@ -305,19 +305,49 @@ test("a vessel chosen while the inspector covers the harbour is in view once it 
   assert.ok(left > 60 && right < 268, `from ${left} to ${right}`);
 });
 
-test("a chosen vessel is followed to another berth, but not on its way through the water", async () => {
-  const conns = town(40).map((conn) => ({ ...conn, clients: 1 }));
-  const { resize, choose, meet, draw, update, inView, offset } = await watch(conns.slice(0, 12));
+test("a chosen vessel is followed to another berth", async () => {
+  const conns = town(40);
+  const { resize, zoomIn, choose, meet, inView } = await watch(conns.slice(0, 12));
   await resize(270, 720);
   await choose(conns[11]);
   for (const count of [15, 23, 40, 12]) {
     await meet(conns.slice(0, count));
     assert.ok(inView(conns[11]), `with ${count} listeners`);
   }
+  // One scan misses it, and meanwhile the harbour is enlarged.
+  await meet(conns.slice(0, 11));
+  await zoomIn();
+  await meet(conns.slice(0, 12));
+  assert.ok(inView(conns[11]), "back at its berth");
+});
+
+test("the picture lies still while a chosen vessel drifts, and when its clients come and go", async () => {
+  const conns = town(12);
+  const chosen = conns.findIndex((conn) => conn.forward);
+  const { resize, choose, meet, draw, update, offset } = await watch(conns);
+  // The light just fits in.
+  await resize(300, 900);
+  await choose(conns[chosen]);
   const place = offset();
-  for (let i = 0; i < 330; i++) draw();
-  await update({});
-  assert.deepEqual(offset(), place);
+  for (const clients of [0, 1, 0]) {
+    await meet(conns.map((conn, i) => i === chosen ? { ...conn, clients } : conn));
+    for (let i = 0; i < 160; i++) draw();
+    await update({});
+    assert.deepEqual(offset(), place, `with ${clients} clients`);
+  }
+});
+
+test("a mouse at rest points at whatever the picture brings under it", async () => {
+  const conns = town(40);
+  const { resize, choose, move, draw, boxOf } = await watch(conns);
+  await resize(270, 720);
+  await choose(conns[20]);
+  const { left, right, bottom } = boxOf(conns[20]);
+  await move((left + right) / 2, bottom - 8);
+  const told = new RegExp(`fillText\\(port ${conns[20].port}\\b`);
+  assert.match(draw(), told);
+  assert.doesNotMatch(await choose(conns[0]), told);
+  assert.match(await choose(conns[20]), told);
 });
 
 test("what a vessel says stays in view in a narrow harbour and in an enlarged one", async () => {

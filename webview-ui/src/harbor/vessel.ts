@@ -1,6 +1,7 @@
 import type { Conn } from "../types";
 import type { VesselKind } from "./fleet";
 import { darken, PALETTE, pixelTextWidth } from "./palette";
+import type { Point } from "./pointer";
 
 /** Where a vessel can be pointed at. */
 export interface ShipHit {
@@ -11,6 +12,8 @@ export interface ShipHit {
   h: number;
   /** Where its hull begins, below cabins and masts. */
   deck: number;
+  /** Where the middle of this box is while the vessel does not drift. */
+  home: Point;
   conn: Conn;
 }
 
