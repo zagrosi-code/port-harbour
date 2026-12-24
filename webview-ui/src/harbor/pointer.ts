@@ -40,6 +40,8 @@ export function usePointer(
         drag.current.active = false;
       },
       onMouseMoveCapture(e: MouseEvent) {
+        // The button may have been let go of where nothing here could hear it.
+        if (!(e.buttons & 1)) drag.current.active = false;
         const { active, startX, startY, startPanX, startPanY } = drag.current;
         if (active) {
           const dx = e.clientX - startX;

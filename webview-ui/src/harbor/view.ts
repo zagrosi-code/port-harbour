@@ -9,6 +9,14 @@ export function useView() {
   const [panX, setPanX] = useState(0);
   const [panY, setPanY] = useState(0);
 
+  const limitPan = () => {
+    const canvas = canvasRef.current;
+    const wrapper = wrapperRef.current;
+    if (!canvas || !wrapper) return;
+    setPanX((x) => keepInside(x, canvas.clientWidth, wrapper.clientWidth));
+    setPanY((y) => keepInside(y, canvas.clientHeight, wrapper.clientHeight));
+  };
+
   useEffect(() => {
     const canvas = canvasRef.current;
     const wrapper = wrapperRef.current;
@@ -21,6 +29,7 @@ export function useView() {
       canvas.style.height = `${height}px`;
       canvas.width = Math.floor(width * dpr);
       canvas.height = Math.floor(height * dpr);
+      limitPan();
     };
     const observer = new ResizeObserver(fit);
     observer.observe(wrapper);
@@ -28,26 +37,25 @@ export function useView() {
     return () => observer.disconnect();
   }, [zoom]);
 
+  /** Puts the top left corner here in the wrapper, as far as the edges allow. A picture that fits is centred. */
+  const panTo = (x: number, y: number) => {
+    setPanX(x);
+    setPanY(y);
+    limitPan();
+  };
+
   return {
     wrapperRef,
     canvasRef,
     panX,
     panY,
-    /** Puts the top left corner here in the wrapper, as far as the edges allow. A picture that fits is centred. */
-    panTo(x: number, y: number) {
-      const canvas = canvasRef.current;
-      const wrapper = wrapperRef.current;
-      if (!canvas || !wrapper) return;
-      setPanX(keepInside(x, canvas.clientWidth, wrapper.clientWidth));
-      setPanY(keepInside(y, canvas.clientHeight, wrapper.clientHeight));
-    },
+    panTo,
     zoomBy(step: number) {
       setZoom((z) => Math.min(3, Math.max(0.5, z + step)));
     },
     reset() {
       setZoom(1);
-      setPanX(0);
-      setPanY(0);
+      panTo(0, 0);
     }
   };
 }
