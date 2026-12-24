@@ -1,18 +1,44 @@
 //! The interactive terminal view.
 
-use std::time::{Duration, Instant};
+#[cfg(test)]
+mod tests;
 
-use anyhow::Result;
+use std::time::Duration;
+use std::{io, panic, thread};
+
+use anyhow::{Context, Result};
 use crossterm::event::{self, Event, KeyEventKind};
+use ratatui::backend::Backend;
+use ratatui::Terminal;
 
 use crate::app::App;
 use crate::cli::Cli;
 use crate::keys::handle_key;
+use crate::scan::Scanner;
+use crate::scans::{Scan, Scans};
 use crate::ui;
 
 pub fn run(cli: Cli) -> Result<()> {
+    let mut app = App::new();
+    app.interval_ms = cli.interval.max(100);
+    app.listening_only = !cli.all;
+    app.show_banner = !cli.no_banner;
+    app.show_stats = !cli.no_stats;
+    let mut scans = Scans::start(|| {
+        let mut scanner = Scanner::new();
+        move |listening_only| Scan::take(&mut scanner, listening_only)
+    })
+    .context("cannot start the scanner")?;
+
     let mut terminal = ratatui::init();
-    let res = event_loop(&mut terminal, cli);
+    keep_the_screen();
+    let res = event_loop(&mut terminal, &mut app, &mut scans, |_, wait| {
+        Ok(if event::poll(wait)? {
+            Some(event::read()?)
+        } else {
+            None
+        })
+    });
     ratatui::restore();
     if let Err(ref e) = res {
         eprintln!("portharbour error: {e:#}");
@@ -20,43 +46,40 @@ pub fn run(cli: Cli) -> Result<()> {
     res
 }
 
-fn event_loop(terminal: &mut ratatui::DefaultTerminal, cli: Cli) -> Result<()> {
-    let mut app = App::new();
-    app.interval_ms = cli.interval.max(100);
-    app.listening_only = !cli.all;
-    app.show_banner = !cli.no_banner;
-    app.show_stats = !cli.no_stats;
+/// ratatui gives the screen back when any thread panics. Only this one may do that:
+/// the view goes on without the others, and shows what failed.
+fn keep_the_screen() {
+    let give_back = panic::take_hook();
+    let view = thread::current().id();
+    panic::set_hook(Box::new(move |info| {
+        if thread::current().id() == view {
+            give_back(info);
+        }
+    }));
+}
 
-    app.tick();
-
-    let mut last_tick = Instant::now();
-
-    loop {
-        terminal.draw(|f| ui::draw(f, &mut app))?;
-
-        let elapsed = last_tick.elapsed();
-        let timeout = Duration::from_millis(app.interval_ms)
-            .checked_sub(elapsed)
-            .unwrap_or(Duration::ZERO);
+/// Draws, and waits for the next key or for something to do. `next` gets the screen
+/// as it was just drawn and how long it may wait.
+fn event_loop<B: Backend>(
+    terminal: &mut Terminal<B>,
+    app: &mut App,
+    scans: &mut Scans,
+    mut next: impl FnMut(&B, Duration) -> io::Result<Option<Event>>,
+) -> Result<()> {
+    while !app.should_quit {
+        scans.step(app);
+        terminal.draw(|f| ui::draw(f, app))?;
 
         // Platform pollers accept a narrower timeout than the CLI interval.
         // Capping a single wait preserves the requested scan schedule.
-        let wait = timeout.clamp(Duration::from_millis(50), Duration::from_secs(86_400));
-        if event::poll(wait)? {
-            match event::read()? {
-                Event::Key(k) if k.kind == KeyEventKind::Press => handle_key(&mut app, k)?,
-                Event::Resize(_, _) => {}
-                _ => {}
+        let wait = scans
+            .wait(app)
+            .min(app.toast_time_left().unwrap_or(Duration::MAX))
+            .min(Duration::from_secs(86_400));
+        if let Some(Event::Key(k)) = next(terminal.backend(), wait)? {
+            if k.kind == KeyEventKind::Press {
+                handle_key(app, k)?;
             }
-        }
-
-        if last_tick.elapsed() >= Duration::from_millis(app.interval_ms) {
-            app.tick();
-            last_tick = Instant::now();
-        }
-
-        if app.should_quit {
-            break;
         }
     }
     Ok(())

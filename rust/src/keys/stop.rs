@@ -1,5 +1,7 @@
 //! Stopping the process on the selected row.
 
+use std::time::Duration;
+
 use anyhow::Result;
 use crossterm::event::{KeyCode, KeyEvent};
 
@@ -19,7 +21,8 @@ pub fn handle_kill_key(app: &mut App, k: KeyEvent) -> Result<()> {
                     Err(error) => format!("kill failed: {error}"),
                 };
                 app.set_toast(message);
-                app.tick();
+                // By then most processes have ended.
+                app.rescan(Duration::from_millis(250));
             }
         }
         KeyCode::Esc | KeyCode::Char('n') | KeyCode::Char('N') | KeyCode::Char('q') => {
@@ -40,7 +43,7 @@ pub fn prompt_kill(app: &mut App) {
         let pid = c.pid?;
         Some(KillTarget {
             pid,
-            start_time: app.scanner.observed_process_start(pid, &c.process)?,
+            start_time: *app.starts.get(&pid)?,
             name: c.process.clone(),
             port: c.port,
         })
@@ -56,7 +59,8 @@ mod tests {
     use super::*;
     use crate::forward::undeclared;
     use crate::keys::handle_key;
-    use crate::scan::sample::listener;
+    use crate::scan::{sample::listener, Scanner};
+    use crate::scans::Scan;
     use crate::server::{turn, Server, BUSY, SERVE};
     use crate::terminate::{CONTAINER_NOTICE, FORWARD_NOTICE};
 
@@ -104,8 +108,7 @@ mod tests {
         let mut engine = Server::start("gvproxy", 0, &[SERVE, BUSY, "run/podman.sock"]);
         let pid = engine.pid();
         let mut app = App::new();
-        app.listening_only = false;
-        app.tick();
+        app.show(Scan::take(&mut Scanner::new(), false));
         app.conns
             .retain(|c| c.pid == Some(pid) && c.state != "LISTEN");
         assert_left_alone(app, pid, CONTAINER_NOTICE);
@@ -130,10 +133,11 @@ mod tests {
             .args([program.path.as_os_str(), SERVE.as_ref()]);
         let mut server = Server::launch(program, script, 0);
         let mut app = App::new();
-        app.tick();
+        let mut scanner = Scanner::new();
+        app.show(Scan::take(&mut scanner, true));
         writeln!(server.process.stdin.as_ref().unwrap()).unwrap();
         server.wait_for_port();
-        app.tick();
+        app.show(Scan::take(&mut scanner, true));
 
         let mut rows = app.conns.iter();
         let row = rows.position(|c| c.pid == Some(server.pid()) && c.port == server.port);

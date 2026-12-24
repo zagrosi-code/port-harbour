@@ -41,7 +41,7 @@ fn harbour() -> App {
     (app.tcp_count, app.udp_count, app.listen_count) = (6, 1, 6);
     (app.estab_count, app.ipv6_count, app.peak_total) = (1, 1, 9);
     app.hist_total.extend([1, 4, 9, 7]);
-    app.last_scan_ms = 42;
+    (app.last_scan_ms, app.scan_at) = (42, None);
     app
 }
 
@@ -51,7 +51,7 @@ fn screen(app: &mut App, width: u16, height: u16) -> Buffer {
     terminal.backend().buffer().clone()
 }
 
-fn text(buffer: &Buffer) -> Vec<String> {
+pub fn text(buffer: &Buffer) -> Vec<String> {
     buffer
         .content
         .chunks(buffer.area.width.into())

@@ -4,12 +4,14 @@ mod rows;
 mod selection;
 mod stats;
 
-use std::collections::VecDeque;
-use std::time::Instant;
+use std::collections::{HashMap, VecDeque};
+use std::time::{Duration, Instant};
 
+use anyhow::Result;
 use ratatui::widgets::TableState;
 
-use crate::scan::{Conn, Scanner};
+use crate::scan::Conn;
+use crate::scans::{Running, Scan};
 use crate::terminate::KillTarget;
 
 pub use rows::SortKey;
@@ -17,8 +19,9 @@ pub use stats::ProcAgg;
 use stats::HISTORY_LEN;
 
 pub struct App {
-    pub scanner: Scanner,
     pub conns: Vec<Conn>,
+    /// When the processes in `conns` started.
+    pub starts: HashMap<u32, u64>,
     pub filtered: Vec<usize>,
 
     pub paused: bool,
@@ -33,6 +36,11 @@ pub struct App {
 
     pub interval_ms: u64,
     pub last_scan_ms: u128,
+    /// When the next scan is wanted, whatever the interval and also while paused.
+    pub scan_at: Option<Instant>,
+    pub running: Option<Running>,
+    /// Why the last scan failed.
+    pub failure: Option<String>,
 
     pub table_state: TableState,
 
@@ -57,8 +65,8 @@ impl App {
         let mut table_state = TableState::default();
         table_state.select(Some(0));
         Self {
-            scanner: Scanner::new(),
             conns: Vec::new(),
+            starts: HashMap::new(),
             filtered: Vec::new(),
             paused: false,
             listening_only: true,
@@ -71,6 +79,9 @@ impl App {
             sort_reverse: false,
             interval_ms: 1000,
             last_scan_ms: 0,
+            scan_at: Some(Instant::now()),
+            running: None,
+            failure: None,
             table_state,
             hist_total: VecDeque::with_capacity(HISTORY_LEN),
             peak_total: 0,
@@ -87,19 +98,21 @@ impl App {
         }
     }
 
-    pub fn tick(&mut self) {
-        if self.paused {
-            return;
-        }
-        let start = Instant::now();
-        match self.scanner.scan(self.listening_only) {
-            Ok(conns) => {
-                self.last_scan_ms = start.elapsed().as_millis();
-                self.replace_connections(conns);
+    /// Asks for a scan, now or a little later.
+    pub fn rescan(&mut self, after: Duration) {
+        self.scan_at = Some(Instant::now() + after);
+    }
+
+    /// Takes over what a scan found. After a failed one the list stays as it was.
+    pub fn show(&mut self, result: Result<Scan>) {
+        match result {
+            Ok(scan) => {
+                self.failure = None;
+                self.last_scan_ms = scan.took.as_millis();
+                self.starts = scan.starts;
+                self.replace_connections(scan.conns);
             }
-            Err(e) => {
-                self.set_toast(format!("scan error: {e}"));
-            }
+            Err(error) => self.failure = Some(format!("{error:#}")),
         }
         self.tick += 1;
     }
@@ -109,10 +122,15 @@ impl App {
     }
 
     pub fn toast_active(&self) -> Option<&str> {
-        match &self.toast {
-            Some((s, t)) if t.elapsed().as_secs() < 4 => Some(s.as_str()),
-            _ => None,
-        }
+        self.toast_time_left()?;
+        self.toast.as_ref().map(|(s, _)| s.as_str())
+    }
+
+    /// How long the notice stays on the screen, if there is one.
+    pub fn toast_time_left(&self) -> Option<Duration> {
+        let (_, since) = self.toast.as_ref()?;
+        let left = Duration::from_secs(4).saturating_sub(since.elapsed());
+        (!left.is_zero()).then_some(left)
     }
 
     pub fn faster(&mut self) {

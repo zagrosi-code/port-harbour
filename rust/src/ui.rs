@@ -6,7 +6,7 @@ mod palette;
 mod stats;
 mod table;
 #[cfg(test)]
-mod tests;
+pub mod tests;
 
 use ratatui::layout::{Constraint, Direction, Layout};
 use ratatui::style::{Style, Stylize};

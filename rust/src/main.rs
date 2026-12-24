@@ -9,6 +9,7 @@ mod filter;
 mod forward;
 mod keys;
 mod scan;
+mod scans;
 #[cfg(test)]
 #[path = "../tests/support/server.rs"]
 mod server;

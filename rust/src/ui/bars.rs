@@ -47,12 +47,16 @@ pub fn state(f: &mut Frame, area: Rect, app: &App) {
     };
     let scope = if app.listening_only { "LISTEN" } else { "ALL" };
     let sort_arrow = if app.sort_reverse { "▼" } else { "▲" };
-    let scan_ms = format!("scan {:>3}ms", app.last_scan_ms);
-
+    // Why the list is old comes first, because a narrow window cuts the end.
+    let failure = match &app.failure {
+        Some(reason) => format!("scan failed: {reason}  "),
+        None => String::new(),
+    };
     let bar = Line::from(vec![
         Span::raw(" "),
         state,
         Span::raw("  "),
+        Span::styled(failure, Style::default().fg(p::NEON_RED).bold()),
         Span::styled("scope=", Style::default().fg(p::TEXT_DIM)),
         Span::styled(scope, Style::default().fg(p::NEON_CYAN).bold()),
         Span::raw("  "),
@@ -68,7 +72,7 @@ pub fn state(f: &mut Frame, area: Rect, app: &App) {
             Style::default().fg(p::NEON_PINK).bold(),
         ),
         Span::raw("  "),
-        Span::styled(scan_ms, Style::default().fg(p::TEXT_DIM)),
+        scan(app),
         Span::raw("  "),
         Span::styled(
             if app.filter.is_empty() {
@@ -82,6 +86,20 @@ pub fn state(f: &mut Frame, area: Rect, app: &App) {
 
     let para = Paragraph::new(bar).style(Style::default().bg(p::BG_ALT));
     f.render_widget(para, area);
+}
+
+/// The scan that someone waits for or that takes long, or how long the last one took.
+fn scan(app: &App) -> Span<'static> {
+    let running = app.running.as_ref();
+    let seconds = running.map_or(0, |r| r.since.elapsed().as_secs());
+    let (text, color) = if seconds > 0 {
+        (format!("scanning {seconds}s"), p::NEON_YELLOW)
+    } else if app.scan_at.is_some() || running.is_some_and(|r| r.asked) {
+        ("scanning".into(), p::NEON_YELLOW)
+    } else {
+        (format!("scan {:>3}ms", app.last_scan_ms), p::TEXT_DIM)
+    };
+    Span::styled(text, Style::default().fg(color))
 }
 
 pub fn legend(f: &mut Frame, area: Rect) {

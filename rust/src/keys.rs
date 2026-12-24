@@ -2,6 +2,8 @@
 
 mod stop;
 
+use std::time::Duration;
+
 use anyhow::Result;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
@@ -9,6 +11,14 @@ use crate::app::App;
 use stop::{handle_kill_key, prompt_kill};
 
 pub fn handle_key(app: &mut App, k: KeyEvent) -> Result<()> {
+    // AltGr, which types a character, comes as Ctrl and Alt on Windows.
+    let ctrl =
+        k.modifiers.contains(KeyModifiers::CONTROL) && !k.modifiers.contains(KeyModifiers::ALT);
+    if ctrl && matches!(k.code, KeyCode::Char('c' | 'C')) {
+        app.confirm_kill = None;
+        app.should_quit = true;
+        return Ok(());
+    }
     if app.confirm_kill.is_some() {
         return handle_kill_key(app, k);
     }
@@ -22,19 +32,17 @@ pub fn handle_key(app: &mut App, k: KeyEvent) -> Result<()> {
         return Ok(());
     }
     if app.filter_mode {
-        return handle_filter_key(app, k);
+        return handle_filter_key(app, k, ctrl);
     }
 
     match (k.code, k.modifiers) {
-        (KeyCode::Char('q'), _) | (KeyCode::Char('c'), KeyModifiers::CONTROL) => {
-            app.should_quit = true;
-        }
+        (KeyCode::Char('q'), _) => app.should_quit = true,
         (KeyCode::Char('?'), _) => app.show_help = true,
-        (KeyCode::Char('r'), _) => app.tick(),
+        (KeyCode::Char('r'), _) => app.rescan(Duration::ZERO),
         (KeyCode::Char('p'), _) => app.paused = !app.paused,
         (KeyCode::Char('a'), _) => {
             app.listening_only = !app.listening_only;
-            app.tick();
+            app.rescan(Duration::ZERO);
         }
         (KeyCode::Char('g'), _) => app.show_stats = !app.show_stats,
         (KeyCode::Char('b'), _) => app.show_banner = !app.show_banner,
@@ -66,7 +74,7 @@ pub fn handle_key(app: &mut App, k: KeyEvent) -> Result<()> {
     Ok(())
 }
 
-fn handle_filter_key(app: &mut App, k: KeyEvent) -> Result<()> {
+fn handle_filter_key(app: &mut App, k: KeyEvent, ctrl: bool) -> Result<()> {
     match k.code {
         KeyCode::Esc => {
             app.filter_mode = false;
@@ -80,7 +88,7 @@ fn handle_filter_key(app: &mut App, k: KeyEvent) -> Result<()> {
             app.filter.pop();
             app.apply_filter_and_sort();
         }
-        KeyCode::Char(c) => {
+        KeyCode::Char(c) if !ctrl => {
             app.filter.push(c);
             app.apply_filter_and_sort();
         }
@@ -109,6 +117,7 @@ fn copy_pid(app: &mut App) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::terminate::KillTarget;
 
     #[test]
     fn shifted_k_navigates_up_without_prompting() {
@@ -122,5 +131,44 @@ mod tests {
         .unwrap();
         assert_eq!(app.table_state.selected(), Some(0));
         assert!(app.confirm_kill.is_none() && app.toast.is_none());
+    }
+
+    fn press(app: &mut App, code: char, modifiers: KeyModifiers) {
+        handle_key(app, KeyEvent::new(KeyCode::Char(code), modifiers)).unwrap();
+    }
+
+    #[test]
+    fn ctrl_c_quits_from_every_mode_and_stops_nothing() {
+        for mode in ["list", "filter", "help", "question"] {
+            // With the capitals locked, the letter comes as a capital.
+            for letter in ['c', 'C'] {
+                let mut app = App::new();
+                app.filter_mode = mode == "filter";
+                app.show_help = mode == "help";
+                app.confirm_kill = (mode == "question").then(|| KillTarget {
+                    start_time: 1,
+                    pid: std::process::id(),
+                    name: "node".into(),
+                    port: 9000,
+                });
+                press(&mut app, letter, KeyModifiers::CONTROL);
+                assert!(app.should_quit, "{mode}");
+                assert!(app.confirm_kill.is_none(), "{mode}");
+                assert!(app.toast.is_none(), "{mode}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_filter_takes_text_and_no_control_keys() {
+        let mut app = App::new();
+        app.filter_mode = true;
+        press(&mut app, 'a', KeyModifiers::NONE);
+        press(&mut app, 'u', KeyModifiers::CONTROL);
+        press(&mut app, 'B', KeyModifiers::SHIFT);
+        // Windows reports the key for third characters as both.
+        press(&mut app, '@', KeyModifiers::CONTROL | KeyModifiers::ALT);
+        assert_eq!(app.filter, "aB@");
+        assert!(!app.should_quit);
     }
 }
