@@ -169,4 +169,38 @@ mod tests {
         assert_eq!(app.table_state.selected(), Some(0));
         assert!(app.confirm_kill.is_none() && app.toast.is_none());
     }
+
+    /// The process keeps its number and its start time, not its name.
+    #[test]
+    #[cfg(unix)]
+    fn a_server_behind_a_start_script_can_be_stopped() {
+        use std::io::Write;
+        use std::os::unix::process::ExitStatusExt;
+        use std::process::Command;
+
+        use crate::holder::Holder;
+        use crate::scan::Conn;
+
+        let mut script = Command::new("sh");
+        script
+            .args(["-c", r#"read go; exec "$0" "$@""#])
+            .arg(std::env::current_exe().unwrap());
+        let mut server = Holder::start(script);
+        let mut app = App::new();
+        app.tick();
+        let input = server.process.stdin.as_mut().unwrap();
+        input.write_all(b"\n").unwrap();
+        let (pid, port) = (server.process.id(), server.port());
+        app.tick();
+
+        let own = |c: &Conn| c.pid == Some(pid) && c.port == port;
+        app.filtered = vec![app.conns.iter().position(own).unwrap()];
+        for key in ['k', 'y'] {
+            handle_key(&mut app, KeyCode::Char(key).into()).unwrap();
+        }
+        let notice = app.toast.unwrap().0;
+        assert!(notice.starts_with(TERMINATION_LABEL), "{notice}");
+        let end = server.process.wait().unwrap();
+        assert_eq!(end.signal(), Some(15), "{notice}");
+    }
 }

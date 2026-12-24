@@ -2,6 +2,7 @@
 
 use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
+use std::ffi::OsString;
 use std::net::{IpAddr, SocketAddr};
 use std::time::{Duration, Instant};
 
@@ -9,7 +10,9 @@ use crate::activity::Clients;
 use crate::detect::{detect, Identity};
 use crate::forward::{self, Forward};
 use anyhow::Result;
-use netstat2::{get_sockets_info, AddressFamilyFlags, ProtocolFlags, ProtocolSocketInfo, TcpState};
+use netstat2::{
+    get_sockets_info, AddressFamilyFlags, ProtocolFlags, ProtocolSocketInfo, SocketInfo, TcpState,
+};
 use serde::Serialize;
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind, Users};
 
@@ -77,6 +80,8 @@ const IDENTITY_TTL: Duration = Duration::from_secs(15);
 
 struct CachedIdentity {
     start_time: u64,
+    /// A process that becomes another program keeps its start time, not its name.
+    name: OsString,
     checked_at: Instant,
     memory: u64,
     identity: Identity,
@@ -118,12 +123,18 @@ impl Scanner {
         (start > 0 && process.name().to_string_lossy() == name).then_some(start)
     }
 
-    fn refresh_processes(&mut self) {
+    /// Reads the processes that hold `sockets`. sysinfo keeps the first name and
+    /// user that it saw for a process, even when that becomes another program, so
+    /// every scan fills a new table.
+    fn refresh_processes(&mut self, sockets: &[SocketInfo]) {
+        let holders: HashSet<_> = sockets.iter().flat_map(|si| &si.associated_pids).collect();
+        let holders: Vec<_> = holders.into_iter().map(|&pid| Pid::from_u32(pid)).collect();
         let kind = ProcessRefreshKind::new()
             .with_user(UpdateKind::OnlyIfNotSet)
             .with_exe(UpdateKind::OnlyIfNotSet);
+        self.sys = System::new();
         self.sys
-            .refresh_processes_specifics(ProcessesToUpdate::All, true, kind);
+            .refresh_processes_specifics(ProcessesToUpdate::Some(&holders), true, kind);
         self.pid_cache.clear();
     }
 
@@ -157,7 +168,7 @@ impl Scanner {
                 && self
                     .sys
                     .process(*pid)
-                    .is_some_and(|p| p.start_time() == cached.start_time)
+                    .is_some_and(|p| p.start_time() == cached.start_time && p.name() == cached.name)
         });
 
         let missing: Vec<_> = listeners
@@ -179,6 +190,7 @@ impl Scanner {
                         pid,
                         CachedIdentity {
                             start_time: process.start_time(),
+                            name: process.name().to_owned(),
                             checked_at: now,
                             memory: process.memory(),
                             identity,
@@ -218,8 +230,6 @@ impl Scanner {
     }
 
     pub fn scan(&mut self, listening_only: bool) -> Result<Vec<Conn>> {
-        self.refresh_processes();
-
         let af = AddressFamilyFlags::IPV4 | AddressFamilyFlags::IPV6;
         let proto = ProtocolFlags::TCP | ProtocolFlags::UDP;
         let mut sockets = get_sockets_info(af, proto)?;
@@ -228,6 +238,14 @@ impl Scanner {
         for socket in &mut sockets {
             socket.associated_pids.sort_unstable();
         }
+        let activity = Clients::from_sockets(&sockets);
+        if listening_only {
+            sockets.retain(|si| match &si.protocol_socket_info {
+                ProtocolSocketInfo::Tcp(t) => t.state == TcpState::Listen,
+                ProtocolSocketInfo::Udp(_) => true,
+            });
+        }
+        self.refresh_processes(&sockets);
 
         let owners: HashSet<_> = sockets
             .iter()
@@ -243,7 +261,6 @@ impl Scanner {
             })
             .collect();
         self.refresh_identities(&owners);
-        let activity = Clients::from_sockets(&sockets);
         let mut out: Vec<Conn> = Vec::with_capacity(sockets.len());
         let mut seen = HashMap::new();
 
@@ -254,9 +271,6 @@ impl Scanner {
             let port = si.local_port();
             let (proto, state, remote) = match si.protocol_socket_info {
                 ProtocolSocketInfo::Tcp(t) => {
-                    if listening_only && t.state != TcpState::Listen {
-                        continue;
-                    }
                     let remote = if t.state == TcpState::Listen {
                         "*:*".into()
                     } else {

@@ -7,6 +7,11 @@ use std::process::{self, Child, Command, Output, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::{env, fs};
+#[cfg(unix)]
+use std::{
+    ffi::OsStr,
+    os::{fd::OwnedFd, unix::process::CommandExt},
+};
 
 use serde_json::Value;
 
@@ -21,11 +26,44 @@ pub fn turn() -> MutexGuard<'static, ()> {
     TURN.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// This program under the name of another one, in a folder of its own.
+pub struct Program {
+    folder: PathBuf,
+    pub path: PathBuf,
+}
+
+impl Program {
+    pub fn named(name: &str) -> Self {
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
+        let number = NEXT.fetch_add(1, Ordering::Relaxed);
+        let folder = Path::new(env!("CARGO_TARGET_TMPDIR"))
+            .join(format!("{name}-{}-{number}", process::id()));
+        fs::create_dir_all(&folder).unwrap();
+        let path = folder.join(format!("{name}{}", env::consts::EXE_SUFFIX));
+        let this = env::current_exe().unwrap();
+        if cfg!(target_os = "linux") {
+            // Linux refuses to start a copy that another test's new process still
+            // holds open.
+            fs::hard_link(this, &path).unwrap();
+        } else {
+            // macOS can report any name of a file that has several.
+            fs::copy(this, &path).unwrap();
+        }
+        Self { folder, path }
+    }
+}
+
+impl Drop for Program {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.folder);
+    }
+}
+
 /// A listener on 127.0.0.1 that stops with this value.
 pub struct Server {
-    process: Child,
-    folder: PathBuf,
+    pub process: Child,
     pub port: u16,
+    _program: Program,
 }
 
 impl Server {
@@ -33,31 +71,33 @@ impl Server {
     /// a free one. An absolute path among the arguments is a program that inherits
     /// the socket, where the system allows it.
     pub fn start(name: &str, port: u16, args: &[&str]) -> Self {
-        static NEXT: AtomicUsize = AtomicUsize::new(0);
-        let number = NEXT.fetch_add(1, Ordering::Relaxed);
-        let folder = Path::new(env!("CARGO_TARGET_TMPDIR"))
-            .join(format!("{name}-{}-{number}", process::id()));
-        fs::create_dir_all(&folder).unwrap();
-        let program = folder.join(format!("{name}{}", env::consts::EXE_SUFFIX));
-        let this = env::current_exe().unwrap();
-        if cfg!(target_os = "linux") {
-            // Linux refuses to start a copy that another test's new process still
-            // holds open.
-            fs::hard_link(this, &program).unwrap();
-        } else {
-            // macOS can report any name of a file that has several.
-            fs::copy(this, &program).unwrap();
-        }
-        let mut process = Command::new(program)
-            .args(args)
+        let program = Program::named(name);
+        let mut command = Command::new(&program.path);
+        command.args(args);
+        let mut server = Self::launch(program, command, port);
+        server.wait_for_port();
+        server
+    }
+
+    /// Runs `command`, which starts `program` now or later.
+    pub fn launch(program: Program, mut command: Command, port: u16) -> Self {
+        let process = command
             .env(PORT, port.to_string())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()
             .expect("start a server");
-        let mut output = BufReader::new(process.stdout.as_mut().unwrap());
+        Self {
+            process,
+            port,
+            _program: program,
+        }
+    }
+
+    pub fn wait_for_port(&mut self) {
+        let mut output = BufReader::new(self.process.stdout.as_mut().unwrap());
         let mut said = String::new();
-        let port = loop {
+        self.port = loop {
             let start = said.len();
             let length = output.read_line(&mut said).unwrap();
             assert!(length > 0, "the server did not start: {said}");
@@ -65,11 +105,6 @@ impl Server {
                 break port.trim().parse().unwrap();
             }
         };
-        Self {
-            process,
-            folder,
-            port,
-        }
     }
 
     pub fn pid(&self) -> u32 {
@@ -85,7 +120,6 @@ impl Drop for Server {
     fn drop(&mut self) {
         // Waiting closes the server's input, which ends it.
         let _ = self.process.wait();
-        let _ = fs::remove_dir_all(&self.folder);
     }
 }
 
@@ -93,9 +127,11 @@ impl Drop for Server {
 #[test]
 fn serve_until_stopped() {
     let Ok(port) = env::var(PORT) else { return };
+    let mut input = String::new();
     let Ok(port) = port.parse::<u16>() else {
-        // A worker holds the socket it was given until the server stops it.
-        return std::thread::sleep(std::time::Duration::from_secs(60));
+        // An heir only keeps the socket open.
+        io::stdin().read_to_string(&mut input).unwrap();
+        return;
     };
     let listener = TcpListener::bind(("127.0.0.1", port)).unwrap();
     #[cfg(unix)]
@@ -103,23 +139,34 @@ fn serve_until_stopped() {
         .skip(1)
         .find(|arg| Path::new(arg).is_absolute())
         .map(|program| {
-            Command::new(program)
-                .arg(SERVE)
-                .env(PORT, "inherited")
-                .stdin(std::os::fd::OwnedFd::from(listener.try_clone().unwrap()))
-                .stdout(Stdio::null())
-                .spawn()
-                .unwrap()
+            let mut worker = heir(program, &listener);
+            worker.stdin(Stdio::piped()).stdout(Stdio::null());
+            worker.spawn().unwrap()
         });
     let mut out = io::stdout();
     writeln!(out, "\nserving {}", listener.local_addr().unwrap().port()).unwrap();
     out.flush().unwrap();
-    io::stdin().read_to_end(&mut Vec::new()).unwrap();
+    // A line names the program that this one becomes.
+    io::stdin().read_line(&mut input).unwrap();
+    #[cfg(unix)]
+    if let Some(program) = input.strip_suffix('\n') {
+        panic!("{}", heir(program, &listener).exec());
+    }
     #[cfg(unix)]
     if let Some(mut worker) = worker {
-        worker.kill().unwrap();
+        // Waiting ends it too.
         worker.wait().unwrap();
     }
+}
+
+/// This program as `program`, with the socket in place of its error output.
+#[cfg(unix)]
+fn heir(program: impl AsRef<OsStr>, listener: &TcpListener) -> Command {
+    let mut heir = Command::new(program);
+    heir.arg(SERVE)
+        .env(PORT, "inherited")
+        .stderr(OwnedFd::from(listener.try_clone().unwrap()));
+    heir
 }
 
 pub fn scanner(args: &[&str]) -> Output {
@@ -131,8 +178,8 @@ pub fn scanner(args: &[&str]) -> Output {
 }
 
 /// The rows on `port` in a printed frame.
-pub fn rows_on(port: u16, output: &Output) -> Vec<Value> {
-    let frame: Value = serde_json::from_slice(&output.stdout).expect("one JSON frame");
+pub fn rows_on(port: u16, frame: &[u8]) -> Vec<Value> {
+    let frame: Value = serde_json::from_slice(frame).expect("one JSON frame");
     let rows = frame["conns"].as_array().unwrap().iter();
     rows.filter(|row| row["port"] == port).cloned().collect()
 }

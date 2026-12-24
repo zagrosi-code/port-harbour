@@ -202,14 +202,12 @@ fn agrees(answer: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use std::io::{BufRead, BufReader};
     use std::net::{TcpListener, UdpSocket};
-    use std::process::{Command, Stdio};
+    use std::process::Command;
 
     use super::*;
+    use crate::holder::Holder;
     use crate::scan::sample::listener;
-
-    const HOLD: &str = "PORTHARBOUR_TEST_HOLD";
 
     #[test]
     fn everyone_on_a_port_counts_as_an_owner() {
@@ -236,29 +234,10 @@ mod tests {
         assert_eq!(pids_on(&both, 81), [].into());
     }
 
-    /// The process that the next test asks about. It ends with its input.
-    #[test]
-    fn hold_a_port() {
-        if std::env::var_os(HOLD).is_some() {
-            let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
-            println!("\nport {}", listener.local_addr().unwrap().port());
-            stdin().read_line(&mut String::new()).unwrap();
-        }
-    }
-
     #[test]
     fn a_port_that_changes_during_the_question_is_left_alone() {
-        let mut holder = Command::new(std::env::current_exe().unwrap())
-            .args(["hold_a_port", "--nocapture"])
-            .env(HOLD, "")
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .spawn()
-            .unwrap();
-        let port: u16 = BufReader::new(holder.stdout.as_mut().unwrap())
-            .lines()
-            .find_map(|line| line.unwrap().strip_prefix("port ")?.parse().ok())
-            .unwrap();
+        let mut holder = Holder::start(Command::new(std::env::current_exe().unwrap()));
+        let port = holder.port();
 
         let mut datagrams = None;
         let answer = stop(
@@ -270,15 +249,15 @@ mod tests {
         );
         let reason = answer.err().map(|refusal| refusal.reason);
         assert_eq!(reason, Some(Reason::SeveralOwners));
-        assert!(holder.try_wait().unwrap().is_none());
+        assert!(holder.process.try_wait().unwrap().is_none());
         drop(datagrams);
 
         let mut next = None;
         let answer = stop(
             port,
             Some(|_: &KillTarget| {
-                holder.kill().unwrap();
-                holder.wait().unwrap();
+                holder.process.kill().unwrap();
+                holder.process.wait().unwrap();
                 next = Some(TcpListener::bind(("127.0.0.1", port)).unwrap());
                 Ok(())
             }),

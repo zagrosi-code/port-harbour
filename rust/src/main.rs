@@ -7,6 +7,8 @@ mod commands;
 mod detect;
 mod filter;
 mod forward;
+#[cfg(test)]
+mod holder;
 mod keys;
 mod scan;
 mod snapshot;

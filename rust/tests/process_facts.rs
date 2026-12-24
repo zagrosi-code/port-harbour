@@ -19,7 +19,7 @@ fn listeners_report_when_their_process_started_and_its_memory() {
 
     let frame: Value = serde_json::from_slice(&output.stdout).unwrap();
     let now = frame["ts"].as_u64().unwrap();
-    let rows = rows_on(port, &output);
+    let rows = rows_on(port, &output.stdout);
     for proto in ["TCP", "UDP"] {
         let row = rows
             .iter()
@@ -51,7 +51,7 @@ fn a_worker_on_its_parents_socket_is_named_after_it() {
     let _turn = turn();
     let worker = std::env::current_exe().unwrap();
     let mut server = Server::start("memcached", 0, &[SERVE, worker.to_str().unwrap()]);
-    let rows = rows_on(server.port, &scanner(&["--once"]));
+    let rows = rows_on(server.port, &scanner(&["--once"]).stdout);
     assert!(
         rows.iter().any(|row| row["pid"] == server.pid()),
         "{rows:?}"
@@ -62,4 +62,96 @@ fn a_worker_on_its_parents_socket_is_named_after_it() {
         assert_eq!(row["framework"], "Memcached", "{row}");
     }
     assert!(server.is_running());
+}
+
+/// Start scripts and version managers become the server that they start, under the
+/// number that a running scanner knows already.
+#[cfg(unix)]
+mod successors {
+    use std::io::{BufRead, BufReader, Write};
+    use std::process::{Child, ChildStdout, Command, Stdio};
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    use serde_json::Value;
+
+    use crate::support::{rows_on, turn, Program, Server, SERVE};
+
+    struct Stream {
+        scanner: Child,
+        output: BufReader<ChildStdout>,
+    }
+
+    impl Stream {
+        fn start() -> Self {
+            let mut scanner = Command::new(env!("CARGO_BIN_EXE_portharbour"))
+                .args(["--stream", "--interval", "100"])
+                .stdin(Stdio::null())
+                .stdout(Stdio::piped())
+                .spawn()
+                .unwrap();
+            let output = BufReader::new(scanner.stdout.take().unwrap());
+            Self { scanner, output }
+        }
+
+        /// A frame whose scan began after this call.
+        fn frame(&mut self) -> Vec<u8> {
+            let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
+            loop {
+                let mut line = Vec::new();
+                self.output.read_until(b'\n', &mut line).unwrap();
+                let frame: Value = serde_json::from_slice(&line).expect("one JSON frame");
+                let [ended, took] = ["ts", "scan_ms"].map(|key| frame[key].as_u64().unwrap());
+                if u128::from(ended - took) > now.as_millis() {
+                    return line;
+                }
+            }
+        }
+    }
+
+    impl Drop for Stream {
+        fn drop(&mut self) {
+            let _ = self.scanner.kill();
+            let _ = self.scanner.wait();
+        }
+    }
+
+    #[test]
+    fn a_running_scanner_sees_what_a_process_became() {
+        let _turn = turn();
+        let mut stream = Stream::start();
+        let program = Program::named("memcached");
+        let mut script = Command::new("sh");
+        script
+            .args(["-c", r#"read go; exec "$0" "$1""#])
+            .args([program.path.as_os_str(), SERVE.as_ref()]);
+        let mut server = Server::launch(program, script, 0);
+        stream.frame();
+
+        let mut input = server.process.stdin.as_ref().unwrap();
+        writeln!(input).unwrap();
+        server.wait_for_port();
+        let row = &rows_on(server.port, &stream.frame())[0];
+        assert_eq!(row["pid"], server.pid());
+        assert_eq!(row["process"], "memcached");
+        assert_eq!(row["framework"], "Memcached");
+    }
+
+    #[test]
+    fn a_listener_that_becomes_another_program_is_read_again() {
+        let _turn = turn();
+        let mut stream = Stream::start();
+        let server = Server::start("memcached", 0, &[SERVE]);
+        let row = &rows_on(server.port, &stream.frame())[0];
+        assert_eq!(row["framework"], "Memcached");
+
+        let next = Program::named("redis-server");
+        let mut input = server.process.stdin.as_ref().unwrap();
+        writeln!(input, "{}", next.path.display()).unwrap();
+        let row = (0..50)
+            .flat_map(|_| rows_on(server.port, &stream.frame()))
+            .find(|row| row["process"] == "redis-server")
+            .expect("the new name");
+        assert_eq!(row["pid"], server.pid());
+        assert_eq!(row["framework"], "Redis");
+    }
 }

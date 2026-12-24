@@ -93,12 +93,15 @@ fn list_and_find_print_listeners_without_their_arguments() {
         .map(|row| row["port"].as_u64().unwrap())
         .collect();
     assert!(ports.is_sorted() && ports[0] > 0, "{ports:?}");
-    assert_eq!(rows_on(server.port, &list)[0]["framework"], "Memcached");
+    assert_eq!(
+        rows_on(server.port, &list.stdout)[0]["framework"],
+        "Memcached"
+    );
 
     for query in [port.as_str(), "MEMcached"] {
         let found = scanner(&["find", query, "--json"]);
         assert_eq!(code(&found), Some(0), "{query}");
-        let rows = rows_on(server.port, &found);
+        let rows = rows_on(server.port, &found.stdout);
         assert_eq!(rows.len(), 1, "{query}");
         assert_eq!(rows[0]["pid"], server.pid());
 
@@ -116,7 +119,7 @@ fn list_and_find_print_listeners_without_their_arguments() {
     // A number is a whole port, and an argument is not for anyone to find.
     for query in [prefix, SECRET] {
         let output = scanner(&["find", query, "--json"]);
-        assert!(rows_on(server.port, &output).is_empty(), "{query}");
+        assert!(rows_on(server.port, &output.stdout).is_empty(), "{query}");
     }
     let nothing = scanner(&["find", SECRET]);
     assert_eq!(code(&nothing), Some(1));
@@ -216,7 +219,7 @@ fn kill_stops_a_single_owner_once_it_may() {
     let _turn = turn();
     let mut server = Server::start("memcached", 0, &[SERVE, "--skip", SECRET]);
     let port = server.port;
-    let process = &rows_on(port, &scanner(&["--once"]))[0]["process"];
+    let process = &rows_on(port, &scanner(&["--once"]).stdout)[0]["process"];
     let owners = json!([{"pid": server.pid(), "process": process}]);
 
     // Nobody can answer the question here, so the flag has to.
@@ -284,7 +287,7 @@ fn kill_leaves_a_port_forward_to_its_own_tool() {
     let port = free_port();
     let forward = format!("{port}:80");
     let server = Server::start("kubectl", port, &["port-forward", SERVE, &forward]);
-    let row = rows_on(port, &scanner(&["list", "--json"]));
+    let row = rows_on(port, &scanner(&["list", "--json"]).stdout);
     assert_eq!(
         row[0]["forward"],
         json!({"kind": "kubectl", "target_port": 80})
