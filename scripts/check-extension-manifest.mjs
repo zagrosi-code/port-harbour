@@ -27,9 +27,14 @@ assert.ok(hasCommand("harbour.show"), "Open command is missing");
 assert.ok(hasCommand("harbour.openSidebar"), "Sidebar command is missing");
 assert.ok(hasCommand("harbour.findPort"), "Find Port command is missing");
 assert.ok(hasCommand("harbour.stopProcess"), "Stop Process command is missing");
+assert.ok(hasCommand("harbour.tidyUp"), "Tidy Up command is missing");
 for (const { command, title, category } of manifest.contributes.commands) {
   assert.ok(!title.startsWith(category), `VS Code itself puts "${category}: " before the title of ${command}`);
 }
+
+const leftoverHours = manifest.contributes.configuration.properties["harbour.leftoverHours"];
+// src/leftovers.ts has the same two numbers.
+assert.deepEqual([leftoverHours.default, leftoverHours.minimum], [12, 1], "The setting for leftovers is wrong");
 
 const activityContainers = manifest.contributes.viewsContainers.activitybar;
 assert.ok(

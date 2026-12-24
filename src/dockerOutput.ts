@@ -1,7 +1,7 @@
 // Turns what the `docker` command prints into data. All of its text comes from outside.
 import { isIP } from "node:net";
 import type { DockerContainer, DockerEvent, DockerImage, DockerPortMap } from "./docker";
-import { truncate } from "./text";
+import { plainText } from "./text";
 
 /** One JSON object per line. Docker looks the labels up by name: in its joined list, a comma in one could pass for another. */
 export const CONTAINER_FORMAT = '{"id":{{json .ID}},"name":{{json .Names}},"image":{{json .Image}},'
@@ -67,16 +67,6 @@ export function parseEvent(line: string): DockerEvent | undefined {
       time: typeof raw.time === "number" ? raw.time : Date.now() / 1000
     };
   });
-}
-
-/**
- * Text from outside as one short line. Control characters could steer a terminal, and direction marks turn a name
- * around. VS Code would make a link that runs a command from "](" and an icon from "$(".
- */
-export function plainText(value: unknown, longest = 200): string {
-  if (typeof value !== "string") return "";
-  const line = value.replace(/[\p{Cc}\p{Cf}\s]+/gu, " ").replace(/\](?=\()|\$(?=\()/g, "$& ").trim();
-  return truncate(line, longest);
 }
 
 /** Only the result of a health check may follow a colon. Whatever else a Docker puts there could hold a password. */

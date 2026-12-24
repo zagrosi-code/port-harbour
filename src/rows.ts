@@ -79,6 +79,21 @@ export function folderName(root: string) {
   return root.split(/[\\/]/).filter(Boolean).pop() ?? root;
 }
 
+/** What a row's project is called, or nothing if none is known. */
+export function projectName({ project, project_root = "" }: SocketRow) {
+  return project || folderName(project_root);
+}
+
+/** How long something has been, rounded down. Nothing for a time still to come, which only a changed clock can give. */
+export function ageLabel(since: number | undefined, now: number) {
+  const minutes = Math.floor((now - (since ?? Infinity)) / 60_000);
+  if (minutes < 0) return "";
+  if (minutes < 1) return "under 1 min";
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  return hours < 48 ? `${hours} h` : `${Math.floor(hours / 24)} days`;
+}
+
 export function forwardLabel(row: SocketRow) {
   if (!row.forward) return "";
   const label = { ssh: "SSH", socks: "SOCKS", kubectl: "kubectl", marked: "Marked" }[row.forward.kind];

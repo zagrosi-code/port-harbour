@@ -2,6 +2,7 @@ import * as vscode from "vscode";
 import { Harbour } from "./harbour";
 import { handleWebviewMessage } from "./messages";
 import { findPort, stopProcess } from "./palette";
+import { tidyUp } from "./tidy";
 import { SIDEBAR_VIEW_ID } from "./views";
 
 const OPEN_SIDEBAR_COMMAND = "harbour.openSidebar";
@@ -26,6 +27,7 @@ export function activate(context: vscode.ExtensionContext) {
     vscode.commands.registerCommand("harbour.close", () => active.close()),
     vscode.commands.registerCommand("harbour.findPort", () => findPort(active)),
     vscode.commands.registerCommand("harbour.stopProcess", () => stopProcess(active)),
+    vscode.commands.registerCommand("harbour.tidyUp", () => tidyUp(active)),
     vscode.workspace.onDidChangeConfiguration((change) => {
       if (change.affectsConfiguration("harbour.docker")) active.applyDockerSetting();
     }),

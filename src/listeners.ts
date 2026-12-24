@@ -1,4 +1,4 @@
-// Scanner wire format. Only a running harbour can add manual marks or timestamps.
+// Scanner wire format. Only a running harbour can add marks and the time of the last client.
 export interface SocketRow {
   port: number;
   proto: string;
@@ -17,8 +17,14 @@ export interface SocketRow {
   ipv6: boolean;
   clients?: number;
   forward?: { kind: "ssh" | "socks" | "kubectl" | "marked"; target_port?: number };
+  /** When its process started, in Unix milliseconds, exact to the second. */
+  started_at?: number;
+  /** What its process holds in memory. It can be some seconds old. */
+  memory_bytes?: number;
   lastConnected?: number;
   marked?: boolean;
+  /** Set on every listener of a server that was forgotten from earlier work. */
+  leftover?: boolean;
 }
 
 export interface Snapshot {
@@ -54,7 +60,8 @@ export function validSnapshot(value: unknown): value is Snapshot {
       && typeof row.ipv6 === "boolean"
       && ["proto", "state", "process", "user", "local", "remote", "service"].every((k) => typeof row[k] === "string")
       && ["project", "project_root", "framework", "container_engine"].every((k) => row[k] == null || typeof row[k] === "string")
-      && row.lastConnected === undefined && row.marked === undefined
+      && ["started_at", "memory_bytes"].every((k) => row[k] === undefined || (Number.isSafeInteger(row[k]) && row[k] > 0))
+      && ["lastConnected", "marked", "leftover"].every((k) => row[k] === undefined)
       && (row.clients === undefined || (isListener(row) && Number.isSafeInteger(row.clients) && row.clients >= 0))
       && (row.forward === undefined || (isListener(row) && row.forward
         && ["ssh", "socks", "kubectl"].includes(row.forward.kind)

@@ -4,7 +4,8 @@ import test from "node:test";
 import { compileFunction } from "node:vm";
 import { buildSync } from "esbuild";
 
-const { outputFiles } = buildSync({ entryPoints: ["src/dockerOutput.ts"], bundle: true, write: false, platform: "node" });
+const contents = 'export * from "./src/dockerOutput"; export { plainText } from "./src/text";';
+const { outputFiles } = buildSync({ stdin: { contents, resolveDir: "." }, bundle: true, write: false, platform: "node" });
 const module = { exports: {} };
 compileFunction(outputFiles[0].text, ["module", "require"])(module, createRequire(import.meta.url));
 const { parseContainers, parseEvent, parseImages, plainText } = module.exports;

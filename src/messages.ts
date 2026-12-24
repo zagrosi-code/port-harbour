@@ -1,6 +1,7 @@
 import { runRowAction } from "./actions";
 import type { Harbour } from "./harbour";
 import { resolveAction } from "./rows";
+import { tidyUp } from "./tidy";
 import type { HarbourView } from "./views";
 
 /** Answers one message from a mounted view. Its content is untrusted. */
@@ -41,6 +42,9 @@ export function handleWebviewMessage(harbour: Harbour, view: HarbourView, receiv
       if (request) void runRowAction(harbour, request, answered);
       break;
     }
+    case "tidyUp":
+      void tidyUp(harbour, answered);
+      break;
     case "containerAction":
       void harbour.quay.act(message, answered);
       break;

@@ -1,0 +1,91 @@
+import * as vscode from "vscode";
+import type { Harbour } from "./harbour";
+import { leftoverHours } from "./leftovers";
+import { groupRows, type Snapshot, type SocketRow } from "./listeners";
+import { scanning } from "./palette";
+import { ageLabel, projectName } from "./rows";
+import { PATIENCE_SECONDS, type Outcome, type Result } from "./stop";
+import { plainText } from "./text";
+
+/** Lists the servers that were forgotten from earlier work, and stops those that the user picks and confirms. */
+export async function tidyUp(harbour: Harbour, answered?: () => void) {
+  const { leftovers, scanner, stopper } = harbour;
+  const found = await scanning(async () => {
+    const snapshot = await scanner.current();
+    await leftovers.lookUp();
+    leftovers.judge(snapshot);
+    return snapshot;
+  });
+  if (!found) return;
+  const servers = serversOf(found);
+  if (!servers.length) {
+    vscode.window.showInformationMessage(leftovers.canTell ? nothingLeft() : CANNOT_TELL);
+    return;
+  }
+  const watched = ageLabel(scanner.since, found.ts);
+  const picked = await vscode.window.showQuickPick(servers, {
+    title: "Tidy up leftover servers",
+    placeHolder: "Choose which to stop. "
+      + (watched ? `No client seen since Port Harbour began to watch, ${watched} ago.` : "None has a client right now."),
+    canPickMany: true, matchOnDescription: true, matchOnDetail: true
+  });
+  if (!picked?.length) {
+    answered?.();
+    return;
+  }
+  const [title, them] = picked.length === 1 ? ["Stop 1 leftover server?", "it"] : [`Stop ${picked.length} leftover servers?`, "them"];
+  const detail = [...picked.map(({ line }) => line), "", `Make sure that no other window still needs ${them}.`].join("\n");
+  tell(await stopper.stopLeftovers(picked.map(({ rows }) => rows), title, { detail, answered }));
+}
+
+const CANNOT_TELL = "Port Harbour cannot tell which projects you work on in this window, so it calls no server left over. "
+  + "Open a folder first.";
+
+function nothingLeft() {
+  return "No leftover servers. A development server is one if its project is not open in this window, it started more than "
+    + `${leftoverHours()} h ago and no client was seen.`;
+}
+
+/** One entry for each process, because a signal ends all that it listens on. */
+function serversOf({ ts, conns }: Snapshot) {
+  const processes = groupRows(conns.filter(({ leftover }) => leftover), ({ pid }) => String(pid));
+  return [...processes.values()].map((rows) => {
+    const [{ framework, project_root, started_at }] = rows;
+    const { name, ports } = nameOf(rows);
+    const port = `port${ports.length > 1 ? "s" : ""} ${ports.join(", ")}`;
+    const started = `started ${ageLabel(started_at, ts)} ago`;
+    return {
+      rows, label: name, description: [port, framework, started].join(" · "), detail: plainText(project_root),
+      line: [name, port, started].join(" · ")
+    };
+  }).sort((a, b) => a.label.localeCompare(b.label));
+}
+
+/** The name comes from a file of the project, and VS Code would run what it can hide in one. */
+function nameOf(rows: SocketRow[]) {
+  return { name: plainText(projectName(rows[0])), ports: [...new Set(rows.map(({ port }) => port))].sort((a, b) => a - b) };
+}
+
+const SAID: Record<Outcome, string> = {
+  stopped: "Stopped",
+  gone: "Had already ended",
+  replaced: "Ended, but its port is in use again",
+  closed: "Closed its port, but has not ended yet",
+  running: `Still running ${PATIENCE_SECONDS} seconds after SIGTERM`,
+  needed: "Left alone, may be in use again",
+  changed: "Left alone, changed since you chose",
+  failed: "Failed"
+};
+
+function tell(results: Result[]) {
+  if (!results.length) return;
+  const said = Object.entries(SAID).flatMap(([outcome, words]) => {
+    const names = results.filter((result) => result.outcome === outcome).map(({ rows, reason }) => {
+      const { name, ports } = nameOf(rows);
+      return `${name} (${ports.join(", ")})${reason ? `, ${plainText(reason)}` : ""}`;
+    });
+    return names.length ? `${words}: ${names.join(", ")}.` : [];
+  }).join(" ");
+  if (results.every(({ outcome }) => outcome === "stopped" || outcome === "gone")) vscode.window.showInformationMessage(said);
+  else vscode.window.showWarningMessage(said);
+}

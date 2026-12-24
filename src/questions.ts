@@ -1,6 +1,6 @@
 import * as vscode from "vscode";
 
-interface Details {
+export interface Details {
   detail?: string;
   /** Runs as soon as this question is closed, and not at all if it was never asked. */
   answered?: () => void;

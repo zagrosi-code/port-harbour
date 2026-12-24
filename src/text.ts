@@ -4,3 +4,13 @@
 export function truncate(text: string, longest: number) {
   return text.length > longest ? text.slice(0, longest - 1) + "…" : text;
 }
+
+/**
+ * Text from outside as one short line. Control characters could steer a terminal, and direction marks turn a name
+ * around. VS Code would make a link that runs a command from "](" and an icon from "$(".
+ */
+export function plainText(value: unknown, longest = 200): string {
+  if (typeof value !== "string") return "";
+  const line = value.replace(/[\p{Cc}\p{Cf}\s]+/gu, " ").replace(/\](?=\()|\$(?=\()/g, "$& ").trim();
+  return truncate(line, longest);
+}

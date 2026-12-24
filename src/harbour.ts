@@ -1,4 +1,5 @@
 import * as vscode from "vscode";
+import { Leftovers } from "./leftovers";
 import { Quay } from "./quay";
 import { Questions } from "./questions";
 import { Scanner } from "./scanner";
@@ -8,6 +9,7 @@ import { Views, type HarbourView } from "./views";
 /** One window's harbour: up to two views over one scanner, one quay of containers and one mute switch. */
 export class Harbour {
   readonly views: Views;
+  readonly leftovers = new Leftovers();
   readonly scanner: Scanner;
   readonly stopper: ProcessStopper;
   readonly quay: Quay;
@@ -25,12 +27,12 @@ export class Harbour {
       onVisibility: (view) => this.sendControls(view),
       onGone: () => this.stopScannersIfIdle()
     });
-    this.scanner = new Scanner(context, (message) => {
+    this.scanner = new Scanner(context, this.leftovers, (message) => {
       this.stopper.recheck();
       if (message) this.views.broadcast(message);
     });
     const questions = new Questions();
-    this.stopper = new ProcessStopper(this.scanner, questions);
+    this.stopper = new ProcessStopper(this.scanner, this.leftovers, questions);
     this.quay = new Quay(questions, (message) => this.views.broadcast(message));
   }
 
