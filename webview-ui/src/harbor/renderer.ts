@@ -1,11 +1,8 @@
 import { activityLabel, clientTotal, connKey, forwardLabel } from "../types";
-import { drawBuilding } from "./buildings";
 import {
   darken,
   drawPixelText,
-  mixColor,
   PALETTE,
-  parseColor,
   PIXEL_H,
   PIXEL_W,
   pixelTextWidth,
@@ -26,12 +23,8 @@ import { drawBoats, type ShipHit } from "./boats";
 import {
   drawAurora,
   drawClouds,
-  drawDistantSkyline,
-  drawHills,
   drawShootingStars,
-  drawSky,
   drawStarsOverlay,
-  drawSun,
   drawWeather
 } from "./sky";
 import {
@@ -173,8 +166,8 @@ interface SceneState {
   crtMode: boolean;
   musicOn: boolean;
   jukeboxSeen: boolean;
-  bgCache?: HTMLCanvasElement | null;
-  buildingsCache?: HTMLCanvasElement | null;
+  bgCache: HTMLCanvasElement;
+  buildingsCache: HTMLCanvasElement;
 }
 
 export function drawScene(
@@ -193,26 +186,10 @@ export function drawScene(
 
   scenicHits = [];
   const front = s.buildings.filter((b) => !b.back);
-  // Blit cached background (sky + hills + fog + distant skyline)
-  if (s.bgCache) {
-    ctx.drawImage(s.bgCache, 0, 0, PIXEL_W, PIXEL_H);
-  } else {
-    drawSky(ctx, s.frame, s.sky, s.tod);
-    drawHills(ctx, s.sky);
-    drawAtmosphericFog(ctx, s.sky);
-    drawDistantSkyline(ctx, s.theme);
-  }
-  // Animated stars overlay (cheap, but cache doesn't have twinkle)
+  ctx.drawImage(s.bgCache, 0, 0, PIXEL_W, PIXEL_H);
   drawStarsOverlay(ctx, s.frame, s.sky);
   drawClouds(ctx, s.frame, s.sky);
-  // Blit cached buildings
-  if (s.buildingsCache) {
-    ctx.drawImage(s.buildingsCache, 0, 0, PIXEL_W, PIXEL_H);
-  } else {
-    const back = s.buildings.filter((b) => b.back);
-    for (const b of back) drawBuilding(ctx, b, s.sky, s.theme);
-    for (const b of front) drawBuilding(ctx, b, s.sky, s.theme);
-  }
+  ctx.drawImage(s.buildingsCache, 0, 0, PIXEL_W, PIXEL_H);
   drawBackChimneySmoke(ctx, s.buildings.filter((b) => b.back), s.frame);
   drawBridge(ctx, front, s.sky);
   drawChimneySmoke(ctx, front, s.frame);
@@ -283,55 +260,6 @@ export function drawScene(
 
   ctx.restore();
   return hits;
-}
-
-export function ensureBgCache(
-  ref: React.MutableRefObject<HTMLCanvasElement | null>,
-  sky: SkyPalette,
-  theme: ThemeKind
-) {
-  if (!ref.current) {
-    ref.current = document.createElement("canvas");
-    ref.current.width = PIXEL_W;
-    ref.current.height = PIXEL_H;
-  }
-  const c = ref.current.getContext("2d");
-  if (!c) return;
-  c.imageSmoothingEnabled = false;
-  c.clearRect(0, 0, PIXEL_W, PIXEL_H);
-  // Sky gradient only (no twinkling stars - those overlay at runtime)
-  const grad = c.createLinearGradient(0, 0, 0, ZONE.skyHeight);
-  grad.addColorStop(0, sky.skyHigh);
-  grad.addColorStop(1, sky.skyLow);
-  c.fillStyle = grad;
-  c.fillRect(0, 0, PIXEL_W, ZONE.skyHeight);
-  // Sun / moon
-  drawSun(c, sky);
-  // Hills + fog + skyline
-  drawHills(c, sky);
-  drawAtmosphericFog(c, sky);
-  drawDistantSkyline(c, theme);
-}
-
-export function ensureBuildingsCache(
-  ref: React.MutableRefObject<HTMLCanvasElement | null>,
-  buildings: Building[],
-  sky: SkyPalette,
-  theme: ThemeKind
-) {
-  if (!ref.current) {
-    ref.current = document.createElement("canvas");
-    ref.current.width = PIXEL_W;
-    ref.current.height = PIXEL_H;
-  }
-  const c = ref.current.getContext("2d");
-  if (!c) return;
-  c.imageSmoothingEnabled = false;
-  c.clearRect(0, 0, PIXEL_W, PIXEL_H);
-  const back = buildings.filter((b) => b.back);
-  const front = buildings.filter((b) => !b.back);
-  for (const b of back) drawBuilding(c, b, sky, theme);
-  for (const b of front) drawBuilding(c, b, sky, theme);
 }
 
 function drawKurdishFlag(ctx: CanvasRenderingContext2D, frame: number) {
@@ -505,7 +433,7 @@ function drawMasterSprite(
     ctx.fillStyle = "#1a3a78"; // coat
     ctx.fillRect(x - 2, y - 1, 5, 1);
     ctx.fillStyle = "#e2b692"; // skin (head)
-    ctx.fillRect(facingRight ? x + 3 : x - 3, y - 1, 1, 1);
+    ctx.fillRect(x + 3, y - 1, 1, 1);
     // Hat fell off
     ctx.fillStyle = "#3a2516";
     ctx.fillRect(x - 1, y, 2, 1);
@@ -1075,25 +1003,6 @@ function drawSeawall(ctx: CanvasRenderingContext2D, _tod?: TimeOfDay) {
   ctx.fillRect(0, ZONE.seawallTop + ZONE.seawallHeight, PIXEL_W, 1);
 }
 
-function drawAtmosphericFog(ctx: CanvasRenderingContext2D, sky: SkyPalette) {
-  // Wispy fog: many short translucent horizontal streaks at varied y/length.
-  const bandTop = 118;
-  const bandH = 26;
-  const fogColor = mixColor(sky.skyLow, "#ffffff", 0.55);
-  const [fr, fg, fb] = parseColor(fogColor);
-  for (let i = 0; i < 90; i++) {
-    const y = bandTop + ((i * 17) % bandH);
-    const distFromCenter = Math.abs((y - (bandTop + bandH / 2)) / (bandH / 2));
-    const baseAlpha = (1 - distFromCenter) * 0.32;
-    const x = (i * 53 + (i % 3) * 7) % (PIXEL_W + 60) - 30;
-    const w = 14 + ((i * 11) % 60);
-    const alpha = baseAlpha * (0.4 + ((i * 7) % 100) / 150);
-    if (alpha < 0.03) continue;
-    ctx.fillStyle = `rgba(${fr},${fg},${fb},${alpha.toFixed(2)})`;
-    ctx.fillRect(x, y, w, 1);
-  }
-}
-
 function drawChimneySmoke(
   ctx: CanvasRenderingContext2D,
   front: Building[],
@@ -1140,7 +1049,6 @@ function drawSmokePuff(
     const dy = -phase * 0.55;
     const drift = Math.sin(phase * 0.1 + i) * (1.5 + intensity * 0.3);
     const py = y + dy;
-    if (py < 0) continue;
     const alpha = (1 - phase / 70) * (faded ? 0.4 : 0.7);
     if (alpha < 0.05) continue;
     const size = baseSize + Math.floor(phase / 18);
@@ -1154,7 +1062,6 @@ function drawBridge(ctx: CanvasRenderingContext2D, front: Building[], sky: SkyPa
   if (front.length < 6) return;
   const a = front[3];
   const b = front[4];
-  if (!a || !b) return;
   const gapStart = a.x + a.width - 2;
   const gapEnd = b.x + 2;
   if (gapEnd - gapStart < 6) return;
@@ -1197,7 +1104,6 @@ function drawStoneSteps(ctx: CanvasRenderingContext2D, front: Building[]) {
   for (let i = 1; i < front.length; i += 3) {
     const b1 = front[i - 1];
     const b2 = front[i];
-    if (!b1 || !b2) continue;
     const gx = Math.floor((b1.x + b1.width + b2.x) / 2) - 4;
     // Don't render if buildings already touch / overlap
     if (Math.abs(b1.x + b1.width - b2.x) > 6) continue;
@@ -1286,10 +1192,9 @@ function drawSpottyTheCat(
   front: Building[],
   frame: number
 ) {
-  if (front.length < 3) return;
   const sorted = [...front].sort((a, b) => b.height - a.height);
-  const target = sorted.find((b) => !b.isCathedralAnchor) ?? sorted[1];
-  if (!target) return;
+  const target = sorted.find((b) => !b.isCathedralAnchor);
+  if (front.length < 3 || !target) return;
   const rooftopBaseY = target.topY - 2;
   const leapCycle = 360;
   const leapPhase = frame % leapCycle;
@@ -1544,7 +1449,6 @@ function drawTigger(
   if (front.length < 5) return;
   // Orange tabby on different building from Spotty, sit on RIGHT corner of roof
   const target = front[Math.floor(front.length * 0.7)];
-  if (!target) return;
   const rooftopY = target.topY - 2;
   const cx = target.x + target.width - 6;
   const tailWag = Math.floor(frame / 20) % 2;
@@ -1648,7 +1552,6 @@ function drawSmudgeTheCat(
   // 3rd cat on a third rooftop different from Spotty/Tigger
   const sorted = [...front].sort((a, b) => b.height - a.height);
   const target = sorted[2];
-  if (!target) return;
   const rooftopY = target.topY - 2;
   const cx = target.x + Math.floor(target.width * 0.3);
   const wave = Math.floor(frame / 24) % 2;
@@ -1723,7 +1626,6 @@ function drawBuntingOnBridge(ctx: CanvasRenderingContext2D, front: Building[]) {
   if (front.length < 6) return;
   const a = front[3];
   const b = front[4];
-  if (!a || !b) return;
   const gapStart = a.x + a.width - 2;
   const gapEnd = b.x + 2;
   if (gapEnd - gapStart < 6) return;
@@ -1847,7 +1749,6 @@ function drawLoversOnBridge(
   if (front.length < 6) return;
   const a = front[3];
   const b = front[4];
-  if (!a || !b) return;
   const gapStart = a.x + a.width - 2;
   const gapEnd = b.x + 2;
   if (gapEnd - gapStart < 6) return;
@@ -2261,7 +2162,6 @@ function drawCRTOverlay(ctx: CanvasRenderingContext2D) {
   const cornerR = 14;
   for (let y = 0; y < cornerR; y++) {
     const x = cornerR - Math.floor(Math.sqrt(cornerR * cornerR - (cornerR - y) * (cornerR - y)));
-    if (x <= 0) continue;
     ctx.fillRect(0, y, x, 1);
     ctx.fillRect(PIXEL_W - x, y, x, 1);
     ctx.fillRect(0, PIXEL_H - 1 - y, x, 1);
@@ -2382,13 +2282,12 @@ function drawSailAnims(ctx: CanvasRenderingContext2D) {
 }
 
 function drawTicker(ctx: CanvasRenderingContext2D, events: DockerEvent[]) {
-  if (!events || events.length === 0) return;
+  if (events.length === 0) return;
   // Build a single scrolling line across bottom of canvas.
   const items = events
     .slice(0, 12)
     .map((e) => `${e.action} ${e.name || e.image || e.id.slice(0, 10)}`)
     .join("  •  ");
-  if (!items) return;
   ctx.font = "5px monospace";
   ctx.textBaseline = "top";
   const fullText = `  •  ${items}  •  `;

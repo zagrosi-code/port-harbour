@@ -18,8 +18,6 @@ import {
   drawScene,
   drawScenicTooltip,
   drawTooltip,
-  ensureBgCache,
-  ensureBuildingsCache,
   queueSailAnim,
   recordPortTraffic,
   hitAt,
@@ -29,6 +27,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 import { type ShipHit } from "./harbor/boats";
 import { type Building, buildSkyline } from "./harbor/skyline";
+import { createStillLayers } from "./harbor/layers";
 import { getSmoothSky, getTimeOfDay, PIXEL_H, PIXEL_W, ZONE } from "./harbor/palette";
 
 interface Props {
@@ -60,10 +59,7 @@ export function Harbor({
   const frameRef = useRef(0);
   const rafRef = useRef<number | null>(null);
   const bubblesRef = useRef<ActiveBubble[]>([]);
-  const bgCacheRef = useRef<HTMLCanvasElement | null>(null);
-  const bgKeyRef = useRef<string>("");
-  const buildingsCacheRef = useRef<HTMLCanvasElement | null>(null);
-  const buildingsKeyRef = useRef<string>("");
+  const [paintStillLayers] = useState(createStillLayers);
   const boatSpotlight = useRef(false);
   const crtMode = useRef(false);
 
@@ -120,12 +116,6 @@ export function Harbor({
     () => buildSkyline(listenConns, sceneSettings.theme),
     [listenConns, sceneSettings.theme]
   );
-
-  // Only the geometry and facade influence the building layer. Reuse it while
-  // fresh socket objects arrive for otherwise identical buildings.
-  const facadeKey = useMemo(() => JSON.stringify(buildings.map((b) =>
-    [b.x, b.width, b.height, b.process, b.isCathedralAnchor]
-  )), [buildings]);
 
   const previousProcesses = useRef<Set<string> | null>(null);
   useEffect(() => {
@@ -226,17 +216,6 @@ export function Harbor({
       bubblesRef.current = bubblesRef.current.filter((b) => b.expires > now);
       const tod = getTimeOfDay();
       const sky = getSmoothSky();
-      // The sky interpolates each minute before a day/night transition.
-      const bgKey = `${tod}|${sky.skyHigh}|${sceneSettings.theme}`;
-      if (bgKey !== bgKeyRef.current) {
-        ensureBgCache(bgCacheRef, sky, sceneSettings.theme);
-        bgKeyRef.current = bgKey;
-      }
-      const bldKey = `${bgKey}|${facadeKey}`;
-      if (bldKey !== buildingsKeyRef.current) {
-        ensureBuildingsCache(buildingsCacheRef, buildings, sky, sceneSettings.theme);
-        buildingsKeyRef.current = bldKey;
-      }
       hitsRef.current = drawScene(ctx, canvas, {
         buildings,
         listenConns,
@@ -259,8 +238,7 @@ export function Harbor({
         crtMode: crtMode.current,
         musicOn,
         jukeboxSeen,
-        bgCache: bgCacheRef.current,
-        buildingsCache: buildingsCacheRef.current
+        ...paintStillLayers(buildings, sky, tod, sceneSettings.theme)
       });
       // Update hover hit + draw tooltip on top.
       const h = hoverRef.current;
@@ -288,7 +266,6 @@ export function Harbor({
     };
   }, [
     buildings,
-    facadeKey,
     listenConns,
     clients,
     total,

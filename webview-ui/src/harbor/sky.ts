@@ -13,7 +13,20 @@ import {
   ZONE
 } from "./palette";
 
-export function drawDistantSkyline(ctx: CanvasRenderingContext2D, theme: ThemeKind) {
+/** The view behind the town. It moves only with the hour, so it is painted once. */
+export function drawBackdrop(ctx: CanvasRenderingContext2D, sky: SkyPalette, theme: ThemeKind) {
+  const grad = ctx.createLinearGradient(0, 0, 0, ZONE.skyHeight);
+  grad.addColorStop(0, sky.skyHigh);
+  grad.addColorStop(1, sky.skyLow);
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, PIXEL_W, ZONE.skyHeight);
+  drawSun(ctx, sky);
+  drawHills(ctx, sky);
+  drawAtmosphericFog(ctx, sky);
+  drawDistantSkyline(ctx, theme);
+}
+
+function drawDistantSkyline(ctx: CanvasRenderingContext2D, theme: ThemeKind) {
   // Four layers. stripH = gap-to-layer-above so each layer's flat baseline
   // bridges to the next, no sky-bleed, no giant flat plate.
   drawSkylineLayer(ctx, theme, {
@@ -150,29 +163,7 @@ export function drawStarsOverlay(ctx: CanvasRenderingContext2D, frame: number, s
   }
 }
 
-export function drawSky(ctx: CanvasRenderingContext2D, frame: number, sky: SkyPalette, _tod: TimeOfDay) {
-  const grad = ctx.createLinearGradient(0, 0, 0, ZONE.skyHeight);
-  grad.addColorStop(0, sky.skyHigh);
-  grad.addColorStop(1, sky.skyLow);
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, PIXEL_W, ZONE.skyHeight);
-
-  if (sky.starsAlpha > 0.02) {
-    for (let i = 0; i < 80; i++) {
-      const x = (i * 47) % PIXEL_W;
-      const y = (i * 17) % (ZONE.skyHeight - 30);
-      const tw = ((frame + i * 9) % 90) / 90;
-      const a = sky.starsAlpha * (tw > 0.5 ? 1 : 0.4);
-      ctx.fillStyle = `rgba(255,255,230,${a.toFixed(2)})`;
-      ctx.fillRect(x, y, 1, 1);
-    }
-  }
-
-  // Draw sun in sky
-  drawSun(ctx, sky);
-}
-
-export function drawSun(ctx: CanvasRenderingContext2D, sky: SkyPalette) {
+function drawSun(ctx: CanvasRenderingContext2D, sky: SkyPalette) {
   const cx = sky.sunX;
   const cy = sky.sunY;
   // Only render glow if visible above horizon
@@ -293,7 +284,7 @@ function fillEllipse(
   }
 }
 
-export function drawHills(ctx: CanvasRenderingContext2D, sky: SkyPalette) {
+function drawHills(ctx: CanvasRenderingContext2D, sky: SkyPalette) {
   ctx.fillStyle = sky.hillFar;
   drawHillBand(ctx, 96, 18, 0.012, 0);
   ctx.fillStyle = sky.hillMid;
@@ -322,9 +313,25 @@ function drawHillBand(
   ctx.fill();
 }
 
-// ============================================================================
-// R5 ADDITIONS: weather, creatures, easter eggs, heat map
-// ============================================================================
+function drawAtmosphericFog(ctx: CanvasRenderingContext2D, sky: SkyPalette) {
+  // Wispy fog: many short translucent horizontal streaks at varied y/length.
+  const bandTop = 118;
+  const bandH = 26;
+  const fogColor = mixColor(sky.skyLow, "#ffffff", 0.55);
+  const [fr, fg, fb] = parseColor(fogColor);
+  for (let i = 0; i < 90; i++) {
+    const y = bandTop + ((i * 17) % bandH);
+    const distFromCenter = Math.abs((y - (bandTop + bandH / 2)) / (bandH / 2));
+    const baseAlpha = (1 - distFromCenter) * 0.32;
+    const x = (i * 53 + (i % 3) * 7) % (PIXEL_W + 60) - 30;
+    const w = 14 + ((i * 11) % 60);
+    const alpha = baseAlpha * (0.4 + ((i * 7) % 100) / 150);
+    if (alpha < 0.03) continue;
+    ctx.fillStyle = `rgba(${fr},${fg},${fb},${alpha.toFixed(2)})`;
+    ctx.fillRect(x, y, w, 1);
+  }
+}
+
 export function drawWeather(
   ctx: CanvasRenderingContext2D,
   frame: number,
