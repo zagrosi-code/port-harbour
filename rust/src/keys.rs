@@ -204,7 +204,8 @@ mod tests {
     #[test]
     fn an_engine_that_publishes_nothing_is_left_alone() {
         let _turn = turn();
-        let mut engine = Server::start("com.docker.backend", 0, &[SERVE, BUSY]);
+        // Only the last argument makes this one an engine's.
+        let mut engine = Server::start("gvproxy", 0, &[SERVE, BUSY, "run/podman.sock"]);
         let pid = engine.pid();
         let mut app = App::new();
         app.listening_only = false;

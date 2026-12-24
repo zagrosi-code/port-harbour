@@ -160,13 +160,14 @@ mod successors {
         for (name, key, value) in [
             ("memcached", "framework", json!("Memcached")),
             ("ssh", "forward", json!({"kind": "ssh"})),
-            ("conmon", "container_engine", json!("podman")),
+            ("gvproxy", "container_engine", json!("podman")),
         ] {
             let program = Program::named(name);
             let mut script = Command::new("sh");
             script
-                .args(["-c", r#"read go; exec "$0" "$1""#])
-                .args([program.path.as_os_str(), SERVE.as_ref()]);
+                .args(["-c", r#"read go; exec "$0" "$@""#])
+                .arg(&program.path)
+                .args([SERVE, "run/podman.sock"]);
             let mut server = Server::launch(program, script, 0);
             stream.frame();
 
