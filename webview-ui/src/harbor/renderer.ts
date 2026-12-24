@@ -1,6 +1,6 @@
 import type { Conn, DockerContainer, DockerEvent, DockerImage, ThemeKind, WeatherKind } from "../types";
 import { drawBat, drawCrabs, drawDolly, drawOwl, drawSmudge, drawSpotty, drawTigger } from "./animals";
-import { drawBoats, type ShipHit } from "./boats";
+import { drawBoats } from "./boats";
 import { drawBridge, drawBunting, drawLovers } from "./bridge";
 import { addBuildingHits } from "./buildings";
 import { drawConstructionCranes } from "./cranes";
@@ -27,6 +27,7 @@ import { drawClouds, drawNightSky, drawStarsOverlay, drawWeather } from "./sky";
 import type { Building } from "./skyline";
 import { drawBackChimneySmoke, drawChimneySmoke } from "./smoke";
 import { drawHeatMap, drawNetworkGraph, drawSparklines } from "./traffic";
+import type { ShipHit } from "./vessel";
 import { drawImagesOnHorizon, drawMoonShimmer, drawRainPuddles, drawSeaLife, drawWaterAndReflection } from "./water";
 
 interface SceneState {

@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { audio } from "./audio";
-import type { ShipHit } from "./harbor/boats";
 import { markNewBuildings } from "./harbor/cranes";
 import { useCrtMode } from "./harbor/crtMode";
 import { discover } from "./harbor/discoveries";
@@ -15,6 +14,7 @@ import { useRenderLoop } from "./harbor/renderLoop";
 import { type Building, buildSkyline } from "./harbor/skyline";
 import { drawScenicTooltip, drawTooltip } from "./harbor/tooltips";
 import { recordPortTraffic } from "./harbor/traffic";
+import type { ShipHit } from "./harbor/vessel";
 import { useView } from "./harbor/view";
 import { ZoomControls } from "./harbor/ZoomControls";
 import {

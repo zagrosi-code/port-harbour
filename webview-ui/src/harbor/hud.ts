@@ -1,6 +1,6 @@
-import type { ShipHit } from "./boats";
 import { PIXEL_W } from "./palette";
 import type { Building } from "./skyline";
+import type { ShipHit } from "./vessel";
 
 export function drawMiniMap(
   ctx: CanvasRenderingContext2D,

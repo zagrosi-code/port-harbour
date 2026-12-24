@@ -1,5 +1,5 @@
-import type { ShipHit } from "./boats";
 import { PIXEL_H, PIXEL_W } from "./palette";
+import type { ShipHit } from "./vessel";
 
 // Effects over the whole picture.
 

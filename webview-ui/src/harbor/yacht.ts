@@ -1,6 +1,6 @@
-import { type Conn, connKey } from "../types";
-import type { ShipHit } from "./boats";
-import { drawPixelText, PALETTE, pixelTextWidth, type TimeOfDay } from "./palette";
+import type { Conn } from "../types";
+import { drawPixelText, PALETTE, pixelTextWidth } from "./palette";
+import type { DrawVessel } from "./vessel";
 
 type ForwardListener = Conn & { forward: NonNullable<Conn["forward"]> };
 
@@ -63,12 +63,7 @@ function drawParty(pixel: Pixel, frame: number, night: boolean) {
   }
 }
 
-export function drawClubYacht(
-  ctx: CanvasRenderingContext2D, cx: number, cy: number, conn: ForwardListener,
-  selectedKey: string | null, frame: number, facingRight: boolean, timeOfDay: TimeOfDay
-): ShipHit {
-  const width = 54;
-  const left = cx - width / 2;
+export const drawClubYacht: DrawVessel = (ctx, { conn, cx, x: left, y: cy, width, tick: frame, facingRight, selected, hit }, timeOfDay) => {
   const pixel: Pixel = (x, y, w, h, color) => {
     ctx.fillStyle = color;
     ctx.fillRect(left + (facingRight ? x : width - x - w), cy + y, w, h);
@@ -94,7 +89,7 @@ export function drawClubYacht(
     pixel(1, 2, 2, 1, PALETTE.ropeColor);
   }
 
-  const trim = hullTrim[conn.forward.kind];
+  const trim = hullTrim[conn.forward?.kind ?? "marked"];
   const ivory = "#fff0ce";
   const shade = "#d6cfb4";
   // A long low hull with a clipped transom, teak deck and rising bow.
@@ -125,9 +120,7 @@ export function drawClubYacht(
 
   if (active) drawParty(pixel, frame + conn.port % 24, night);
 
-  const key = connKey(conn);
-  const hit = { key, x: left - 1, y: cy - 18, w: width + 2, h: 30, conn };
-  if (key === selectedKey) {
+  if (selected) {
     ctx.strokeStyle = "#ffe9a8";
     ctx.lineWidth = 1;
     ctx.strokeRect(hit.x, hit.y, hit.w, 25);
@@ -135,5 +128,4 @@ export function drawClubYacht(
   const port = String(conn.port);
   const labelX = cx - Math.floor(pixelTextWidth(port) / 2);
   drawPixelText(ctx, port, labelX, cy + 7, night ? "#f4ebcf" : "#241a10");
-  return hit;
-}
+};

@@ -1,4 +1,4 @@
-import type { ShipHit } from "./boats";
+import type { ShipHit } from "./vessel";
 
 /** Something in the scenery that answers when it is pointed at. */
 export interface ScenicHit {

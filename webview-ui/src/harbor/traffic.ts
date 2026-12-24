@@ -1,6 +1,6 @@
 import { type Conn, connKey } from "../types";
-import type { ShipHit } from "./boats";
 import type { Building } from "./skyline";
+import type { ShipHit } from "./vessel";
 
 const HISTORY_LEN = 30;
 
