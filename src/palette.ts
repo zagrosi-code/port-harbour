@@ -66,20 +66,21 @@ async function pickListener(rows: SocketRow[], { placeHolder, none }: { placeHol
 
 /** A list can stay open for long, so the newest scan decides whether the row still offers the action. */
 async function act(harbour: Harbour, listed: SocketRow, action: RowAction) {
-  const request = resolveAction(harbour.scanner.newest, rowRef(listed), action);
+  const request = resolveAction(harbour.scanner.known, rowRef(listed), action);
   if (request) await runRowAction(request.row, request.action, harbour.stopper);
   else vscode.window.showInformationMessage(`Port ${listed.port} changed while the list was open. Try again.`);
 }
 
-/** A process that listens on localhost over both IPv4 and IPv6 is one entry, with the busier activity. */
+/** A process that listens on localhost over both IPv4 and IPv6 is one entry: the busier one, with either's mark. */
 function mergeTwins(rows: SocketRow[]) {
   // An unknown count may hide clients, so it outranks an idle one.
-  const busier = (a: SocketRow, b: SocketRow) => (a.clients ?? 0.5) > (b.clients ?? 0.5);
+  const activity = (row: SocketRow) => row.clients ?? 0.5;
   const entries = new Map<string, SocketRow>();
   for (const row of rows) {
     const key = `${row.pid} ${plainAddress(row)}`;
     const twin = entries.get(key);
-    if (!twin || busier(row, twin)) entries.set(key, row);
+    const busier = twin && activity(twin) >= activity(row) ? twin : row;
+    entries.set(key, { ...busier, forward: row.forward ?? twin?.forward });
   }
   return [...entries.values()];
 }
@@ -87,7 +88,7 @@ function mergeTwins(rows: SocketRow[]) {
 function describe(row: SocketRow) {
   const address = plainAddress(row);
   return [
-    address.startsWith("localhost") ? "" : address,
+    address.startsWith("localhost:") ? "" : address,
     row.project || (row.project_root && folderName(row.project_root)),
     row.framework,
     forwardLabel(row),
@@ -97,7 +98,7 @@ function describe(row: SocketRow) {
 }
 
 function plainAddress(row: SocketRow) {
-  return rowAddress(row).replace("127.0.0.1", "localhost");
+  return rowAddress(row).replace("127.0.0.1:", "localhost:");
 }
 
 function owner(row: SocketRow) {

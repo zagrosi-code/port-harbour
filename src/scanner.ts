@@ -4,7 +4,7 @@ import * as path from "node:path";
 import { createInterface } from "node:readline";
 import { promisify } from "node:util";
 import * as vscode from "vscode";
-import { observe, setForwardMark, validSnapshot, type Snapshot } from "./listeners";
+import { observe, parseSnapshot, setForwardMark, type Snapshot } from "./listeners";
 
 export type ScannerMessage =
   | { type: "snapshot"; data: Snapshot }
@@ -18,8 +18,8 @@ const BINARY_MISSING =
 /** Streams from the scanner binary and keeps the latest message for a view that mounts late. */
 export class Scanner {
   latest: ScannerMessage | undefined;
-  /** The newest frame of all, streamed or not. It outlives a stream, and so do the marks on it. */
-  newest: Snapshot | undefined;
+  /** The newest frame, streamed or not. It outlives a stream, and the next frame takes over its marks. */
+  known: Snapshot | undefined;
   private child: ChildProcess | undefined;
 
   /** `onChange` also runs without a message, when a stop or restart leaves nothing known. */
@@ -32,17 +32,18 @@ export class Scanner {
     return this.child !== undefined;
   }
 
-  /** The latest frame of a running stream. An error, an exit or a stop leaves none. */
-  get snapshot(): Snapshot | undefined {
+  /** The newest frame of a running stream. An error, an exit or a stop leaves none. */
+  get live(): Snapshot | undefined {
     return this.latest?.type === "snapshot" ? this.latest.data : undefined;
   }
 
-  /** What listens now: the streamed frame, or one scan while nothing streams. */
+  /** What listens now: the streamed frame, or one scan while nothing streams. No view shows that scan. */
   async current(): Promise<Snapshot> {
-    return this.snapshot ?? this.scanOnce();
+    const scanned = this.live ?? (await this.scanOnce());
+    // A stream that answered during the scan is newer.
+    return this.live ?? this.remember(scanned);
   }
 
-  /** Leaves nothing running, and no view shows the result. */
   private async scanOnce(): Promise<Snapshot> {
     const binPath = resolveBinary(this.context);
     if (!binPath) throw new Error(BINARY_MISSING);
@@ -52,10 +53,14 @@ export class Scanner {
       // A scan ended by the time limit looks like any other failed command.
       throw err.killed ? new Error(`the scanner did not answer within ${SCAN_SECONDS} seconds`) : err;
     });
-    const snapshot: unknown = JSON.parse(stdout);
-    if (!validSnapshot(snapshot)) throw new Error("the scanner did not send a snapshot");
-    observe(snapshot, this.newest);
-    this.newest = snapshot;
+    const snapshot = parseSnapshot(stdout);
+    if (!snapshot) throw new Error("the scanner did not send a snapshot");
+    return snapshot;
+  }
+
+  private remember(snapshot: Snapshot): Snapshot {
+    observe(snapshot, this.known);
+    this.known = snapshot;
     return snapshot;
   }
 
@@ -85,10 +90,8 @@ export class Scanner {
     lines.on("line", (line: string) => {
       if (this.child !== scanner || !line.trim()) return;
       try {
-        const snapshot = JSON.parse(line);
-        if (!validSnapshot(snapshot)) return;
-        observe(snapshot, this.snapshot);
-        this.publish({ type: "snapshot", data: snapshot });
+        const snapshot = parseSnapshot(line);
+        if (snapshot) this.publish({ type: "snapshot", data: this.remember(snapshot) });
       } catch {
         console.error("[harbour] invalid scanner JSON");
       }
@@ -129,7 +132,6 @@ export class Scanner {
 
   private publish(message: ScannerMessage) {
     this.latest = message;
-    if (message.type === "snapshot") this.newest = message.data;
     this.onChange(message);
   }
 }

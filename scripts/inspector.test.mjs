@@ -4,7 +4,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { compileFunction } from "node:vm";
 import { buildSync } from "esbuild";
-import { listener } from "./extension-host.mjs";
+import { listener, listenerAt } from "./extension-host.mjs";
 
 // The inspector's own components and React, bundled without a browser.
 const { outputFiles } = buildSync({
@@ -44,11 +44,11 @@ const inProject = listener({ project: "shop", project_root: "/srv/shop" });
 const select = (conn, conns = [conn]) => SelectedSocket({ conn, conns, onClear() {} });
 
 test("a selected socket offers what can work and leaves the rest out", () => {
-  const forward = listener({ port: 9000, local: "127.0.0.1:9000", forward: { kind: "ssh", target_port: 80 } });
+  const forward = listenerAt(9000, { forward: { kind: "ssh", target_port: 80 } });
   for (const [conn, conns, expected] of [
     [inProject, [inProject], ["Open in browser", "Copy address", "Open project folder", "Open terminal", "Mark as forward", "Stop process", "Clear"]],
     [listener(), [listener()], ["Open in browser", "Copy address", "Mark as forward", "Stop process", "Clear"]],
-    [listener({ service: "Redis" }), [], ["Copy address", "Mark as forward", "Stop process", "Clear"]],
+    [listenerAt(6379), [], ["Copy address", "Mark as forward", "Stop process", "Clear"]],
     [listener({ pid: null }), [], ["Open in browser", "Copy address", "Mark as forward", "Clear"]],
     [forward, [forward], ["Open in browser", "Copy address", "Clear"]],
     [listener(), [listener(), forward], ["Open in browser", "Copy address", "Mark as forward", "Clear"]],

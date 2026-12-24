@@ -26,6 +26,17 @@ export interface Snapshot {
   conns: SocketRow[];
 }
 
+/** What the scanner printed, or nothing if it is not a snapshot. */
+export function parseSnapshot(text: string): Snapshot | undefined {
+  const snapshot: unknown = JSON.parse(text);
+  if (!validSnapshot(snapshot)) return undefined;
+  for (const row of snapshot.conns) {
+    // Windows reports long-path names, which terminals and windows do not accept.
+    row.project_root &&= row.project_root.replace(/^\\\\\?\\(UNC\\)?/, (_, share) => (share ? "\\\\" : ""));
+  }
+  return snapshot;
+}
+
 function validPort(port: number) {
   return Number.isInteger(port) && port >= 0 && port <= 65535;
 }

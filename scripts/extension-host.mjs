@@ -22,6 +22,9 @@ export function listener(extra = {}) {
   };
 }
 
+/** A listener on 127.0.0.1 at another port. */
+export const listenerAt = (port, extra) => listener({ port, local: `127.0.0.1:${port}`, ...extra });
+
 export const frame = (...conns) => ({ ts: 42, scan_ms: 1, listening_only: true, conns });
 
 export function makeView() {

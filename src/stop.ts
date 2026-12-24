@@ -1,5 +1,5 @@
 import * as vscode from "vscode";
-import type { Snapshot, SocketRow } from "./listeners";
+import { findRow, isListener, rowRef, type Snapshot, type SocketRow } from "./listeners";
 import { ownsForward } from "./rows";
 import type { Scanner } from "./scanner";
 
@@ -12,7 +12,7 @@ export class ProcessStopper {
 
   /** Call for every new frame, and when the scanner fails or stops. */
   recheck() {
-    if (this.pending && !stillOwns(this.scanner.snapshot, this.pending.owner)) this.pending = undefined;
+    if (this.pending && !stillOwns(this.scanner.live, this.pending.owner)) this.pending = undefined;
   }
 
   async stop(owner: SocketRow) {
@@ -44,8 +44,9 @@ export class ProcessStopper {
 }
 
 function stillOwns(snapshot: Snapshot | undefined, owner: SocketRow) {
-  const rows = snapshot?.conns ?? [];
-  if (!owner.pid || ownsForward(owner.pid, rows)) return false;
-  const current = rows.find((row) => row.pid === owner.pid);
-  return current?.process === owner.process && current.user === owner.user;
+  if (!snapshot || !owner.pid || ownsForward(owner.pid, snapshot.conns)) return false;
+  // A port can pass to another process while the first one lives on. A connection may simply end.
+  if (isListener(owner)) return findRow(snapshot, rowRef(owner)) !== undefined;
+  return snapshot.conns.some(({ pid, process, user }) =>
+    pid === owner.pid && process === owner.process && user === owner.user);
 }

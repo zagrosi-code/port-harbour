@@ -39,9 +39,7 @@ export async function runRowAction(row: SocketRow, action: RowAction, stopper: P
   }
 }
 
-function projectFolder(row: SocketRow) {
-  // Windows reports long-path names, which terminals and windows do not accept.
-  const folder = (row.project_root ?? "").replace(/^\\\\\?\\(UNC\\)?/, (_, share) => (share ? "\\\\" : ""));
-  if (!fs.existsSync(folder)) throw new Error(`${folder} no longer exists`);
-  return folder;
+function projectFolder({ project_root = "" }: SocketRow) {
+  if (!fs.existsSync(project_root)) throw new Error(`${project_root} no longer exists`);
+  return project_root;
 }

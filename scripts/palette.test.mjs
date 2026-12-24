@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { flush, frame, listener, makeView, openHost } from "./extension-host.mjs";
+import { flush, frame, listener, listenerAt, makeView, openHost } from "./extension-host.mjs";
 
 const shop = listener({ project: "storefront", project_root: "/srv/shop", framework: "Next.js", clients: 2 });
 const idle = listener({ port: 8000, local: "*:8000", pid: 456, process: "python3" });
-const forward = listener({ port: 9000, local: "127.0.0.1:9000", pid: 789, process: "ssh", forward: { kind: "ssh", target_port: 8080 } });
+const forward = listenerAt(9000, { pid: 789, process: "ssh", forward: { kind: "ssh", target_port: 8080 } });
 
 /** Picks by the start of a label, in turn. Anything else closes the list. */
 const choose = (...labels) => (items) => {
@@ -60,11 +60,22 @@ test("one server on IPv4 and IPv6 is one entry with the busier activity", async 
   const unknown = live([listener({ local: "*:3000" }), listener({ local: "*:3000", ipv6: true, clients: undefined })]);
   await unknown.command("harbour.findPort");
   assert.deepEqual(shown(unknown.picks[0]), [["3000", "node (123) · Clients unknown"]], "a partial count must not look idle");
+
+  for (const marked of both) {
+    const host = openHost();
+    const view = makeView();
+    host.sidebar.provider.resolveWebviewView(view);
+    host.publish(...both);
+    view.webview.send({ ...marked, type: "markForward", marked: true });
+    await host.command("harbour.findPort");
+    assert.deepEqual(shown(host.picks[0]), [["3000", "Marked forward · node (123) · Connected · 4"]], "the mark explains why there is no stop");
+  }
 });
 
 test("listeners that share a port stay apart when their process or address differs", async () => {
   const host = live([
     listener(), listener({ local: "[::1]:3000", ipv6: true }), listener({ pid: 124 }), listener({ local: "192.0.2.4:3000" }),
+    listener({ local: "127.0.0.10:3000" }),
     listener({ port: 4000, local: "*:4000", project: undefined, project_root: "/srv/tools" })
   ]);
   await host.command("harbour.findPort");
@@ -72,6 +83,7 @@ test("listeners that share a port stay apart when their process or address diffe
     ["3000", "node (123) · Idle"],
     ["3000", "node (124) · Idle"],
     ["3000", "192.0.2.4:3000 · node (123) · Idle"],
+    ["3000", "127.0.0.10:3000 · node (123) · Idle"],
     ["4000", "tools · node (123) · Idle"]
   ]);
 });
@@ -91,6 +103,10 @@ test("a picked port offers the inspector's actions, and runs the chosen one", as
   const protectedPort = live([forward], { pick: choose("9000") });
   await protectedPort.command("harbour.findPort");
   assert.deepEqual(shown(protectedPort.picks[1]).map(([label]) => label), ["Open in browser", "Copy address"]);
+
+  const windows = live([{ ...shop, project_root: "\\\\?\\C:\\work\\shop" }], { pick: choose("3000") });
+  await windows.command("harbour.findPort");
+  assert.deepEqual(shown(windows.picks[1]).slice(2, 4), [["Open project folder", "C:\\work\\shop"], ["Open terminal", "C:\\work\\shop"]]);
 });
 
 test("closed, Find Port scans once and leaves nothing running", async () => {
@@ -119,10 +135,23 @@ test("a scan never reaches the views, and a stream that has not answered yet doe
   assert.deepEqual(view.messages, []);
 });
 
+test("a stream that answers during a scan is newer than the scan", async () => {
+  const late = Promise.withResolvers();
+  const host = openHost({ scan: () => late.promise, pick: choose("3000", "Copy address") });
+  host.sidebar.provider.resolveWebviewView(makeView());
+  const search = host.command("harbour.findPort");
+  host.publish({ ...shop, pid: 124, clients: 0 });
+  await flush();
+  late.resolve(frame(shop));
+  await search;
+  assert.deepEqual(shown(host.picks[0]), [["3000", "storefront · Next.js · node (124) · Idle"]]);
+  assert.deepEqual(host.copied, ["127.0.0.1:3000"]);
+});
+
 test("Stop Process leaves out what cannot be stopped and asks as the inspector does", async () => {
   const rows = [
     shop, forward,
-    listener({ port: 9001, local: "127.0.0.1:9001", pid: 789, process: "ssh" }),
+    listenerAt(9001, { pid: 789, process: "ssh" }),
     listener({ port: 22, local: "*:22", pid: null, process: "?" }),
     listener({ port: 5353, local: "*:5353", proto: "UDP", clients: undefined })
   ];
@@ -143,6 +172,7 @@ test("closed, a stop scans again after the yes and signals only the owner it ask
     [frame({ ...shop, process: "bash" }), [], ["info", TOO_LATE]],
     [frame({ ...shop, user: "root" }), [], ["info", TOO_LATE]],
     [frame(shop, { ...forward, pid: 123 }), [], ["info", TOO_LATE]],
+    [frame({ ...shop, pid: 124 }, listenerAt(5000)), [], ["info", TOO_LATE]],
     [frame(), [], ["info", TOO_LATE]],
     ["not json", [], undefined],
     [frame({ ...shop, port: "3000" }), [], undefined],
@@ -174,17 +204,25 @@ test("closed, a declined stop neither scans again nor signals", async () => {
   }
 });
 
-test("a mark made while the harbour was open still protects its process after closing", async () => {
+test("a mark protects its process until the listener goes, whether the harbour is open or closed", async () => {
   const host = openHost({ scan: () => frame(shop, idle) });
+  const offered = async () => {
+    await host.command("harbour.stopProcess");
+    return shown(host.picks.at(-1)).map(([label]) => label);
+  };
   const view = makeView();
   host.sidebar.provider.resolveWebviewView(view);
   host.publish(shop, idle);
   view.webview.send({ ...shop, type: "markForward", marked: true });
   host.command("harbour.close");
-  await host.command("harbour.stopProcess");
-  assert.deepEqual(shown(host.picks[0]).map(([label]) => label), ["8000"]);
-  await host.command("harbour.stopProcess");
-  assert.deepEqual(shown(host.picks[1]).map(([label]) => label), ["8000"], "the mark must survive more than one scan");
+  assert.deepEqual(await offered(), ["8000"]);
+  assert.deepEqual(await offered(), ["8000"], "the mark must survive more than one scan");
+  host.command("harbour.show");
+  host.publish(shop, idle);
+  assert.deepEqual(await offered(), ["8000"]);
+  host.publish(idle);
+  host.publish(shop, idle);
+  assert.deepEqual(await offered(), ["3000", "8000"]);
 });
 
 test("a list that went stale acts on nothing", async () => {

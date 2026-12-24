@@ -75,6 +75,12 @@ export class Views implements vscode.WebviewViewProvider {
     for (const view of this.mounted) this.post(view, message);
   }
 
+  /** Gives a view the keyboard, unless it is gone. */
+  focus(view: HarbourView) {
+    if (view === this.panel) this.panel.reveal();
+    if (view === this.sidebar) this.sidebar.show();
+  }
+
   closePanel() {
     this.panel?.dispose();
   }

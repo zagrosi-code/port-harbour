@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { flush, listener, makeView, openHost } from "./extension-host.mjs";
+import { flush, listener, listenerAt, makeView, openHost } from "./extension-host.mjs";
 
 const inProject = listener({ project: "shop", project_root: "/srv/shop" });
 const ACTIONS = ["open", "copy", "folder", "terminal", "stop"];
@@ -48,16 +48,18 @@ test("a remote window opens the address VS Code forwarded, exactly as it came ba
 });
 
 test("opened and copied addresses can be reached on the machine that listens", async () => {
-  for (const [extra, scheme, address] of [
-    [{ local: "*:3000" }, "http", "localhost:3000"],
-    [{ local: "*:3000", ipv6: true }, "http", "localhost:3000"],
-    [{ local: "[::1]:3000", ipv6: true }, "http", "localhost:3000"],
-    [{ local: "[::ffff:127.0.0.1]:3000", ipv6: true }, "http", "127.0.0.1:3000"],
-    [{ local: "192.0.2.4:3000" }, "http", "192.0.2.4:3000"],
-    [{ local: "[2001:db8::4]:3000", ipv6: true }, "http", "[2001:db8::4]:3000"],
-    [{ local: "127.0.0.1:8443", port: 8443, service: "HTTPS-alt" }, "https", "127.0.0.1:8443"]
+  for (const [row, scheme, address] of [
+    [listener({ local: "*:3000" }), "http", "localhost:3000"],
+    [listener({ local: "*:3000", ipv6: true }), "http", "localhost:3000"],
+    [listener({ local: "[::1]:3000", ipv6: true }), "http", "localhost:3000"],
+    [listener({ local: "[::ffff:0.0.0.0]:3000", ipv6: true }), "http", "localhost:3000"],
+    [listener({ local: "[::ffff:127.0.0.1]:3000", ipv6: true }), "http", "127.0.0.1:3000"],
+    [listener({ local: "192.0.2.4:3000" }), "http", "192.0.2.4:3000"],
+    [listener({ local: "[2001:db8::4]:3000", ipv6: true }), "http", "[2001:db8::4]:3000"],
+    [listenerAt(8443), "https", "127.0.0.1:8443"],
+    [listenerAt(9443, { forward: { kind: "kubectl", target_port: 443 } }), "https", "127.0.0.1:9443"],
+    [listenerAt(8443, { forward: { kind: "ssh", target_port: 80 } }), "http", "127.0.0.1:8443"]
   ]) {
-    const row = listener(extra);
     const host = open([row]);
     await host.act("open", row);
     await host.act("copy", row);
@@ -101,9 +103,11 @@ test("the host refuses what a row cannot do, even when asked by name", async () 
   const root = { project_root: "/srv/shop" };
   const socks = listener({ port: 1080, local: "127.0.0.1:1080", forward: { kind: "socks" } });
   for (const [actions, row, ...others] of [
-    [["open"], listener({ service: "Postgres" })],
+    [["open"], listenerAt(5432)],
+    [["open"], listenerAt(50000)],
+    [["open"], listenerAt(15432, { forward: { kind: "ssh", target_port: 5432 } })],
     [["open"], listener({ framework: "Redis" })],
-    [["open"], listener({ framework: "RabbitMQ", service: "RabbitMQ" })],
+    [["open"], listenerAt(5672, { framework: "RabbitMQ" })],
     [["open"], listener({ local: "[fe80::1]:3000", ipv6: true })],
     [["open", "stop"], socks],
     [["folder", "terminal"], listener()],
@@ -119,12 +123,15 @@ test("the host refuses what a row cannot do, even when asked by name", async () 
   }
 });
 
-test("a detected web server opens on any port, and so does a broker's own web page", async () => {
-  for (const extra of [{ framework: "Vite", service: "Postgres" }, { framework: "RabbitMQ", service: "RMQ-mgmt" }]) {
-    const row = listener(extra);
+test("a detected web server opens on any port, and so do a broker's own page and a forwarded one", async () => {
+  for (const row of [
+    listenerAt(5432, { framework: "Vite" }),
+    listenerAt(15672, { framework: "RabbitMQ" }),
+    listenerAt(5432, { forward: { kind: "ssh", target_port: 80 } })
+  ]) {
     const host = open([row]);
     await host.act("open", row);
-    assert.equal(host.executed.length, 1, JSON.stringify(extra));
+    assert.equal(host.executed.length, 1, JSON.stringify(row));
   }
 });
 
@@ -165,13 +172,14 @@ test("a stop asks once, in the words used until now, and signals only after a ye
   assert.deepEqual(host.notices, [["info", "SIGTERM sent to PID 123"]]);
 });
 
-test("a yes no longer counts once the process gained a forward or another owner, however briefly", async () => {
-  const forward = listener({ port: 9000, local: "127.0.0.1:9000", forward: { kind: "ssh" } });
+test("a yes no longer counts once the port has another owner or its process a forward, however briefly", async () => {
+  const forward = listenerAt(9000, { forward: { kind: "ssh" } });
   for (const [change, meanwhile] of Object.entries({
     user: (host) => host.publish({ ...inProject, user: "root" }),
     process: (host) => host.publish({ ...inProject, process: "bash" }),
     "detected forward": (host) => host.publish(inProject, forward),
     "marked forward": (host) => host.send({ ...inProject, type: "markForward", marked: true }),
+    "the port passed on": (host) => host.publish({ ...inProject, pid: 124 }, listenerAt(5000)),
     gone: (host) => host.publish()
   })) {
     const answer = Promise.withResolvers();
@@ -184,5 +192,42 @@ test("a yes no longer counts once the process gained a forward or another owner,
     await flush();
     assert.deepEqual(host.kills, [], change);
     assert.deepEqual(host.notices, [["info", "PID 123 changed since confirmation opened. Refresh and try again."]], change);
+  }
+});
+
+test("a stop asked from a connection outlives that connection, not its process", async () => {
+  const connection = listener({ state: "ESTABLISHED", remote: "192.0.2.9:443", clients: undefined });
+  for (const [left, kills] of [[[listenerAt(5000)], [[123, "SIGTERM"]]], [[listenerAt(5000, { pid: 124 })], []]]) {
+    const answer = Promise.withResolvers();
+    const host = open([connection, ...left], { confirm: () => answer.promise });
+    await host.act("stop", connection);
+    host.publish(...left);
+    answer.resolve("Kill");
+    await flush();
+    assert.deepEqual(host.kills, kills);
+  }
+});
+
+test("the view that asked for a stop gets the keyboard back once the question is answered", async () => {
+  for (const answer of ["Kill", undefined]) {
+    const question = Promise.withResolvers();
+    const host = openHost({ confirm: () => question.promise });
+    const sidebar = makeView();
+    host.sidebar.provider.resolveWebviewView(sidebar);
+    host.command("harbour.show");
+    const [panel] = host.panels;
+    host.publish(inProject);
+    for (const view of [sidebar, panel]) view.webview.send({ ...inProject, type: "rowAction", action: "copy" });
+    await flush();
+    sidebar.webview.send({ ...inProject, type: "rowAction", action: "stop" });
+    await flush();
+    assert.deepEqual([sidebar.shown, panel.revealed], [undefined, undefined], "nothing may cover the question");
+    question.resolve(answer);
+    await flush();
+    assert.deepEqual([sidebar.shown, panel.revealed], [{ preserveFocus: undefined }, undefined]);
+    sidebar.shown = undefined;
+    panel.webview.send({ ...inProject, type: "rowAction", action: "stop" });
+    await flush();
+    assert.deepEqual([sidebar.shown, panel.revealed], [undefined, true]);
   }
 });

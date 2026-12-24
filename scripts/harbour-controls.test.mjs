@@ -22,6 +22,7 @@ function view() {
       async postMessage(message) { messages.push(structuredClone(message)); return true; }
     },
     visible: true, messages,
+    reveal() {}, show() {},
     onDidChangeViewState(handler) { this.change = () => handler({ webviewPanel: this }); },
     onDidChangeVisibility(handler) { this.change = handler; },
     onDidDispose(handler) { this.dispose = handler; }
