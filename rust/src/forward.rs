@@ -68,9 +68,12 @@ pub fn for_listener(rules: &[Rule], ip: IpAddr, port: u16) -> Option<Forward> {
 /// programs is a forward, but SSH reads its configuration too, and `kubectl` can
 /// leave the choice of a port to the system.
 pub fn undeclared(name: &str, argv: &[OsString]) -> Option<Forward> {
+    let subcommand = |words: &[OsString]| {
+        words[1] == "port-forward" && !words[0].to_str().is_some_and(takes_value)
+    };
     let kind = match unversioned(&plain(name)) {
         "ssh" => "ssh",
-        "kubectl" if argv.iter().skip(1).any(|word| word == "port-forward") => "kubectl",
+        "kubectl" if argv.windows(2).any(subcommand) => "kubectl",
         _ => return None,
     };
     Some(Forward {
@@ -179,6 +182,31 @@ fn ssh_rule(flag: char, value: &str) -> Option<Rule> {
     })
 }
 
+/// A global option of `kubectl` whose operand can look like a subcommand or a port.
+fn takes_value(option: &str) -> bool {
+    matches!(
+        option,
+        "-n" | "--namespace"
+            | "--context"
+            | "--cluster"
+            | "--kubeconfig"
+            | "--user"
+            | "--token"
+            | "--as"
+            | "--as-group"
+            | "--server"
+            | "-s"
+            | "--cache-dir"
+            | "--request-timeout"
+            | "--certificate-authority"
+            | "--client-key"
+            | "--client-certificate"
+            | "--pod-running-timeout"
+            | "--v"
+            | "-v"
+    )
+}
+
 fn kubectl(words: &[&str]) -> Option<Vec<Rule>> {
     let mut args = words.iter().copied();
     let mut positional = Vec::new();
@@ -205,26 +233,7 @@ fn kubectl(words: &[&str]) -> Option<Vec<Rule>> {
                     binds.push(Bind::parse(addr)?);
                 }
             }
-            // A global option's operand can look like a subcommand or a port.
-            "-n"
-            | "--namespace"
-            | "--context"
-            | "--cluster"
-            | "--kubeconfig"
-            | "--user"
-            | "--token"
-            | "--as"
-            | "--as-group"
-            | "--server"
-            | "-s"
-            | "--cache-dir"
-            | "--request-timeout"
-            | "--certificate-authority"
-            | "--client-key"
-            | "--client-certificate"
-            | "--pod-running-timeout"
-            | "--v"
-            | "-v" => {
+            option if takes_value(option) => {
                 value.or_else(|| args.next())?;
             }
             "--insecure-skip-tls-verify" | "--disable-compression" => (),
@@ -332,6 +341,7 @@ mod tests {
             ),
             ("kubectl.1.29 port-forward svc/web :80", Some("kubectl")),
             ("kubectl proxy", None),
+            ("kubectl --context port-forward proxy", None),
             ("sshd -D", None),
             ("node port-forward", None),
         ] {
