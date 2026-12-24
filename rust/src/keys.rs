@@ -171,9 +171,16 @@ mod tests {
         assert!(app.confirm_kill.is_none() && app.toast.is_none());
     }
 
+    /// Shows only this row of `app` and selects it. Another program's new row can
+    /// have moved the selection.
+    fn select_only(app: &mut App, row: usize) {
+        app.filtered = vec![row];
+        app.table_state.select(Some(0));
+    }
+
     /// The first row of `app` belongs to `pid`, which only gets `notice`.
     fn assert_left_alone(mut app: App, pid: u32, notice: &str) {
-        app.filtered = vec![0];
+        select_only(&mut app, 0);
         handle_key(&mut app, KeyCode::Char('k').into()).unwrap();
         assert!(app.confirm_kill.is_none());
         assert_eq!(app.toast.take().unwrap().0, notice);
@@ -241,7 +248,7 @@ mod tests {
 
         let mut rows = app.conns.iter();
         let row = rows.position(|c| c.pid == Some(server.pid()) && c.port == server.port);
-        app.filtered = vec![row.unwrap()];
+        select_only(&mut app, row.unwrap());
         for key in ['k', 'y'] {
             handle_key(&mut app, KeyCode::Char(key).into()).unwrap();
         }
