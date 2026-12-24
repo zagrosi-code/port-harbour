@@ -1,10 +1,10 @@
 import type { Conn } from "../types";
 import { placeVessels } from "./berths";
+import type { TimeOfDay } from "./daylight";
 import { drawFerry } from "./ferry";
 import type { VesselKind } from "./fleet";
 import { drawFreighter } from "./freighter";
 import { drawGhostShip } from "./ghost";
-import type { TimeOfDay } from "./palette";
 import { drawSailboat } from "./sailboat";
 import type { Building } from "./skyline";
 import { drawTanker } from "./tanker";

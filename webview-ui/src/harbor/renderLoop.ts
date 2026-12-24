@@ -1,26 +1,45 @@
-import { type RefObject, useEffect } from "react";
+import { type RefObject, useEffect, useRef } from "react";
 
 const FRAME_MS = 1000 / 30;
 
-/** Draws at most 30 times a second, and never while hidden, to save battery. A new `draw` starts at once. */
-export function useRenderLoop(
-  canvasRef: RefObject<HTMLCanvasElement>,
-  draw: (ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement) => void
-) {
+/** While nobody attends to the harbour, only one frame in so many is drawn. */
+const UNATTENDED = 4;
+
+/** Draws the frame that is so many steps after the last one. */
+type Draw = (ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement, steps: number) => void;
+
+/**
+ * Draws at most 30 times a second, less often without the keyboard or a mouse that moves, and never while hidden or without
+ * any height, to save battery. A new `draw` starts at once, and so does a canvas that has lost its picture to a new size.
+ */
+export function useRenderLoop(canvasRef: RefObject<HTMLCanvasElement>, draw: Draw, isPointedAt: () => boolean) {
+  const progress = useRef({ countedAt: 0, steps: 0, width: 0, height: 0 });
+
   useEffect(() => {
     const canvas = canvasRef.current;
     const ctx = canvas?.getContext("2d");
     if (!canvas || !ctx) return;
 
     let request: number;
-    let drawnAt = 0;
-    const loop = () => {
+    let isNew = true;
+    const drawIfDue = () => {
       const now = performance.now();
-      if (!document.hidden && now - drawnAt >= FRAME_MS) {
-        drawnAt = now;
-        draw(ctx, canvas);
+      const last = progress.current;
+      if (now - last.countedAt >= FRAME_MS) {
+        last.countedAt = now;
+        last.steps += 1;
       }
+      const { width, height } = canvas;
+      const isDue = last.steps >= (document.hasFocus() || isPointedAt() ? 1 : UNATTENDED);
+      if (!isDue && !isNew && width === last.width && height === last.height) return;
+      isNew = false;
+      draw(ctx, canvas, last.steps);
+      progress.current = { countedAt: last.countedAt, steps: 0, width, height };
+    };
+    const loop = () => {
+      // Asked for first: drawing can move the view, and so let React end this loop for a new one.
       request = requestAnimationFrame(loop);
+      if (!document.hidden && canvas.height) drawIfDue();
     };
     request = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(request);

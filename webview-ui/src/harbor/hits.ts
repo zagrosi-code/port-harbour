@@ -21,6 +21,11 @@ export function addScenicHit(hit: ScenicHit) {
   scenicHits.push(hit);
 }
 
+/** Everything in the scenery that answers, as of the last frame. */
+export function allScenicHits(): readonly ScenicHit[] {
+  return scenicHits;
+}
+
 /** What answers at this place: a vessel, or else the scenery. Where two overlap, the one on top does. */
 export function hitAt(ships: ShipHit[], x: number, y: number) {
   // Masts reach over the hulls behind them, but hide next to nothing.

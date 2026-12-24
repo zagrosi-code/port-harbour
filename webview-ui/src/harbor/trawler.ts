@@ -1,4 +1,6 @@
-import { darken, PALETTE, strHash } from "./palette";
+import { darken } from "./colors";
+import { strHash } from "./hash";
+import { PALETTE } from "./palette";
 import { drawHull, drawMast, type DrawVessel, windowColor } from "./vessel";
 
 const HULLS = [PALETTE.hullBlue, PALETTE.hullRed, PALETTE.hullGreen];

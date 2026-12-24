@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { PIXEL_H, PIXEL_W } from "./palette";
 
 /** A part of the scene, at whatever size the scene is shown. */
@@ -16,6 +17,7 @@ export function useView() {
   const [zoom, setZoom] = useState(1);
   const [panX, setPanX] = useState(0);
   const [panY, setPanY] = useState(0);
+  const [isCovered, setCovered] = useState(false);
   /** What is kept in view, and where it was in the last frame. */
   const followed = useRef<{ find: () => Area | undefined; at?: Area } | null>(null);
 
@@ -41,13 +43,16 @@ export function useView() {
     const wrapper = wrapperRef.current;
     if (!canvas || !wrapper) return;
     const fit = () => {
+      setCovered(wrapper.clientWidth === 0);
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const height = wrapper.clientHeight * zoom;
       const width = height * (PIXEL_W / PIXEL_H);
       canvas.style.width = `${width}px`;
       canvas.style.height = `${height}px`;
-      canvas.width = Math.floor(width * dpr);
-      canvas.height = Math.floor(height * dpr);
+      // A canvas that is given a size forgets its picture, even if the size is the same.
+      const [columns, rows] = [Math.floor(width * dpr), Math.floor(height * dpr)];
+      if (canvas.width !== columns) canvas.width = columns;
+      if (canvas.height !== rows) canvas.height = rows;
       settle();
     };
     const observer = new ResizeObserver(fit);
@@ -67,9 +72,17 @@ export function useView() {
   return {
     wrapperRef,
     canvasRef,
+    /** Whether the sidebar is as wide as the view, and leaves no room for the harbour. */
+    isCovered,
+    zoom,
     panX,
     panY,
     panTo,
+    /** Moves the view by eighths of what it shows. */
+    panBy(right: number, down: number) {
+      const wrapper = wrapperRef.current;
+      if (wrapper) panTo(panX - right * wrapper.clientWidth / 8, panY - down * wrapper.clientHeight / 8);
+    },
     /** The part of the scene that is in view now, in whole pixels. */
     seen(): Area | undefined {
       const canvas = canvasRef.current;
@@ -80,19 +93,19 @@ export function useView() {
       const [y, h] = seenOf(PIXEL_H, scale, parseFloat(canvas.style.top), wrapper.clientHeight);
       return { x, y, w, h };
     },
-    /** Keeps a part of the scene in view, at any size, until the picture is moved by hand. */
+    /** Keeps a part of the scene in view from the next frame on, at any size, until the picture is moved by hand. */
     follow(find: (() => Area | undefined) | null) {
       followed.current = find && { find };
-      settle();
     },
-    /** After a frame, goes after what is followed if that has turned up elsewhere. */
+    /** Within a frame, goes after what is followed if that has turned up elsewhere. */
     keepUp() {
       const target = followed.current;
       if (!target) return;
       const { at } = target;
       const area = target.find();
       target.at = area;
-      if (area && (area.x !== at?.x || area.y !== at.y)) settle();
+      // The words that are drawn next need to know what is in view.
+      if (area && (area.x !== at?.x || area.y !== at.y)) flushSync(settle);
     },
     zoomBy(step: number) {
       setZoom((z) => Math.min(3, Math.max(0.5, z + step)));

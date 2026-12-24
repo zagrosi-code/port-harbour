@@ -1,5 +1,6 @@
+import type { TimeOfDay } from "./daylight";
 import { addScenicHit } from "./hits";
-import { PIXEL_H, PIXEL_W, type TimeOfDay, ZONE } from "./palette";
+import { PIXEL_H, PIXEL_W, ZONE } from "./palette";
 
 export function drawSeaSerpent(ctx: CanvasRenderingContext2D, frame: number) {
   // Rare sea serpent: humps surface for 4 seconds every 3 minutes

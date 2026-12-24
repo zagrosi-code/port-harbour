@@ -1,5 +1,6 @@
+import type { TimeOfDay } from "./daylight";
 import { addScenicHit } from "./hits";
-import { type TimeOfDay, ZONE } from "./palette";
+import { ZONE } from "./palette";
 
 export function drawLighthouse(
   ctx: CanvasRenderingContext2D,

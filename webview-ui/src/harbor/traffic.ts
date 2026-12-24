@@ -7,12 +7,14 @@ const HISTORY_LEN = 30;
 /** The latest client counts of every listener, by its key. */
 const portHistory = new Map<string, number[]>();
 
-export function recordPortTraffic(counts: ReadonlyMap<Conn, number>) {
+/** Takes a sample of every listener. In a still harbour a history takes only changes, so that it does not run on. */
+export function recordPortTraffic(counts: ReadonlyMap<Conn, number>, still = false) {
   const seen = new Set<string>();
   for (const [conn, count] of counts) {
     const key = connKey(conn);
     seen.add(key);
     const samples = portHistory.get(key) ?? [];
+    if (still && samples.at(-1) === count) continue;
     samples.push(count);
     if (samples.length > HISTORY_LEN) samples.shift();
     portHistory.set(key, samples);
@@ -77,7 +79,7 @@ export function drawNetworkGraph(
   }
 }
 
-/** The port history of every vessel that has had clients, below its hull. The selected one's is larger. */
+/** The port history of every vessel that has had clients, where there is room below its hull. The selected one's is larger. */
 export function drawSparklines(
   ctx: CanvasRenderingContext2D,
   selectedKey: string | null,
@@ -89,7 +91,8 @@ export function drawSparklines(
     const max = Math.max(...hist);
     if (max === 0) continue;
     const isSelected = hit.key === selectedKey;
-    const w = isSelected ? 40 : Math.min(28, hit.w + 4);
+    const w = isSelected ? 40 : hit.history;
+    if (w <= 0) continue;
     const h = isSelected ? 8 : 4;
     const sx = hit.x + Math.floor((hit.w - w) / 2);
     const sy = hit.y + hit.h;

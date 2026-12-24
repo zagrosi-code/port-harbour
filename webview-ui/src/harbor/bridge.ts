@@ -1,4 +1,5 @@
-import { darken, PALETTE, type SkyPalette, type TimeOfDay } from "./palette";
+import type { TimeOfDay } from "./daylight";
+import { PALETTE, ZONE } from "./palette";
 import type { Building } from "./skyline";
 
 /** The alley between the 4th and the 5th building, if it is wide enough for a bridge. */
@@ -9,27 +10,28 @@ function bridgeSpan(front: Building[]) {
   const gapStart = a.x + a.width - 2;
   const gapEnd = b.x + 2;
   if (gapEnd - gapStart < 6) return;
-  return { gapStart, gapEnd, bridgeY: Math.min(a.topY, b.topY) + 20 };
+  // Its deck meets both walls below their roofs, even if one house is much lower.
+  const bridgeY = Math.max(Math.min(a.topY, b.topY) + 20, Math.max(a.topY, b.topY) + 7);
+  return { gapStart, gapEnd, bridgeY };
 }
 
-export function drawBridge(ctx: CanvasRenderingContext2D, front: Building[], sky: SkyPalette) {
+export function drawBridge(ctx: CanvasRenderingContext2D, front: Building[], still: boolean) {
   const span = bridgeSpan(front);
   if (!span) return;
   const { gapStart, gapEnd, bridgeY } = span;
-  const archH = 12;
   const w = gapEnd - gapStart;
-  // Stone deck top
+  // The paved lane, and the top of the deck
   ctx.fillStyle = PALETTE.seawallTop;
+  ctx.fillRect(gapStart, ZONE.seawallTop - 8, w, 8);
   ctx.fillRect(gapStart, bridgeY, w, 2);
   ctx.fillStyle = PALETTE.seawallStone;
   ctx.fillRect(gapStart, bridgeY + 2, w, 4);
-  // Arch underneath
-  ctx.fillStyle = darken(sky.skyHigh, 0.15);
-  for (let dy = 0; dy < archH; dy++) {
-    const t = dy / archH;
-    const half = Math.floor(w * Math.sin(t * Math.PI) * 0.45);
-    if (half <= 0) continue;
-    ctx.fillRect(gapStart + Math.floor(w / 2) - half, bridgeY + 6 + dy, half * 2, 1);
+  // The arch that carries it from wall to wall
+  const radius = Math.floor(w / 2);
+  for (let dy = 0; dy < radius; dy++) {
+    const pier = radius - Math.round(Math.sqrt(radius ** 2 - (radius - dy) ** 2));
+    ctx.fillRect(gapStart, bridgeY + 6 + dy, pier, 1);
+    ctx.fillRect(gapEnd - pier, bridgeY + 6 + dy, pier, 1);
   }
   // Railing posts
   for (let x = gapStart + 1; x < gapEnd; x += 3) {
@@ -37,7 +39,7 @@ export function drawBridge(ctx: CanvasRenderingContext2D, front: Building[], sky
     ctx.fillRect(x, bridgeY - 2, 1, 2);
   }
   // Tiny figure crossing
-  const phase = (performance.now() / 80) % (w + 8);
+  const phase = still ? (w + 8) / 2 : (performance.now() / 80) % (w + 8);
   const fx = Math.floor(gapStart + phase - 4);
   if (fx >= gapStart && fx < gapEnd) {
     ctx.fillStyle = "#3a5a78";
@@ -64,8 +66,7 @@ export function drawBunting(ctx: CanvasRenderingContext2D, front: Building[]) {
   };
   const cols = palettes[day];
   for (let x = gapStart; x < gapEnd; x += 3) {
-    const c = cols[(x - gapStart) % cols.length];
-    ctx.fillStyle = c;
+    ctx.fillStyle = cols[((x - gapStart) / 3) % cols.length];
     ctx.fillRect(x, bridgeY - 5, 2, 2);
     ctx.fillStyle = "#241a10";
     ctx.fillRect(x, bridgeY - 6, 1, 1);

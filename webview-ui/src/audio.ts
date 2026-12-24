@@ -31,6 +31,15 @@ const LOOPS = [
   { channel: "birds", start: startBirds }
 ] as const;
 
+/** Starts a loop. One that the browser refuses is silent until it is turned off and on again, and stops no other. */
+function startAlone(start: (output: Output) => () => void, output: Output) {
+  try {
+    return start(output);
+  } catch {
+    return () => {};
+  }
+}
+
 class AudioEngine {
   private output: Output | null = null;
   private settings: AudioSettings = defaultAudioSettings();
@@ -74,7 +83,7 @@ class AudioEngine {
     master.gain.linearRampToValueAtTime(settings.master, ctx.currentTime + 0.05);
     for (const { channel, start } of LOOPS) {
       const end = this.playing.get(channel);
-      if (settings[channel] && !end) this.playing.set(channel, start(this.output));
+      if (settings[channel] && !end) this.playing.set(channel, startAlone(start, this.output));
       if (!settings[channel] && end) {
         end();
         this.playing.delete(channel);

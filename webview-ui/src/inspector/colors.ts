@@ -1,15 +1,16 @@
+/** Defined in `controls.css`, where a high-contrast theme changes them. */
 export const NEON = {
-  pink: "#ff00aa",
-  cyan: "#00f5ff",
-  green: "#39ff14",
-  yellow: "#ffde3c",
-  purple: "#b464ff",
-  red: "#ff4060",
-  orange: "#ff8c28",
-  bgPanel: "#0e0620",
-  border: "#2a1452",
-  text: "#e6e6f0",
-  dim: "#ada1ca"
+  pink: "var(--pink)",
+  cyan: "var(--cyan)",
+  green: "var(--green)",
+  yellow: "var(--yellow)",
+  purple: "var(--purple)",
+  red: "var(--red)",
+  orange: "var(--orange)",
+  bgPanel: "var(--panel)",
+  border: "var(--line)",
+  text: "var(--text)",
+  dim: "var(--dim)"
 };
 
 export const HEALTH_COLORS = { healthy: NEON.green, starting: NEON.yellow, unhealthy: NEON.red };

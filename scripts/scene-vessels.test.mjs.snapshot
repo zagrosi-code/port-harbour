@@ -246,43 +246,43 @@ exports[`port history 1`] = `
 exports[`streets wide enough for a bridge 1`] = `
 {
   "at golden hour": {
-    "drawn": "2005 lines, 24ca25047996ed53",
+    "drawn": "2005 lines, 2619419456fa0b28",
     "targets": "224 lines, 39c72fb5309dd9d6"
   },
   "at dusk": {
-    "drawn": "2057 lines, e054a441402a4102",
+    "drawn": "2057 lines, 1eea3e82d6cd2e2a",
     "targets": "223 lines, 6473e426fc2147c1"
   },
   "with someone crossing": {
-    "drawn": "2005 lines, f8a32234650b31d7",
+    "drawn": "2005 lines, 0a649a513faeaf9a",
     "targets": "224 lines, 39c72fb5309dd9d6"
   },
   "June 14": {
-    "drawn": "2005 lines, 2b5c06ef1a830a7b",
+    "drawn": "2005 lines, c834837cfd1ee489",
     "targets": "224 lines, 39c72fb5309dd9d6"
   },
   "June 15": {
-    "drawn": "2005 lines, 64c3f2ebb096663a",
+    "drawn": "2005 lines, c180a709609e7114",
     "targets": "224 lines, 39c72fb5309dd9d6"
   },
   "June 16": {
-    "drawn": "2005 lines, 2b5c06ef1a830a7b",
+    "drawn": "2005 lines, c834837cfd1ee489",
     "targets": "224 lines, 39c72fb5309dd9d6"
   },
   "June 17": {
-    "drawn": "2005 lines, 2b5c06ef1a830a7b",
+    "drawn": "2005 lines, c834837cfd1ee489",
     "targets": "224 lines, 39c72fb5309dd9d6"
   },
   "June 18": {
-    "drawn": "2005 lines, 2b5c06ef1a830a7b",
+    "drawn": "2005 lines, c834837cfd1ee489",
     "targets": "224 lines, 39c72fb5309dd9d6"
   },
   "June 19": {
-    "drawn": "2005 lines, 2b5c06ef1a830a7b",
+    "drawn": "2005 lines, c834837cfd1ee489",
     "targets": "224 lines, 39c72fb5309dd9d6"
   },
   "June 20": {
-    "drawn": "2005 lines, 64c3f2ebb096663a",
+    "drawn": "2005 lines, c180a709609e7114",
     "targets": "224 lines, 39c72fb5309dd9d6"
   }
 }
@@ -339,11 +339,11 @@ exports[`the calendar 1`] = `
     "targets": "226 lines, c1f13655fbece94e"
   },
   "New Year's Eve at nine": {
-    "drawn": "2057 lines, 6987ffc57b37a95d",
+    "drawn": "2057 lines, 718dc6f1b550ef92",
     "targets": "223 lines, 775fb4c49c2971a4"
   },
   "New Year's Day at half past midnight": {
-    "drawn": "2057 lines, e71db1d740e1b5ce",
+    "drawn": "2057 lines, a8a87dc4377b4ebc",
     "targets": "226 lines, c1f13655fbece94e"
   },
   "New Year's Day at half past one": {
@@ -434,7 +434,7 @@ exports[`the still layers are painted again only when they change 1`] = `
   "a town at the stroke of noon": "2005 lines, 7d0c1f00b1df6f9c",
   "the same buildings with more clients": "2326 lines, effc3078fe367df7",
   "a village": "475 lines, a51185cf5340652d",
-  "small houses squeezed between large ones": "14599 lines, d7446ae6b9377c72"
+  "small houses squeezed between large ones": "14803 lines, c96bf4073fb3fa5b"
 }
 `;
 

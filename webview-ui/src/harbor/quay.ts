@@ -1,6 +1,8 @@
 import type { ThemeKind } from "../types";
+import { darken } from "./colors";
+import type { SkyPalette, TimeOfDay } from "./daylight";
 import { addScenicHit } from "./hits";
-import { darken, PALETTE, PIXEL_W, type SkyPalette, type TimeOfDay, ZONE } from "./palette";
+import { PALETTE, PIXEL_W, ZONE } from "./palette";
 import type { Building } from "./skyline";
 
 /** Lamp posts, or palms in the Caribbean. */

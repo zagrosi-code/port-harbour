@@ -1,4 +1,4 @@
-import { darken, lighten } from "./palette";
+import { darken, lighten } from "./colors";
 import { drawHull, drawMast, type DrawVessel, IVORY, windowColor } from "./vessel";
 
 const BOXES = ["#c86457", "#deb563", "#4b91ad", "#6c9d87"]
