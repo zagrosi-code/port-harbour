@@ -1,46 +1,17 @@
 import assert from "node:assert/strict";
-import { createRequire } from "node:module";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
-import { compileFunction } from "node:vm";
-import { buildSync } from "esbuild";
 import { listener, listenerAt } from "./extension-host.mjs";
+import { loadWebview } from "./webview.mjs";
 
-// The inspector's own components and React, bundled without a browser.
-const { outputFiles } = buildSync({
-  stdin: {
-    contents: `
-      export { createElement } from "react";
-      export { renderToStaticMarkup } from "react-dom/server";
-      export { SelectedSocket } from "./inspector/SelectedSocket";
-      export { SocketsTab } from "./inspector/SocketsTab";
-      export { SettingsTab } from "./inspector/SettingsTab";
-      export { readAudioSettings, readSceneSettings } from "./settings";
-    `,
-    resolveDir: fileURLToPath(new URL("../webview-ui/src/", import.meta.url))
-  },
-  bundle: true, write: false, platform: "node", format: "cjs"
-});
-const module = { exports: {} };
-compileFunction(outputFiles[0].text, ["module", "exports", "require"])(module, module.exports, createRequire(import.meta.url));
-const { renderToStaticMarkup, SelectedSocket, SocketsTab, SettingsTab, readAudioSettings, readSceneSettings, createElement } = module.exports;
-
-const posted = [];
-globalThis.window = { acquireVsCodeApi: () => ({ postMessage: (message) => posted.push(message) }) };
-
-/** Every element below `node`. Components without state are called like functions. */
-function* elements(node) {
-  if (Array.isArray(node)) for (const child of node) yield* elements(child);
-  else if (typeof node?.type === "function") yield* elements(node.type(node.props));
-  else if (node?.props) {
-    yield node;
-    yield* elements(node.props.children);
-  }
-}
-const text = (node) => renderToStaticMarkup(node).replace(/<[^>]*>/g, "");
-const find = (node, wanted) => [...elements(node)].filter(({ type }) => type === wanted);
-const buttons = (node) => find(node, "button");
-const labels = (node) => buttons(node).map(text);
+const {
+  createElement, posted, text, find, buttons, labels,
+  SelectedSocket, SocketsTab, SettingsTab, readAudioSettings, readSceneSettings
+} = loadWebview(`
+  export { SelectedSocket } from "./inspector/SelectedSocket";
+  export { SocketsTab } from "./inspector/SocketsTab";
+  export { SettingsTab } from "./inspector/SettingsTab";
+  export { readAudioSettings, readSceneSettings } from "./settings";
+`);
 
 const inProject = listener({ project: "shop", project_root: "/srv/shop" });
 const select = (conn, conns = [conn], published) => SelectedSocket({ conn, conns, published, onClear() {} });
