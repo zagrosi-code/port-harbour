@@ -1,4 +1,3 @@
-import * as os from "node:os";
 import * as vscode from "vscode";
 import { Changes } from "./changes";
 import { Leftovers } from "./leftovers";
@@ -10,6 +9,7 @@ import { Questions } from "./questions";
 import { Scanner } from "./scanner";
 import type { StatusBar } from "./statusBar";
 import { ProcessStopper } from "./stop";
+import { uptime } from "./uptime";
 import { Views, type HarbourView } from "./views";
 
 /** How long a scanner that ended by itself stays away while something is watched. */
@@ -170,12 +170,12 @@ export class Harbour {
 
   /** Finds out what is new in a frame, for the log, the chimes and the watches. */
   private compare(snapshot: Snapshot) {
-    const news = this.changes.next(snapshot, this.quay.known, uptime());
+    const news = this.changes.next(snapshot, this.quay.recent, uptime());
     if (!news) return;
     this.log.add(news.changes);
     if (news.chimes.length) this.views.broadcast({ type: "chimes", chimes: news.chimes });
     this.lookout.look(news);
-    // Docker is polled only for a view. Without one, this look finds the name for the next frame.
+    // Docker is polled only for a view. Without one, this look finds the names for the next frame.
     if (news.mayHaveContainer && !this.isSeen) void this.quay.current();
   }
 
@@ -199,14 +199,5 @@ export class Harbour {
 
   private syncControls() {
     for (const view of this.views.mounted) this.sendControls(view);
-  }
-}
-
-/** How long the computer is up, in milliseconds. Unlike the clock of this process, this also counts its sleep. */
-function uptime() {
-  try {
-    return os.uptime() * 1000;
-  } catch {
-    return performance.now();
   }
 }

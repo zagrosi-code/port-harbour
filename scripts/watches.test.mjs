@@ -385,7 +385,7 @@ test("a scanner that ends is started again for a watch, and the status bar tells
 const engine = (extra) => listenerAt(8080, { local: "*:8080", ipv6: true, pid: 900, process: "com.docker.backend", container_engine: "docker", ...extra });
 const twin = engine({ ipv6: false });
 
-test("a container's port can be watched, and Docker is asked only when a container may have come", async (t) => {
+test("a container's port can be watched, and Docker is asked when a container may have come and once a minute", async (t) => {
   let running = [container()];
   const host = openWindow(t, { settings: { docker: true }, docker: dockerWith(() => running), ports: [8080] });
   const asked = () => host.dockerRuns.filter(([command]) => command === "ps").length;
@@ -393,7 +393,7 @@ test("a container's port can be watched, and Docker is asked only when a contain
   await host.command("harbour.watchPort");
   assert.deepEqual(host.picks[0].items.map(({ label, description }) => [label, description]), [["8080", "shop-web-1 · shop"], ["9000", "steady"]]);
   await host.see(300, steady, engine(), twin);
-  assert.ok(asked() <= 3, `Docker was asked ${asked()} times in five minutes`);
+  assert.ok(asked() <= 7, `Docker was asked ${asked()} times in five minutes`);
   assert.equal(host.dockerChildren.length, 0, "without a view nothing follows Docker's events");
 
   await host.see(LOOK, steady);

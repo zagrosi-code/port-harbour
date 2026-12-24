@@ -12,7 +12,9 @@ const NOON = Date.UTC(2026, 5, 16, 12);
 
 /**
  * A computer that has been up for a day, and somebody who looks at its ports once a second. `see` gives all that has
- * been told so far, without the numbers of the entries, and `chimes` what sounded at the last look.
+ * been told so far, without the numbers of the entries, `chimes` what sounded at the last look, and `asks` whether that
+ * look has a question for Docker. `containers` is what Docker says to somebody who asks shortly before every look, or last
+ * did at `asked`. They are missing if it does not answer.
  */
 function lookOut({ containers = [], up = 24 * HOUR } = {}) {
   const changes = new Changes();
@@ -22,7 +24,10 @@ function lookOut({ containers = [], up = 24 * HOUR } = {}) {
     pass(ms) { computer.ts += ms; computer.up += ms; },
     /** A frame of these rows, a second after the last one. */
     see(...conns) {
-      const news = changes.next({ ts: computer.ts, scan_ms: 1, listening_only: true, conns }, computer.containers, computer.up);
+      const { containers, asked = computer.up - 500 } = computer;
+      const news = changes.next(
+        { ts: computer.ts, scan_ms: 1, listening_only: true, conns }, containers && { containers, asked }, computer.up);
+      computer.asks = news.mayHaveContainer;
       computer.last = news;
       computer.chimes = news.chimes;
       for (const change of news.changes) told.set(change.id, change);
@@ -237,6 +242,13 @@ test("another program at the same port is told with both names", async (t) => {
     computer.stay(15);
     assert.deepEqual(computer.see(blog()).map(({ kind }) => kind), ["stopped", "started"]);
   });
+  await t.test("another app of the same repository", () => {
+    const app = (project, extra) => shop({ port: 5173, local: "127.0.0.1:5173", project, project_root: "/work/shop", ...extra });
+    const computer = lookOut();
+    computer.stay(3, app("web"));
+    const [{ kind, server, previous }] = computer.see(app("docs", { pid: 101, started_at: computer.ts }));
+    assert.deepEqual([kind, server.project, previous.project], ["replaced", "docs", "web"]);
+  });
   await t.test("with another framework in the same project", () => {
     const computer = lookOut();
     computer.stay(3, shop());
@@ -379,6 +391,41 @@ test("an owner that cannot be read for a moment is still the same", () => {
   assert.deepEqual(fresh.see(other, shop()), [{ kind: "started", port: 3000, server: SHOP, at: NOON + 3 * SECOND }]);
 });
 
+test("a server whose owner stays unread has given way to somebody else's", () => {
+  const nobody = listener({ pid: null, process: "?" });
+  const computer = lookOut();
+  computer.stay(20, shop());
+  const at = computer.ts;
+  assert.deepEqual(computer.stay(10, nobody), [], "it may be read again");
+  assert.deepEqual(computer.stay(20, nobody), [{
+    kind: "replaced", port: 3000, server: {}, previous: SHOP, at, up: { ms: 3 * HOUR + 20 * SECOND, atLeast: false }
+  }]);
+
+  const slow = lookOut();
+  const look = (row) => {
+    slow.pass(9050);
+    return slow.see(row).map(({ kind }) => kind);
+  };
+  for (const row of [shop(), shop(), nobody, shop(), nobody]) assert.deepEqual(look(row), [], "one look in ten seconds proves nothing");
+  assert.deepEqual(look(nobody), ["replaced"]);
+
+  const missed = lookOut();
+  missed.stay(20, shop());
+  const gone = missed.ts;
+  missed.see();
+  assert.deepEqual(missed.stay(20, nobody).map(({ kind, at }) => [kind, at]), [["replaced", gone]]);
+
+  const asleep = lookOut();
+  asleep.stay(20, shop());
+  const from = asleep.ts;
+  asleep.see(nobody);
+  asleep.pass(HOUR);
+  const back = asleep.ts;
+  assert.deepEqual(asleep.see(nobody).map((entry) => [entry.kind, entry.from, entry.at, entry.up]), [
+    ["replaced", from, back, { ms: 3 * HOUR + 19 * SECOND, atLeast: true }]
+  ]);
+});
+
 test("a listener that nobody can name for long, and then a known program, are two", () => {
   const computer = lookOut();
   computer.stay(30, listener({ pid: null, process: "?" }));
@@ -423,6 +470,13 @@ test("a container that Docker names a moment later has one entry, with its name"
   computer.containers = [];
   assert.deepEqual(computer.stay(20, other, engine()), [entry]);
   assert.deepEqual(computer.stay(2, other).at(-1).server, entry.server);
+
+  const late = lookOut();
+  late.containers = undefined;
+  late.stay(3, other);
+  assert.deepEqual(late.stay(600, other, engine()).map(({ server }) => server), [{ program: "com.docker.backend" }]);
+  late.containers = [published("shop-web-1")];
+  assert.deepEqual(late.see(other, engine()), [entry], "it is the one that came ten minutes ago");
 });
 
 test("a name from an old list is put right, and a later change of name is another container", () => {
@@ -441,6 +495,159 @@ test("a name from an old list is put right, and a later change of name is anothe
   const later = computer.see(engine());
   assert.deepEqual(later.map(({ kind }) => kind), ["replaced", "replaced"]);
   assert.deepEqual(later[1].server, names.previous);
+});
+
+test("a list that is older than a container is a guess until the next one, however long that takes", async (t) => {
+  const old = published("shop-web-1");
+  const label = ({ kind, server }) => `${kind} ${server.container ?? server.program}`;
+  /** A container that comes twenty seconds after Docker has listed these. */
+  const arriving = (...listed) => {
+    const computer = lookOut({ containers: listed });
+    computer.asked = computer.up;
+    computer.stay(20, other);
+    return { computer, came: computer.ts, entries: computer.stay(20, other, engine()).map(label) };
+  };
+  /** Docker lists these now, which the next look goes by. */
+  const list = (computer, ...listed) => Object.assign(computer, { containers: listed, asked: computer.up - 500 });
+
+  for (const [listed, expected] of [
+    [[published("blog-web-1")], "started blog-web-1"], [[], "started com.docker.backend"], [[old], "started shop-web-1"]
+  ]) {
+    const { computer, came, entries } = arriving(old);
+    assert.deepEqual(entries, ["started shop-web-1"]);
+    list(computer, ...listed);
+    const [entry, ...more] = computer.stay(20, other, engine());
+    assert.deepEqual([label(entry), entry.at, more], [expected, came, []]);
+    list(computer, published("docs-web-1"));
+    assert.equal(computer.see(other, engine()).length, listed.length ? 2 : 1, "whoever had a name has given way");
+  }
+  await t.test("and says nothing by leaving it out", () => {
+    const computer = lookOut({ containers: [old] });
+    computer.stay(30, engine());
+    list(computer);
+    computer.stay(3);
+    assert.deepEqual(computer.stay(20, engine()).map(({ kind }) => kind), ["restarted"]);
+    list(computer);
+    assert.deepEqual(computer.see(engine()).map(label), ["replaced com.docker.backend"]);
+  });
+});
+
+test("a container that took over while nobody could tell is told as a span", async (t) => {
+  const blog = published("blog-web-1", { project: "blog" });
+  await t.test("after a time in which nobody looked", () => {
+    const computer = lookOut({ containers: [published("shop-web-1")] });
+    computer.stay(3, engine());
+    computer.pass(HOUR);
+    // The scanner answers before Docker does.
+    computer.containers = undefined;
+    const at = computer.ts;
+    assert.deepEqual(computer.see(engine()), []);
+    computer.containers = [blog];
+    const [{ kind, from, up, ...entry }, ...more] = computer.see(engine());
+    assert.deepEqual([kind, from, entry.at, up, more], ["replaced", NOON + 2 * SECOND, at, { ms: 2 * SECOND, atLeast: true }, []]);
+  });
+  await t.test("after a time in which nobody asked Docker", () => {
+    const computer = lookOut({ containers: [published("shop-web-1")] });
+    computer.stay(60, engine());
+    computer.containers = undefined;
+    const from = computer.ts;
+    assert.deepEqual(computer.stay(600, engine()), []);
+    computer.containers = [blog];
+    const at = computer.ts;
+    const [entry] = computer.see(engine());
+    assert.deepEqual([entry.from, entry.at, entry.up], [from, at, { ms: 59 * SECOND, atLeast: true }]);
+  });
+  await t.test("unless the same one is still there, or a program without a container came, which everybody saw", () => {
+    const computer = lookOut({ containers: [published("shop-web-1")] });
+    computer.stay(60, engine());
+    computer.containers = undefined;
+    computer.stay(600, engine());
+    computer.containers = [published("shop-web-1")];
+    assert.deepEqual(computer.see(engine()), []);
+    computer.containers = undefined;
+    computer.stay(600, engine());
+    const at = computer.ts;
+    const [entry] = computer.see(shop({ port: 8080, local: "*:8080", ipv6: true, started_at: at }));
+    assert.deepEqual([entry.kind, entry.from, entry.at, entry.up], ["replaced", undefined, at, { ms: 660 * SECOND, atLeast: true }]);
+  });
+});
+
+test("an unknown program is no container that was there before if Docker lists none", () => {
+  const nobody = engine({ pid: null, process: "?", container_engine: undefined });
+  const computer = lookOut({ containers: [published("shop-web-1")] });
+  computer.stay(30, engine());
+  computer.stay(3);
+  computer.containers = undefined;
+  assert.equal(computer.see(nobody)[0].kind, "restarted", "it may be, as long as Docker has not answered");
+  computer.containers = [];
+  const [{ kind, server, previous }] = computer.see(nobody);
+  assert.deepEqual([kind, server, previous], ["replaced", {}, { project: "shop", container: "shop-web-1" }]);
+});
+
+test("a container that Docker lists without its port has left it, also if the port was never seen empty", () => {
+  const nobody = engine({ pid: null, process: "?", container_engine: undefined });
+  const web = published("shop-web-1");
+  const names = [{}, { project: "shop", container: "shop-web-1" }];
+  const computer = lookOut({ containers: [web] });
+  computer.stay(30, nobody);
+  const at = computer.ts;
+  computer.containers = [{ ...web, state: "exited", ports: [] }];
+  const [{ kind, server, previous, ...entry }, ...more] = computer.stay(3, nobody);
+  assert.deepEqual([kind, server, previous, entry.at, entry.up, more], ["replaced", ...names, at, { ms: 30 * SECOND, atLeast: true }, []]);
+
+  const restarting = lookOut({ containers: [web] });
+  restarting.stay(30, nobody);
+  restarting.containers = [{ ...web, state: "restarting", ports: [] }];
+  restarting.see(nobody);
+  restarting.containers = [web];
+  assert.deepEqual(restarting.see(nobody).map((entry) => [entry.kind, entry.server]), [["restarted", names[1]]], "no look saw that");
+
+  const elsewhere = lookOut({ containers: [web] });
+  elsewhere.stay(30, nobody);
+  elsewhere.containers = [published("docs-web-1", { ports: [] })];
+  assert.deepEqual(elsewhere.stay(600, nobody), [], "docker can talk to another engine now, and the container runs on");
+});
+
+test("Docker is asked about whoever came, came back or lost the name in the last seconds", () => {
+  const asks = (computer, frames, ...rows) => Array.from({ length: frames }, () => {
+    computer.see(...rows);
+    return computer.asks;
+  });
+  const nobody = listener({ pid: null, process: "?" });
+  const computer = lookOut();
+  computer.stay(3, other);
+  assert.deepEqual(asks(computer, 12, other, engine()), [...Array(11).fill(true), false], "a container can be up before Docker lists it");
+  computer.containers = [published("shop-web-1")];
+  assert.deepEqual(asks(computer, 2, other, engine()), [false, false]);
+  computer.see(other);
+  assert.deepEqual(asks(computer, 2, other, engine()), [true, false], "another one may have come between two looks");
+  computer.containers = undefined;
+  assert.equal(asks(computer, 20, other, engine()).filter(Boolean).length, 11);
+
+  computer.stay(30, other, shop());
+  assert.equal(computer.asks, false, "a program that is known is no container");
+  assert.equal(asks(computer, 1, other, nobody)[0], true);
+  const udp = (port) => listenerAt(port, { proto: "UDP", clients: undefined, pid: null, process: "?" });
+  const quiet = lookOut();
+  quiet.stay(3, other);
+  assert.deepEqual([5353, 5354].map((port) => asks(quiet, 1, other, udp(port))[0]), [false, false], "no entry names who has a UDP port");
+});
+
+test("what the very next look learns belongs to a new server, however long that takes", () => {
+  const computer = lookOut();
+  computer.stay(3, other);
+  computer.see(other, engine());
+  computer.pass(9 * SECOND + 50);
+  computer.containers = [published("shop-web-1")];
+  assert.deepEqual(computer.see(other, engine()).map(({ kind, server }) => [kind, server.container]), [["started", "shop-web-1"]]);
+
+  const paused = lookOut();
+  paused.containers = [published("shop-web-1")];
+  paused.stay(3, other);
+  paused.see(other, engine());
+  paused.pass(HOUR);
+  paused.containers = [published("blog-web-1", { project: "blog" })];
+  assert.deepEqual(paused.see(other, engine()).map(({ kind }) => kind), ["started", "replaced"], "an hour later it is another one");
 });
 
 test("a dev server and a container that take turns at a port are two programs", () => {
@@ -492,6 +699,19 @@ test("a server that crashes again and again has one entry", async (t) => {
       up: { ms: 3 * HOUR + 3 * SECOND, atLeast: false }, restarts: 20
     });
   });
+  await t.test("as a container, which Docker's list misses for a moment each time", () => {
+    const computer = lookOut({ containers: [published("shop-web-1")] });
+    computer.stay(30, engine());
+    let entries;
+    for (let i = 1; i <= 5; i++) {
+      computer.containers = [];
+      computer.stay(2);
+      computer.stay(2, engine());
+      computer.containers = [published("shop-web-1")];
+      entries = computer.stay(3, engine());
+    }
+    assert.deepEqual(entries.map(({ kind, restarts, server }) => [kind, restarts, server.container]), [["restarted", 5, "shop-web-1"]]);
+  });
   await t.test("and then runs for longer than a minute", () => {
     const computer = lookOut();
     computer.stay(3, shop());
@@ -502,6 +722,21 @@ test("a server that crashes again and again has one entry", async (t) => {
       ["restarted", 2, 3 * HOUR + 3 * SECOND], ["stopped", undefined, 70 * SECOND]
     ]);
   });
+});
+
+test("a server that takes over from one that was restarted leaves the entry about its restarts", () => {
+  // Whether it comes before or after the stop is told.
+  for (const pause of [1, 5]) {
+    const computer = lookOut();
+    computer.stay(3, shop());
+    const restarted = computer.stay(20, again(101, computer.ts));
+    assert.deepEqual(restarted.map(({ kind, up }) => [kind, up.ms]), [["restarted", 3 * HOUR + 3 * SECOND]]);
+    computer.stay(pause);
+    const at = computer.ts;
+    assert.deepEqual(computer.see(blog()), [
+      ...restarted, { kind: "replaced", port: 3000, server: BLOG, previous: SHOP, at, up: { ms: 20 * SECOND, atLeast: false } }
+    ]);
+  }
 });
 
 test("after a cleared log, what happens next has an entry of its own", () => {
