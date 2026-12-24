@@ -16,6 +16,8 @@ export interface ShipHit {
   deck: number;
   /** Where the middle of this box is while the vessel does not drift. */
   home: Point;
+  /** How wide its port history may be without touching a neighbour's. */
+  history: number;
   conn: Conn;
 }
 
@@ -35,6 +37,8 @@ export interface Vessel {
   /** Yachts turn round to sail back. */
   mirrored: boolean;
   selected: boolean;
+  /** Whether others hide its hull. */
+  packed: boolean;
   hit: ShipHit;
 }
 
@@ -67,11 +71,13 @@ export function strokesOf(rows: string[]) {
 }
 
 /** Paints the port number at the left end of the hull, which no neighbour covers, or at the stern of a yacht. */
-export function drawNumber(pixel: Pixel, { conn, kind, width, mirrored }: Vessel) {
+export function drawNumber(pixel: Pixel, { conn, kind, width, mirrored, packed }: Vessel) {
   const digits = String(conn.port);
   const yacht = kind === "forward";
   const left = mirrored ? width - 5 - pixelTextWidth(digits) : yacht ? 5 : 4;
   const ink = yacht ? PALETTE.hullDeck : "#f4ebcf";
+  // A plate stands in for a hull that others hide.
+  if (packed) pixel(left - 1, 0, pixelTextWidth(digits) + 2, 7, yacht ? IVORY : PALETTE.hullDeck);
   for (const [i, digit] of [...digits].entries()) {
     for (const { x, y, w } of NUMERALS[Number(digit)]) pixel(left + i * 4 + x, 1 + y, w, 1, ink);
   }

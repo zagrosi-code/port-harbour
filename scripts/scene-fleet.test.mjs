@@ -225,9 +225,10 @@ test("the picture stays where it is when the chosen vessel is in view already", 
   for (let i = 0; i < 4; i++) await zoomIn();
   await choose(conns[39]);
   const place = offset();
-  assert.ok(inView(conns[38]));
+  // Its neighbour in the same row
+  assert.ok(inView(conns[31]));
   assert.ok(!inView(conns[0]));
-  await choose(conns[38]);
+  await choose(conns[31]);
   assert.deepEqual(offset(), place);
   await choose(conns[0]);
   assert.notDeepEqual(offset(), place);

@@ -77,7 +77,7 @@ export function drawNetworkGraph(
   }
 }
 
-/** The port history of every vessel that has had clients, below its hull. The selected one's is larger. */
+/** The port history of every vessel that has had clients, where there is room below its hull. The selected one's is larger. */
 export function drawSparklines(
   ctx: CanvasRenderingContext2D,
   selectedKey: string | null,
@@ -89,7 +89,8 @@ export function drawSparklines(
     const max = Math.max(...hist);
     if (max === 0) continue;
     const isSelected = hit.key === selectedKey;
-    const w = isSelected ? 40 : Math.min(28, hit.w + 4);
+    const w = isSelected ? 40 : hit.history;
+    if (w <= 0) continue;
     const h = isSelected ? 8 : 4;
     const sx = hit.x + Math.floor((hit.w - w) / 2);
     const sy = hit.y + hit.h;
