@@ -190,3 +190,123 @@ test("the network graph joins neighbours in a crowd, and everyone in a small har
   };
   assert.deepEqual([1, 2, 6, 40].map(lines), [0, 1, 15, 185]);
 });
+
+/** Opens a harbour on a page of 640 by 360, and tells where its vessels are on that page. */
+async function watch(conns) {
+  const { scene, visit } = openHarbour();
+  const chosen = [];
+  const view = await visit({ snapshot: { conns }, onSelect: (key) => chosen.push(key) });
+  const page = { width: 640, height: 360 };
+  let drawn = 0;
+  const draw = () => {
+    drawn++;
+    return view.frame();
+  };
+  const boxOf = (conn) => {
+    const { x, y, w, h } = sail(scene, conns, { frame: drawn }).of(conn);
+    const { style, clientWidth } = view.canvas;
+    const scale = clientWidth / 640;
+    const [left, top] = [parseFloat(style.left) + x * scale, parseFloat(style.top) + y * scale];
+    return { left, top, right: left + w * scale, bottom: top + h * scale };
+  };
+  draw();
+  return {
+    ...view, chosen, draw, boxOf,
+    offset: () => [view.canvas.style.left, view.canvas.style.top],
+    async choose(conn) {
+      await view.update({ selectedKey: scene.connKey(conn) });
+      return draw();
+    },
+    async resize(width, height) {
+      Object.assign(page, { width, height });
+      view.resize(width, height);
+      await view.update({});
+    },
+    /** Vessels are never quite still, so a pixel or two may be missing. */
+    inView(conn) {
+      const { left, top, right, bottom } = boxOf(conn);
+      const spare = (2 * view.canvas.clientWidth) / 640;
+      return left >= -spare && top >= -spare && right <= page.width + spare && bottom <= page.height + spare;
+    }
+  };
+}
+
+test("a listener chosen in the inspector comes into view and into the light at every zoom", async () => {
+  const conns = town(40);
+  const { zoomIn, zoomOut, choose, inView, draw } = await watch(conns);
+  for (let i = 0; i < 2; i++) await zoomOut();
+  for (let zoom = 0.5; zoom <= 3; zoom += 0.25) {
+    for (const conn of [conns[0], conns[39], conns[20]]) {
+      const picture = await choose(conn);
+      assert.ok(inView(conn), `${conn.port} at a zoom of ${zoom}`);
+      assert.match(picture, /fill\(evenodd\)/);
+    }
+    await zoomIn();
+    draw();
+    assert.ok(inView(conns[20]), `still in view after zooming in from ${zoom}`);
+  }
+});
+
+test("the picture stays where it is when the chosen vessel is in view already", async () => {
+  const conns = town(40);
+  const { zoomIn, choose, inView, offset } = await watch(conns);
+  for (let i = 0; i < 4; i++) await zoomIn();
+  await choose(conns[39]);
+  const place = offset();
+  assert.ok(inView(conns[38]));
+  assert.ok(!inView(conns[0]));
+  await choose(conns[38]);
+  assert.deepEqual(offset(), place);
+  await choose(conns[0]);
+  assert.notDeepEqual(offset(), place);
+});
+
+test("moving the picture by hand lets go of the chosen vessel", async () => {
+  const conns = town(40);
+  const { zoomIn, zoomOut, choose, inView, offset, drag, reset } = await watch(conns);
+  for (let i = 0; i < 4; i++) await zoomIn();
+  for (const letGo of [() => drag(100, 100, 900, 900), reset]) {
+    await choose(conns[0]);
+    await choose(conns[39]);
+    assert.ok(inView(conns[39]));
+    await letGo();
+    assert.deepEqual(offset(), ["0px", "0px"]);
+    await zoomOut();
+    await zoomIn();
+    await zoomIn();
+    assert.deepEqual(offset(), ["0px", "0px"]);
+  }
+});
+
+test("a vessel chosen while the inspector covers the harbour is in view once it closes", async () => {
+  const conns = town(40);
+  const { resize, choose, inView, boxOf } = await watch(conns);
+  await resize(0, 700);
+  await choose(conns[39]);
+  await resize(328, 700);
+  assert.ok(inView(conns[39]));
+  await resize(170, 700);
+  assert.ok(inView(conns[39]));
+
+  // It closes in steps, and a vessel at the very edge would be easy to miss.
+  await choose(conns[20]);
+  for (const width of [0, 40, 120, 240, 328]) await resize(width, 700);
+  const { left, right } = boxOf(conns[20]);
+  assert.ok(left > 60 && right < 268, `from ${left} to ${right}`);
+});
+
+test("choosing in the harbour itself does not move the picture", async () => {
+  const conns = town(40);
+  const { zoomIn, update, click, choose, chosen, draw, boxOf, offset } = await watch(conns);
+  for (let i = 0; i < 4; i++) await zoomIn();
+  await choose(conns[39]);
+  // Half of this one is beyond the left edge.
+  const edge = conns.find((conn) => boxOf(conn).left < 0 && boxOf(conn).right > 10);
+  const place = offset();
+  const { right, top, bottom } = boxOf(edge);
+  await click(right - 6, (top + bottom) / 2);
+  await update({ selectedKey: chosen[0] });
+  assert.match(draw(), /fill\(evenodd\)/);
+  assert.equal(chosen.length, 1);
+  assert.deepEqual(offset(), place);
+});

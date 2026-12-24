@@ -238,8 +238,8 @@ exports[`port history 1`] = `
 {
   "one sample": "341 lines, de8e7d7dacaa3450",
   "more samples than are kept": "372 lines, 7a2cb5c6d6f09283",
-  "selected": "377 lines, 19d64760d6df186d",
-  "back after closing": "344 lines, a8ac078dc2a642d4"
+  "selected": "389 lines, 8eb5612d70658350",
+  "back after closing": "356 lines, efcb3afec9dc50fc"
 }
 `;
 

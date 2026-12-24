@@ -1,6 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { PIXEL_H, PIXEL_W } from "./palette";
 
+/** A part of the scene, at whatever size the scene is shown. */
+interface Area {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
 /** How large the harbour is shown and which part of it. At a zoom of 1 it fills the height of the wrapper. */
 export function useView() {
   const wrapperRef = useRef<HTMLDivElement>(null);
@@ -8,13 +16,23 @@ export function useView() {
   const [zoom, setZoom] = useState(1);
   const [panX, setPanX] = useState(0);
   const [panY, setPanY] = useState(0);
+  const followed = useRef<(() => Area | undefined) | null>(null);
 
-  const limitPan = () => {
+  /** Brings what is followed into view if it is not, and keeps the picture from leaving the wrapper. */
+  const settle = () => {
     const canvas = canvasRef.current;
     const wrapper = wrapperRef.current;
     if (!canvas || !wrapper) return;
-    setPanX((x) => keepInside(x, canvas.clientWidth, wrapper.clientWidth));
-    setPanY((y) => keepInside(y, canvas.clientHeight, wrapper.clientHeight));
+    const area = followed.current?.();
+    const scale = canvas.clientWidth / PIXEL_W;
+    setPanX((x) => {
+      const shown = area ? reveal(x, area.x * scale, area.w * scale, wrapper.clientWidth) : x;
+      return keepInside(shown, canvas.clientWidth, wrapper.clientWidth);
+    });
+    setPanY((y) => {
+      const shown = area ? reveal(y, area.y * scale, area.h * scale, wrapper.clientHeight) : y;
+      return keepInside(shown, canvas.clientHeight, wrapper.clientHeight);
+    });
   };
 
   useEffect(() => {
@@ -29,7 +47,7 @@ export function useView() {
       canvas.style.height = `${height}px`;
       canvas.width = Math.floor(width * dpr);
       canvas.height = Math.floor(height * dpr);
-      limitPan();
+      settle();
     };
     const observer = new ResizeObserver(fit);
     observer.observe(wrapper);
@@ -39,9 +57,10 @@ export function useView() {
 
   /** Puts the top left corner here in the wrapper, as far as the edges allow. A picture that fits is centred. */
   const panTo = (x: number, y: number) => {
+    followed.current = null;
     setPanX(x);
     setPanY(y);
-    limitPan();
+    settle();
   };
 
   return {
@@ -50,6 +69,11 @@ export function useView() {
     panX,
     panY,
     panTo,
+    /** Keeps a part of the scene in view, at any size, until the picture is moved by hand. */
+    follow(find: (() => Area | undefined) | null) {
+      followed.current = find;
+      settle();
+    },
     zoomBy(step: number) {
       setZoom((z) => Math.min(3, Math.max(0.5, z + step)));
     },
@@ -58,6 +82,12 @@ export function useView() {
       panTo(0, 0);
     }
   };
+}
+
+/** Leaves the picture where it is if this part can be seen in full, and otherwise puts the part in the middle. */
+function reveal(offset: number, start: number, size: number, wrapper: number) {
+  const inView = offset + start >= 0 && offset + start + size <= wrapper;
+  return inView ? offset : Math.round((wrapper - size) / 2 - start);
 }
 
 /** Centres a picture with room to spare, and never moves the edge of a larger one into the wrapper. */
