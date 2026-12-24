@@ -41,7 +41,9 @@ impl Program {
         let this = env::current_exe().unwrap();
         // A link has to stay on the same file system.
         let folder = this.with_file_name(format!("{name}-{}-{number}", process::id()));
-        fs::create_dir_all(&folder).unwrap();
+        // A run that was interrupted under the same process number left its own.
+        let _ = fs::remove_dir_all(&folder);
+        fs::create_dir(&folder).unwrap();
         let path = folder.join(format!("{name}{}", env::consts::EXE_SUFFIX));
         if cfg!(target_os = "linux") {
             // Linux refuses to start a copy that another test's new process still
