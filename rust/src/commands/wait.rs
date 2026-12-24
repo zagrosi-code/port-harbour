@@ -86,6 +86,15 @@ mod tests {
     use super::*;
     use std::net::{TcpListener, TcpStream};
 
+    /// A busy computer can answer late, and a process that another test starts holds a copy of
+    /// the listener for a moment. So this asks for a while.
+    fn comes_to_answer(port: u16, expected: bool) -> bool {
+        (0..100).any(|_| {
+            sleep(Duration::from_millis(20));
+            answers(port) == expected
+        })
+    }
+
     #[test]
     fn a_port_answers_while_something_listens_on_a_loopback_address() {
         for (host, other) in [("127.0.0.1", "::1"), ("::1", "127.0.0.1")] {
@@ -97,14 +106,9 @@ mod tests {
                     break (listener, port);
                 }
             };
-            assert!(answers(port), "{host}");
+            assert!(comes_to_answer(port, true), "{host}");
             drop(listener);
-            // A process that another test starts holds a copy for a moment.
-            let closed = (0..100).any(|_| {
-                sleep(Duration::from_millis(20));
-                !answers(port)
-            });
-            assert!(closed, "{host}");
+            assert!(comes_to_answer(port, false), "{host}");
         }
     }
 }
