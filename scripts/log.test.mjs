@@ -53,7 +53,8 @@ test("an entry says in words what happened and how long the server had been up",
     [stopped(0, { kind: "restarted", restarts: 1, from }), "Restarted while nobody was looking, had been up 3 h"],
     [stopped(0, { kind: "restarted", restarts: 12, from }), "Restarted 12 times, had been up 3 h before"],
     [stopped(0, { kind: "replaced", server: BLOG, previous: SHOP }), "Took over from Next.js · shop, which had been up 3 h"],
-    [stopped(0, { kind: "replaced", server: BLOG, previous: {}, up: least(0) }), "Took over from Unknown program"]
+    [stopped(0, { kind: "replaced", server: BLOG, previous: {}, up: least(0) }), "Took over from Unknown program"],
+    [stopped(0, { kind: "replaced", previous: SHOP }), "Took over from another Next.js · shop, which had been up 3 h"]
   ]) assert.equal(words(entry), expected);
 });
 

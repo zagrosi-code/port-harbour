@@ -12,7 +12,7 @@ import { NOTHING, groupByDay, listed, timeLabel } from "./logEntries";
 const EVENT_COLORS: Record<Change["kind"], string> = {
   started: NEON.green, stopped: NEON.red, restarted: NEON.yellow, replaced: NEON.orange
 };
-const STATE_COLORS: Record<WatchedPort["now"]["is"], string> = { up: NEON.green, down: NEON.red, taken: NEON.orange };
+const STATE_COLORS: Record<NonNullable<WatchedPort["now"]>["is"], string> = { up: NEON.green, down: NEON.red, taken: NEON.orange };
 
 /** What happened at the ports, the newest first, below those that VS Code tells about. */
 export const LogTab = memo(function LogTab({ log, watches, visible, query, setQuery }: {
@@ -87,15 +87,18 @@ export function WatchList({ watches }: { watches: readonly WatchedPort[] }) {
   return (
     <Section title={`WATCHED (${watches.length})`} color={NEON.yellow}>
       <ul className="log-list">
-        {watches.map(({ port, name, now }) => (
-          <li key={port} className="log-entry watched">
-            <PortName port={port} name={name} />
-            <span className="row-actions">
-              <ActionButton label="End watch" title={`Stop watching port ${port}`} onClick={() => vscode().postMessage({ type: "endWatch", port })} />
-            </span>
-            <span title={stateLabel(now)} style={{ color: STATE_COLORS[now.is] }}>{stateLabel(now)}</span>
-          </li>
-        ))}
+        {watches.map(({ port, name, now }) => {
+          const state = now ? stateLabel(now, name) : "Not scanned right now";
+          return (
+            <li key={port} className="log-entry watched">
+              <PortName port={port} name={name} />
+              <span className="row-actions">
+                <ActionButton label="End watch" title={`Stop watching port ${port}`} onClick={() => vscode().postMessage({ type: "endWatch", port })} />
+              </span>
+              <span title={state} style={{ color: now ? STATE_COLORS[now.is] : NEON.dim }}>{state}</span>
+            </li>
+          );
+        })}
       </ul>
     </Section>
   );

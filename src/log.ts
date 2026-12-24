@@ -32,6 +32,12 @@ export function serverLabel(name: ServerName) {
   return nameParts(name).join(" · ");
 }
 
+/** Somebody else at the port of `known`, who can have the same names. */
+export function otherLabel(other: ServerName, known: ServerName) {
+  const label = serverLabel(other);
+  return label === serverLabel(known) ? `another ${label}` : label;
+}
+
 /** What runs there first and then whose it is, as in the list of sockets. */
 export function nameParts({ container, program, project }: ServerName) {
   const parts = [container, program, project].filter((part) => part !== undefined);
@@ -50,12 +56,12 @@ function isRow({ kind, restarts = 0 }: Change) {
 
 /** What happened, for a line that has the time and the server already. */
 export function eventLabel(entry: Change) {
-  const { kind, previous = {}, restarts = 0 } = entry;
+  const { kind, server, previous = {}, restarts = 0 } = entry;
   const events = {
     started: "Started",
     stopped: `Stopped${restarts ? ` after ${counted(restarts, "restart")}` : ""}`,
     restarted: `Restarted${restarts > 1 ? ` ${restarts} times` : ""}`,
-    replaced: `Took over from ${serverLabel(previous)}`
+    replaced: `Took over from ${otherLabel(previous, server)}`
   };
   return `${events[kind]}${isUnseen(entry) ? " while nobody was looking" : ""}`;
 }

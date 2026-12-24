@@ -188,6 +188,7 @@ export class Harbour {
   }
 
   private showStatus() {
+    this.lookout.show();
     this.statusBar.show(this.lookout, this.scanner.running);
   }
 

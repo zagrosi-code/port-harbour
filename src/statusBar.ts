@@ -23,7 +23,7 @@ export class StatusBar {
     const [icon, state] = isResting
       ? ["eye-closed", "Paused until you open Port Harbour"]
       : isScanning ? ["eye", "Watching"] : ["warning", "The scanner does not run, so nothing is watched right now"];
-    const ports = all.map(({ watch: { port, name }, now }) => `${port} · ${shortName(name)} · ${stateLabel(now)}`);
+    const ports = all.map(({ port, name, now }) => [port, shortName(name), now && stateLabel(now, name)].filter(Boolean).join(" · "));
     this.draw(` $(${icon}) ${all.length}`, `${state}:\n${ports.join("\n")}`, `${state}, ${counted(all.length, "port")}`);
   }
 

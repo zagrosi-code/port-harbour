@@ -15,18 +15,21 @@ export class Lookout {
   private readonly watches: Watches;
   /** While the harbour is closed, nothing runs for them. */
   private resting: boolean;
+  /** Until the first look nobody knows who listens now. */
+  private hasLooked = false;
   /** What the views have been told, as text. */
-  private shown: string;
+  private shown = JSON.stringify(messageOf([]));
 
   constructor(private readonly context: vscode.ExtensionContext, private readonly harbour: Harbour) {
     const kept = context.workspaceState?.get<{ watches?: unknown; resting?: unknown }>(KEPT);
     this.watches = new Watches(readWatches(kept?.watches));
     this.resting = kept?.resting === true;
-    this.shown = JSON.stringify(this.message);
   }
 
-  get all() {
-    return this.watches.all;
+  /** In the order of their ports, with who listens there while somebody looks. */
+  get all(): WatchedPort[] {
+    const isKnown = this.hasLooked && this.harbour.scanner.running;
+    return this.watches.all.map(({ watch: { port, name }, now }) => ({ port, name, ...(isKnown && { now }) }));
   }
 
   get isResting() {
@@ -39,8 +42,7 @@ export class Lookout {
   }
 
   get message() {
-    const watches: WatchedPort[] = this.all.map(({ watch: { port, name }, now }) => ({ port, name, now }));
-    return { type: "watches", watches };
+    return messageOf(this.all);
   }
 
   has(port: number) {
@@ -81,49 +83,53 @@ export class Lookout {
     if (resting === this.resting || !this.all.length) return;
     this.resting = resting;
     this.keep();
-    this.show();
   }
 
   /** Takes note of what is new, and tells what is worth a message. */
   look(news: News) {
+    this.hasLooked = true;
     const reports = this.watches.look(this.harbour.changes, news);
-    this.show();
     if (!reports.length) return;
     this.keep();
     void this.tell(reports);
   }
 
-  private changed() {
-    this.keep();
-    this.harbour.scanner.review();
-    this.show();
-    this.harbour.tend();
-  }
-
-  private keep() {
-    const kept = { watches: this.all.map(({ watch }) => watch), resting: this.resting };
-    this.context.workspaceState?.update(KEPT, kept).then(undefined, (err) => {
-      console.error("[harbour] failed to keep the watches", err);
-    });
-  }
-
-  private show() {
+  /** Tells the views what has changed since the last time. */
+  show() {
     const text = JSON.stringify(this.message);
     if (text !== this.shown) this.harbour.views.broadcast(this.message);
     this.shown = text;
   }
 
+  private changed() {
+    this.keep();
+    this.harbour.scanner.review();
+    this.harbour.tend();
+  }
+
+  private keep() {
+    const kept = { watches: this.watches.all.map(({ watch }) => watch), resting: this.resting };
+    this.context.workspaceState?.update(KEPT, kept).then(undefined, (err) => {
+      console.error("[harbour] failed to keep the watches", err);
+    });
+  }
+
   private async tell(reports: Report[]) {
-    const ports = reports.map(({ port }) => port);
-    const [first] = reports;
-    const show = ports.length > 1 || first.now.is === "down" ? "Show Log" : "Show Listener";
-    const end = ports.length > 1 ? "End Watches…" : "End Watch";
+    const [{ watch: { port }, now }, ...more] = reports;
+    const show = more.length || now.is === "down" ? "Show Log" : "Show Listener";
+    const end = more.length ? "End Watches…" : "End Watch";
     const answer = await vscode.window.showInformationMessage(reportText(reports), show, end);
     if (answer === "Show Log") await this.harbour.show();
-    if (answer === "Show Listener") await this.harbour.show(this.watches.serverAt(first.port, this.harbour.changes)?.row);
-    if (answer === "End Watch") this.end(ports);
+    if (answer === "Show Listener") await this.harbour.show(this.watches.serverAt(port, this.harbour.changes)?.row);
+    // A message can stay for long, and it ends no watch that began after it.
+    const ports = reports.filter(({ watch }) => this.watches.isCurrent(watch)).map(({ watch }) => watch.port);
+    if (answer === "End Watch" && ports.length) this.end(ports);
     if (answer === "End Watches…") await endWatches(this.harbour, ports);
   }
+}
+
+function messageOf(watches: readonly WatchedPort[]) {
+  return { type: "watches", watches };
 }
 
 /** Lists what listens and is not watched yet. */
@@ -155,8 +161,9 @@ export async function endWatches({ lookout }: Harbour, ports: readonly number[] 
     vscode.window.showInformationMessage("No port is watched. Choose Watch Port… to begin.");
     return;
   }
-  const picked = await vscode.window.showQuickPick(all.map(({ watch: { port, name }, now }) => ({
-    label: String(port), description: `${serverLabel(name)} · ${stateLabel(now)}`, port, picked: all.length === 1 || ports.includes(port)
+  const picked = await vscode.window.showQuickPick(all.map(({ port, name, now }) => ({
+    label: String(port), description: [serverLabel(name), now && stateLabel(now, name)].filter(Boolean).join(" · "),
+    port, picked: all.length === 1 || ports.includes(port)
   })), { title: "End watches", placeHolder: "Choose the ports that you need no messages about", canPickMany: true, matchOnDescription: true });
   if (picked?.length) lookout.end(picked.map(({ port }) => port));
 }

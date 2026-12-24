@@ -140,15 +140,17 @@ test("the buttons above the list keep their places, and say what they are about 
 test("the watched ports are listed with their state, and each can be ended", () => {
   const watches = [
     { port: 3000, name: SHOP, now: { is: "up" } }, { port: 4000, name: { project: "blog" }, now: { is: "down" } },
-    { port: 5432, name: { project: "shop", container: "shop-db-1" }, now: { is: "taken", by: { program: "postgres" } } }
+    { port: 5432, name: { project: "shop", container: "shop-db-1" }, now: { is: "taken", by: { program: "postgres" } } },
+    { port: 6000, name: SHOP, now: { is: "taken", by: SHOP } }, { port: 7000, name: SHOP }
   ];
   const { entries, text: all } = draw([], { watches });
-  assert.match(all, /WATCHED \(3\)/);
+  assert.match(all, /WATCHED \(5\)/);
   assert.deepEqual(entries, [
-    "3000 Next.js · shop End watch Listening", "4000 blog End watch Nothing listens", "5432 shop-db-1 · shop End watch Now postgres"
+    "3000 Next.js · shop End watch Listening", "4000 blog End watch Nothing listens", "5432 shop-db-1 · shop End watch Now postgres",
+    "6000 Next.js · shop End watch Now another Next.js · shop", "7000 Next.js · shop End watch Not scanned right now"
   ]);
   const list = WatchList({ watches });
-  assert.deepEqual(find(list, "button").map(({ props }) => props.title), ["Stop watching port 3000", "Stop watching port 4000", "Stop watching port 5432"]);
+  assert.deepEqual(find(list, "button").map(({ props }) => props.title), [3000, 4000, 5432, 6000, 7000].map((port) => `Stop watching port ${port}`));
   assert.deepEqual(press(list, "End watch"), [{ type: "endWatch", port: 3000 }]);
   assert.doesNotMatch(draw([started(0)]).text, /WATCHED/);
 });

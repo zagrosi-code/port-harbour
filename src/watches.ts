@@ -1,7 +1,7 @@
 // The ports that this window watches: what it keeps of them, and which changes are worth a message. Nothing here
 // touches VS Code or the page.
 import { isNameless, nameOf, serverName, type Changes, type News, type ServerName, type Sight } from "./changes";
-import { clockLabel, isUnseen, serverLabel } from "./log";
+import { clockLabel, isUnseen, otherLabel } from "./log";
 
 declare module "./listeners" {
   interface SocketRow {
@@ -30,6 +30,8 @@ const OWNERS = ["folder", "compose", "container", "program"] as const;
 interface Owner {
   kind: (typeof OWNERS)[number];
   name: string;
+  /** Which project of the folder it is, for one repository can hold several. */
+  project?: string;
 }
 
 export interface Watch {
@@ -41,35 +43,37 @@ export interface Watch {
   told: WatchState;
 }
 
-/** A change that is worth a message. */
-export interface Report {
-  port: number;
-  name: ServerName;
-  before: WatchState;
-  now: WatchState;
+interface Moment {
   /** When it was seen, in Unix milliseconds. */
   at: number;
   /** Set if nobody was looking when it happened. */
   unseen: boolean;
 }
 
-/** What the views know of a watch. */
-export type WatchedPort = Pick<Watch, "port" | "name"> & { now: WatchState };
+/** A change that is worth a message. */
+export interface Report extends Moment {
+  watch: Watch;
+  before: WatchState;
+  now: WatchState;
+}
+
+/** What the views know of a watch. While nobody looks, nobody knows who listens there now. */
+export type WatchedPort = Pick<Watch, "port" | "name"> & { now?: WatchState };
 
 interface Watched {
   watch: Watch;
   now: WatchState;
-  /** When this began, by the computer's uptime and by the clock. */
+  /** When this began, by the computer's uptime. */
   since: number;
-  at: number;
-  unseen: boolean;
+  began: Moment;
+  /** When that ended which the user knows of. */
+  ended: Moment;
   /** How many messages there were since the port was last steady. */
   messages: number;
 }
 
 export class Watches {
   private readonly ports = new Map<number, Watched>();
-  private hasLooked = false;
 
   constructor(kept: readonly Watch[]) {
     for (const watch of kept) this.keep(watch);
@@ -82,6 +86,11 @@ export class Watches {
 
   has(port: number) {
     return this.ports.has(port);
+  }
+
+  /** Whether this very watch goes on. Its port can have a newer one. */
+  isCurrent(watch: Watch) {
+    return this.ports.get(watch.port)?.watch === watch;
   }
 
   /** Who listens at a watched port: the one that is meant, if it is there. */
@@ -101,36 +110,38 @@ export class Watches {
 
   /** Takes note of who listens now, and gives what a message has to say. */
   look(changes: Changes, news: News): Report[] {
-    const { ts, uptime, from } = news.look;
+    const { ts, uptime } = news.look;
     for (const watched of this.ports.values()) {
-      const { port } = watched.watch;
-      const now = stateOf(watched.watch, changes.serversAt(port));
+      const { watch } = watched;
+      const now = stateOf(watch, changes.serversAt(watch.port));
       if (isSame(now, watched.now)) continue;
-      // The entry has the time of the first frame that showed it. The first look has none, for it compares nothing.
-      const entry = news.changes.find((change) => change.port === port);
-      const unseen = entry ? isUnseen(entry) : from !== undefined || !this.hasLooked;
+      // The newest entry has the time of the first frame that showed it. Without one it was so before anybody looked.
+      const entry = news.changes.filter(({ port }) => port === watch.port).at(-1);
+      const began = { at: entry?.at ?? ts, unseen: !entry || isUnseen(entry) };
       if (uptime - watched.since >= STEADY) watched.messages = 0;
-      Object.assign(watched, { now, since: uptime, at: entry?.at ?? ts, unseen });
+      if (isSame(watched.now, watch.told)) watched.ended = began;
+      Object.assign(watched, { now, since: uptime, began });
     }
-    this.hasLooked = true;
     const untold = [...this.ports.values()].filter(({ watch, now }) => !isSame(now, watch.told));
-    const isReady = (watched: Watched, delay = 0) => uptime - watched.since >= patienceFor(watched) + delay;
-    const ready = untold.filter((watched) => isReady(watched));
-    const isTime = !untold.some(({ since }) => uptime - since < LASTING) || ready.some((watched) => isReady(watched, PATIENCE));
-    return isTime ? ready.map(report) : [];
+    const lasting = untold.filter(({ since }) => uptime - since >= LASTING);
+    const isReady = (delay: number) => untold.some((watched) => uptime - watched.since >= patienceFor(watched) + delay);
+    // One message speaks of all that has lasted, for one event can hit several ports.
+    return isReady(lasting.length < untold.length ? PATIENCE : 0) ? lasting.map(report) : [];
   }
 
   private keep(watch: Watch) {
-    this.ports.set(watch.port, { watch, now: watch.told, since: 0, at: 0, unseen: false, messages: 0 });
+    const began = { at: 0, unseen: true };
+    this.ports.set(watch.port, { watch, now: watch.told, since: 0, began, ended: began, messages: 0 });
   }
 }
 
+/** Takes the user for told. A message says when a server stopped or, if none did, when one came. */
 function report(watched: Watched): Report {
-  const { watch, now, at, unseen } = watched;
-  const { port, name, told: before } = watch;
+  const { watch, now, began, ended } = watched;
+  const before = watch.told;
   watched.messages++;
   watch.told = now;
-  return { port, name, before, now, at, unseen };
+  return { watch, before, now, ...(now.is === "down" || before.is === "up" ? ended : began) };
 }
 
 /** How long a change has to last before it is told. */
@@ -146,17 +157,18 @@ function stateOf({ owner }: Watch, servers: readonly Sight[]): WatchState {
 /** A project's server can be another process, or another framework, than the one that was watched first. */
 function isMeant(server: Sight, owner?: Owner) {
   if (!owner) return true;
-  // While no view is open, nobody asks Docker for names.
-  if (isNameless(server)) return owner.kind === "compose" || owner.kind === "container";
+  // As long as Docker has not answered, any container is taken for the one that is meant.
+  if (isNameless(server)) return server.container === undefined && (owner.kind === "compose" || owner.kind === "container");
   const its = ownerOf(server);
-  return its?.kind === owner.kind && its.name === owner.name;
+  return its?.kind === owner.kind && its.name === owner.name && its.project === owner.project;
 }
 
 function ownerOf(server: Sight): Owner | undefined {
   const { row, container } = server;
   if (isNameless(server)) return undefined;
   if (container) return container.project ? { kind: "compose", name: container.project } : { kind: "container", name: container.name };
-  return row.project_root ? { kind: "folder", name: row.project_root } : { kind: "program", name: row.process };
+  if (!row.project_root) return { kind: "program", name: row.process };
+  return { kind: "folder", name: row.project_root, project: row.project || undefined };
 }
 
 /** Whether a message would say the same of both. */
@@ -168,20 +180,22 @@ function isSame(a: WatchState, b: WatchState) {
 export function reportText(reports: readonly Report[]) {
   if (reports.length === 1) return singleText(reports[0]);
   const groups = Object.entries({ down: "Stopped", taken: "Replaced", up: "Back" }).flatMap(([is, word]) => {
-    const names = reports.filter(({ now }) => now.is === is).map(({ port, name, now }) =>
-      `${shortName(name)} (${port})${now.is === "taken" ? ` by ${shortName(now.by, "another program")}` : ""}`);
+    const names = reports.filter(({ now }) => now.is === is).map(({ watch: { port, name }, before, now }) => {
+      const who = now.is !== "up" && before.is === "taken" ? otherName(before.by, name) : shortName(name);
+      return `${who} (${port})${now.is === "taken" ? ` by ${otherName(now.by, name)}` : ""}`;
+    });
     return names.length ? `${word}: ${listed(names)}.` : [];
   });
-  const isUnseen = reports.some(({ unseen }) => unseen);
+  const isUnseen = reports.every(({ unseen }) => unseen);
   return `${reports.length} watched ports changed${isUnseen ? UNSEEN : ""}. ${groups.join(" ")}`;
 }
 
-function singleText({ port, name, before, now, at, unseen }: Report) {
+function singleText({ watch: { port, name }, before, now, at, unseen }: Report) {
   const where = `port ${port}${unseen ? UNSEEN : ` at ${clockLabel(at)}`}`;
   if (now.is === "up") return `${shortName(name)} came back to ${where}.`;
-  const by = now.is === "taken" && shortName(now.by, "Another program");
+  const by = now.is === "taken" && otherName(now.by, name, "Another");
   if (by && before.is !== "up") return `${by} started listening on ${where}, in place of ${shortName(name, "the server")}.`;
-  const who = before.is === "taken" ? shortName(before.by, "Another program") : shortName(name);
+  const who = before.is === "taken" ? otherName(before.by, name, "Another") : shortName(name);
   return `${who} stopped listening on ${where}.${by ? ` ${by} listens there now.` : ""}`;
 }
 
@@ -190,9 +204,16 @@ export function shortName({ project, program, container }: ServerName, unknown =
   return container ?? project ?? program ?? unknown;
 }
 
-/** What a list says of a watched port. */
-export function stateLabel(now: WatchState) {
-  if (now.is === "taken") return `Now ${serverLabel(now.by)}`;
+/** The short name of somebody else at the port of `known`, who can have the same one. */
+function otherName(other: ServerName, known: ServerName, another = "another") {
+  const name = shortName(other, "");
+  if (!name) return `${another} program`;
+  return name === shortName(known) ? `${another} ${name}` : name;
+}
+
+/** What a list says of the port of this server. */
+export function stateLabel(now: WatchState, name: ServerName) {
+  if (now.is === "taken") return `Now ${otherLabel(now.by, name)}`;
   return now.is === "up" ? "Listening" : "Nothing listens";
 }
 
@@ -220,9 +241,10 @@ function readName(value: unknown) {
 }
 
 function readOwner(value: unknown): Owner | undefined {
-  const { kind, name } = partsOf(value);
+  const { kind, name, project } = partsOf(value);
   const known = OWNERS.find((owner) => owner === kind);
-  return known && typeof name === "string" && name ? { kind: known, name } : undefined;
+  if (!known || typeof name !== "string" || !name) return undefined;
+  return project === undefined || typeof project === "string" ? { kind: known, name, project } : undefined;
 }
 
 function readState(value: unknown): WatchState | undefined {
