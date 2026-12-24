@@ -5,35 +5,35 @@ use super::Program;
 
 pub fn engine(program: &Program) -> Option<&'static str> {
     let args = program.args();
-    let mentions = |engine| args.iter().any(|arg| arg.contains(engine));
-    program.names.iter().find_map(|name| {
-        Some(match name.as_str() {
-            "com.docker.backend" | "docker-proxy" | "dockerd" => "docker",
-            // Engines without root run on RootlessKit, which can leave the ports to a
-            // helper. Other tools use these too, so the arguments have to name the
-            // engine's start script or its folder.
-            "rootlesskit" | "docker-rootlesskit" | "slirp4netns" | "pasta" | "pasta.avx2"
-                if mentions("dockerd-rootless") =>
-            {
-                "docker"
-            }
-            "rootlesskit" | "slirp4netns" | "pasta" | "pasta.avx2"
-                if mentions("containerd-rootless") =>
-            {
-                "containerd"
-            }
-            "conmon" | "rootlessport" => "podman",
-            // People use these for their own virtual machines too.
-            "gvproxy" if args.iter().any(|arg| arg.ends_with("/podman.sock")) => "podman",
-            "pasta" | "pasta.avx2" | "passt" | "passt.avx2" if args.contains(&"--netns") => {
-                "podman"
-            }
-            "orbstack helper" => "orbstack",
-            // Only on Windows. Elsewhere Rancher Desktop and Colima start Lima.
-            "host-switch" => "rancher desktop",
-            "limactl" => "lima",
-            _ => return None,
-        })
+    // Engines without root run on RootlessKit, which can leave the ports to a helper.
+    // Other tools use these programs too, so the arguments have to name the engine's
+    // start script or its folder.
+    let rootless = || {
+        [
+            ("dockerd-rootless", "docker"),
+            ("containerd-rootless", "containerd"),
+        ]
+        .into_iter()
+        .find_map(|(path, engine)| args.iter().any(|arg| arg.contains(path)).then_some(engine))
+    };
+    program.names.iter().find_map(|name| match name.as_str() {
+        "com.docker.backend" | "docker-proxy" | "dockerd" => Some("docker"),
+        "rootlesskit" | "docker-rootlesskit" | "slirp4netns" => rootless(),
+        // Podman passes the network as a word of its own.
+        "pasta" | "pasta.avx2" | "passt" | "passt.avx2" => {
+            rootless().or_else(|| args.contains(&"--netns").then_some("podman"))
+        }
+        "conmon" | "rootlessport" => Some("podman"),
+        // People use this for their own virtual machines too.
+        "gvproxy" => {
+            let podman = args.iter().any(|arg| arg.ends_with("/podman.sock"));
+            podman.then_some("podman")
+        }
+        "orbstack helper" => Some("orbstack"),
+        // Only on Windows. Elsewhere Rancher Desktop and Colima start Lima.
+        "host-switch" => Some("rancher desktop"),
+        "limactl" => Some("lima"),
+        _ => None,
     })
 }
 
@@ -86,8 +86,8 @@ mod tests {
             ),
             (
                 "docker",
-                "pasta.avx2|--conf-path=/run/user/1000/dockerd-rootless/.pasta.sock|9",
-                "pasta.avx2|9",
+                "passt.avx2|--conf-path=/run/user/1000/dockerd-rootless/.pasta.sock|9",
+                "passt.avx2|--conf-path=/tmp/rootlesskit1/.pasta.sock|9",
             ),
             (
                 "docker",
