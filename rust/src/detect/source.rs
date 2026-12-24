@@ -4,7 +4,7 @@ use std::fs;
 use std::io::Read;
 use std::path::Path;
 
-use super::node::without_version;
+use super::node::launchers::without_version;
 use super::Runtime;
 
 // The first match counts. A framework that builds on another one, or that
