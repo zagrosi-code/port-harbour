@@ -201,6 +201,21 @@ test("a screen reader can press what it has found", async () => {
   assert.deepEqual(chosen, [scene.connKey(listener(3000, "node"))]);
 });
 
+test("a press by a screen reader finds a walker where he is now", async () => {
+  const chosen = [];
+  const { click, named, draw, settle, find, takeCalls } = await open(town(12), { onSelect: (key) => chosen.push(key) });
+  // The whale leaves early on. After that nothing comes or goes, while he passes several houses.
+  for (let i = 0; i < 15; i++) {
+    await draw(100);
+    takeCalls("scenery");
+  }
+  await click(...find("mailman"));
+  named("delivering mail").click();
+  await settle();
+  assert.equal(chosen.length, 2);
+  assert.equal(chosen[1], chosen[0]);
+});
+
 test("nothing is said while nothing happens", async () => {
   const conns = town(40).map((conn) => ({ ...conn, started_at: TS - 90_000 }));
   const { enter, key, here, scan, document, options } = await open(conns);

@@ -36,7 +36,7 @@ import {
   type Snapshot
 } from "./types";
 
-/** What a harbour shows that opens without motion: a frame in which all rare sights of the sea are up at once. */
+/** What a harbour shows that opens without motion: a frame in which every rare sight of the sea can be pointed at. */
 const STILL_FRAME = 129_650;
 
 interface Props {

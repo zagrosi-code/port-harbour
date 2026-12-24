@@ -114,7 +114,11 @@ export function useKeyboard(view: ReturnType<typeof useView>, selection: Selecti
       sights: reach.sights,
       /** Where the Tab key leads. */
       stop: [reach.last, selection.key, reach.sights[0]?.key].find((key) => reach.sights.some((sight) => sight.key === key)),
-      onPress,
+      /** The list on the page may be older than the picture, in which some sights move on. */
+      onPress(key: string) {
+        const sight = find(key);
+        if (sight) onPress(sight);
+      },
       onReach(key: string) {
         onReach();
         if (key !== latest.current.last) update({ ...latest.current, last: key });

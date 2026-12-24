@@ -38,7 +38,7 @@ export function SightList({
                 aria-selected={sight.key === selectedKey}
                 tabIndex={sight.key === stop ? 0 : -1}
                 onFocus={() => onReach(sight.key)}
-                onClick={() => onPress(sight)}
+                onClick={() => onPress(sight.key)}
               />
             ))}
           </div>
