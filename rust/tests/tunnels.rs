@@ -93,6 +93,32 @@ fn a_server_is_open_to_the_internet_as_long_as_a_tunnel_names_its_port() {
     stream.wait_for(open.port, Value::Null);
 }
 
+/// Only Linux lets a test listen to the network without a question to the user.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_tunnel_can_lead_to_another_address_of_this_computer() {
+    let _turn = turn();
+    let open = Server::start("node", 0, &[SERVE, support::server::OPEN]);
+    let opened_by = || {
+        let frame: Value = serde_json::from_slice(&scanner(&["--once"]).stdout).unwrap();
+        let mut rows = frame["conns"].as_array().unwrap().iter();
+        rows.find(|row| row["pid"] == open.pid()).unwrap()["internet"].clone()
+    };
+    // Nothing is sent: this only asks from which address the system would.
+    let socket = std::net::UdpSocket::bind("0.0.0.0:0").unwrap();
+    socket.connect("192.0.2.1:9").unwrap();
+    let own = socket.local_addr().unwrap().ip();
+    for (host, expected) in [
+        (own, json!("cloudflared")),
+        ([192, 0, 2, 1].into(), json!(null)),
+    ] {
+        let url = format!("http://{host}:{}", open.port);
+        let _tunnel = listening(tool("cloudflared", &["tunnel", "--url", &url]));
+        assert_eq!(opened_by(), expected, "{url}");
+    }
+    assert_eq!(opened_by(), json!(null));
+}
+
 #[test]
 fn a_tunnel_counts_that_listens_nowhere_itself() {
     let _turn = turn();

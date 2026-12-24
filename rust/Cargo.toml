@@ -24,7 +24,7 @@ path = "tests/support/stand_in.rs"
 [dependencies]
 ratatui = "0.29"
 crossterm = "0.28"
-sysinfo = { version = "0.32", default-features = false, features = ["system", "user"] }
+sysinfo = { version = "0.32", default-features = false, features = ["network", "system", "user"] }
 netstat2 = "0.11"
 anyhow = "1"
 clap = { version = "4", features = ["derive"] }

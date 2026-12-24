@@ -6,7 +6,7 @@ use std::net::IpAddr;
 use std::time::{Duration, Instant};
 
 use netstat2::SocketInfo;
-use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind, Users};
+use sysinfo::{Networks, Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind, Users};
 
 use crate::detect::{container, detect, Identity};
 use crate::forward::{self, Forwards};
@@ -140,6 +140,8 @@ impl Processes {
             for &pid in &missing {
                 if let Some(process) = self.sys.process(pid) {
                     let program = Program::of(process);
+                    let forwards = forward::read(&program, || environment(pid));
+                    let keeper = || forwards.keeper().map(Tunnel::of);
                     self.identities.insert(
                         pid,
                         CachedIdentity {
@@ -148,8 +150,8 @@ impl Processes {
                             checked_at: now,
                             memory: process.memory(),
                             identity: detect(&program),
-                            forwards: forward::read(&program, || environment(pid)),
-                            tunnel: tunnel::read(&program),
+                            tunnel: tunnel::read(&program).or_else(keeper),
+                            forwards,
                             container_engine: container::engine(&program),
                         },
                     );
@@ -164,7 +166,7 @@ impl Processes {
     /// The tool that opens the TCP listener at this address to the internet.
     pub fn tunnel_to(&self, ip: IpAddr, port: u16) -> Option<&'static str> {
         let tunnels = self.identities.values().filter_map(|known| known.tunnel);
-        let opening = tunnels.filter(|tunnel| tunnel.opens(ip, port));
+        let opening = tunnels.filter(|tunnel| tunnel.opens(ip, port, is_own));
         // Of several, every scan names the same one.
         opening.map(|tunnel| tunnel.tool).min()
     }
@@ -193,6 +195,13 @@ impl Processes {
     }
 }
 
+/// Whether `ip` is an address of this computer.
+fn is_own(ip: IpAddr) -> bool {
+    let networks = Networks::new_with_refreshed_list();
+    let mut own = networks.values().flat_map(|network| network.ip_networks());
+    own.any(|own| own.addr == ip)
+}
+
 /// The environment of a process. It can hold secrets, so nothing here keeps it.
 fn environment(pid: Pid) -> Vec<OsString> {
     let mut system = System::new();
@@ -200,4 +209,16 @@ fn environment(pid: Pid) -> Vec<OsString> {
     system.refresh_processes_specifics(ProcessesToUpdate::Some(&[pid]), true, kind);
     let process = system.process(pid);
     process.map_or_else(Vec::new, |process| process.environ().to_vec())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_own;
+
+    #[test]
+    fn the_system_knows_its_own_addresses() {
+        assert!(is_own([127, 0, 0, 1].into()));
+        // Nobody has an address that is meant for documents.
+        assert!(!is_own([192, 0, 2, 1].into()));
+    }
 }

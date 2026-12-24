@@ -21,33 +21,49 @@ struct Server {
 }
 
 impl Tunnel {
-    /// Whether the internet reaches a listener at this address through the tunnel.
-    pub fn opens(self, ip: IpAddr, port: u16) -> bool {
-        self.server
-            .is_some_and(|server| server.port == port && server.answers_at(ip.to_canonical()))
+    /// One whose arguments name no server.
+    pub fn of(tool: &'static str) -> Self {
+        Self { tool, server: None }
+    }
+
+    /// Whether the internet reaches a listener at this address through the tunnel. `is_own`
+    /// tells whether an address is one of this computer.
+    pub fn opens(self, ip: IpAddr, port: u16, is_own: impl Fn(IpAddr) -> bool) -> bool {
+        self.server.is_some_and(|server| {
+            server.port == port && server.answers_at(ip.to_canonical(), is_own)
+        })
     }
 }
 
 impl Server {
-    fn answers_at(self, ip: IpAddr) -> bool {
+    fn answers_at(self, ip: IpAddr, is_own: impl Fn(IpAddr) -> bool) -> bool {
         match self.host {
             None => ip.is_loopback() || ip.is_unspecified(),
+            Some(host) if host == ip => true,
             // A listener for every IPv6 address can take IPv4 connections too.
-            Some(host) if host.is_loopback() => {
-                host == ip || ip.is_unspecified() && (host.is_ipv4() || ip.is_ipv6())
+            Some(host) => {
+                let is_for_all = ip.is_unspecified() && (host.is_ipv4() || ip.is_ipv6());
+                is_for_all && (host.is_loopback() || is_own(host))
             }
-            // Whether another address is one of this computer, only a listener there tells.
-            Some(host) => host == ip,
         }
     }
 }
 
-/// Whether a process of this name may keep a tunnel. Linux cuts the names of processes.
+/// Whether a process of this name may keep a tunnel that no listener of its own shows. Linux
+/// cuts the names of processes.
 pub fn is_likely(name: &str) -> bool {
     let name = plain(name);
-    ["cloudflared", "ngrok", "autossh"]
-        .iter()
-        .any(|tool| name.starts_with(tool))
+    [
+        "cloudflared",
+        "ngrok",
+        "autossh",
+        "socat",
+        "cloud-sql-proxy",
+        "cloud_sql_proxy",
+        "alloydb-auth-pr",
+    ]
+    .iter()
+    .any(|tool| name.starts_with(tool))
 }
 
 pub fn read(program: &Program) -> Option<Tunnel> {
@@ -57,12 +73,28 @@ pub fn read(program: &Program) -> Option<Tunnel> {
         ngrok(program.args())
     } else {
         // The ssh that it starts has the forwards, and ends together with it.
-        program.runs("autossh").then_some(Tunnel {
-            tool: "autossh",
-            server: None,
-        })
+        program.runs("autossh").then(|| Tunnel::of("autossh"))
     }
 }
+
+/// What follows `cloudflared tunnel` to do something else than to run one. Any other word is
+/// the name of a tunnel, after an option that is not known has taken `run` along.
+const COMMANDS: [&str; 14] = [
+    "cleanup",
+    "create",
+    "db-connect",
+    "delete",
+    "diag",
+    "info",
+    "ingress",
+    "list",
+    "login",
+    "proxy-dns",
+    "ready",
+    "route",
+    "token",
+    "vnet",
+];
 
 /// `cloudflared tunnel --url http://localhost:3000`. Without `--url` a file or Cloudflare
 /// says where the tunnel leads.
@@ -83,8 +115,10 @@ fn cloudflared(args: &[&str]) -> Option<Tunnel> {
             "no-chunked-encoding",
             "no-prechecks",
             "no-tls-verify",
+            "overwrite-dns",
             "post-quantum",
             "pq",
+            "proxy-dns",
             "proxy-no-happy-eyeballs",
             "quic-disable-pmtu-discovery",
             "socks5",
@@ -93,14 +127,16 @@ fn cloudflared(args: &[&str]) -> Option<Tunnel> {
             "use-reconnect-token",
         ],
     );
-    if !matches!(line.words[..], [] | ["tunnel"] | ["tunnel", "run", ..]) {
-        return None;
-    }
+    let runs = match line.words[..] {
+        [] | ["tunnel"] | ["tunnel", "run", ..] => true,
+        ["tunnel", command, ..] if !COMMANDS.contains(&command) => false,
+        _ => return None,
+    };
     // With these it serves something else than the URL.
     let is_other = ["hello-world", "bastion"]
         .iter()
         .any(|name| line.option(name).is_some_and(|value| value != "false"));
-    let url = line.option("url").filter(|_| !is_other);
+    let url = line.option("url").filter(|_| runs && !is_other);
     Some(Tunnel {
         tool: "cloudflared",
         server: url.and_then(server),
@@ -142,7 +178,8 @@ fn ngrok(args: &[&str]) -> Option<Tunnel> {
 }
 
 /// A command line taken apart. An option that is none of the switches takes the next word
-/// along. So a tunnel can be missed, but nobody's value is taken for a port.
+/// along, unless that is an option too. So a server can be missed, but nobody's value is
+/// taken for a port.
 struct Line<'a> {
     words: Vec<&'a str>,
     options: Vec<(&'a str, &'a str)>,
@@ -150,7 +187,7 @@ struct Line<'a> {
 
 impl<'a> Line<'a> {
     fn read(args: &[&'a str], switches: &[&str]) -> Self {
-        let mut args = args.iter().copied();
+        let mut args = args.iter().copied().peekable();
         let (mut words, mut options) = (Vec::new(), Vec::new());
         while let Some(arg) = args.next() {
             // Both tools also take their options with one dash.
@@ -158,9 +195,11 @@ impl<'a> Line<'a> {
                 words.push(arg);
                 continue;
             };
+            let is_switch =
+                switches.contains(&option) || args.peek().is_some_and(|next| next.starts_with('-'));
             options.push(match option.split_once('=') {
                 Some(named) => named,
-                None if switches.contains(&option) => (option, ""),
+                None if is_switch => (option, ""),
                 None => (option, args.next().unwrap_or_default()),
             });
         }
@@ -194,6 +233,9 @@ fn server(url: &str) -> Option<Server> {
         (Some(given), _) => port(given)?,
         (None, "http") => 80,
         (None, "https") => 443,
+        (None, "ssh") => 22,
+        (None, "rdp") => 3389,
+        (None, "smb") => 445,
         _ => return None,
     };
     let host = match host.to_ascii_lowercase().as_str() {
@@ -209,8 +251,16 @@ fn server(url: &str) -> Option<Server> {
 #[cfg(test)]
 mod tests {
     use std::ffi::OsString;
+    use std::net::IpAddr;
 
     use super::{is_likely, read, Program, Tunnel};
+
+    /// Whether a tunnel opens the listener at `ip`, on a computer that is also 192.0.2.4 and
+    /// 2001:db8::4.
+    fn opens(tunnel: Tunnel, ip: impl Into<IpAddr>, port: u16) -> bool {
+        let is_own = |ip: IpAddr| ["192.0.2.4", "2001:db8::4"].contains(&&*ip.to_string());
+        tunnel.opens(ip.into(), port, is_own)
+    }
 
     fn tunnel(command: &str) -> Option<Tunnel> {
         let args: Vec<_> = command.split(' ').map(OsString::from).collect();
@@ -229,6 +279,10 @@ mod tests {
             "cloudflared-linux-amd64 -url http://localhost:3000",
             "cloudflared.exe tunnel --metrics localhost:5000 run --url tcp://localhost:3000 work",
             "cloudflared tunnel --name work --url http://0.0.0.0:3000 --hello-world=false",
+            "cloudflared tunnel --name work --overwrite-dns --url http://localhost:3000",
+            // Whatever a later version can do, an option is not the value of another one.
+            "cloudflared tunnel --brand-new --url http://localhost:3000",
+            "ngrok http 3000 --brand-new --region eu",
             "ngrok http 3000",
             "ngrok http --log stdout --inspect=false localhost:3000",
             "ngrok http 3000 --url https://shop.example --basic-auth dev:private",
@@ -238,15 +292,18 @@ mod tests {
         ] {
             let found = tunnel(command).unwrap_or_else(|| panic!("{command}"));
             assert!(command.starts_with(found.tool));
-            assert!(found.opens([127, 0, 0, 1].into(), 3000), "{command}");
-            assert!(!found.opens([127, 0, 0, 1].into(), 5000), "{command}");
+            assert!(opens(found, [127, 0, 0, 1], 3000), "{command}");
+            assert!(!opens(found, [127, 0, 0, 1], 5000), "{command}");
         }
         for (url, port) in [
             ("http://localhost", 80),
             ("https://dev:private@localhost/", 443),
+            ("ssh://localhost", 22),
+            ("rdp://localhost", 3389),
+            ("smb://localhost", 445),
         ] {
-            let found = tunnel(&format!("ngrok http {url}")).unwrap();
-            assert!(found.opens([127, 0, 0, 1].into(), port), "{url}");
+            let found = tunnel(&format!("cloudflared tunnel --url {url}")).unwrap();
+            assert!(opens(found, [127, 0, 0, 1], port), "{url}");
         }
     }
 
@@ -273,14 +330,15 @@ mod tests {
             // An option that is not known could have a port for its value.
             "ngrok http --brand-new 3000",
             "ngrok http 70000",
-            "cloudflared tunnel --url ssh://localhost",
+            "cloudflared tunnel --brand-new run --url http://localhost:3000 work",
+            "cloudflared tunnel --url tcp://localhost",
             // The ssh below it has the forwards.
             "autossh -M 20000 -N -R 3000:localhost:3000 host.example",
         ] {
             let found = tunnel(command).unwrap_or_else(|| panic!("{command}"));
             for port in [22, 80, 3000, 4464, 20000] {
-                assert!(!found.opens([127, 0, 0, 1].into(), port), "{command}");
-                assert!(!found.opens([0, 0, 0, 0].into(), port), "{command}");
+                assert!(!opens(found, [127, 0, 0, 1], port), "{command}");
+                assert!(!opens(found, [0, 0, 0, 0], port), "{command}");
             }
         }
     }
@@ -304,7 +362,15 @@ mod tests {
         ] {
             assert!(tunnel(command).is_none(), "{command}");
         }
-        for name in ["cloudflared-lin", "NGROK.EXE", "autossh"] {
+        for name in [
+            "cloudflared-lin",
+            "NGROK.EXE",
+            "autossh",
+            "socat1",
+            "cloud-sql-proxy",
+            "cloud_sql_proxy",
+            "alloydb-auth-pr",
+        ] {
             assert!(is_likely(name), "{name}");
         }
         assert!(!is_likely("ssh"));
@@ -313,7 +379,7 @@ mod tests {
     #[test]
     fn every_listener_that_may_answer_counts() {
         let v4 = ["127.0.0.1", "0.0.0.0", "::ffff:127.0.0.1", "192.0.2.4"];
-        let v6 = ["::1", "::", "fe80::1"];
+        let v6 = ["::1", "::", "fe80::1", "2001:db8::4"];
         for (host, reached) in [
             // The system tries both kinds of address.
             (
@@ -327,12 +393,16 @@ mod tests {
             ),
             ("[::1]", &["::1", "::"]),
             ("[::]", &["::1", "::"]),
-            ("192.0.2.4", &["192.0.2.4"]),
+            // Another address of this computer, also for a server that listens at all of them.
+            ("192.0.2.4", &["192.0.2.4", "0.0.0.0", "::"]),
+            ("[2001:db8::4]", &["2001:db8::4", "::"]),
+            // Another computer.
+            ("192.0.2.9", &[]),
         ] {
             let found = tunnel(&format!("ngrok http {host}:3000")).unwrap();
             for ip in v4.iter().chain(&v6) {
-                let opens = found.opens(ip.parse().unwrap(), 3000);
-                assert_eq!(opens, reached.contains(ip), "{ip} for {host}");
+                let is_open = opens(found, ip.parse::<IpAddr>().unwrap(), 3000);
+                assert_eq!(is_open, reached.contains(ip), "{ip} for {host}");
             }
         }
     }
