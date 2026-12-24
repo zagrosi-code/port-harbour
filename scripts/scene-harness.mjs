@@ -76,10 +76,13 @@ export function fingerprint(name, lines) {
 /** Loads the webview afresh. Nothing happens in it until a test makes it happen. */
 export function openHarbour({ reducedMotion = false, random = () => 0.5 } = {}) {
   const clock = { date: new Date(2026, 5, 16, 12, 34), now: 1_000_000 };
-  const page = { width: 640, height: 360 };
+  const page = { width: 640, height: 360, focused: true, colors: {} };
   const frames = new Map();
   const keyHandlers = new Set();
+  const focusHandlers = new Set();
   const resizeHandlers = new Set();
+  const motionHandlers = new Set();
+  const themeHandlers = new Set();
   let canvases = 0;
   let requests = 0;
   let calls = [];
@@ -88,14 +91,44 @@ export function openHarbour({ reducedMotion = false, random = () => 0.5 } = {}) 
   class Element {
     nodeType = 1;
     ownerDocument = document;
+    parentNode = null;
+    className = "";
     style = {};
+    attributes = new Map();
     children = [];
     handlers = [];
     constructor(name) { this.nodeName = name.toUpperCase(); }
-    appendChild(child) { this.children.push(child); }
-    removeChild(child) { this.children.splice(this.children.indexOf(child), 1); }
-    setAttribute() {}
+    appendChild(child) { this.insertBefore(child); }
+    insertBefore(child, next) {
+      child.parentNode?.removeChild(child);
+      child.parentNode = this;
+      this.children.splice(next ? this.children.indexOf(next) : this.children.length, 0, child);
+    }
+    removeChild(child) {
+      this.children.splice(this.children.indexOf(child), 1);
+      child.parentNode = null;
+      // The keyboard does not stay with what has left the page.
+      if (child.contains(document.activeElement)) document.activeElement = document.body;
+    }
+    contains(node) {
+      while (node && node !== this) node = node.parentNode;
+      return Boolean(node);
+    }
+    setAttribute(name, value) { this.attributes.set(name, String(value)); }
+    removeAttribute(name) { this.attributes.delete(name); }
+    getAttribute(name) { return this.attributes.get(name) ?? null; }
+    get classList() { return { contains: (name) => this.className.split(" ").includes(name) }; }
     addEventListener(type, handle, capture) { this.handlers.push({ type, handle, capture: capture === true }); }
+    click() { dispatch("click", this); }
+    focus() {
+      const before = document.activeElement;
+      if (before === this) return;
+      const nobody = document.body;
+      document.activeElement = nobody;
+      if (before !== nobody) dispatch("focusout", before, { relatedTarget: this === nobody ? null : this });
+      document.activeElement = this;
+      if (this !== nobody) dispatch("focusin", this, { relatedTarget: before === nobody ? null : before });
+    }
     // Only a canvas is given a size. Everything else fills the page.
     get clientWidth() { return parseFloat(this.style.width) || page.width; }
     get clientHeight() { return parseFloat(this.style.height) || page.height; }
@@ -103,6 +136,25 @@ export function openHarbour({ reducedMotion = false, random = () => 0.5 } = {}) 
       const { left, top } = this.style;
       return { left: parseFloat(left), top: parseFloat(top), width: this.clientWidth, height: this.clientHeight };
     }
+  }
+
+  /** Sends an event down to its target and up again. */
+  function dispatch(type, target, detail) {
+    const event = { type, target, defaultPrevented: false, preventDefault() { event.defaultPrevented = true; }, ...detail };
+    const path = [];
+    for (let node = target; node; node = node.parentNode) path.push(node);
+    for (const [capture, nodes] of [[true, path.toReversed()], [false, path]]) {
+      for (const node of nodes) {
+        for (const handler of node.handlers) if (handler.type === type && handler.capture === capture) handler.handle(event);
+      }
+    }
+    return event;
+  }
+
+  /** Everything on the page, in its order. */
+  function* everything(node = document.body) {
+    yield node;
+    for (const child of node.children) yield* everything(child);
   }
 
   function createCanvas() {
@@ -135,12 +187,15 @@ export function openHarbour({ reducedMotion = false, random = () => 0.5 } = {}) 
 
   const document = {
     nodeType: 9, hidden: false, addEventListener() {},
-    createElement: (name) => name === "canvas" ? createCanvas() : new Element(name)
+    createElement: (name) => name === "canvas" ? createCanvas() : new Element(name),
+    hasFocus: () => page.focused,
+    /** Knows only selectors that name an attribute. */
+    querySelector: (selector) => everything().find((element) => element.attributes.has(selector.slice(1, -1))) ?? null
   };
   const window = {
     document, HTMLIFrameElement: class {},
-    addEventListener: (type, handle) => type === "keydown" && keyHandlers.add(handle),
-    removeEventListener: (_, handle) => keyHandlers.delete(handle),
+    addEventListener: (type, handle) => ({ keydown: keyHandlers, focus: focusHandlers })[type]?.add(handle),
+    removeEventListener: (type, handle) => ({ keydown: keyHandlers, focus: focusHandlers })[type]?.delete(handle),
     asVessels(draw) {
       part = "vessels";
       try {
@@ -151,7 +206,9 @@ export function openHarbour({ reducedMotion = false, random = () => 0.5 } = {}) 
     }
   };
   document.defaultView = window;
-  document.body = new Element("body");
+  document.documentElement = new Element("html");
+  document.body = document.activeElement = new Element("body");
+  document.documentElement.appendChild(document.body);
 
   const module = { exports: {} };
   const browser = {
@@ -159,7 +216,17 @@ export function openHarbour({ reducedMotion = false, random = () => 0.5 } = {}) 
     performance: { now: () => clock.now },
     Date: class extends Date { constructor() { super(clock.date); } },
     Math: Object.assign(Object.create(Math), { random }),
-    matchMedia: () => ({ matches: reducedMotion }),
+    matchMedia: () => ({
+      get matches() { return reducedMotion; },
+      addEventListener: (_, handle) => motionHandlers.add(handle),
+      removeEventListener: (_, handle) => motionHandlers.delete(handle)
+    }),
+    getComputedStyle: () => ({ getPropertyValue: (name) => page.colors[name] ?? "" }),
+    MutationObserver: class {
+      constructor(handle) { this.handle = handle; }
+      observe() { themeHandlers.add(this.handle); }
+      disconnect() { themeHandlers.delete(this.handle); }
+    },
     requestAnimationFrame: (draw) => { frames.set(++requests, draw); return requests; },
     cancelAnimationFrame: (request) => frames.delete(request),
     ResizeObserver: class {
@@ -183,26 +250,24 @@ export function openHarbour({ reducedMotion = false, random = () => 0.5 } = {}) 
       return null;
     };
     const container = new Element("div");
+    document.body.appendChild(container);
     const root = createRoot(container);
     // React renders in one macrotask and runs effects in the next.
     const settle = async () => { for (let i = 0; i < 3; i++) await new Promise(setImmediate); };
     const update = ({ selectedKey, ...next } = {}) => {
       props = { ...props, ...next, ...(selectedKey !== undefined && { selection: { key: selectedKey } }) };
-      root.render(createElement(Fragment, null, createElement(Harbor, props), createElement(Discoveries)));
+      root.render(createElement(Fragment, null,
+        // After the harbour comes the inspector, with a control of its own.
+        createElement(Harbor, props), createElement("button", { "data-anchor": true }), createElement(Discoveries)));
       return settle();
     };
     await update(given);
-    const [wrapper] = container.children;
+    const [wrapper, inspector] = container.children;
     const [canvas, { children: [minus, reset, plus] }] = wrapper.children;
 
     let buttons = 0;
     const fire = (type, target, clientX, clientY, button = 0) => {
-      const event = { type, target, clientX, clientY, button, buttons };
-      for (const capture of [true, false]) {
-        for (const handler of container.handlers) {
-          if (handler.type === type && handler.capture === capture) handler.handle(event);
-        }
-      }
+      dispatch(type, target, { clientX, clientY, button, buttons });
       return settle();
     };
     const press = (x, y, button = 0) => {
@@ -216,7 +281,7 @@ export function openHarbour({ reducedMotion = false, random = () => 0.5 } = {}) 
       await fire("click", canvas, x, y);
     };
     return {
-      canvas, update, press, move, release,
+      canvas, wrapper, inspector, settle, update, press, move, release,
       /** Lets go of the button where the harbour cannot see it. */
       releaseElsewhere() { buttons = 0; },
       async discoveries() {
@@ -249,6 +314,13 @@ export function openHarbour({ reducedMotion = false, random = () => 0.5 } = {}) 
       reset: () => fire("click", reset),
       zoomIn: () => fire("click", plus),
       type(...keys) { for (const key of keys) for (const handle of keyHandlers) handle({ key }); },
+      /** Presses a key where the keyboard is. Says whether the harbour has dealt with it. */
+      async key(key, held = {}) {
+        const event = dispatch("keydown", document.activeElement, { key, ...held });
+        for (const handle of keyHandlers) handle(event);
+        await settle();
+        return event.defaultPrevented;
+      },
       resize(width, height) {
         Object.assign(page, { width, height });
         for (const handle of resizeHandlers) handle();
@@ -257,7 +329,9 @@ export function openHarbour({ reducedMotion = false, random = () => 0.5 } = {}) 
       async close() {
         root.unmount();
         await settle();
-        return frames.size + keyHandlers.size + resizeHandlers.size;
+        document.body.removeChild(container);
+        return [frames, keyHandlers, focusHandlers, resizeHandlers, motionHandlers, themeHandlers]
+          .reduce((sum, { size }) => sum + size, 0);
       }
     };
   }
@@ -273,6 +347,28 @@ export function openHarbour({ reducedMotion = false, random = () => 0.5 } = {}) 
 
   return {
     scene, clock, document, window, createCanvas, visit, find,
+    /** Every element with this role, in the order of the page. */
+    withRole: (role) => [...everything()].filter((element) => element.getAttribute("role") === role),
+    /** The system asks for less motion, or no longer. */
+    reduceMotion(asked) {
+      reducedMotion = asked;
+      for (const handle of motionHandlers) handle();
+    },
+    /** VS Code changes its theme: the classes of the page's body, and its colours as custom properties. */
+    dress(classes, colors = {}) {
+      document.body.className = classes;
+      page.colors = colors;
+      for (const handle of themeHandlers) handle();
+    },
+    /** The keyboard goes to the editor. VS Code leaves nothing focused on a page that loses it. */
+    leavePage() {
+      page.focused = false;
+      document.body.focus();
+    },
+    returnToPage() {
+      page.focused = true;
+      for (const handle of focusHandlers) handle({ type: "focus", target: window });
+    },
     /** The calls that a part of the scene has made on every canvas since this was last asked. */
     takeCalls(wanted) {
       const taken = [];
