@@ -148,6 +148,34 @@ test("a message gives the time at which it happened, not that of a later change"
   await host.see(100, steady, blog());
   await host.see(200, steady);
   assert.deepEqual(host.told().slice(2), ["shop stopped listening on port 3000 at 12:01."]);
+
+  // For an hour the first of these listens, for the last seconds before 13:01 the next one, and then the last.
+  for (const [first, next, last, expected] of [
+    [shop(), undefined, blog(), "shop stopped listening on port 3000 at 13:00. blog listens there now."],
+    [shop(), blog(), undefined, "shop stopped listening on port 3000 at 13:00."],
+    [blog(), shop(), undefined, "blog stopped listening on port 3000 at 13:00."],
+    [blog(), undefined, shop(), "shop came back to port 3000 at 13:01."],
+    [undefined, blog(), shop(), "shop came back to port 3000 at 13:01."],
+    [undefined, shop(), blog(), "blog started listening on port 3000 at 13:01, in place of shop."]
+  ]) {
+    const now = (server) => [steady, server].filter(Boolean);
+    const moment = next ? LOOK : 2 * LOOK;
+    const between = await watching(t, [shop()]);
+    await between.see(3650 - moment, ...now(first));
+    await between.see(moment, ...now(next));
+    await between.see(20, ...now(last));
+    assert.equal(between.told().at(-1), expected);
+  }
+});
+
+test("a message waits a moment for what has not lasted yet, and leaves it out if it does not last", async (t) => {
+  const servers = [3000, 3001].map((port) => at(port, shop));
+  const host = await watching(t, servers);
+  await host.see(2 * LOOK, steady, servers[1]);
+  await host.see(2 * LOOK, steady);
+  assert.deepEqual(host.told(), []);
+  await host.see(60, steady, servers[1]);
+  assert.deepEqual(host.told(), ["shop stopped listening on port 3000 at 12:00."]);
 });
 
 test("a port that keeps changing is told less and less often, and in the end how it is", async (t) => {
@@ -173,6 +201,10 @@ test("many watched servers that end or change at about the same time make one me
   await host.see(20, steady);
   assert.deepEqual(host.told(), ["6 watched ports changed. Stopped: app3000 (3000), app3001 (3001), app3002 (3002) and 3 more."]);
   assert.deepEqual(host.offers.at(-1), ["Show Log", "End Watches…"]);
+
+  const four = await watching(t, servers.slice(0, 4));
+  await four.see(20, steady);
+  assert.deepEqual(four.told(), ["4 watched ports changed. Stopped: app3000 (3000), app3001 (3001), app3002 (3002), app3003 (3003)."]);
 
   const later = await watching(t, servers.slice(0, 3));
   await later.see(LOOK, steady, servers[1], servers[2]);
@@ -285,9 +317,9 @@ test("without a view a message opens the one in the Activity Bar, which shows wh
 });
 
 test("a message about several watches lists them, with those ticked that it was about", async (t) => {
-  const servers = [3000, 3001, 3002].map((port) => at(port, shop));
+  const servers = [3001, 3002, 3000].map((port) => at(port, shop));
   const host = await watching(t, servers, { answer: (text, show, end) => end });
-  await host.see(20, steady, servers[2]);
+  await host.see(20, steady, servers[1]);
   const { items, options } = host.picks.at(-1);
   assert.equal(options.canPickMany, true);
   assert.deepEqual(items.map(({ label, description, picked }) => [label, description, picked]), [
@@ -322,6 +354,7 @@ test("a watch survives a reload, and what has changed since is told once", async
 
   const reloaded = openWindow(t, { kept });
   assert.equal(reloaded.children.length, 1, "nobody has to open a view");
+  assert.match(reloaded.statusBarItem.tooltip, /Watching:\n3000 · shop$/, "nobody has looked yet");
   await reloaded.see(60, steady, shop({ pid: 101 }));
   assert.deepEqual(reloaded.told(), []);
   reloaded.deactivate();
@@ -456,7 +489,12 @@ test("the status bar shows how many ports are watched and how they are", async (
   view.webview.send({ type: "ready" });
   assert.equal(host.children.length, 2, "a view has a scanner that looks more often");
   assert.deepEqual(statusBarItem.tooltip.split("\n").slice(3), now, "which takes over what the other one knew");
-  assert.deepEqual(view.messages.findLast(({ type }) => type === "watches").watches.map((watch) => watch.now.is), ["down", "taken"]);
+  const shown = () => view.messages.filter(({ type }) => type === "watches").map(({ watches }) => watches.map((watch) => watch.now.is));
+  assert.deepEqual(shown(), [["down", "taken"]]);
+  await host.see(20, steady, at(4000, shop));
+  assert.equal(shown().length, 1, "a view is told only what is new");
+  await host.see(LOOK, steady, at(4000, shop), shop());
+  assert.deepEqual(shown().slice(1), [["up", "taken"]]);
   await host.command("harbour.endWatch");
   assert.deepEqual([statusBarItem.text, statusBarItem.tooltip], ["$(plug) Port Harbour", "Open Port Harbour"]);
   assert.equal(statusBarItem.accessibilityInformation, undefined);
