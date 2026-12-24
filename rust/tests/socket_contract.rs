@@ -1,10 +1,16 @@
 use std::net::TcpListener;
 use std::process::{self, Command};
+use std::sync::{Mutex, PoisonError};
 
 use serde_json::Value;
 
+/// Lets one test run at a time. A scanner that one test starts holds copies of the
+/// other's sockets for a moment, and would count as their owner.
+static TURN: Mutex<()> = Mutex::new(());
+
 #[test]
 fn once_preserves_socket_and_owner_fields() {
+    let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
     let listener = TcpListener::bind(("127.0.0.1", 0)).expect("bind a loopback TCP listener");
     let address = listener.local_addr().unwrap();
     let output = Command::new(env!("CARGO_BIN_EXE_portharbour"))
@@ -52,6 +58,7 @@ fn once_preserves_socket_and_owner_fields() {
 #[test]
 fn count_clients_in_both_scan_modes() {
     use std::net::TcpStream;
+    let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
     let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
     let address = listener.local_addr().unwrap();
     let _client = TcpStream::connect(address).unwrap();
