@@ -124,10 +124,11 @@ impl Scanner {
         (start > 0 && process.name().to_string_lossy() == name).then_some(start)
     }
 
-    /// Reads the processes that hold `sockets`. sysinfo keeps the first name and
-    /// user that it saw for a process, even when that becomes another program, so
-    /// every scan fills a new table. On Windows no process does, and the old table
-    /// saves opening them all again.
+    /// Reads the processes that hold `sockets`, and on Windows all of them. sysinfo
+    /// keeps the first name and user that it saw for a process, even when that
+    /// becomes another program, so every scan starts a new table. A Windows process
+    /// never becomes another program, and keeping the table there saves opening
+    /// every process again.
     fn refresh_processes(&mut self, sockets: &[SocketInfo]) {
         let holders: HashSet<_> = sockets.iter().flat_map(|si| &si.associated_pids).collect();
         let holders: Vec<_> = holders.into_iter().map(|&pid| Pid::from_u32(pid)).collect();
@@ -137,9 +138,7 @@ impl Scanner {
             self.sys = System::new();
             ProcessesToUpdate::Some(&holders)
         };
-        let kind = ProcessRefreshKind::new()
-            .with_user(UpdateKind::OnlyIfNotSet)
-            .with_exe(UpdateKind::OnlyIfNotSet);
+        let kind = ProcessRefreshKind::new().with_user(UpdateKind::OnlyIfNotSet);
         self.sys.refresh_processes_specifics(processes, true, kind);
         self.pid_cache.clear();
     }
@@ -183,6 +182,7 @@ impl Scanner {
             .collect();
         if !missing.is_empty() {
             let kind = ProcessRefreshKind::new()
+                .with_exe(UpdateKind::Always)
                 .with_cmd(UpdateKind::Always)
                 .with_cwd(UpdateKind::Always)
                 .with_memory();

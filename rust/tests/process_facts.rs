@@ -65,6 +65,16 @@ fn a_worker_on_its_parents_socket_is_named_after_it() {
     assert!(server.is_running());
 }
 
+/// A program that was just built tells its language only by its path.
+#[test]
+fn a_listener_can_be_known_by_the_path_of_its_program() {
+    let _turn = turn();
+    // Go's debugger gives such names.
+    let server = Server::start("__debug_bin1", 0, &[SERVE]);
+    let row = &rows_on(server.port, &scanner(&["--once"]).stdout)[0];
+    assert_eq!(row["framework"], "Go", "{row}");
+}
+
 /// What a container publishes belongs to a process of its engine.
 #[test]
 fn listeners_of_a_container_engine_name_it() {
