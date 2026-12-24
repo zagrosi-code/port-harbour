@@ -36,6 +36,9 @@ export function bellTower(cathedral: Building) {
   };
 }
 
+/** Parts the fourth house from the fifth where six or more leave room for it, and has a bridge across it. */
+const ALLEY_W = 14;
+
 export function buildSkyline(listen: Conn[], theme: ThemeKind): Building[] {
   const maxBuildings = 18;
   const entries = [...groupRows(listen, (conn) => conn.process || "?")]
@@ -52,7 +55,7 @@ export function buildSkyline(listen: Conn[], theme: ThemeKind): Building[] {
   const anchorProcess = entries[0]?.process;
 
   // First pass: foreground row with varied widths, guaranteed to fill startX→endX.
-  // Compute raw widths first, then scale so sum equals endX-startX.
+  // Compute raw widths first, then scale so sum equals endX-startX, less the alley.
   const rawW: number[] = [];
   for (const e of entries) {
     const hash = strHash(e.process);
@@ -62,7 +65,8 @@ export function buildSkyline(listen: Conn[], theme: ThemeKind): Building[] {
   }
   const totalRaw = rawW.reduce((a, b) => a + b, 0) || 1;
   const target = endX - startX;
-  const scale = target / totalRaw;
+  const alley = entries.length >= 6 && totalRaw + ALLEY_W <= target ? ALLEY_W : 0;
+  const scale = (target - alley) / totalRaw;
   let cursor = startX;
   for (let i = 0; i < entries.length; i++) {
     const e = entries[i];
@@ -96,7 +100,7 @@ export function buildSkyline(listen: Conn[], theme: ThemeKind): Building[] {
       ports: e.ports,
       isCathedralAnchor: isCathedral
     });
-    cursor += width;
+    cursor += width + (i === 3 ? alley : 0);
   }
 
   // Second pass: back row of dimmer simpler buildings for depth.

@@ -246,43 +246,43 @@ exports[`port history 1`] = `
 exports[`streets wide enough for a bridge 1`] = `
 {
   "at golden hour": {
-    "drawn": "4174 lines, 1e5bd8e82fed926b",
+    "drawn": "4177 lines, 3a11974b994e0de4",
     "targets": "438 lines, e387ee5b6c2cce77"
   },
   "at dusk": {
-    "drawn": "4249 lines, c333c3dfd83524a2",
+    "drawn": "4252 lines, dffe5a540dfd01ab",
     "targets": "439 lines, a6f6010245ba4b58"
   },
   "with someone crossing": {
-    "drawn": "4101 lines, 5ec0cd8d36b1938b",
+    "drawn": "4104 lines, ef3f14b335b03d02",
     "targets": "430 lines, e6a5f494d66ab2a7"
   },
   "June 14": {
-    "drawn": "4097 lines, ecffe36698d873d7",
+    "drawn": "4100 lines, b284fe0477ce127c",
     "targets": "430 lines, e6a5f494d66ab2a7"
   },
   "June 15": {
-    "drawn": "4103 lines, 1d008228251a8f17",
+    "drawn": "4106 lines, 50eeba40b0cb43a9",
     "targets": "430 lines, e6a5f494d66ab2a7"
   },
   "June 16": {
-    "drawn": "4097 lines, 46fcc932f3feb41b",
+    "drawn": "4100 lines, 7f2b5b92d95642ab",
     "targets": "430 lines, e6a5f494d66ab2a7"
   },
   "June 17": {
-    "drawn": "4097 lines, 0e30b3a27804d24a",
+    "drawn": "4100 lines, ac178527d9738cf4",
     "targets": "430 lines, e6a5f494d66ab2a7"
   },
   "June 18": {
-    "drawn": "4097 lines, 454198183d59d2c6",
+    "drawn": "4100 lines, 766f38b6958fa9f4",
     "targets": "430 lines, e6a5f494d66ab2a7"
   },
   "June 19": {
-    "drawn": "4097 lines, 46231e27ed0444c9",
+    "drawn": "4100 lines, 9a9addeafa3bdb82",
     "targets": "430 lines, e6a5f494d66ab2a7"
   },
   "June 20": {
-    "drawn": "4103 lines, 741e7c163bc786c5",
+    "drawn": "4106 lines, dd98bd397095fa0c",
     "targets": "430 lines, e6a5f494d66ab2a7"
   }
 }

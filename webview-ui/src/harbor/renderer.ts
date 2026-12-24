@@ -82,7 +82,7 @@ export function drawScene(
   drawClouds(ctx, frame, sky);
   ctx.drawImage(s.buildingsCache, 0, 0, PIXEL_W, PIXEL_H);
   drawBackChimneySmoke(ctx, back, frame);
-  drawBridge(ctx, front, sky);
+  drawBridge(ctx, front);
   drawChimneySmoke(ctx, front, frame);
   addBuildingHits(front);
   drawConstructionCranes(ctx, front);

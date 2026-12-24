@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { listener, openHarbour } from "./scene-harness.mjs";
+import { openPaper } from "./scene-paper.mjs";
 
 const at = (month, day, hour) => new Date(2026, month - 1, day, hour, 34);
 const processes = (count) => Array.from({ length: count }, (_, i) => listener(3000 + i, `service-${i}`));
@@ -23,4 +24,35 @@ test("every colour is one that a browser knows", async () => {
   assert.ok(colors.size > 100);
   const known = /^(#[0-9a-f]{3}|#[0-9a-f]{6}|rgb\(\d+,\d+,\d+\)|rgba\(\d+,\d+,\d+,[\d.]+\)|create(Linear|Radial)Gradient)$/;
   assert.deepEqual([...colors].filter((color) => !known.test(color)), []);
+});
+
+test("a town with room to spare has an alley, and a bridge across it", () => {
+  const { scene } = openHarbour();
+  let bridges = 0;
+  for (let count = 1; count <= 24; count++) {
+    const front = scene.buildSkyline(processes(count), "mediterranean").filter(({ back }) => !back);
+    // The houses fill the quay as far as the palazzo, and only an alley may part two of them.
+    assert.equal(front[0].x, 0);
+    assert.ok(Math.abs(front.at(-1).x + front.at(-1).width - 545) <= front.length / 2, `${count} houses end at the palazzo`);
+    const gaps = front.slice(1).map(({ x }, i) => x - (front[i].x + front[i].width - 1));
+    const alleys = gaps.flatMap((gap, i) => gap ? [[i, gap]] : []);
+
+    const paper = openPaper();
+    scene.drawBridge(paper.ctx, front);
+    if (!alleys.length) {
+      assert.equal(paper.pixels.size, 0, `no bridge among ${count} houses that stand wall to wall`);
+      continue;
+    }
+    bridges++;
+    assert.deepEqual(alleys, [[3, 14]], `the alley among ${count} houses`);
+    const columns = [...paper.pixels.keys()].map((spot) => spot % 1000);
+    assert.ok(Math.min(...columns) <= front[3].x + front[3].width && Math.max(...columns) >= front[4].x, "from house to house");
+    const decor = { bunting: openPaper(), lovers: openPaper() };
+    scene.drawBunting(decor.bunting.ctx, front);
+    scene.drawLovers(decor.lovers.ctx, front, 0, "goldenHour");
+    for (const [name, { pixels }] of Object.entries(decor)) assert.notEqual(pixels.size, 0, name);
+    // The poles are dark, and Tuesday flies green and yellow.
+    assert.deepEqual(new Set(decor.bunting.pixels.values()), new Set(["#241a10", "#5fa371", "#ffde3c"]));
+  }
+  assert.ok(bridges >= 3, "towns of an ordinary size have one");
 });
