@@ -86,6 +86,14 @@ test("Docker's own process is never stopped, whichever of its rows is asked and 
   }
 });
 
+test("a yes no longer counts once the process turns out to run containers", async (t) => {
+  const row = listener();
+  const host = await open(t, [row], [], { confirm: () => "Kill", scan: () => frame(row, listenerAt(9000, { container_engine: "docker" })) });
+  await host.act("stop", row);
+  assert.deepEqual([host.prompts.length, host.kills], [1, []]);
+  assert.match(host.notices[0].join(" "), /^info PID 123 changed/);
+});
+
 test("without the scanner's word on engines nothing changes", async (t) => {
   const row = { ...published, container_engine: undefined };
   const host = await open(t, [row], [container()], { confirm: yes, pick: (items) => items[0] });
