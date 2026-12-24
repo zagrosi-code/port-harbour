@@ -1,31 +1,69 @@
 //! Application state.
 
+mod entries;
+mod groups;
 mod rows;
 mod selection;
 mod stats;
 
-use std::collections::VecDeque;
-use std::time::Instant;
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::time::{Duration, Instant};
 
-use ratatui::widgets::TableState;
+use anyhow::Result;
+use ratatui::layout::Rect;
 
-use crate::scan::{Conn, Scanner};
+use crate::desktop::Desktop;
+use crate::scan::Conn;
+use crate::scans::{Running, Scan};
 use crate::terminate::KillTarget;
 
+pub use entries::Entry;
+pub use groups::{plain_path, Group, Line, Project};
 pub use rows::SortKey;
+use selection::Target;
 pub use stats::ProcAgg;
 use stats::HISTORY_LEN;
 
+/// A part of the window that can be hidden.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Part {
+    Details,
+    Totals,
+    Banner,
+}
+
+/// When a part of the window is shown.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Show {
+    Never,
+    /// While it leaves enough room for the list.
+    IfRoom,
+    /// The user asked for it.
+    Always,
+}
+
 pub struct App {
-    pub scanner: Scanner,
     pub conns: Vec<Conn>,
-    pub filtered: Vec<usize>,
+    /// When the last scan ended, in Unix milliseconds.
+    pub scanned_at: u64,
+    /// When the processes in `conns` started.
+    pub starts: HashMap<u32, u64>,
+    /// The list as it is shown, and how many of its rows match the filter.
+    pub lines: Vec<Line>,
+    pub matches: usize,
+    /// The selected line, and the first one in view.
+    pub cursor: usize,
+    pub offset: usize,
+    folded: HashSet<Project>,
+    chosen: Option<Target>,
 
     pub paused: bool,
     pub listening_only: bool,
-    pub show_stats: bool,
-    pub show_banner: bool,
+    /// By `Part`.
+    pub parts: [Show; 3],
     pub show_help: bool,
+    /// The first line of help in view.
+    pub help_offset: usize,
     pub filter_mode: bool,
     pub filter: String,
     pub sort_key: SortKey,
@@ -33,12 +71,16 @@ pub struct App {
 
     pub interval_ms: u64,
     pub last_scan_ms: u128,
-
-    pub table_state: TableState,
+    /// When the next scan is wanted, whatever the interval and also while paused.
+    pub scan_at: Option<Instant>,
+    pub running: Option<Running>,
+    /// Why the last scan failed.
+    pub failure: Option<String>,
 
     pub hist_total: VecDeque<u64>,
     pub peak_total: u64,
 
+    pub proc_count: usize,
     pub top_procs: Vec<ProcAgg>,
     pub tcp_count: usize,
     pub udp_count: usize,
@@ -46,6 +88,12 @@ pub struct App {
     pub estab_count: usize,
     pub ipv6_count: usize,
 
+    /// The whole window, as it was at the last drawing. Before the first one, this is what
+    /// most of them have.
+    pub window: Rect,
+    /// Without them, signs and words have to do.
+    pub has_colors: bool,
+    pub desktop: Desktop,
     pub confirm_kill: Option<KillTarget>,
     pub toast: Option<(String, Instant)>,
     pub should_quit: bool,
@@ -54,32 +102,42 @@ pub struct App {
 
 impl App {
     pub fn new() -> Self {
-        let mut table_state = TableState::default();
-        table_state.select(Some(0));
         Self {
-            scanner: Scanner::new(),
             conns: Vec::new(),
-            filtered: Vec::new(),
+            scanned_at: 0,
+            starts: HashMap::new(),
+            lines: Vec::new(),
+            matches: 0,
+            cursor: 0,
+            offset: 0,
+            folded: HashSet::new(),
+            chosen: None,
             paused: false,
             listening_only: true,
-            show_stats: true,
-            show_banner: true,
+            parts: [Show::IfRoom; 3],
             show_help: false,
+            help_offset: 0,
             filter_mode: false,
             filter: String::new(),
             sort_key: SortKey::Project,
             sort_reverse: false,
             interval_ms: 1000,
             last_scan_ms: 0,
-            table_state,
+            scan_at: Some(Instant::now()),
+            running: None,
+            failure: None,
             hist_total: VecDeque::with_capacity(HISTORY_LEN),
             peak_total: 0,
+            proc_count: 0,
             top_procs: Vec::new(),
             tcp_count: 0,
             udp_count: 0,
             listen_count: 0,
             estab_count: 0,
             ipv6_count: 0,
+            window: Rect::new(0, 0, 80, 24),
+            has_colors: true,
+            desktop: Desktop::new(),
             confirm_kill: None,
             toast: None,
             should_quit: false,
@@ -87,19 +145,22 @@ impl App {
         }
     }
 
-    pub fn tick(&mut self) {
-        if self.paused {
-            return;
-        }
-        let start = Instant::now();
-        match self.scanner.scan(self.listening_only) {
-            Ok(conns) => {
-                self.last_scan_ms = start.elapsed().as_millis();
-                self.replace_connections(conns);
+    /// Asks for a scan, now or a little later.
+    pub fn rescan(&mut self, after: Duration) {
+        self.scan_at = Some(Instant::now() + after);
+    }
+
+    /// Takes over what a scan found. After a failed one the list stays as it was.
+    pub fn show(&mut self, result: Result<Scan>) {
+        match result {
+            Ok(scan) => {
+                self.failure = None;
+                self.last_scan_ms = scan.took.as_millis();
+                self.scanned_at = scan.ts;
+                self.starts = scan.starts;
+                self.replace_connections(scan.conns);
             }
-            Err(e) => {
-                self.set_toast(format!("scan error: {e}"));
-            }
+            Err(error) => self.failure = Some(format!("{error:#}")),
         }
         self.tick += 1;
     }
@@ -109,10 +170,18 @@ impl App {
     }
 
     pub fn toast_active(&self) -> Option<&str> {
-        match &self.toast {
-            Some((s, t)) if t.elapsed().as_secs() < 4 => Some(s.as_str()),
-            _ => None,
-        }
+        self.toast_time_left()?;
+        self.toast.as_ref().map(|(s, _)| s.as_str())
+    }
+
+    /// How long the notice stays on the screen, if there is one.
+    pub fn toast_time_left(&self) -> Option<Duration> {
+        let (text, since) = self.toast.as_ref()?;
+        // Longer ones take longer to read.
+        let stay =
+            Duration::from_secs(text.chars().count() as u64 / 15).max(Duration::from_secs(4));
+        let left = stay.saturating_sub(since.elapsed());
+        (!left.is_zero()).then_some(left)
     }
 
     pub fn faster(&mut self) {
@@ -147,7 +216,7 @@ mod tests {
         app.replace_connections(vec![c]);
         app.filter = "other".into();
         app.apply_filter_and_sort();
-        assert!(app.filtered.is_empty());
+        assert!(app.lines.is_empty());
         assert!(owns_forward(&app.conns, 71));
         assert!(!owns_forward(&app.conns, 70));
     }
