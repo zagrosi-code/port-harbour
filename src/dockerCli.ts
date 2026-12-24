@@ -3,7 +3,8 @@
 import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 import type { ContainerChange, DockerContainer, DockerImage } from "./docker";
-import { CONTAINER_FORMAT, isElsewhere, parseContainers, parseImages, plainText } from "./dockerOutput";
+import { CONTAINER_FORMAT, isElsewhere, parseContainers, parseImages } from "./dockerOutput";
+import { plainText } from "./text";
 
 const run = promisify(execFile);
 

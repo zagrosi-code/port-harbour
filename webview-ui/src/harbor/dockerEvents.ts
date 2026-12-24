@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { truncate } from "../../../src/text";
 import type { DockerEvent } from "../types";
 import { darken, PIXEL_H, PIXEL_W, ZONE } from "./palette";
 
@@ -153,8 +154,4 @@ function actionColor(action: string): string {
     default:
       return "#9b8fc4";
   }
-}
-
-function truncate(s: string, max: number): string {
-  return s.length <= max ? s : s.slice(0, max - 1) + "…";
 }

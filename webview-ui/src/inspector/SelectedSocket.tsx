@@ -1,15 +1,17 @@
 import type { Published } from "../../../src/docker";
 import { rowRef } from "../../../src/listeners";
 import { ACTION_LABELS, protectedBy, rowActions, type RowAction } from "../../../src/rows";
-import { activityLabel, routeLabel, type Conn } from "../types";
+import { activityLabel, ageLabel, routeLabel, type Conn } from "../types";
 import { vscode } from "../vscode";
 import { NEON, portColor, stateColor } from "./colors";
 import { progressLabel } from "./containers";
 import { ActionButton, DetailRow, Section, btnStyle } from "./controls";
 
-export function SelectedSocket({ conn, conns, published, onClear }: {
+export function SelectedSocket({ conn, conns, now, published, onClear }: {
   conn: Conn;
   conns: Conn[];
+  /** When the scan was made. */
+  now?: number;
   published?: Published;
   onClear: () => void;
 }) {
@@ -18,6 +20,7 @@ export function SelectedSocket({ conn, conns, published, onClear }: {
   const guard = protectedBy(conn, conns);
   const route = routeLabel(conn, published);
   const container = published?.container;
+  const age = ageLabel(conn.started_at, now);
   const act = (action: RowAction) => vscode().postMessage({ type: "rowAction", action, ...rowRef(conn) });
 
   return (
@@ -31,14 +34,16 @@ export function SelectedSocket({ conn, conns, published, onClear }: {
       {container && <DetailRow label="container" value={container.name} color={NEON.cyan} />}
       {container && <DetailRow label="image" value={container.image} />}
       {route && <DetailRow label="route" value={route} color={NEON.cyan} />}
+      {age && <DetailRow label="started" value={`${age} ago`} />}
       {activityLabel(conn) && (
         <>
           <DetailRow label="clients" value={activityLabel(conn)} />
           <DetailRow label="last seen" value={conn.clients ? "Now" : conn.lastConnected !== undefined
             ? new Date(conn.lastConnected).toLocaleString() : "None observed"} />
           <p style={{ color: NEON.dim, margin: "4px 0 8px" }}>
-            {conn.clients === undefined ? "Client count unavailable." :
-              "Idle means no open TCP connections were seen on this scan."}
+            {conn.clients === undefined ? "Client count unavailable." : conn.leftover
+              ? "Leftover: its project is not open in this window, and no client was seen since Port Harbour began to watch."
+              : "Idle means no open TCP connections were seen on this scan."}
           </p>
         </>
       )}

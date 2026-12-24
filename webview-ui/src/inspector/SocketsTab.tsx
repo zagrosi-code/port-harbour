@@ -1,11 +1,19 @@
 import { useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { containersAt, type Published } from "../../../src/docker";
-import { activityLabel, connKey, routeLabel, type Conn, type DockerContainer, type Snapshot } from "../types";
+import { leftoverRule } from "../../../src/servers";
+import { connKey, statusLabel, type Conn, type DockerContainer, type Snapshot } from "../types";
+import { vscode } from "../vscode";
 import { NEON, portColor } from "./colors";
-import { FilterInput, ScopeButtons, Section } from "./controls";
+import { ActionButton, FilterInput, ScopeButtons, Section } from "./controls";
 import { SelectedSocket } from "./SelectedSocket";
-import { SCOPES, filterSockets, groupSockets, type Scope } from "./sockets";
+import { SCOPES, filterSockets, groupSockets, noteLabel, type Scope } from "./sockets";
+
+/** What a filter says when nothing at all is behind it. */
+const EMPTY: Partial<Record<Scope, string>> = {
+  Forwards: "No forwards detected. In All, select a TCP listener and choose Mark as forward for a port you recognise from VS Code’s Ports view.",
+  Leftover: `No leftover servers. ${leftoverRule("longer ago than harbour.leftoverHours says")} Nor can it without an open folder on this computer, or while a drive does not answer.`
+};
 
 export function SocketsTab({
   snapshot,
@@ -28,6 +36,7 @@ export function SocketsTab({
   const published = useMemo(() => containersAt(snapshot?.conns ?? [], containers ?? []), [snapshot, containers]);
   const filtered = filterSockets(conns, published, scope, query);
   const groups = groupSockets(filtered);
+  const leftovers = filterSockets(conns, published, "Leftover", query).length;
   const selectedKey = selected && connKey(selected);
   const details = useRef<HTMLDivElement>(null);
   const selectedRow = useRef<HTMLButtonElement>(null);
@@ -53,10 +62,17 @@ export function SocketsTab({
         value={filterText}
         onChange={setFilterText}
       />
-      <ScopeButtons label="Show sockets" scopes={SCOPES} value={scope} onChange={(name) => { setScope(name); onSelect(null); }} />
+      <ScopeButtons
+        label="Show sockets"
+        scopes={SCOPES}
+        counts={{ Leftover: leftovers || undefined }}
+        value={scope}
+        onChange={(name) => { setScope(name); onSelect(null); }}
+      />
+      {scope === "Leftover" && leftovers > 0 && <TidyUp />}
       {selected && (
         <div ref={details} className="selected-socket" role="group" aria-label={`Port ${selected.port}`} tabIndex={-1}>
-          <SelectedSocket conn={selected} conns={conns} published={published.get(selected)} onClear={clear} />
+          <SelectedSocket conn={selected} conns={conns} now={snapshot?.ts} published={published.get(selected)} onClear={clear} />
         </div>
       )}
       <Section title={`SOCKETS (${filtered.length})`} color={NEON.cyan}>
@@ -77,6 +93,7 @@ export function SocketsTab({
                 <SocketRow
                   key={key}
                   conn={c}
+                  now={snapshot?.ts}
                   published={published.get(c)}
                   selected={selected}
                   buttonRef={selected ? selectedRow : undefined}
@@ -87,17 +104,25 @@ export function SocketsTab({
           </div>
         ))}
         {!filtered.length && (
-          <span style={{ color: NEON.dim }}>{scope === "Forwards" && !query
-            ? "No forwards detected. In All, select a TCP listener and choose Mark as forward for a port you recognise from VS Code’s Ports view."
-            : "No matching sockets"}</span>
+          <span style={{ color: NEON.dim }}>{(!query && EMPTY[scope]) || "No matching sockets"}</span>
         )}
       </Section>
     </>
   );
 }
 
-function SocketRow({ conn, published, selected, buttonRef, onSelect }: {
+/** Opens a list in VS Code, where each of them can be ticked. */
+export function TidyUp() {
+  return (
+    <div className="row-actions">
+      <ActionButton label="Tidy up…" onClick={() => vscode().postMessage({ type: "tidyUp" })} />
+    </div>
+  );
+}
+
+function SocketRow({ conn, now, published, selected, buttonRef, onSelect }: {
   conn: Conn;
+  now?: number;
   published?: Published;
   selected: boolean;
   buttonRef?: React.Ref<HTMLButtonElement>;
@@ -105,8 +130,8 @@ function SocketRow({ conn, published, selected, buttonRef, onSelect }: {
 }) {
   const label = published?.container.name || conn.framework || conn.process;
   const title = conn.project ? `${label} · ${conn.project}` : label;
-  const route = routeLabel(conn, published);
-  const activity = activityLabel(conn);
+  const note = noteLabel(conn, published);
+  const status = statusLabel(conn, now);
   return (
     <button
       ref={buttonRef}
@@ -139,10 +164,10 @@ function SocketRow({ conn, published, selected, buttonRef, onSelect }: {
       >
         {label}{conn.project && <span style={{ color: NEON.dim }}> · {conn.project}</span>}
       </span>
-      {(route || activity) && (
+      {(note || status) && (
         <span style={{ gridColumn: "1 / -1", display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 4 }}>
-          <span style={{ color: NEON.yellow }}>{route}</span>
-          <span style={{ color: conn.clients ? "#87e7bd" : "#b1a6d1" }}>{activity}</span>
+          <span style={{ color: NEON.yellow }}>{note}</span>
+          <span style={{ marginLeft: "auto", color: conn.clients ? "#87e7bd" : "#b1a6d1" }}>{status}</span>
         </span>
       )}
     </button>

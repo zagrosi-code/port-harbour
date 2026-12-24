@@ -49,6 +49,8 @@ function servesPages(row: SocketRow, published?: Published) {
   const port = answeringPort(row, published);
   // RabbitMQ serves its management page from the broker's own process.
   if (port === 15672) return true;
+  // From 9300 on, the nodes of Elasticsearch talk to each other.
+  if (row.framework === "Elasticsearch" && port >= 9300 && port < 9400) return false;
   return row.framework ? !NOT_WEB.has(row.framework) : mayServePages(port);
 }
 
@@ -77,6 +79,21 @@ export function folderName(root: string) {
   return root.split(/[\\/]/).filter(Boolean).pop() ?? root;
 }
 
+/** What a row's project is called, or nothing if none is known. */
+export function projectName({ project, project_root = "" }: SocketRow) {
+  return project || folderName(project_root);
+}
+
+/** How long something has been, rounded down. Nothing for a time still to come, which only a changed clock can give. */
+export function ageLabel(since = NaN, now = NaN) {
+  const minutes = Math.floor((now - since) / 60_000);
+  if (!(minutes >= 0)) return "";
+  if (minutes < 1) return "under 1 min";
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  return hours < 48 ? `${hours} h` : `${Math.floor(hours / 24)} days`;
+}
+
 export function forwardLabel(row: SocketRow) {
   if (!row.forward) return "";
   const label = { ssh: "SSH", socks: "SOCKS", kubectl: "kubectl", marked: "Marked" }[row.forward.kind];
@@ -92,4 +109,10 @@ export function activityLabel(row: SocketRow) {
   if (!isListener(row)) return "";
   if (row.clients === undefined) return "Unknown";
   return row.clients ? `Connected · ${row.clients}` : "Idle";
+}
+
+/** How long ago its process started, and what it is doing now. */
+export function statusLabel(row: SocketRow, now?: number) {
+  const age = ageLabel(row.started_at, now);
+  return [age && `${age} old`, activityLabel(row)].filter(Boolean).join(" · ");
 }

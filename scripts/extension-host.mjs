@@ -75,17 +75,27 @@ export function makeView() {
  * Every option replaces one answer of the user or the machine:
  * `confirm` answers a modal, `pick` a quick pick, `external` a forwarded address.
  * `scan` answers a one-shot scan, which otherwise finds what was published last. `docker` answers a docker command.
+ * `lives` tells whether a process still runs, which otherwise ends with its signal.
+ * `folders` are open in the window, as paths or as URIs. `home` and `account` are the user's own folder and name, and
+ * the computer is up for `uptime` seconds.
  */
 export function openHost({
   settings = {}, stored = {}, remoteName, extensionMode = 1, exists = () => true, html = "<head></head>",
   confirm = () => undefined, pick = () => undefined, scan, docker = () => "", external = (uri) => uri,
-  execute = () => undefined, spawn = () => {}, kill = () => true
+  execute = () => undefined, spawn = () => {}, kill = () => true, lives, folders, home = "/home/dev", account = () => "dev", uptime = 0
 } = {}) {
   const configured = { binaryPath: "portharbour", docker: false, intervalMs: 700, ...settings };
   const commands = new Map();
   const configListeners = [];
   let published = frame();
   const host = {
+    folders,
+    /** The scanner's clock for the frames to come. */
+    now: 42,
+    /** How many milliseconds the extension has waited. No test waits for them. */
+    waited: 0,
+    /** The processes that a signal has ended. */
+    ended: new Set(),
     children: [], scans: [], executed: [], prompts: [], notices: [], picks: [], terminals: [], copied: [], kills: [],
     /** The arguments of every docker command that ended, and every docker process that runs on. */
     dockerRuns: [], dockerChildren: [], progress: [], stored, panels: [], statusBarItem: { show() { this.shown = true; } }
@@ -122,7 +132,11 @@ export function openHost({
         host.panels.push(panel);
         return panel;
       },
-      showWarningMessage: async (...args) => { host.prompts.push(args); return confirm(...args); },
+      async showWarningMessage(...args) {
+        if (!args[1]?.modal) return notify("warning")(...args);
+        host.prompts.push(args);
+        return confirm(...args);
+      },
       showInformationMessage: notify("info"),
       showErrorMessage: notify("error"),
       setStatusBarMessage: (text) => { host.notices.push(["status", text]); },
@@ -139,6 +153,10 @@ export function openHost({
       }
     },
     workspace: {
+      /** A fresh copy at each look, as in VS Code. */
+      get workspaceFolders() {
+        return host.folders?.map((at) => ({ uri: typeof at === "string" ? { scheme: "file", ...uri(`file://${at}`, at) } : at }));
+      },
       getConfiguration: () => ({ get: (key, fallback) => configured[key] ?? fallback }),
       onDidChangeConfiguration: (callback) => { configListeners.push(callback); }
     }
@@ -156,6 +174,8 @@ export function openHost({
   const mocks = {
     vscode,
     "node:fs": { existsSync: exists, readFileSync: () => html },
+    "node:timers/promises": { setTimeout: async (ms) => { host.waited += ms; } },
+    "node:os": { homedir: () => home, userInfo: () => ({ username: account() }), uptime: () => uptime },
     "node:child_process": {
       execFile,
       spawn(binary, args) {
@@ -171,7 +191,18 @@ export function openHost({
   };
   const module = { exports: {} };
   run(module, (id) => mocks[id] ?? require(id), {
-    platform: "linux", arch: "x64", kill: (...args) => { host.kills.push(args); return kill(...args); }
+    platform: "linux", arch: "x64",
+    kill(pid, signal) {
+      // Signal 0 only asks whether the process is there.
+      if (signal === 0) {
+        if (lives ? lives(pid) : !host.ended.has(pid)) return true;
+        throw Object.assign(new Error("kill ESRCH"), { code: "ESRCH" });
+      }
+      host.kills.push([pid, signal]);
+      const sent = kill(pid, signal);
+      host.ended.add(pid);
+      return sent;
+    }
   });
   module.exports.activate({
     subscriptions: [], extensionUri: { fsPath: "." }, extensionPath: ".", extensionMode,
@@ -189,7 +220,7 @@ export function openHost({
     },
     /** Sends one frame through the running scanner. */
     publish(...conns) {
-      published = frame(...conns);
+      published = { ...frame(...conns), ts: host.now };
       host.children.at(-1).stdout.write(JSON.stringify(published) + "\n");
     }
   });

@@ -57,8 +57,12 @@ const NUMERALS = [
   ["###", "  #", " # ", "#  ", "#  "],
   ["###", "# #", "###", "# #", "###"],
   ["###", "# #", "###", "  #", "## "]
-].map((rows) => rows.flatMap((row, y) =>
-  [...row.matchAll(/#+/g)].map((run) => ({ x: run.index, y, w: run[0].length }))));
+].map(strokesOf);
+
+/** The unbroken stretches of a picture written in rows of "#". */
+export function strokesOf(rows: string[]) {
+  return rows.flatMap((row, y) => [...row.matchAll(/#+/g)].map((run) => ({ x: run.index, y, w: run[0].length })));
+}
 
 /** Paints the port number at the left end of the hull, which no neighbour covers, or at the stern of a yacht. */
 export function drawNumber(pixel: Pixel, { conn, kind, width, mirrored }: Vessel) {

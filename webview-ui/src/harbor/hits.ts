@@ -7,8 +7,6 @@ export interface ScenicHit {
   y: number;
   w: number;
   h: number;
-  /** Its name, which nothing shows yet. */
-  label: string;
   lines: string[];
 }
 

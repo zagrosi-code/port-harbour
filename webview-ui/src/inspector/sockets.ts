@@ -3,18 +3,24 @@ import { groupRows } from "../../../src/listeners";
 import { folderName } from "../../../src/rows";
 import { activityLabel, clientTotal, routeLabel, type Conn, type Snapshot } from "../types";
 
-export const SCOPES = ["All", "Forwards", "Connected", "Idle"] as const;
+export const SCOPES = ["All", "Forwards", "Connected", "Idle", "Leftover"] as const;
 export type Scope = (typeof SCOPES)[number];
+
+/** Where a row leads to, or that it was left over. A leftover leads nowhere. */
+export function noteLabel(row: Conn, published?: Published) {
+  return row.leftover ? "Leftover" : routeLabel(row, published);
+}
 
 export function filterSockets(conns: Conn[], published: Map<Conn, Published>, scope: Scope, query: string) {
   return conns.filter((c) => {
     if (scope === "Forwards" && !c.forward) return false;
     if (scope === "Idle" && c.clients !== 0) return false;
     if (scope === "Connected" && !c.clients) return false;
+    if (scope === "Leftover" && !c.leftover) return false;
     if (!query) return true;
     const behind = published.get(c);
     const fields = [String(c.port), c.process, c.proto, c.local, c.project, c.framework, c.project_root,
-      behind?.container.name, behind?.container.image, routeLabel(c, behind), activityLabel(c)];
+      behind?.container.name, behind?.container.image, noteLabel(c, behind), activityLabel(c)];
     return fields.some((field) => field?.toLowerCase().includes(query));
   });
 }

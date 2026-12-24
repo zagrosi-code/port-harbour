@@ -27,6 +27,7 @@ import {
   type DockerImage,
   type DockerSnapshot,
   type SceneSettings,
+  type Selection,
   type Snapshot
 } from "./types";
 
@@ -34,7 +35,7 @@ interface Props {
   snapshot: Snapshot | null;
   docker: DockerSnapshot | null;
   recentEvents: DockerEvent[];
-  selectedKey: string | null;
+  selection: Selection;
   onSelect: (key: string | null) => void;
   sceneSettings: SceneSettings;
   musicOn: boolean;
@@ -46,7 +47,7 @@ export function Harbor({
   snapshot,
   docker,
   recentEvents,
-  selectedKey,
+  selection,
   onSelect,
   sceneSettings,
   musicOn,
@@ -124,12 +125,13 @@ export function Harbor({
   });
 
   // A listener chosen in the inspector has its vessel lit up and brought into view. A click here moves nothing.
+  const selectedKey = selection.key;
   useEffect(() => {
     const elsewhere = selectedKey !== chosenHere.current;
     chosenHere.current = null;
     if (elsewhere) boatSpotlight.current = true;
     view.follow(elsewhere ? () => litBerth(selectedKey, shipsRef.current) : null);
-  }, [selectedKey]);
+  }, [selection]);
 
   const crtMode = useCrtMode();
   const [paintStillLayers] = useState(createStillLayers);
@@ -165,8 +167,9 @@ export function Harbor({
     });
     view.keepUp();
     const point = hover();
-    if (point) drawHover(ctx, canvas, shipsRef.current, point, view.seen());
+    if (point) drawHover(ctx, canvas, shipsRef.current, point, snapshot?.ts, view.seen());
   }, [
+    snapshot,
     buildings,
     listenConns,
     clients,
@@ -216,13 +219,14 @@ function drawHover(
   canvas: HTMLCanvasElement,
   ships: ShipHit[],
   { x, y }: Point,
+  now?: number,
   seen?: Area
 ) {
   const { shipHit, scenic } = hitAt(ships, x, y);
   if (!shipHit && !scenic) return;
   ctx.save();
   ctx.scale(canvas.width / PIXEL_W, canvas.height / PIXEL_H);
-  if (shipHit) drawTooltip(ctx, x, y, shipHit.conn, seen);
+  if (shipHit) drawTooltip(ctx, x, y, shipHit.conn, now, seen);
   else if (scenic) {
     drawScenicTooltip(ctx, x, y, scenic, seen);
     discover(scenic.key);

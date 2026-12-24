@@ -4,7 +4,7 @@ import { containersAt, mayBeContainer, type Published } from "./docker";
 import type { Harbour } from "./harbour";
 import { isListener, rowRef, type SocketRow } from "./listeners";
 import {
-  ACTION_LABELS, activityLabel, folderName, resolveAction, routeLabel, rowActions, rowAddress, rowUrl, type RowAction
+  ACTION_LABELS, activityLabel, projectName, resolveAction, routeLabel, rowActions, rowAddress, rowUrl, type RowAction
 } from "./rows";
 
 /** A listener, the container behind it if there is one, and what can be done with it. */
@@ -49,20 +49,22 @@ function stopOf({ actions }: Entry) {
   return actions.find((action) => action === "stop" || action === "stopContainer");
 }
 
-async function scan(harbour: Harbour): Promise<Entry[] | undefined> {
+function scan(harbour: Harbour): Promise<Entry[] | undefined> {
+  return scanning(async () => {
+    const { conns } = await harbour.scanner.current();
+    const listeners = conns.filter(isListener);
+    const found = containersAt(conns, listeners.some(mayBeContainer) ? await harbour.quay.current() : []);
+    return listeners.map((row) => {
+      const published = found.get(row);
+      return { row, published, actions: rowActions(row, conns, published) };
+    });
+  });
+}
+
+/** Runs a scan that somebody waits for, and tells if it fails. */
+export async function scanning<T>(task: () => Promise<T>): Promise<T | undefined> {
   try {
-    return await vscode.window.withProgress(
-      { location: vscode.ProgressLocation.Window, title: "Scanning ports" },
-      async () => {
-        const { conns } = await harbour.scanner.current();
-        const listeners = conns.filter(isListener);
-        const found = containersAt(conns, listeners.some(mayBeContainer) ? await harbour.quay.current() : []);
-        return listeners.map((row) => {
-          const published = found.get(row);
-          return { row, published, actions: rowActions(row, conns, published) };
-        });
-      }
-    );
+    return await vscode.window.withProgress({ location: vscode.ProgressLocation.Window, title: "Scanning ports" }, task);
   } catch (err) {
     vscode.window.showErrorMessage(`Scan failed: ${(err as Error).message}`);
     return undefined;
@@ -97,7 +99,9 @@ function mergeTwins(entries: Entry[]) {
     const { row, published } = entry;
     const key = `${published?.container.id ?? row.pid} ${plainAddress(row)}`;
     const twin = merged.get(key);
-    if (!twin || busier(row, twin.row)) merged.set(key, entry);
+    const [shown, hidden] = twin && !busier(row, twin.row) ? [twin, entry] : [entry, twin];
+    // Only one of the two may be marked, and the mark says why their process cannot be stopped.
+    merged.set(key, { ...shown, row: { ...shown.row, forward: shown.row.forward ?? hidden?.row.forward } });
   }
   return [...merged.values()];
 }
@@ -106,7 +110,7 @@ function describe({ row, published }: Entry) {
   const address = plainAddress(row);
   return [
     address.startsWith("localhost:") ? "" : address,
-    row.project || (row.project_root && folderName(row.project_root)),
+    projectName(row),
     row.framework,
     published?.container.name,
     routeLabel(row, published),

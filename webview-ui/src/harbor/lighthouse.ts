@@ -118,7 +118,6 @@ export function drawLighthouse(
       y: ky - 8,
       w: 4,
       h: 4,
-      label: "Parrot",
       lines: ["the keeper's parrot", "squawks at gulls"]
     });
   }
@@ -128,7 +127,6 @@ export function drawLighthouse(
     y: ky - 7,
     w: 7,
     h: 9,
-    label: "Lighthouse keeper",
     lines: ["faithful keeper of the lamp", "waves to passing ships"]
   });
   addScenicHit({
@@ -137,7 +135,6 @@ export function drawLighthouse(
     y: topY - 12,
     w: 12,
     h: towerH + 14,
-    label: "Lighthouse",
     lines: ["beacon on rocky isle", "beam sweeps the harbour"]
   });
 }

@@ -47,7 +47,6 @@ export function drawPalazzo(
           y: wy - 1,
           w: 9,
           h: 12,
-          label: container.name,
           lines: [
             container.name || container.id,
             container.image,

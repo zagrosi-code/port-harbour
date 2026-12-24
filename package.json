@@ -45,7 +45,7 @@
     "commands": [
       {
         "command": "harbour.show",
-        "title": "Port Harbour: Open",
+        "title": "Open in Editor",
         "category": "Port Harbour",
         "icon": "$(open-preview)"
       },
@@ -74,8 +74,14 @@
         "icon": "$(debug-stop)"
       },
       {
+        "command": "harbour.tidyUp",
+        "title": "Tidy Up Leftover Servers…",
+        "category": "Port Harbour",
+        "icon": "$(clear-all)"
+      },
+      {
         "command": "harbour.openSidebar",
-        "title": "Port Harbour: Show in Activity Bar",
+        "title": "Show in Activity Bar",
         "category": "Port Harbour",
         "icon": "$(layout-sidebar-left)"
       }
@@ -136,6 +142,12 @@
           "type": "number",
           "default": 3000,
           "description": "Docker container/image refresh interval."
+        },
+        "harbour.leftoverHours": {
+          "type": "number",
+          "default": 12,
+          "minimum": 1,
+          "description": "How many hours ago a development server must have started to count as left over. It also needs a project that is not open in this window, and no client. Nothing is stopped without asking you."
         }
       }
     }

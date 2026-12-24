@@ -1,4 +1,16 @@
 import { useEffect, useRef } from "react";
+import type { VesselKind } from "./harbor/fleet";
+
+/** What each vessel is called, and what it stands for. */
+const FLEET: Record<VesselKind, [name: string, meaning: string]> = {
+  frontend: ["Sailing boat", "a front end, such as Vite or Next.js"],
+  api: ["Ferry", "an API or another web server, such as Express or Django"],
+  database: ["Tanker", "a database or a queue, such as PostgreSQL or Kafka"],
+  container: ["Freighter", "a container’s port"],
+  forward: ["Yacht", "a forward, moored while it has no clients and with a party aboard while it has some"],
+  ghost: ["Ghost ship", "a development server left over from earlier work, without clients and from a project that is not open in this window"],
+  plain: ["Trawler", "any other process"]
+};
 
 export function HelpDialog({ onClose }: { onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -46,19 +58,23 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
       </header>
       <div style={{ padding: "6px 14px 12px" }}>
         <p style={{ margin: "0 0 10px" }}>
-          Your dev machine as a living pixel-art harbour.
+          Your dev machine as a living pixel-art harbour. Every listening port is a vessel with its number on the hull, and
+          one with a wake has clients.
         </p>
         <ul style={{ paddingLeft: 18, margin: "0 0 12px" }}>
-          <li>Small boats, including blue-striped motorboats, represent processes. Long yachts with a raised bridge represent forwards.</li>
-          <li>Moored yachts have no observed clients. A party means a TCP connection is open.</li>
-          <li>Open Sockets to mark a forward from VS Code’s Ports view.</li>
+          {Object.values(FLEET).map(([name, meaning]) => (
+            <li key={name}><strong style={{ color: "#ffde3c" }}>{name}</strong>: {meaning}</li>
+          ))}
+        </ul>
+        <ul style={{ paddingLeft: 18, margin: "0 0 12px" }}>
+          <li>📂 Open the sidebar with the <kbd>◀</kbd> arrow on the right.</li>
+          <li>Open Sockets to mark a forward from VS Code’s Ports view, or to tidy up leftover servers.</li>
           <li>Open Docker to start, stop or restart a container and follow its logs.</li>
           <li>Mute and Close apply to both harbour views in this window.</li>
           <li>🏛️ Red palazzo = Docker (windows = containers)</li>
           <li>🏘️ Buildings = processes; hover for info</li>
           <li>👑 Click Mikaela in the bell tower for a surprise</li>
           <li>🎵 Click the jukebox to toggle music</li>
-          <li>📂 Open sidebar w/ <kbd>◀</kbd> arrow on right</li>
           <li>🎮 Konami code → CRT mode</li>
         </ul>
       </div>

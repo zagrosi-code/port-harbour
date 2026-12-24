@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
+import { truncate } from "../../../src/text";
 import { useDiscoveries } from "../harbor/discoveries";
 import type { DockerSnapshot, Snapshot } from "../types";
 import { NEON, rotatingNeon } from "./colors";
-import { Section, StatRow, truncate } from "./controls";
+import { Section, StatRow } from "./controls";
 import type { SocketStats } from "./sockets";
 
 export function AboutTab({

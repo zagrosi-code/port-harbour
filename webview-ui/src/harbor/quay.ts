@@ -250,7 +250,6 @@ export function drawJukebox(ctx: CanvasRenderingContext2D, frame: number, musicO
     y: baseY - 13,
     w: 10,
     h: 14,
-    label: "Jukebox",
     lines: [musicOn ? "click to stop music" : "click to play music"]
   });
 }

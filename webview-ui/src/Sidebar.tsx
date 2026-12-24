@@ -149,32 +149,9 @@ export function Sidebar({
       </header>
 
       {/* Tab strip */}
-      <div
-        style={{
-          display: "flex",
-          borderBottom: `1px solid ${NEON.border}`,
-          background: "#1a0d3a"
-        }}
-      >
+      <div className="tabs">
         {(["sockets", "docker", "settings", "about"] as TabKey[]).map((t) => (
-          <button
-            key={t}
-            data-anchor={tab === t || undefined}
-            onClick={() => setTab(t)}
-            style={{
-              flex: 1,
-              background: tab === t ? NEON.bgPanel : "transparent",
-              border: "none",
-              color: tab === t ? NEON.cyan : NEON.dim,
-              padding: "8px 4px",
-              fontSize: 10,
-              letterSpacing: 1,
-              cursor: "pointer",
-              fontFamily: "inherit",
-              textTransform: "uppercase",
-              borderBottom: tab === t ? `2px solid ${NEON.cyan}` : "2px solid transparent"
-            }}
-          >
+          <button key={t} data-anchor={tab === t || undefined} aria-pressed={tab === t} onClick={() => setTab(t)}>
             {t}
           </button>
         ))}

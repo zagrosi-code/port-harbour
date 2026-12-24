@@ -4,6 +4,7 @@ import * as path from "node:path";
 import { createInterface } from "node:readline";
 import { promisify } from "node:util";
 import * as vscode from "vscode";
+import type { Leftovers } from "./leftovers";
 import { observe, parseSnapshot, setForwardMark, type Snapshot } from "./listeners";
 
 type ScannerMessage =
@@ -20,11 +21,14 @@ export class Scanner {
   latest: ScannerMessage | undefined;
   /** The newest frame, streamed or not. It outlives a stream, and the next frame takes over its marks. */
   known: Snapshot | undefined;
+  /** The time of the first frame of the running stream. */
+  since: number | undefined;
   private child: ChildProcess | undefined;
 
-  /** `onChange` also runs without a message, when a stop or restart leaves nothing known. */
+  /** `onChange` also runs without a message, when a stop or restart leaves nothing of what was known. */
   constructor(
     private readonly context: vscode.ExtensionContext,
+    private readonly leftovers: Leftovers,
     private readonly onChange: (message?: ScannerMessage) => void
   ) {}
 
@@ -59,10 +63,12 @@ export class Scanner {
     return snapshot;
   }
 
-  /** Every frame takes over the marks and times of the rows it continues. */
+  /** Every frame takes over the marks and times of the rows it continues, and is searched for leftovers. */
   private read(text: string): Snapshot | undefined {
     const snapshot = parseSnapshot(text);
-    if (snapshot) observe(snapshot, this.known);
+    if (!snapshot) return undefined;
+    observe(snapshot, this.known);
+    this.leftovers.judge(snapshot);
     return snapshot;
   }
 
@@ -117,10 +123,11 @@ export class Scanner {
   }
 
   stop() {
-    const previous = this.child;
+    const { child: previous, live } = this;
     this.child = undefined;
     this.latest = undefined;
-    this.onChange();
+    this.since = undefined;
+    if (live) this.onChange();
     try {
       previous?.kill("SIGTERM");
     } catch {
@@ -131,11 +138,14 @@ export class Scanner {
   /** Marks belong to the latest frame, so publishing it again shows them in every view. */
   mark(message: Record<string, unknown>) {
     const { latest } = this;
-    if (latest?.type === "snapshot" && setForwardMark(latest.data, message)) this.publish(latest);
+    if (latest?.type !== "snapshot" || !setForwardMark(latest.data, message)) return;
+    this.leftovers.judge(latest.data);
+    this.publish(latest);
   }
 
   private publish(message: ScannerMessage) {
     this.latest = message;
+    this.since = message.type === "snapshot" ? this.since ?? message.data.ts : undefined;
     this.onChange(message);
   }
 }

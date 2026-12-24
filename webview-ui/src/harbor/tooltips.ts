@@ -1,4 +1,5 @@
-import { activityLabel, type Conn, forwardLabel } from "../types";
+import { truncate } from "../../../src/text";
+import { type Conn, forwardLabel, statusLabel } from "../types";
 import type { ScenicHit } from "./hits";
 import { PIXEL_H, PIXEL_W } from "./palette";
 import type { Area } from "./view";
@@ -8,10 +9,6 @@ interface Look {
   border: string;
   indent: number;
   mark?: string;
-}
-
-function shorten(text: string, length: number) {
-  return text.length > length ? text.slice(0, length - 1) + "…" : text;
 }
 
 /** Draws a box beside the mouse, all of it in view. */
@@ -47,7 +44,7 @@ function drawBox(
   for (let i = 0; i < lines.length; i++) {
     // The letters of a line are equally wide.
     const fitting = Math.floor(((w - 8) / widths[i]) * lines[i].length);
-    ctx.fillText(shorten(lines[i], fitting), x + indent, y + 3 + i * 7);
+    ctx.fillText(truncate(lines[i], fitting), x + indent, y + 3 + i * 7);
   }
 }
 
@@ -68,12 +65,15 @@ export function drawTooltip(
   px: number,
   py: number,
   conn: Conn,
+  now?: number,
   seen?: Area
 ) {
+  const status = statusLabel(conn, now);
   const lines = [`port ${conn.port}${conn.framework ? "  " + conn.framework : ""}`];
   if (conn.forward) lines.push(forwardLabel(conn));
-  if (activityLabel(conn)) lines.push(activityLabel(conn));
-  if (conn.project) lines.push(shorten(conn.project, 48));
+  if (conn.leftover) lines.push("Leftover");
+  if (status) lines.push(status);
+  if (conn.project) lines.push(truncate(conn.project, 48));
   if (!conn.framework && conn.service) lines.push(`port hint  ${conn.service}`);
   lines.push(
     `${conn.proto}${conn.ipv6 ? "6" : ""}  ${conn.state}`,

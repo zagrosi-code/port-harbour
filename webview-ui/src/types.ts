@@ -2,7 +2,7 @@ import type { ContainerAction, DockerContainer, DockerEvent, DockerImage, Docker
 import { isListener, type RowRef, type SocketRow as Conn, type Snapshot } from "../../src/listeners";
 import type { RowAction } from "../../src/rows";
 export type { Conn, DockerContainer, DockerEvent, DockerImage, DockerSnapshot, Snapshot };
-export { activityLabel, forwardLabel, routeLabel } from "../../src/rows";
+export { activityLabel, ageLabel, forwardLabel, routeLabel, statusLabel } from "../../src/rows";
 
 export type HostMessage =
   | { type: "controls"; muted: boolean; visible: boolean; closed: boolean; docker: boolean; remote?: string }
@@ -13,7 +13,7 @@ export type HostMessage =
   | { type: "info"; message: string };
 
 export type WebviewMessage =
-  | { type: "ready" | "syncControls" | "close" | "reopen" }
+  | { type: "ready" | "syncControls" | "close" | "reopen" | "tidyUp" }
   | { type: "mute"; muted: boolean }
   | ({ type: "markForward"; marked: boolean } & RowRef)
   | ({ type: "rowAction"; action: RowAction } & RowRef)
@@ -51,6 +51,11 @@ export function defaultSceneSettings(): SceneSettings {
     paused: false,
     networkGraph: false
   };
+}
+
+/** The chosen listener. Every choice makes a new one, because the same listener can be chosen again. */
+export interface Selection {
+  key: string | null;
 }
 
 export function connKey(c: Conn): string {

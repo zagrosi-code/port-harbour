@@ -5,12 +5,16 @@ import { loadWebview } from "./webview.mjs";
 
 const {
   createElement, posted, text, find, buttons, labels,
-  SelectedSocket, SocketsTab, SettingsTab, groupSockets, readAudioSettings, readSceneSettings
+  HelpDialog, ScopeButtons, SelectedSocket, SocketsTab, SettingsTab, TidyUp, ZoomControls, filterSockets, groupSockets,
+  readAudioSettings, readSceneSettings
 } = loadWebview(`
+  export { HelpDialog } from "./HelpDialog";
+  export { ScopeButtons } from "./inspector/controls";
+  export { filterSockets, groupSockets } from "./inspector/sockets";
   export { SelectedSocket } from "./inspector/SelectedSocket";
-  export { SocketsTab } from "./inspector/SocketsTab";
-  export { groupSockets } from "./inspector/sockets";
+  export { SocketsTab, TidyUp } from "./inspector/SocketsTab";
   export { SettingsTab } from "./inspector/SettingsTab";
+  export { ZoomControls } from "./harbor/ZoomControls";
   export { readAudioSettings, readSceneSettings } from "./settings";
 `);
 
@@ -87,6 +91,53 @@ test("the list of sockets shows a port under its container's name and finds it b
   })), /53UDPdnsContainer → 5353/);
 });
 
+const NOW = 1_790_000_000_000;
+const HOUR = 3_600_000;
+const leftover = listenerAt(5190, { project: "old-shop", project_root: "/srv/old", started_at: NOW - 73 * HOUR, leftover: true });
+const tab = (conns, filterText = "") => text(createElement(SocketsTab, {
+  snapshot: { ts: NOW, conns }, containers: [], selected: null, filterText, setFilterText() {}, onSelect() {}
+}));
+
+test("a row says how old its process is, and that it was left over", () => {
+  assert.match(tab([leftover]), /5190TCPnode · old-shopLeftover3 days old · Idle/);
+  for (const [started_at, clients, expected] of [
+    [NOW - 30_000, 0, "under 1 min old · Idle"], [NOW - HOUR + 1, 2, "59 min old · Connected · 2"],
+    [NOW - 47.9 * HOUR, undefined, "47 h old · Unknown"], [NOW - 48 * HOUR, 0, "2 days old · Idle"],
+    [undefined, 0, "Idle"], [NOW + 60_000, 0, "Idle"]
+  ]) assert.ok(tab([listener({ started_at, clients })]).endsWith(`3000TCPnode${expected}`), expected);
+  assert.match(tab([listener({ proto: "UDP", clients: undefined, started_at: NOW - HOUR })]), /UDPnode1 h old$/);
+});
+
+test("the details of a socket name its age, and why it counts as left over", () => {
+  const details = (conn) => text(SelectedSocket({ conn, conns: [conn], now: NOW, onClear() {} }));
+  assert.match(details(leftover), /started3 days ago.*Leftover: its project is not open in this window/);
+  assert.doesNotMatch(details({ ...leftover, leftover: undefined }), /leftover/i);
+  assert.doesNotMatch(details(listener()), /started/);
+});
+
+test("leftovers have a filter of their own, are counted there and are found by that word", () => {
+  const [young, forward] = [listener(), listenerAt(9000, { forward: { kind: "ssh" } })];
+  assert.deepEqual(filterSockets([young, leftover, forward], new Map(), "Leftover", ""), [leftover]);
+  assert.deepEqual(filterSockets([young, leftover, forward], new Map(), "All", "leftover"), [leftover]);
+  assert.match(tab([young, leftover]), /IdleLeftover 1SOCKETS/);
+  assert.match(tab([young]), /IdleLeftoverSOCKETS/);
+  const scopes = ScopeButtons({ label: "", scopes: ["All", "Leftover"], counts: { Leftover: 2 }, value: "All", onChange() {} });
+  assert.deepEqual(labels(scopes), ["All", "Leftover 2"]);
+
+  const [button] = buttons(TidyUp());
+  assert.equal(text(button), "Tidy up…");
+  posted.length = 0;
+  button.props.onClick();
+  assert.deepEqual(posted, [{ type: "tidyUp" }]);
+});
+
+test("the help names every vessel", () => {
+  const help = text(createElement(HelpDialog, { onClose() {} }));
+  for (const name of ["Trawler", "Sailing boat", "Ferry", "Tanker", "Freighter", "Yacht", "Ghost ship"]) {
+    assert.ok(help.includes(`${name}: `), name);
+  }
+});
+
 /** The Settings tab's radio groups by name, each with its options and the one that is checked. */
 function pickers(sceneSettings, onSceneChange = () => {}) {
   const tab = SettingsTab({ sceneSettings, audioSettings: readAudioSettings(), onSceneChange, onAudioChange() {} });
@@ -130,4 +181,12 @@ test("a theme or weather applies at once, changes nothing else and survives bein
       assert.deepEqual(readSceneSettings(JSON.parse(JSON.stringify(changes[0]))), changes[0]);
     }
   }
+});
+
+test("the zoom buttons say what they do, and do it", () => {
+  const done = [];
+  const controls = ZoomControls({ zoomBy: (step) => done.push(Math.sign(step)), reset: () => done.push("reset") });
+  assert.deepEqual(buttons(controls).map(({ props }) => props["aria-label"]), ["Zoom out", "Reset zoom", "Zoom in"]);
+  for (const { props } of buttons(controls)) props.onClick();
+  assert.deepEqual(done, [-1, "reset", 1]);
 });
