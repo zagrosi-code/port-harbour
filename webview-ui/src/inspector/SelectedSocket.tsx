@@ -1,5 +1,6 @@
 import type { Published } from "../../../src/docker";
-import { rowRef } from "../../../src/listeners";
+import type { ExpectedPort } from "../../../src/expected";
+import { isListener, rowRef } from "../../../src/listeners";
 import { localMapping, reachNote, reachOf } from "../../../src/reach";
 import { ACTION_LABELS, protectedBy, rowActions, type RowAction } from "../../../src/rows";
 import { activityLabel, ageLabel, routeLabel, type Conn } from "../types";
@@ -7,11 +8,13 @@ import { vscode } from "../vscode";
 import { NEON, portColor, stateColor } from "./colors";
 import { progressLabel } from "./containers";
 import { ActionButton, DetailRow, Section, btnStyle } from "./controls";
+import { ExpectedHere } from "./ExpectedList";
 import { REACH_COLORS } from "./sockets";
 
-export function SelectedSocket({ conn, conns, now, published, onClear }: {
+export function SelectedSocket({ conn, conns, expected = [], now, published, onClear }: {
   conn: Conn;
   conns: Conn[];
+  expected?: readonly ExpectedPort[];
   /** When the scan was made. */
   now?: number;
   published?: Published;
@@ -39,6 +42,7 @@ export function SelectedSocket({ conn, conns, now, published, onClear }: {
         </div>
       )}
       <DetailRow label="port" value={String(conn.port)} color={portColor(conn.port)} />
+      {isListener(conn) && <ExpectedHere port={conn.port} expected={expected} />}
       {reach && <DetailRow label="reach" value={reach} color={REACH_COLORS[reach]} />}
       {note && (
         <p style={{ color: NEON.dim, margin: "4px 0 8px", overflowWrap: "anywhere" }}>

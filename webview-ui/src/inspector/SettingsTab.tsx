@@ -101,6 +101,15 @@ export function SettingsTab({
           click anything above to enable audio
         </div>
       </Section>
+      <Section title="EXPECTED PORTS" color={NEON.cyan}>
+        <p style={{ color: NEON.dim, fontSize: 10, margin: "0 0 6px" }}>
+          Every port that this project expects has a berth, which is empty as long as nothing listens there.
+        </p>
+        <div style={{ display: "flex", gap: 6 }}>
+          <button onClick={() => vscode().postMessage({ type: "suggestPorts" })} style={btnStyle(NEON.cyan)}>SUGGEST…</button>
+          <button onClick={() => vscode().postMessage({ type: "openExpected" })} style={btnStyle(NEON.cyan)}>OPEN SETTING</button>
+        </div>
+      </Section>
       <Section title="SCANNER" color={NEON.dim}>
         <button
           onClick={() => vscode().postMessage({ type: "restartScanner" })}

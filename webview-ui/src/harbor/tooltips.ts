@@ -1,9 +1,11 @@
+import { NOBODY, purposeLabel } from "../../../src/expected";
 import { truncate } from "../../../src/text";
-import { type Conn, forwardLabel, statusLabel } from "../types";
+import { forwardLabel, statusLabel } from "../types";
 import type { ScenicHit } from "./hits";
 import { PIXEL_H, PIXEL_W } from "./palette";
 import type { Point } from "./pointer";
 import type { Sight } from "./sights";
+import type { ShipHit } from "./vessel";
 import type { Area } from "./view";
 
 /** What a theme can ask for. */
@@ -95,12 +97,11 @@ export function drawTooltip(
   ctx: CanvasRenderingContext2D,
   px: number,
   py: number,
-  conn: Conn,
-  now?: number,
+  lines: string[],
   seen?: Area,
   colors?: TooltipColors
 ) {
-  drawBox(ctx, besideMouse(px, py), vesselLines(conn, now), VESSEL, seen, colors);
+  drawBox(ctx, besideMouse(px, py), lines, VESSEL, seen, colors);
 }
 
 /** Says what the keyboard is on. */
@@ -108,10 +109,12 @@ export function drawSightTooltip(ctx: CanvasRenderingContext2D, sight: Sight, se
   drawBox(ctx, overSight(sight), sight.lines, sight.kind === "Vessels" ? VESSEL : SCENERY, seen, colors);
 }
 
-/** What there is to say of a vessel. */
-export function vesselLines(conn: Conn, now?: number): string[] {
+/** What there is to say of a berth: what is expected there, and who is. */
+export function berthLines({ port, expected, conn }: Pick<ShipHit, "port" | "expected" | "conn">, now?: number): string[] {
+  const purposes = expected.map(purposeLabel);
+  if (!conn) return [`port ${port}`, ...purposes, NOBODY];
   const status = statusLabel(conn, now);
-  const lines = [`port ${conn.port}${conn.framework ? "  " + conn.framework : ""}`];
+  const lines = [`port ${port}${conn.framework ? "  " + conn.framework : ""}`, ...purposes];
   if (conn.forward) lines.push(forwardLabel(conn));
   if (conn.leftover) lines.push("Leftover");
   if (status) lines.push(status);

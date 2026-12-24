@@ -1,11 +1,12 @@
+import { countPresent, type ExpectedPort } from "../../../src/expected";
 import { PIXEL_W } from "./palette";
 import type { Building } from "./skyline";
-import type { ShipHit } from "./vessel";
+import type { VesselHit } from "./vessel";
 
 export function drawMiniMap(
   ctx: CanvasRenderingContext2D,
   front: Building[],
-  hits: ShipHit[],
+  vessels: VesselHit[],
   containers: number
 ) {
   // Top-left mini-map overview (60x16).
@@ -30,7 +31,7 @@ export function drawMiniMap(
   ctx.fillStyle = "#a64a36";
   ctx.fillRect(mx + mw - 8, my + mh - 8, 6, 6);
   // Boats = colored dots
-  for (const h of hits) {
+  for (const h of vessels) {
     const bx = mx + Math.floor(((h.x + h.w / 2) / PIXEL_W) * mw);
     const by = my + mh - 2;
     ctx.fillStyle = "#39ff14";
@@ -40,22 +41,25 @@ export function drawMiniMap(
   ctx.font = "5px monospace";
   ctx.textBaseline = "top";
   ctx.fillStyle = "#fffbe6";
-  ctx.fillText(`map ${containers}c ${hits.length}b`, mx + 2, my + 2);
+  ctx.fillText(`map ${containers}c ${vessels.length}b`, mx + 2, my + 2);
 }
 
 export function drawHud(
   ctx: CanvasRenderingContext2D,
   listen: number,
   clients: string,
-  containers: number
+  containers: number,
+  expected: readonly ExpectedPort[]
 ) {
+  const present = countPresent(expected);
   ctx.fillStyle = "rgba(36,26,16,0.55)";
-  ctx.fillRect(4, 4, 200, 12);
+  ctx.fillRect(4, 4, present === undefined ? 200 : 260, 12);
   ctx.fillStyle = "#fffbe6";
   ctx.font = "6px monospace";
   ctx.textBaseline = "top";
   ctx.fillText(
-    `Port Harbour  listen=${listen}  clients=${clients}  containers=${containers}`,
+    `Port Harbour  listen=${listen}  clients=${clients}  containers=${containers}`
+      + (present === undefined ? "" : `  expected=${present}/${expected.length}`),
     8,
     7
   );

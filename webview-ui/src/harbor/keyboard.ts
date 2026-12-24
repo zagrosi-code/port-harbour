@@ -24,7 +24,7 @@ const STEPS: Record<string, [right: number, down: number]> = {
 };
 
 /** Lets the keyboard go from sight to sight, keeps the one it is on in view, and finds another when that is gone. */
-export function useKeyboard(view: ReturnType<typeof useView>, selection: Selection, { onReach, onPress }: {
+export function useKeyboard(view: ReturnType<typeof useView>, selection: Selection, selectedKey: string | null, { onReach, onPress }: {
   onReach: () => void;
   onPress: (sight: Sight) => void;
 }) {
@@ -113,7 +113,7 @@ export function useKeyboard(view: ReturnType<typeof useView>, selection: Selecti
       options,
       sights: reach.sights,
       /** Where the Tab key leads. */
-      stop: [reach.last, selection.key, reach.sights[0]?.key].find((key) => reach.sights.some((sight) => sight.key === key)),
+      stop: [reach.last, selectedKey, reach.sights[0]?.key].find((key) => reach.sights.some((sight) => sight.key === key)),
       /** The list on the page may be older than the picture, in which some sights move on. */
       onPress(key: string) {
         const sight = find(key);

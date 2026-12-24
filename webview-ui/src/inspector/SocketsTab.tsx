@@ -1,28 +1,37 @@
 import { useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { containersAt, type Published } from "../../../src/docker";
+import type { ExpectedPort } from "../../../src/expected";
 import { reachOf } from "../../../src/reach";
-import { connKey, statusLabel, type Conn, type DockerContainer, type Snapshot } from "../types";
+import { berthKey, connKey, statusLabel, type Conn, type DockerContainer, type Snapshot } from "../types";
 import { vscode } from "../vscode";
 import { NEON, portColor } from "./colors";
 import { ActionButton, FilterInput, ScopeButtons, Section } from "./controls";
+import { ExpectedSection } from "./ExpectedList";
+import { RowButton } from "./RowButton";
+import { SelectedBerth } from "./SelectedBerth";
 import { SelectedSocket } from "./SelectedSocket";
 import { REACH_COLORS, SCOPES, emptyLabel, filterSockets, groupSockets, noteLabel, type Scope } from "./sockets";
 
 export function SocketsTab({
   snapshot,
   containers,
+  expected = [],
   selected,
+  berth,
   filterText,
   setFilterText,
   onSelect
 }: {
   snapshot: Snapshot | null;
   containers?: DockerContainer[];
+  expected?: readonly ExpectedPort[];
   selected: Conn | null;
+  /** The port of the empty berth that is chosen, if one is. */
+  berth?: number;
   filterText: string;
   setFilterText: (s: string) => void;
-  onSelect: (c: Conn | null) => void;
+  onSelect: (key: string | null) => void;
 }) {
   const [scope, setScope] = useState<Scope>("All");
   const query = filterText.trim().toLowerCase();
@@ -31,19 +40,25 @@ export function SocketsTab({
   const filtered = filterSockets(conns, published, scope, query);
   const groups = groupSockets(filtered);
   const leftovers = filterSockets(conns, published, "Leftover", query).length;
-  const selectedKey = selected && connKey(selected);
+  const port = selected?.port ?? berth;
+  const selectedKey = selected ? connKey(selected) : berth === undefined ? null : berthKey(berth);
   const details = useRef<HTMLDivElement>(null);
   const selectedRow = useRef<HTMLButtonElement>(null);
+  const selectedEntry = useRef<HTMLButtonElement>(null);
+  /** The row that was pressed last, in one of the two lists. */
+  const pressed = useRef<Element | null>(null);
 
-  // The details open above a list that can be long. Focus moves there with them, and back to the row afterwards.
-  const select = (conn: Conn) => {
+  // The details open above lists that can be long. Focus moves there with them, and back to the row afterwards.
+  const select = (key: string, shown = key) => {
+    pressed.current = document.activeElement;
     // Another selection scrolls to the top by itself. Choosing the same row again does not.
-    const preventScroll = connKey(conn) !== selectedKey;
-    flushSync(() => onSelect(conn));
+    const preventScroll = shown !== selectedKey;
+    flushSync(() => onSelect(key));
     details.current?.focus({ preventScroll });
   };
   const clear = () => {
-    const row = selectedRow.current;
+    const rows = [selectedRow.current, selectedEntry.current];
+    const row = rows.find((row) => row && row === pressed.current) ?? rows.find(Boolean);
     flushSync(() => onSelect(null));
     row?.focus();
   };
@@ -64,10 +79,31 @@ export function SocketsTab({
         onChange={(name) => { setScope(name); onSelect(null); }}
       />
       {scope === "Leftover" && leftovers > 0 && <TidyUp />}
-      {selected && (
-        <div ref={details} className="selected-socket" role="group" aria-label={`Port ${selected.port}`} tabIndex={-1}>
-          <SelectedSocket conn={selected} conns={conns} now={snapshot?.ts} published={published.get(selected)} onClear={clear} />
+      {port !== undefined && (
+        <div ref={details} className="selected-socket" role="group" aria-label={`Port ${port}`} tabIndex={-1}>
+          {selected
+            ? (
+              <SelectedSocket
+                conn={selected}
+                conns={conns}
+                expected={expected}
+                now={snapshot?.ts}
+                published={published.get(selected)}
+                onClear={clear}
+              />
+            )
+            : <SelectedBerth port={port} expected={expected} onClear={clear} />}
         </div>
+      )}
+      {scope === "All" && (
+        <ExpectedSection
+          expected={expected}
+          query={query}
+          conns={conns}
+          selectedKey={selectedKey}
+          chosenRef={selectedEntry}
+          onSelect={select}
+        />
       )}
       <Section title={`SOCKETS (${filtered.length})`} color={NEON.cyan}>
         {groups.map(({ root, name, sockets }) => (
@@ -91,7 +127,7 @@ export function SocketsTab({
                   published={published.get(c)}
                   selected={selected}
                   buttonRef={selected ? selectedRow : undefined}
-                  onSelect={select}
+                  onSelect={() => select(key)}
                 />
               );
             })}
@@ -120,7 +156,7 @@ function SocketRow({ conn, now, published, selected, buttonRef, onSelect }: {
   published?: Published;
   selected: boolean;
   buttonRef?: React.Ref<HTMLButtonElement>;
-  onSelect: (c: Conn) => void;
+  onSelect: () => void;
 }) {
   const label = published?.container.name || conn.framework || conn.process;
   const title = conn.project ? `${label} · ${conn.project}` : label;
@@ -128,29 +164,7 @@ function SocketRow({ conn, now, published, selected, buttonRef, onSelect }: {
   const note = noteLabel(conn, published);
   const status = statusLabel(conn, now);
   return (
-    <button
-      ref={buttonRef}
-      data-anchor
-      onClick={() => onSelect(conn)}
-      aria-pressed={selected}
-      style={{
-        display: "grid",
-        gridTemplateColumns: "5ch 3ch minmax(0, 1fr)",
-        alignItems: "baseline",
-        width: "100%",
-        columnGap: 10,
-        rowGap: 2,
-        padding: "4px 6px",
-        marginBottom: 2,
-        background: selected ? "#1f0f4a" : "transparent",
-        border: `1px solid ${selected ? NEON.pink : "transparent"}`,
-        color: NEON.text,
-        cursor: "pointer",
-        fontFamily: "inherit",
-        fontSize: 11,
-        textAlign: "left"
-      }}
-    >
+    <RowButton columns="5ch 3ch minmax(0, 1fr)" chosen={selected} buttonRef={buttonRef} onClick={onSelect}>
       <span style={{ color: portColor(conn.port) }}>{conn.port}</span>
       <span style={{ color: NEON.dim }}>{conn.proto}</span>
       {/* If that leaves less than 12ch for the name, the reach goes below it. */}
@@ -169,6 +183,6 @@ function SocketRow({ conn, now, published, selected, buttonRef, onSelect }: {
           <span style={{ marginLeft: "auto", color: conn.clients ? "#87e7bd" : "#b1a6d1" }}>{status}</span>
         </span>
       )}
-    </button>
+    </RowButton>
   );
 }

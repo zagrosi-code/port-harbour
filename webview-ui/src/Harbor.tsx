@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { ExpectedPort } from "../../src/expected";
 import { useHoverColors, useStill } from "./appearance";
 import { audio } from "./audio";
 import { markNewBuildings } from "./harbor/cranes";
@@ -18,12 +19,13 @@ import { litBerth } from "./harbor/screen";
 import { SightList } from "./harbor/SightList";
 import type { Sight } from "./harbor/sights";
 import { type Building, buildSkyline } from "./harbor/skyline";
-import { drawScenicTooltip, drawSightTooltip, drawTooltip, type TooltipColors } from "./harbor/tooltips";
+import { berthLines, drawScenicTooltip, drawSightTooltip, drawTooltip, type TooltipColors } from "./harbor/tooltips";
 import { recordPortTraffic } from "./harbor/traffic";
 import type { ShipHit } from "./harbor/vessel";
 import { type Area, useView } from "./harbor/view";
 import { ZoomControls } from "./harbor/ZoomControls";
 import {
+  chosenAt,
   clientTotal,
   type Conn,
   connKey,
@@ -42,6 +44,7 @@ const STILL_FRAME = 129_650;
 interface Props {
   snapshot: Snapshot | null;
   docker: DockerSnapshot | null;
+  expected: readonly ExpectedPort[];
   recentEvents: DockerEvent[];
   selection: Selection;
   onSelect: (key: string | null) => void;
@@ -54,6 +57,7 @@ interface Props {
 export function Harbor({
   snapshot,
   docker,
+  expected,
   recentEvents,
   selection,
   onSelect,
@@ -111,14 +115,15 @@ export function Harbor({
     chosenHere.current = key;
     onSelect(key);
   };
-  /** What a click does on a vessel, on a sight, or on the house behind this place. */
-  const press = ({ x, y }: Point, { vessel, scenery }: { vessel?: string; scenery?: string }) => {
+  /** What a click does on a berth, on a sight, or on the house behind this place. */
+  const press = ({ x, y }: Point, { berth, scenery }: { berth?: string; scenery?: string }) => {
     // Browsers keep audio silent until the first click or key.
     audio.prime();
-    if (vessel) {
+    if (berth) {
       boatSpotlight.current = true;
-      select(vessel);
-      audio.playHorn(0.5);
+      select(berth);
+      // Nobody is there to sound the horn of an empty one.
+      if (shipsRef.current.find(({ key }) => key === berth)?.conn) audio.playHorn(0.5);
     } else if (scenery === "princess") {
       triggerPortMasterRomance();
     } else if (scenery === "jukebox") {
@@ -134,18 +139,19 @@ export function Harbor({
   };
   const pointer = usePointer(view, (point) => {
     const { shipHit, scenic } = hitAt(shipsRef.current, point.x, point.y);
-    press(point, { vessel: shipHit?.key, scenery: scenic?.key });
+    press(point, { berth: shipHit?.key, scenery: scenic?.key });
   });
-  const keyboard = useKeyboard(view, selection, {
+  const chosen = chosenAt(selection.key, listenConns, expected).conn;
+  const selectedKey = chosen ? connKey(chosen) : selection.key;
+  const keyboard = useKeyboard(view, selection, selectedKey, {
     onReach: pointer.forget,
     onPress: ({ kind, key, area: { x, y, w, h } }) =>
-      press({ x: x + w / 2, y: y + h / 2 }, kind === "Vessels" ? { vessel: key } : { scenery: key })
+      press({ x: x + w / 2, y: y + h / 2 }, kind === "Vessels" ? { berth: key } : { scenery: key })
   });
 
-  // A listener chosen in the inspector has its vessel lit up and brought into view. A click here moves nothing.
-  const selectedKey = selection.key;
+  // What is chosen in the inspector is lit up and brought into view. A click here moves nothing.
   useEffect(() => {
-    const elsewhere = selectedKey !== chosenHere.current;
+    const elsewhere = selection.key !== chosenHere.current;
     chosenHere.current = null;
     if (elsewhere) boatSpotlight.current = true;
     // The keyboard keeps in view what it is on.
@@ -164,6 +170,8 @@ export function Harbor({
     shipsRef.current = drawScene(ctx, canvas, {
       buildings,
       listenConns,
+      // Before the first scan nobody knows which of them are empty.
+      expected: snapshot ? expected : [],
       clients,
       total,
       runningContainers,
@@ -184,6 +192,7 @@ export function Harbor({
       crtMode: crtMode.current,
       musicOn,
       jukeboxSeen,
+      colors: hoverColors,
       ...paintStillLayers(buildings, sky, tod, sceneSettings.theme)
     });
     keyboard.see(shipsRef.current, allScenicHits(), snapshot?.ts);
@@ -198,6 +207,7 @@ export function Harbor({
     });
   }, [
     snapshot,
+    expected,
     buildings,
     listenConns,
     clients,
@@ -263,7 +273,7 @@ function describe(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement, { sh
   if (!shipHit && !scenic && !sight) return;
   ctx.save();
   ctx.scale(canvas.width / PIXEL_W, canvas.height / PIXEL_H);
-  if (point && shipHit) drawTooltip(ctx, point.x, point.y, shipHit.conn, now, seen(), colors);
+  if (point && shipHit) drawTooltip(ctx, point.x, point.y, berthLines(shipHit, now), seen(), colors);
   else if (point && scenic) drawScenicTooltip(ctx, point.x, point.y, scenic, seen(), colors);
   else if (sight) drawSightTooltip(ctx, sight, seen(), colors);
   ctx.restore();

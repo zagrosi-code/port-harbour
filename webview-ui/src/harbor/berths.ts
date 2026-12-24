@@ -1,9 +1,12 @@
+import type { ExpectedPort } from "../../../src/expected";
+import { groupRows, isListener } from "../../../src/listeners";
 import { isStill } from "../appearance";
-import { type Conn, connKey } from "../types";
+import { berthKey, type Conn, connKey } from "../types";
+import { boardOf, type EmptyBerth, PLANK_BOTTOM } from "./boards";
 import { vesselKind } from "./fleet";
 import { PIXEL_W, ZONE } from "./palette";
 import type { Building } from "./skyline";
-import type { Vessel } from "./vessel";
+import type { ShipHit, Vessel } from "./vessel";
 
 const YACHT_W = 54;
 const BOAT_W = 34;
@@ -41,20 +44,24 @@ interface Place {
   middle: number;
 }
 
-/** Who lies where, counted from the left. */
-let berths: { key: string; width: number }[] = [];
+/** Whoever needs a berth: a listener, or an expected port without one. */
+type Guest = Pick<ShipHit, "key" | "port" | "expected" | "conn">;
 
-/** Every listener's vessel, and where it is in this frame. The ones in front come last. */
+/** Who lies where, counted from the left, and which expected port the berth belongs to. */
+let berths: { key: string; port?: number; width: number }[] = [];
+
+/** Every listener's vessel and every empty berth, and where they are in this frame. The ones in front come last. */
 export function placeVessels(
   buildings: Building[],
   listeners: Conn[],
   clients: ReadonlyMap<Conn, number>,
   selectedKey: string | null,
-  frame: number
-): Vessel[] {
+  frame: number,
+  expected: readonly ExpectedPort[]
+): (Vessel | EmptyBerth)[] {
   // They arrive in the order of the houses of their processes.
-  const fleet = new Map([...buildings.flatMap((b) => b.ports), ...listeners].map((conn) => [connKey(conn), conn]));
-  moor(fleet);
+  const guests = guestsOf([...buildings.flatMap((b) => b.ports), ...listeners], expected);
+  moor(guests);
 
   const { places, pitch } = sideBySide() ?? inACrowd();
   const { room, apart } = spaceBetween(places);
@@ -63,31 +70,57 @@ export function placeVessels(
   const swell = Math.min(1, (pitch - PLATE_H) / 4);
 
   const tick = isStill() ? 0 : frame;
-  return berths.flatMap(({ key, width: berthWidth }, berth): Vessel[] => {
-    const conn = fleet.get(key);
-    if (!conn) return [];
+  return berths.flatMap(({ key, width: berthWidth }, berth): (Vessel | EmptyBerth)[] => {
+    const guest = guests.get(key);
+    if (!guest) return [];
+    const { port, conn } = guest;
+    const { middle, calm } = places[berth];
+    const width = berthWidth - GAP;
+    const cramped = packed || room[berth] < 0;
+    const moored = { berth, width, tick, packed, cramped, selected: key === selectedKey };
+    const home = { x: middle, y: calm - 5 };
+    if (!conn) {
+      // What stands in the water does not drift.
+      const x = Math.round(middle) - width / 2;
+      const board = boardOf(port, guest.expected, width, cramped ? undefined : room[berth]);
+      const around = cramped
+        ? { x: x + board.x, y: calm + board.y, w: board.w, h: board.h, deck: calm }
+        : { x: x + board.x - 1, y: calm - 18, w: board.w + 2, h: 26, deck: calm + board.y + 2 };
+      return [{ ...moored, kind: "empty", x, y: calm, board, hit: { ...guest, ...around, home, history: 0 } }];
+    }
     const kind = vesselKind(conn);
     const yacht = kind === "forward";
     const traffic = clients.get(conn) ?? conn.clients;
     const reach = yacht ? (traffic ? 18 : 0) : (traffic ? 10 : 3);
 
-    const { middle, calm } = places[berth];
     const drift = Math.min(Math.max(0, room[berth]), reach);
     const phase = (tick + berth * 47) * 0.01;
     const cx = Math.round(middle + Math.sin(phase) * drift);
-    const y = calm + Math.round(waveAt(cx, tick) * (traffic ? 0.4 : 0.15) * swell);
-    const width = berthWidth - GAP;
+    const taken = guest.expected.some(({ now }) => now?.is === "taken");
+    // A word hangs below its hull. Up and down with the waves, it would touch the boards in the row in front.
+    const marked = taken && !packed;
+    const y = calm + (marked ? 0 : Math.round(waveAt(cx, tick) * (traffic ? 0.4 : 0.15) * swell));
     const x = cx - width / 2;
     return [{
-      conn, kind, berth, x, y, width, tick, clients: traffic, packed,
+      ...moored, conn, kind, x, y, clients: traffic, taken,
       mirrored: yacht && drift > 0 && Math.cos(phase) < 0,
-      selected: key === selectedKey,
       hit: {
-        key, x: x - 1, y: y - 18, w: width + 2, h: 26, deck: y, home: { x: middle, y: calm - 5 },
-        history: packed ? 0 : Math.min(28, apart[berth] - 2), conn
+        ...guest, x: x - 1, y: y - 18, w: width + 2, h: 18 + (marked ? PLANK_BOTTOM : 8), deck: y, home,
+        history: packed || taken ? 0 : Math.min(28, apart[berth] - 2)
       }
     }];
   }).sort((a, b) => places[a.berth].row - places[b.berth].row);
+}
+
+/** By their keys. The listeners come first. */
+function guestsOf(listeners: Conn[], ports: readonly ExpectedPort[]): ReadonlyMap<string, Guest> {
+  const waiting = groupRows(ports, ({ port }) => port);
+  const guests = listeners.map((conn): Guest => ({
+    key: connKey(conn), port: conn.port, expected: (isListener(conn) && waiting.get(conn.port)) || [], conn
+  }));
+  for (const { port, expected } of guests) if (expected.length) waiting.delete(port);
+  for (const [port, expected] of waiting) guests.push({ key: berthKey(port), port, expected });
+  return new Map(guests.map((guest) => [guest.key, guest]));
 }
 
 /** Two or three rows, spread by the widths of the vessels. Undefined if there are more of them than that. */
@@ -158,24 +191,32 @@ function spaceBetween(places: Place[]) {
   return { room, apart };
 }
 
-/** A listener keeps its berth for as long as it is there. Arrivals take the first one that is free. */
-function moor(fleet: Map<string, Conn>) {
+/**
+ * A listener keeps its berth for as long as it is there. The berth of an expected port passes from its server to the next
+ * one, and waits for it empty. All other arrivals take the first one that is free.
+ */
+function moor(guests: ReadonlyMap<string, Guest>) {
   // A harbour that is more than half empty is laid out again, and so is one that has room for every number again.
-  if (fleet.size < berths.length / 2 || (fleet.size <= LEGIBLE && berths.length > LEGIBLE)) berths = [];
-  const arrivals = new Set(fleet.keys());
-  const free = [];
-  for (const berth of berths) {
-    if (fleet.has(berth.key)) arrivals.delete(berth.key);
-    else free.push(berth);
+  if (guests.size < berths.length / 2 || (guests.size <= LEGIBLE && berths.length > LEGIBLE)) berths = [];
+  const arrivals = new Map(guests);
+  const free = berths.filter(({ key }) => !arrivals.delete(key));
+  for (const { key, port, expected } of arrivals.values()) {
+    const own = expected.length ? free.findIndex((berth) => berth.port === port) : -1;
+    if (own < 0) continue;
+    free.splice(own, 1)[0].key = key;
+    arrivals.delete(key);
   }
-  for (const key of arrivals) {
+  for (const key of arrivals.keys()) {
     const berth = free.shift();
     if (berth) berth.key = key;
     else berths.push({ key, width: 0 });
   }
   for (const berth of berths) {
-    const conn = fleet.get(berth.key);
-    if (conn) berth.width = (vesselKind(conn) === "forward" ? YACHT_W : BOAT_W) + GAP;
+    const guest = guests.get(berth.key);
+    if (!guest) continue;
+    const { port, expected, conn } = guest;
+    berth.port = expected.length ? port : undefined;
+    berth.width = (conn && vesselKind(conn) === "forward" ? YACHT_W : BOAT_W) + GAP;
   }
 }
 

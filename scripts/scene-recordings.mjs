@@ -31,7 +31,7 @@ export function record(t, part, scenes, page) {
     Object.assign(clock, { date, now });
     const state = {
       buildings: scene.buildSkyline(conns, "mediterranean").map((b, i) => ({ ...b, x: b.x + i * streets })),
-      listenConns: conns, total: "7", clients: new Map(conns.map((c) => [c, c.clients]).filter(([, n]) => n !== undefined)),
+      listenConns: conns, expected: [], total: "7", clients: new Map(conns.map((c) => [c, c.clients]).filter(([, n]) => n !== undefined)),
       frame: 0, sky: scene.getSmoothSky(), tod: scene.getTimeOfDay(), theme: "mediterranean", weather: "clear",
       heatMap: false, networkGraph: false, crtMode: false, musicOn: false, jukeboxSeen: true,
       runningContainers: [], stoppedContainers: [], images: [], tickerEvents: [], dockerNotice: null,
@@ -129,12 +129,21 @@ export function recordScenes(part) {
     for (const conn of town) scenes[`${conn.port} selected`] = { selectedKey: connKey(conn), boatSpotlight: true, frame: 200 };
     const forwards = ["ssh", "socks", "kubectl", "marked", "ssh", "socks", "kubectl"]
       .map((kind, i) => listener(9000 + i, "ssh", forward(kind, [3, 0, undefined][i % 3])));
+    const crowd = Array.from({ length: 95 }, (_, i) => listener(2000 + i, `service-${i % 21}`));
+    const expected = [
+      { port: 2005, label: "Taken", now: { is: "taken", by: { program: "node" }, row: crowd[5] } },
+      { port: 5432, label: "Taken too", now: { is: "taken", by: { program: "PostgreSQL" }, row: town[5] } },
+      { port: 7000, label: "Web app", now: { is: "missing" } }, { port: 7001, label: "", now: { is: "missing" } }
+    ];
     record(t, part, {
       ...scenes,
       "more forwards than berths": { conns: forwards, date: hours.night },
       "a forward beyond the last berth": { conns: forwards, selectedKey: connKey(forwards[6]) },
       "a selection that has gone": { selectedKey: "gone", boatSpotlight: true },
-      "a spotlight without a selection": { boatSpotlight: true }
+      "a spotlight without a selection": { boatSpotlight: true },
+      "expected ports": { expected, frame: 200, networkGraph: true },
+      "expected ports at night": { expected, date: hours.night, selectedKey: "expected:7000", boatSpotlight: true },
+      "expected ports in a crowd": { expected, conns: crowd }
     });
   });
 
@@ -243,7 +252,7 @@ export function recordScenes(part) {
 
       const ctx = canvas.getContext("2d");
       for (const [name, x, y] of [["in the open", 300, 200], ["at the right edge", 630, 200], ["at the top", 300, 10]]) {
-        scene.drawTooltip(ctx, x, y, vessels["a server"]);
+        scene.drawTooltip(ctx, x, y, scene.berthLines({ port: 3000, expected: [], conn: vessels["a server"] }));
         scene.drawScenicTooltip(ctx, x, y, { lines: ["a line", "a longer line"] });
         moment(name);
       }

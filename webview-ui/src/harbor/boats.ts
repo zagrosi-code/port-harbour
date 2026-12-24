@@ -1,5 +1,7 @@
+import type { ExpectedPort } from "../../../src/expected";
 import type { Conn } from "../types";
 import { placeVessels } from "./berths";
+import { drawBoard, drawEmptyBerth, drawTaken } from "./boards";
 import type { TimeOfDay } from "./daylight";
 import { drawFerry } from "./ferry";
 import type { VesselKind } from "./fleet";
@@ -8,8 +10,9 @@ import { drawGhostShip } from "./ghost";
 import { drawSailboat } from "./sailboat";
 import type { Building } from "./skyline";
 import { drawTanker } from "./tanker";
+import type { TooltipColors } from "./tooltips";
 import { drawTrawler } from "./trawler";
-import { drawNumber, type DrawVessel, type Pixel, type ShipHit, type Vessel } from "./vessel";
+import { brush, drawNumber, type DrawVessel, type Pixel, type ShipHit } from "./vessel";
 import { drawClubYacht, drawWash } from "./yacht";
 
 const DRAWINGS: Record<VesselKind, DrawVessel> = {
@@ -25,7 +28,10 @@ const DRAWINGS: Record<VesselKind, DrawVessel> = {
 // Rows that lie over one another, thickest under the middle of the hull.
 const FOAM = [[5, 7, 24, 0.09], [9, 7, 16, 0.07], [7, 8, 20, 0.08], [11, 8, 12, 0.05], [11, 9, 12, 0.06]];
 
-/** Draws a vessel for every listener, and returns where each of them can be pointed at. */
+/**
+ * Draws a vessel for every listener and an empty berth for every expected port without one, and returns where each of them
+ * can be pointed at. A theme can have colours of its own for what is written about expected ports.
+ */
 export function drawBoats(
   ctx: CanvasRenderingContext2D,
   buildings: Building[],
@@ -33,28 +39,28 @@ export function drawBoats(
   selectedKey: string | null,
   frame: number,
   timeOfDay: TimeOfDay,
-  listeners = buildings.flatMap(b => b.ports)
+  listeners = buildings.flatMap(b => b.ports),
+  expected: readonly ExpectedPort[] = [],
+  colors?: TooltipColors
 ): ShipHit[] {
   const night = timeOfDay === "dusk" || timeOfDay === "night" || timeOfDay === "dawn";
-  const vessels = placeVessels(buildings, listeners, clients, selectedKey, frame);
+  const berths = placeVessels(buildings, listeners, clients, selectedKey, frame, expected);
+  const empty = berths.filter((berth) => berth.kind === "empty");
+  const vessels = berths.filter((berth) => berth.kind !== "empty");
   for (const vessel of vessels) {
     if (vessel.kind === "forward") drawWash(brush(ctx, vessel, vessel.mirrored), vessel);
     else if (vessel.clients) drawWake(brush(ctx, vessel));
   }
-  for (const vessel of vessels) {
-    DRAWINGS[vessel.kind](brush(ctx, vessel, vessel.mirrored), vessel, night);
-    if (vessel.selected) drawSelectionRing(ctx, vessel.hit);
+  for (const berth of berths) {
+    if (berth.kind === "empty") drawEmptyBerth(brush(ctx, berth), berth, night);
+    else DRAWINGS[berth.kind](brush(ctx, berth, berth.mirrored), berth, night);
+    if (berth.selected) drawSelectionRing(ctx, berth.hit);
   }
   // Last of all, so that nothing in front of a number hides it.
   for (const vessel of vessels) drawNumber(brush(ctx, vessel), vessel);
-  return vessels.map(({ hit }) => hit);
-}
-
-function brush(ctx: CanvasRenderingContext2D, vessel: Vessel, mirrored = false): Pixel {
-  return (x, y, w, h, color) => {
-    ctx.fillStyle = color;
-    ctx.fillRect(vessel.x + (mirrored ? vessel.width - x - w : x), vessel.y + y, w, h);
-  };
+  for (const berth of empty) drawBoard(ctx, berth, colors);
+  for (const vessel of vessels) if (vessel.taken && !vessel.packed) drawTaken(ctx, vessel, colors);
+  return berths.map(({ hit }) => hit);
 }
 
 function drawSelectionRing(ctx: CanvasRenderingContext2D, { x, y, w, h }: ShipHit) {

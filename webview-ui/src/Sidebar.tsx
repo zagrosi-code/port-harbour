@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { isUp } from "../../src/docker";
+import type { ExpectedPort } from "../../src/expected";
 import { counted } from "../../src/text";
 import { AboutTab } from "./inspector/AboutTab";
 import { DockerTab } from "./inspector/DockerTab";
@@ -25,7 +26,10 @@ interface Props {
   snapshot: Snapshot | null;
   docker: DockerSnapshot | null;
   dockerEnabled: boolean;
+  expected: readonly ExpectedPort[];
   selected: Conn | null;
+  /** The port of the empty berth that is chosen, if one is. */
+  berth?: number;
   recentEvents: DockerEvent[];
   audioSettings: AudioSettings;
   sceneSettings: SceneSettings;
@@ -33,7 +37,7 @@ interface Props {
   onToggleOpen: () => void;
   onAudioChange: (s: AudioSettings) => void;
   onSceneChange: (s: SceneSettings) => void;
-  onSelect: (c: Conn | null) => void;
+  onSelect: (key: string | null) => void;
 }
 
 type TabKey = "sockets" | "docker" | "log" | "settings" | "about";
@@ -42,7 +46,9 @@ export function Sidebar({
   snapshot,
   docker,
   dockerEnabled,
+  expected,
   selected,
+  berth,
   recentEvents,
   audioSettings,
   sceneSettings,
@@ -65,7 +71,7 @@ export function Sidebar({
     flushSync(() => {
       if (!open) onToggleOpen();
       setTab(row ? "sockets" : "log");
-      if (row) onSelect(row);
+      if (row) onSelect(connKey(row));
       else {
         setLogFilter("");
         setVisits(visits + 1);
@@ -81,7 +87,7 @@ export function Sidebar({
     isAwaited.current = false;
     focusLate(content.current?.querySelector<HTMLElement>(".selected-socket"));
   }, [snapshot]);
-  const selection = selected && connKey(selected);
+  const selection = selected ? connKey(selected) : berth;
   useEffect(() => {
     if (content.current) content.current.scrollTop = 0;
   }, [tab, visits]);
@@ -199,7 +205,9 @@ export function Sidebar({
           <SocketsTab
             snapshot={snapshot}
             containers={docker?.containers}
+            expected={expected}
             selected={selected}
+            berth={berth}
             filterText={filterText}
             setFilterText={setFilterText}
             onSelect={onSelect}

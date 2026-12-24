@@ -554,6 +554,18 @@ exports[`vessels 1`] = `
   "a spotlight without a selection": {
     "drawn": "2005 lines, 308f7d2b147961d6",
     "targets": "224 lines, 39c72fb5309dd9d6"
+  },
+  "expected ports": {
+    "drawn": "2807 lines, eff551e37809e01a",
+    "targets": "263 lines, 8604c8906090fbac"
+  },
+  "expected ports at night": {
+    "drawn": "2487 lines, b98290718be60f22",
+    "targets": "265 lines, 5e0dc375da8c97c9"
+  },
+  "expected ports in a crowd": {
+    "drawn": "13898 lines, d89e02619cbc92f6",
+    "targets": "753 lines, fd6f4a7599bb3cc5"
   }
 }
 `;

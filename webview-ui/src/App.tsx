@@ -7,7 +7,7 @@ import { Sidebar } from "./Sidebar";
 import { useStill } from "./appearance";
 import { audio } from "./audio";
 import { readAudioSettings, readSceneSettings } from "./settings";
-import { connKey, type Conn, type HostMessage, type Selection } from "./types";
+import { chosenAt, type HostMessage, type Selection } from "./types";
 import { useAmbientSound } from "./useAmbientSound";
 import { useFocusReturn } from "./useFocusReturn";
 import { useHostMessages } from "./useHostMessages";
@@ -64,7 +64,7 @@ function Harbour({ muted, remote, dockerEnabled, toggleMute }: {
   dockerEnabled: boolean;
   toggleMute: () => void;
 }) {
-  const { snapshot, docker, recentEvents, status } = useHostMessages();
+  const { snapshot, docker, expected, recentEvents, status } = useHostMessages();
   const [selection, setSelection] = useState<Selection>({ key: null });
   const [audioSettings, setAudioSettings] = useState(() =>
     readAudioSettings(loadPersistedState("audio", null))
@@ -95,10 +95,9 @@ function Harbour({ muted, remote, dockerEnabled, toggleMute }: {
     setJukeboxSeen(true);
   };
 
-  const selected = useMemo<Conn | null>(() => {
-    if (!snapshot || !selection.key) return null;
-    return snapshot.conns.find((c) => connKey(c) === selection.key) ?? null;
-  }, [snapshot, selection]);
+  const { conn: selected = null, berth } = useMemo(
+    () => chosenAt(selection.key, snapshot?.conns ?? [], expected), [snapshot, selection, expected]
+  );
 
   return (
     <div
@@ -117,6 +116,7 @@ function Harbour({ muted, remote, dockerEnabled, toggleMute }: {
         <Harbor
           snapshot={snapshot}
           docker={docker}
+          expected={expected}
           recentEvents={recentEvents}
           selection={selection}
           onSelect={(key) => setSelection({ key })}
@@ -130,7 +130,9 @@ function Harbour({ muted, remote, dockerEnabled, toggleMute }: {
         snapshot={snapshot}
         docker={docker}
         dockerEnabled={dockerEnabled}
+        expected={expected}
         selected={selected}
+        berth={berth}
         recentEvents={recentEvents}
         audioSettings={audioSettings}
         sceneSettings={sceneSettings}
@@ -138,7 +140,7 @@ function Harbour({ muted, remote, dockerEnabled, toggleMute }: {
         onToggleOpen={() => setSidebarOpen((v) => !v)}
         onAudioChange={setAudioSettings}
         onSceneChange={setSceneSettings}
-        onSelect={(c) => setSelection({ key: c && connKey(c) })}
+        onSelect={(key) => setSelection({ key })}
       />
       {showTutorial && (
         <HelpDialog

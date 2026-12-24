@@ -1,0 +1,160 @@
+// The ports that the projects of a window expect, in the inspector.
+import assert from "node:assert/strict";
+import test from "node:test";
+import { listenerAt } from "./extension-host.mjs";
+import { loadWebview } from "./webview.mjs";
+
+let loaded;
+/** Loaded by the first test that needs it. */
+const inspector = () => loaded ??= loadWebview(`
+  export { HelpDialog } from "./HelpDialog";
+  export { NEON } from "./inspector/colors";
+  export { ExpectedList } from "./inspector/ExpectedList";
+  export { SelectedBerth } from "./inspector/SelectedBerth";
+  export { SelectedSocket } from "./inspector/SelectedSocket";
+  export { SettingsTab } from "./inspector/SettingsTab";
+  export { SocketsTab } from "./inspector/SocketsTab";
+  export { readAudioSettings, readSceneSettings } from "./settings";
+  export { chosenAt, connKey } from "./types";
+`);
+
+const refOf = ({ proto, ipv6, local, remote, pid, process, user }) => ({ proto, ipv6, local, remote, pid, process, user });
+const web = listenerAt(3000, { pid: 30, framework: "Vite", project: "shop", project_root: "/srv/shop" });
+const other = listenerAt(4000, { pid: 40, framework: "Next.js", project: "blog", project_root: "/srv/blog" });
+const database = listenerAt(5432, { pid: 50, process: "postgres", framework: "PostgreSQL" });
+const conns = [web, other, database];
+const EXPECTED = [
+  { port: 3000, label: "Web app", now: { is: "up", by: { program: "Vite", project: "shop" }, row: refOf(web) } },
+  { port: 4000, label: "API", now: { is: "taken", by: { program: "Next.js", project: "blog" }, row: refOf(other) }, free: 4001 },
+  { port: 5432, label: "", now: { is: "unclear", by: { program: "PostgreSQL" }, row: refOf(database) } },
+  { port: 6379, label: "Cache", now: { is: "missing" } }
+];
+
+/** The tab of the sockets, as text with spaces between its parts. */
+function tab({ rows = conns, ...props } = {}) {
+  const { SocketsTab, createElement, renderToStaticMarkup } = inspector();
+  const html = renderToStaticMarkup(createElement(SocketsTab, {
+    snapshot: { ts: 1, conns: rows }, containers: [], selected: null, expected: EXPECTED, filterText: "", setFilterText() {}, onSelect() {}, ...props
+  }));
+  return html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+}
+
+/** The lines of the list, and how each is coloured. */
+function list(expected, props) {
+  const { ExpectedList, buttons, text } = inspector();
+  return buttons(ExpectedList({ expected, conns, selectedKey: null, onSelect() {}, ...props }))
+    .map((button) => ({ button, text: text(button), html: JSON.stringify(button) }));
+}
+
+test("the sockets begin with what is expected, and say of each port who listens there", () => {
+  const shown = tab();
+  assert.match(shown, /EXPECTED \(2 of 4\) 3000 Web app Listening 4000 API Taken by Next\.js · blog\. 4001 is free 5432 PostgreSQL listens 6379 Cache Nothing listens SOCKETS \(3\)/);
+  assert.doesNotMatch(tab({ expected: [] }), /EXPECTED/);
+  assert.doesNotMatch(tab({ expected: undefined }), /EXPECTED/, "a host that does not tell expects nothing");
+});
+
+test("before anybody knows who listens, the list says that and counts nothing", () => {
+  assert.match(tab({ expected: [{ port: 3000, label: "Web app" }] }), /EXPECTED \(1\) 3000 Web app Not known right now/);
+});
+
+test("two folders that expect one port have an entry each", () => {
+  const both = [{ port: 3000, label: "Blog", folder: "blog", now: { is: "missing" } }, { port: 3000, label: "", folder: "shop", now: { is: "missing" } }];
+  assert.deepEqual(list(both).map(({ text }) => text), ["3000Blog · blogNothing listens", "3000shopNothing listens"]);
+});
+
+test("a state is told by its words, and none of them is an alarm", () => {
+  const { NEON } = inspector();
+  const web = { port: 80, label: "Web", now: { is: "missing" } };
+  const [up, taken, unclear, missing, low] = list([...EXPECTED, web]);
+  assert.ok(up.html.includes(NEON.green) && taken.html.includes(NEON.orange) && missing.html.includes(NEON.dim) && !unclear.html.includes(NEON.green));
+  for (const { html, text } of [up, taken, unclear, missing, low]) assert.ok(!html.includes(NEON.red), text);
+});
+
+test("the filter narrows the list, and every other scope leaves it out", () => {
+  for (const [filterText, ...ports] of [["", 3000, 4000, 5432, 6379], ["cache", 6379], ["next.js", 4000], ["blog", 4000], ["taken", 4000],
+    ["nothing", 6379], ["54", 5432], ["api", 4000], ["mail"]]) {
+    const shown = /^.*(EXPECTED .*) SOCKETS/.exec(tab({ filterText }))?.[1] ?? "";
+    assert.deepEqual([...shown.matchAll(/ (\d{4}) (?!is free)/g)].map(([, port]) => Number(port)), ports, filterText);
+  }
+  assert.match(tab({ filterText: "cache" }), /EXPECTED \(2 of 4\)/, "a filter does not change how many are there");
+});
+
+test("an entry chooses its port, whoever comes and goes there, and shows whom that is by now", () => {
+  const { connKey } = inspector();
+  const chosen = [];
+  const entries = list(EXPECTED, { onSelect: (...keys) => chosen.push(keys), selectedKey: connKey(other) });
+  for (const { button } of entries) button.props.onClick();
+  assert.deepEqual(chosen, [["expected:3000", connKey(web)], ["expected:4000", connKey(other)], ["expected:5432", connKey(database)],
+    ["expected:6379", "expected:6379"]]);
+  assert.deepEqual(entries.map(({ button }) => button.props["aria-pressed"]), [false, true, false, false]);
+  assert.ok(entries.every(({ button }) => button.props["data-anchor"]), "the keyboard comes back to it");
+  assert.deepEqual(list(EXPECTED, { selectedKey: "expected:6379" }).map(({ button }) => button.props["aria-pressed"]), [false, false, false, true]);
+});
+
+test("what is chosen is a listener, or the berth that waits for one", () => {
+  const { chosenAt, connKey } = inspector();
+  const at = (key, rows = conns) => chosenAt(key, rows, EXPECTED);
+  assert.deepEqual(at(connKey(web)), { conn: web });
+  assert.deepEqual(at("expected:6379"), { berth: 6379 });
+  const cache = listenerAt(6379, { process: "redis" });
+  assert.deepEqual(at("expected:6379", [...conns, cache]), { conn: cache }, "its server has come");
+  assert.deepEqual(at("expected:3000"), { conn: web });
+  const stranger = { ...web, pid: 31, local: "[::1]:3000", ipv6: true };
+  assert.deepEqual(at("expected:3000", [stranger, web]), { conn: web }, "the one that is told of");
+  assert.deepEqual(at("expected:6379", [listenerAt(6379, { proto: "UDP" })]), { berth: 6379 });
+  for (const key of [null, "expected:1234", "expected:", "gone"]) assert.deepEqual(at(key), {}, String(key));
+});
+
+test("the details of an empty berth say what is expected, and offer nothing that would act on a process", () => {
+  const { SelectedBerth, buttons, labels, posted, text } = inspector();
+  const expected = [{ port: 6379, label: "Cache", folder: "shop", now: { is: "missing" } }, { port: 6379, label: "", folder: "blog", now: { is: "missing" } }];
+  const details = SelectedBerth({ port: 6379, expected: [...EXPECTED.slice(0, 3), ...expected], onClear() {} });
+  assert.match(text(details), /port6379.*expectedCache · shop.*expectedblog.*Nothing listens/);
+  assert.deepEqual(labels(details), ["Open setting", "Clear"]);
+  posted.length = 0;
+  buttons(details)[0].props.onClick();
+  assert.deepEqual(posted, [{ type: "openExpected" }]);
+  const unknown = text(SelectedBerth({ port: 6379, expected: [{ port: 6379, label: "Cache" }], onClear() {} }));
+  assert.match(unknown, /Not known right now\./);
+  assert.doesNotMatch(unknown, /Nothing listens|start/, "without a scan, nobody knows whether it has to be started");
+});
+
+test("the details of whoever has taken a port offer what may be done with that server, and the free port", () => {
+  const { SelectedSocket, buttons, labels, posted, text } = inspector();
+  const details = (conn, expected = EXPECTED) => SelectedSocket({ conn, conns: [conn], expected, onClear() {} });
+  assert.match(text(details(other)), /Taken: API is expected here\. 4001 is free\./);
+  assert.deepEqual(labels(details(other)), ["Open in browser", "Copy address", "Open project folder", "Open terminal", "Watch port",
+    "Copy free port 4001", "Mark as forward", "Stop process", "Clear"]);
+  posted.length = 0;
+  buttons(details(other)).find((button) => text(button) === "Copy free port 4001").props.onClick();
+  assert.deepEqual(posted, [{ type: "copyFree", port: 4000 }]);
+
+  const forward = { ...other, forward: { kind: "ssh", target_port: 80 } };
+  const kept = SelectedSocket({ conn: forward, conns: [forward], expected: [{ ...EXPECTED[1], now: { ...EXPECTED[1].now, row: refOf(forward) } }], onClear() {} });
+  assert.ok(!labels(kept).includes("Stop process"), "whoever owns a forward is never offered to be stopped");
+
+  assert.match(text(details(web)), /expectedWeb app/);
+  assert.doesNotMatch(text(details(web)), /Taken/);
+  assert.doesNotMatch(text(details(web, [])), /expected/);
+  assert.doesNotMatch(text(details(listenerAt(4000, { proto: "UDP" }))), /Taken|expected/);
+  const unfound = EXPECTED.map(({ free, ...port }) => port);
+  assert.doesNotMatch(text(details(other, unfound)), /free/);
+});
+
+test("the settings lead to the suggestions and to the setting", () => {
+  const { SettingsTab, buttons, posted, readAudioSettings, readSceneSettings, text } = inspector();
+  globalThis.document = { body: { classList: { contains: () => false } } };
+  const settings = SettingsTab({ sceneSettings: readSceneSettings(null), audioSettings: readAudioSettings(null), onSceneChange() {}, onAudioChange() {} });
+  delete globalThis.document;
+  posted.length = 0;
+  for (const words of [/suggest/i, /^open setting$/i]) buttons(settings).find((button) => words.test(text(button))).props.onClick();
+  assert.deepEqual(posted, [{ type: "suggestPorts" }, { type: "openExpected" }]);
+});
+
+test("the help says what an empty berth is, and what the word on a vessel means", () => {
+  const { HelpDialog, createElement, text } = inspector();
+  const help = text(createElement(HelpDialog, { onClose() {} }));
+  assert.match(help, /Empty berth: a port that this project expects/);
+  assert.match(help, /TAKEN/);
+  assert.match(help, /Suggest Expected Ports/);
+});

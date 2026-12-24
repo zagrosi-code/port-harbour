@@ -24,10 +24,12 @@ export function readPort(text: string): number | undefined {
   return /^[1-9]\d{0,4}$/.test(text) && Number(text) <= 65535 ? Number(text) : undefined;
 }
 
+export const NOBODY = "Nothing listens";
+
 /** Who is there, for a line that has the port already. */
 export function presenceLabel({ now, free }: ExpectedPort) {
   if (!now) return "Not known right now";
-  if (now.is === "missing") return "Nothing listens";
+  if (now.is === "missing") return NOBODY;
   if (now.is === "up") return "Listening";
   if (now.is === "unclear") return `${serverLabel(now.by)} listens`;
   return `Taken by ${serverLabel(now.by)}${free === undefined ? "" : `. ${free} is free`}`;

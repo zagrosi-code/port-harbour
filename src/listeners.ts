@@ -95,8 +95,8 @@ export function rowHost({ local }: SocketRow) {
 }
 
 /** The rows that share a key, in the order they come. */
-export function groupRows(rows: readonly SocketRow[], keyOf: (row: SocketRow) => string) {
-  const groups = new Map<string, SocketRow[]>();
+export function groupRows<Row, Key>(rows: readonly Row[], keyOf: (row: Row) => Key) {
+  const groups = new Map<Key, Row[]>();
   for (const row of rows) {
     const group = groups.get(keyOf(row));
     if (group) group.push(row);
