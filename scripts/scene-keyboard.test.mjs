@@ -121,6 +121,26 @@ test("up and down go to the nearest in the next row", async () => {
   }
 });
 
+test("up from a walker leads to the vessel that is nearest to him now", async () => {
+  const conns = town(40);
+  const { scene, goTo, key, here, draw, takeCalls } = await open(conns);
+  const inFront = rows(scene, conns).at(-1);
+  const nearest = () => {
+    const { x, w } = scene.allScenicHits().find(({ key }) => key === "mailman");
+    const distance = ({ home }) => Math.abs(home.x - x - w / 2);
+    return inFront.reduce((best, hit) => distance(hit) < distance(best) ? hit : best).conn.port;
+  };
+  const before = nearest();
+  for (let i = 0; i < 9; i++) {
+    await draw(100);
+    takeCalls("scenery");
+  }
+  assert.notEqual(nearest(), before, "he has walked on");
+  await goTo("delivering mail");
+  await key("ArrowUp");
+  assert.equal(portOf(here()), nearest());
+});
+
 test("whatever is reached says what its tooltip says, and shows it", async () => {
   const conns = [
     listener(3000, "node", { framework: "Vite", project: "shop", clients: 2, started_at: TS - 5 * 60_000 }),
@@ -203,6 +223,24 @@ test("nothing is said while nothing happens", async () => {
   await scan(conns.map((conn, i) => i === chosen ? { ...conn, clients: 0 } : conn), 61);
   assert.match(here(), /2 min old · Idle/, "its last client has gone");
   assert.equal(document.activeElement, element);
+});
+
+test("a container tells when it has been restarted, but not how it ages", async () => {
+  const { goTo, here, update, draw } = await open([], withDocker);
+  const words = async (status) => {
+    await update({ docker: { containers: [{ ...container, status }], images: [] } });
+    await draw();
+    return here();
+  };
+  await goTo("nginx:1");
+  const said = here();
+  assert.match(said, /Up 2 hours/);
+  for (const status of ["Up 3 hours", "Up 47 hours", "Up 2 days", "Up 13 days", "Up 2 weeks"]) assert.equal(await words(status), said);
+  const again = await words("Up Less than a second");
+  assert.match(again, /Up Less than a second/, "it has a new process");
+  for (const status of ["Up 1 second", "Up 59 seconds", "Up About a minute", "Up 2 minutes"]) assert.equal(await words(status), again);
+  assert.match(await words("Up 3 seconds"), /Up 3 seconds/, "and once more");
+  assert.match(await words("Up 9 seconds (unhealthy)"), /Up 9 seconds \(unhealthy\)/);
 });
 
 test("the keyboard outlives the vessel it was on", async () => {

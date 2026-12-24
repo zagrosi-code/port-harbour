@@ -92,8 +92,9 @@ export function useKeyboard(view: ReturnType<typeof useView>, selection: Selecti
       const next = { sights, last };
       shown.current = sights.find(({ key }) => key === last);
       if (held && shown.current) {
+        const { gist, age } = shown.current;
         // A screen reader says again whatever changes.
-        if (here && shown.current.gist === held.gist) shown.current.lines = held.lines;
+        if (here && gist === held.gist && age >= held.age) shown.current.lines = held.lines;
       } else if (held && (here ? held.kind === "Scenery" : !document.hasFocus())) {
         // Whatever swims off stays until a key is pressed, and anything stays until the editor gives the keyboard back.
         next.sights = [...sights, held].sort(inOrder);

@@ -12,12 +12,16 @@ export interface Sight {
   lines: string[];
   /** The same without ages and numbers of clients, which change all the time. */
   gist: string;
+  /** Grows with the age that its tooltip tells, until a container is restarted. */
+  age: number;
   /** Where it is drawn, as far as that is in the picture. */
   area: Area;
   /** Where up and down lead, from the top of the picture to the bottom. */
   row: number;
   /** The middle of its place in the row. */
   column: number;
+  /** Where in its row its turn comes. */
+  turn: number;
   /** Where the process of a vessel listens. */
   address?: string;
 }
@@ -34,29 +38,38 @@ type SightKind = "Vessels" | (typeof SCENERY)[number]["kind"];
 /** In the order in which the keyboard goes through them. */
 export const SIGHT_KINDS: SightKind[] = ["Vessels", ...SCENERY.map(({ kind }) => kind)];
 
-/** "3 clients", "Up 2 hours" */
-const PASSING = /\b(?:(?:less than |about )?an? |[1-9]\d*\+? )(client|second|minute|hour|day|week|month|year)s?\b/gi;
+const UNITS = ["second", "minute", "hour", "day", "week", "month", "year"];
 
-/** Everything in a frame that has a tooltip. What moves about keeps the place in its row where it was first seen. */
+/** As Docker writes it: "2 hours", "About a minute" */
+const AGE = new RegExp(`\\b(?:(?:Less than |About )?an?|(\\d+)) (${UNITS.join("|")})s?\\b`);
+
+/** "3 clients" */
+const CLIENTS = /\b[1-9]\d*\+? clients?\b/g;
+
+/** Everything in a frame that has a tooltip. What moves about keeps the turn that it had where it was first seen. */
 export function listSights(ships: ShipHit[], scenery: readonly ScenicHit[], before: Sight[], now?: number): Sight[] {
   const vessels = ships.map(({ key, conn, home, ...box }): Sight => ({
-    key, kind: "Vessels", area: inPicture(box), row: home.y, column: home.x,
-    lines: vesselLines(conn, now), gist: vesselLines({ ...conn, clients: conn.clients && 1 }).join(),
+    key, kind: "Vessels", area: inPicture(box), row: home.y, column: home.x, turn: home.x,
+    // A process that is started again is another one, with another key.
+    lines: vesselLines(conn, now), gist: vesselLines({ ...conn, clients: conn.clients && 1 }).join(), age: 0,
     address: `${conn.proto} ${conn.local}`
   }));
   const others = scenery.map(({ key, lines, ...box }): Sight => {
     const { kind, row } = SCENERY.find(({ prefix }) => key.startsWith(prefix)) ?? SCENERY[2];
     const known = kind === "Scenery" ? before.find((sight) => sight.key === key) : undefined;
+    const column = box.x + box.w / 2;
+    const words = lines.join();
+    const [, count, unit] = AGE.exec(words) ?? [];
     return {
-      key, kind, lines, area: inPicture(box), row, column: known?.column ?? box.x + box.w / 2,
-      gist: lines.join().replace(PASSING, (_, unit: string) => unit === "client" ? "clients" : "")
+      key, kind, lines, area: inPicture(box), row, column, turn: known?.turn ?? column,
+      gist: words.replace(AGE, "").replace(CLIENTS, "clients"), age: 100 * UNITS.indexOf(unit) + Number(count ?? 1)
     };
   });
   return [...vessels, ...others].filter(({ area }) => area.w > 0 && area.h > 0).sort(inOrder);
 }
 
 export function inOrder(one: Sight, other: Sight) {
-  return SIGHT_KINDS.indexOf(one.kind) - SIGHT_KINDS.indexOf(other.kind) || one.row - other.row || one.column - other.column;
+  return SIGHT_KINDS.indexOf(one.kind) - SIGHT_KINDS.indexOf(other.kind) || one.row - other.row || one.turn - other.turn;
 }
 
 /** Cuts off what is beyond the edges of the scene. */
