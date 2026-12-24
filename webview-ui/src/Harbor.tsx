@@ -16,18 +16,17 @@ import {
   type ActiveBubble,
   markNewBuildings,
   drawScene,
-  drawScenicTooltip,
-  drawTooltip,
   queueSailAnim,
   recordPortTraffic,
-  hitAt,
   triggerPortMasterRomance,
   truncate
 } from "./harbor/renderer";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { type ShipHit } from "./harbor/boats";
 import { type Building, buildSkyline } from "./harbor/skyline";
+import { hitAt } from "./harbor/hits";
 import { createStillLayers } from "./harbor/layers";
+import { drawScenicTooltip, drawTooltip } from "./harbor/tooltips";
 import { getSmoothSky, getTimeOfDay, PIXEL_H, PIXEL_W, ZONE } from "./harbor/palette";
 
 interface Props {

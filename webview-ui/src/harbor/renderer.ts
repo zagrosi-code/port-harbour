@@ -1,4 +1,4 @@
-import { activityLabel, clientTotal, connKey, forwardLabel } from "../types";
+import { clientTotal, connKey } from "../types";
 import {
   darken,
   drawPixelText,
@@ -20,6 +20,7 @@ import {
 } from "../types";
 import { type Building } from "./skyline";
 import { drawBoats, type ShipHit } from "./boats";
+import { addScenicHit, clearScenicHits } from "./hits";
 import {
   drawAurora,
   drawClouds,
@@ -39,30 +40,6 @@ import {
   drawSeagulls,
   drawWaterAndReflection
 } from "./water";
-
-interface ScenicHit {
-  key: string;
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-  label: string;
-  lines: string[];
-}
-
-export function hitAt(ships: ShipHit[], x: number, y: number) {
-  const contains = (hit: ShipHit | ScenicHit) =>
-    x >= hit.x && x <= hit.x + hit.w && y >= hit.y && y <= hit.y + hit.h;
-  const shipHit = ships.find(contains);
-  if (shipHit) return { shipHit };
-  // The most recently drawn scenic sprite is on top of overlapping scenery.
-  for (let i = scenicHits.length - 1; i >= 0; i--) {
-    if (contains(scenicHits[i])) return { scenic: scenicHits[i] };
-  }
-  return {};
-}
-
-let scenicHits: ScenicHit[] = [];
 
 const portHistory = new Map<string, number[]>();
 
@@ -184,7 +161,7 @@ export function drawScene(
   ctx.save();
   ctx.scale(sx, sy);
 
-  scenicHits = [];
+  clearScenicHits();
   const front = s.buildings.filter((b) => !b.back);
   ctx.drawImage(s.bgCache, 0, 0, PIXEL_W, PIXEL_H);
   drawStarsOverlay(ctx, s.frame, s.sky);
@@ -653,7 +630,7 @@ function drawLighthouse(
     ctx.fillRect(kx - 1, ky - 6, 1, 1);
     ctx.fillStyle = "#ffde3c";
     ctx.fillRect(kx - 2, ky - 6, 1, 1);
-    scenicHits.push({
+    addScenicHit({
       key: "parrot",
       x: kx - 3,
       y: ky - 8,
@@ -663,7 +640,7 @@ function drawLighthouse(
       lines: ["the keeper's parrot", "squawks at gulls"]
     });
   }
-  scenicHits.push({
+  addScenicHit({
     key: "keeper",
     x: kx - 2,
     y: ky - 7,
@@ -672,7 +649,7 @@ function drawLighthouse(
     label: "Lighthouse keeper",
     lines: ["faithful keeper of the lamp", "waves to passing ships"]
   });
-  scenicHits.push({
+  addScenicHit({
     key: "lighthouse",
     x: cx - 5,
     y: topY - 12,
@@ -713,7 +690,7 @@ function drawMailman(ctx: CanvasRenderingContext2D, frame: number) {
   ctx.fillRect(x + 2, y - 4 - bob, 3, 3);
   ctx.fillStyle = "#fffbe6";
   ctx.fillRect(x + 3, y - 3 - bob, 1, 1);
-  scenicHits.push({
+  addScenicHit({
     key: "mailman",
     x: x - 2,
     y: y - 9,
@@ -755,7 +732,7 @@ function drawSeaSerpent(ctx: CanvasRenderingContext2D, frame: number) {
     ctx.fillStyle = "#ff4060";
     ctx.fillRect(hx + 1, hy + 1, 1, 1);
   }
-  scenicHits.push({
+  addScenicHit({
     key: "serpent",
     x: baseX - 8,
     y: baseY - 12,
@@ -825,7 +802,7 @@ function drawConstructionCranes(ctx: CanvasRenderingContext2D, front: Building[]
 function registerBuildingHits(front: Building[]) {
   for (const b of front) {
     const clients = clientTotal(b.ports);
-    scenicHits.push({
+    addScenicHit({
       key: `bldg:${b.process}`,
       x: b.x,
       y: b.topY,
@@ -849,7 +826,7 @@ function registerMikaelaHit(front: Building[]) {
     const towerBottom = b.topY - 4;
     const towerH = 40;
     const towerTop = towerBottom - towerH;
-    scenicHits.push({
+    addScenicHit({
       key: "princess",
       x: tx + 1,
       y: towerTop + 24,
@@ -900,7 +877,7 @@ function drawPalazzo(
         ctx.fillStyle = PALETTE.windowGlow;
         ctx.fillRect(wx + 1, wy + 1, 4, 8);
         const container = running[idx];
-        scenicHits.push({
+        addScenicHit({
           key: `cont:${container.id}`,
           x: wx - 2,
           y: wy - 1,
@@ -1229,7 +1206,7 @@ function drawSpottyTheCat(
   ctx.fillRect(cx - 2, rooftopY, 1, 1);
   ctx.fillRect(cx + 2, rooftopY, 1, 1);
   // Register hit
-  scenicHits.push({
+  addScenicHit({
     key: "spotty",
     x: cx - 5,
     y: rooftopY - 5,
@@ -1295,7 +1272,7 @@ function drawDollyTheDog(
   ctx.fillStyle = "#ffffff";
   ctx.fillRect(ballX, by, 1, 1);
   // Hit
-  scenicHits.push({
+  addScenicHit({
     key: "dolly",
     x: x - 1,
     y: y - 7,
@@ -1331,7 +1308,7 @@ function drawMessageInBottle(
   ctx.fillStyle = "rgba(255,255,255,0.5)";
   ctx.fillRect(x + 1, y, 1, 1);
   // Hit
-  scenicHits.push({
+  addScenicHit({
     key: "bottle",
     x: Math.floor(x) - 1,
     y: Math.floor(y) - 1,
@@ -1362,7 +1339,7 @@ function drawUFO(ctx: CanvasRenderingContext2D, frame: number) {
   ctx.fillStyle = "rgba(57,255,20,0.18)";
   ctx.fillRect(Math.floor(x) - 2, Math.floor(y) + 3, 5, 14);
   // Hit
-  scenicHits.push({
+  addScenicHit({
     key: "ufo",
     x: Math.floor(x) - 8,
     y: Math.floor(y) - 3,
@@ -1391,7 +1368,7 @@ function drawWhaleSpout(ctx: CanvasRenderingContext2D, frame: number) {
     ctx.fillRect(Math.floor(x), y - sh, 1, sh);
     ctx.fillRect(Math.floor(x) - 1, y - sh - 2, 3, 2);
   }
-  scenicHits.push({
+  addScenicHit({
     key: "whale",
     x: Math.floor(x) - 6,
     y: y - 18,
@@ -1430,7 +1407,7 @@ function drawMermaid(
   ctx.fillRect(x - 2, y - 7, 4, 2);
   ctx.fillRect(x - 1, y - 5, 1, 1);
   ctx.fillRect(x + 2, y - 5, 1, 1);
-  scenicHits.push({
+  addScenicHit({
     key: "mermaid",
     x: x - 4,
     y: y - 8,
@@ -1475,7 +1452,7 @@ function drawTigger(
   ctx.fillStyle = "#e88c3a";
   ctx.fillRect(cx - 2, rooftopY, 1, 1);
   ctx.fillRect(cx + 2, rooftopY, 1, 1);
-  scenicHits.push({
+  addScenicHit({
     key: "tigger",
     x: cx - 5,
     y: rooftopY - 5,
@@ -1511,7 +1488,7 @@ function drawOwlInBelfry(
   // Beak
   ctx.fillStyle = "#241a10";
   ctx.fillRect(ox + 1, oy + 1, 1, 1);
-  scenicHits.push({
+  addScenicHit({
     key: "owl",
     x: ox - 1,
     y: oy - 1,
@@ -1577,7 +1554,7 @@ function drawSmudgeTheCat(
   ctx.fillStyle = "#7a7a82";
   ctx.fillRect(cx - 1, rooftopY, 1, 1);
   ctx.fillRect(cx + 2, rooftopY, 1, 1);
-  scenicHits.push({
+  addScenicHit({
     key: "smudge",
     x: cx - 4,
     y: rooftopY - 5,
@@ -1611,7 +1588,7 @@ function drawSubmarinePeriscope(ctx: CanvasRenderingContext2D, frame: number) {
   for (let i = -3; i <= 3; i++) {
     if ((i + frame) % 2 === 0) ctx.fillRect(x + i, y, 1, 1);
   }
-  scenicHits.push({
+  addScenicHit({
     key: "submarine",
     x: x - 3,
     y: y - 10,
@@ -1695,7 +1672,7 @@ function drawJukebox(ctx: CanvasRenderingContext2D, frame: number, musicOn: bool
     ctx.fillRect(px, py, 1, 3);
     ctx.fillRect(px, py + 3, 2, 1);
   }
-  scenicHits.push({
+  addScenicHit({
     key: "jukebox",
     x: x - 4,
     y: baseY - 13,
@@ -1728,7 +1705,7 @@ function drawOldManAndPigeons(ctx: CanvasRenderingContext2D, frame: number) {
   ctx.fillRect(x + 5, baseY - 1 - hop, 2, 1);
   ctx.fillRect(x + 9, baseY - 1, 2, 1);
   ctx.fillRect(x - 2, baseY - 1 - (1 - hop), 2, 1);
-  scenicHits.push({
+  addScenicHit({
     key: "oldman",
     x: x - 2,
     y: baseY - 10,
@@ -1997,7 +1974,7 @@ function drawTreasureChest(ctx: CanvasRenderingContext2D, frame: number) {
     ctx.fillStyle = "rgba(255,239,200,0.9)";
     ctx.fillRect(x + 8, y - 2, 1, 1);
   }
-  scenicHits.push({
+  addScenicHit({
     key: "treasure",
     x: x - 1,
     y: y - 1,
@@ -2374,7 +2351,7 @@ function drawFisherman(
   ctx.fillStyle = "#ffffff";
   ctx.fillRect(Math.floor(tipX), ZONE.waterTop + 7, 1, 1);
   // Hit
-  scenicHits.push({
+  addScenicHit({
     key: `fisherman_${idx}`,
     x: x - 2,
     y: y - 10,
@@ -2418,77 +2395,6 @@ function drawWorker(
     ctx.fillRect(x + 2, y - 4 - bob, 3, 3);
     ctx.fillStyle = "#3a2516";
     ctx.fillRect(x + 2, y - 4 - bob, 3, 1);
-  }
-}
-
-export function drawScenicTooltip(
-  ctx: CanvasRenderingContext2D,
-  px: number,
-  py: number,
-  hit: ScenicHit
-) {
-  const lines = hit.lines;
-  ctx.font = "5px monospace";
-  ctx.textBaseline = "top";
-  const w = Math.max(...lines.map((l) => Math.ceil(ctx.measureText(l).width))) + 8;
-  const h = lines.length * 7 + 6;
-  let x = Math.floor(px) + 6;
-  let y = Math.floor(py) - h - 4;
-  if (x + w > PIXEL_W - 2) x = Math.floor(px) - w - 6;
-  if (y < 2) y = Math.floor(py) + 8;
-  ctx.fillStyle = "rgba(36,26,16,0.9)";
-  ctx.fillRect(x, y, w, h);
-  ctx.fillStyle = "#e25c66";
-  ctx.fillRect(x, y, w, 1);
-  ctx.fillRect(x, y + h - 1, w, 1);
-  ctx.fillRect(x, y, 1, h);
-  ctx.fillRect(x + w - 1, y, 1, h);
-  ctx.fillStyle = "#ffde3c";
-  ctx.fillRect(x + 2, y + 2, 3, 1);
-  ctx.fillStyle = "#fffbe6";
-  for (let i = 0; i < lines.length; i++) {
-    ctx.fillText(lines[i], x + 7, y + 3 + i * 7);
-  }
-}
-
-export function drawTooltip(
-  ctx: CanvasRenderingContext2D,
-  px: number,
-  py: number,
-  conn: Conn
-) {
-  const lines = [`port ${conn.port}${conn.framework ? "  " + conn.framework : ""}`];
-  if (conn.forward) lines.push(forwardLabel(conn));
-  if (activityLabel(conn)) lines.push(activityLabel(conn));
-  if (conn.project) {
-    lines.push(conn.project.length > 48 ? conn.project.slice(0, 47) + "…" : conn.project);
-  }
-  if (!conn.framework && conn.service) lines.push(`port hint  ${conn.service}`);
-  lines.push(
-    `${conn.proto}${conn.ipv6 ? "6" : ""}  ${conn.state}`,
-    `${conn.process}${conn.pid != null ? "  pid " + conn.pid : ""}`,
-    conn.local
-  );
-  ctx.font = "5px monospace";
-  ctx.textBaseline = "top";
-  const w = Math.max(
-    ...lines.map((l) => Math.ceil(ctx.measureText(l).width))
-  ) + 8;
-  const h = lines.length * 7 + 6;
-  let x = Math.floor(px) + 6;
-  let y = Math.floor(py) - h - 4;
-  if (x + w > PIXEL_W - 2) x = Math.floor(px) - w - 6;
-  if (y < 2) y = Math.floor(py) + 8;
-  ctx.fillStyle = "rgba(36,26,16,0.85)";
-  ctx.fillRect(x, y, w, h);
-  ctx.fillStyle = "#ffe9a8";
-  ctx.fillRect(x, y, w, 1);
-  ctx.fillRect(x, y + h - 1, w, 1);
-  ctx.fillRect(x, y, 1, h);
-  ctx.fillRect(x + w - 1, y, 1, h);
-  ctx.fillStyle = "#fffbe6";
-  for (let i = 0; i < lines.length; i++) {
-    ctx.fillText(lines[i], x + 4, y + 3 + i * 7);
   }
 }
 
