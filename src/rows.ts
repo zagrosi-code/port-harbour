@@ -1,6 +1,6 @@
 // What the host and the inspector both say about a row. Nothing here touches VS Code or the page.
 import { mayServePages, pageUrl, reachableAddress } from "./addresses";
-import { containerActions, containerAt, type DockerContainer, type Published } from "./docker";
+import { containerActions, containersAt, type DockerContainer, type Published } from "./docker";
 import { findRow, isListener, type Snapshot, type SocketRow } from "./listeners";
 
 export const ACTION_LABELS = {
@@ -36,7 +36,7 @@ export function resolveAction(
 ) {
   const row = snapshot && findRow(snapshot, ref);
   if (!row) return undefined;
-  const published = containerAt(row, snapshot.conns, containers);
+  const published = containersAt(snapshot.conns, containers).get(row);
   const offered = rowActions(row, snapshot.conns, published).find((name) => name === action);
   return offered && { row, published, action: offered };
 }

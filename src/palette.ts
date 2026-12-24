@@ -1,6 +1,6 @@
 import * as vscode from "vscode";
 import { runRowAction } from "./actions";
-import { containerAt, mayBeContainer, type Published } from "./docker";
+import { containersAt, mayBeContainer, type Published } from "./docker";
 import type { Harbour } from "./harbour";
 import { isListener, rowRef, type SocketRow } from "./listeners";
 import {
@@ -56,9 +56,9 @@ async function scan(harbour: Harbour): Promise<Entry[] | undefined> {
       async () => {
         const { conns } = await harbour.scanner.current();
         const listeners = conns.filter(isListener);
-        const containers = listeners.some(mayBeContainer) ? await harbour.quay.current() : [];
+        const found = containersAt(conns, listeners.some(mayBeContainer) ? await harbour.quay.current() : []);
         return listeners.map((row) => {
-          const published = containerAt(row, listeners, containers);
+          const published = found.get(row);
           return { row, published, actions: rowActions(row, conns, published) };
         });
       }

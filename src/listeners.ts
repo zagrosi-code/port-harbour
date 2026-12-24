@@ -65,6 +65,17 @@ export function isListener(row: SocketRow) {
   return row.proto === "TCP" && row.state === "LISTEN";
 }
 
+/** The rows that share a key, in the order they come. */
+export function groupRows(rows: readonly SocketRow[], keyOf: (row: SocketRow) => string) {
+  const groups = new Map<string, SocketRow[]>();
+  for (const row of rows) {
+    const group = groups.get(keyOf(row));
+    if (group) group.push(row);
+    else groups.set(keyOf(row), [row]);
+  }
+  return groups;
+}
+
 // State belongs to one continuous observation, never to a port number alone.
 export function observe(snapshot: Snapshot, previous?: Snapshot) {
   const history = new Map(previous?.conns.filter(isListener).map(row => [identity(row), row]));

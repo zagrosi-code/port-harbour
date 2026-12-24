@@ -1,11 +1,11 @@
 import { useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import type { Published } from "../../../src/docker";
+import { containersAt, type Published } from "../../../src/docker";
 import { activityLabel, connKey, routeLabel, type Conn, type DockerContainer, type Snapshot } from "../types";
 import { NEON, portColor } from "./colors";
 import { FilterInput, ScopeButtons, Section } from "./controls";
 import { SelectedSocket } from "./SelectedSocket";
-import { SCOPES, filterSockets, findContainers, groupSockets, type Scope } from "./sockets";
+import { SCOPES, filterSockets, groupSockets, type Scope } from "./sockets";
 
 export function SocketsTab({
   snapshot,
@@ -25,7 +25,7 @@ export function SocketsTab({
   const [scope, setScope] = useState<Scope>("All");
   const query = filterText.trim().toLowerCase();
   const conns = snapshot?.conns ?? [];
-  const published = useMemo(() => findContainers(snapshot?.conns ?? [], containers ?? []), [snapshot, containers]);
+  const published = useMemo(() => containersAt(snapshot?.conns ?? [], containers ?? []), [snapshot, containers]);
   const filtered = filterSockets(conns, published, scope, query);
   const groups = groupSockets(filtered);
   const selectedKey = selected && connKey(selected);
