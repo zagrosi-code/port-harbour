@@ -14,8 +14,10 @@ export const ACTION_LABELS = {
 
 export type RowAction = keyof typeof ACTION_LABELS;
 
-// A browser cannot talk to these detected servers.
-const NOT_WEB = new Set(["PostgreSQL", "MySQL", "MariaDB", "MongoDB", "Redis", "Memcached", "Kafka", "RabbitMQ"]);
+// A browser cannot talk to these detected servers, nor through the two proxies for databases.
+const NOT_WEB = new Set([
+  "PostgreSQL", "MySQL", "MariaDB", "MongoDB", "Redis", "Memcached", "Kafka", "RabbitMQ", "Cloud SQL", "AlloyDB"
+]);
 
 /** The inspector offers exactly these, and the host runs nothing else. */
 export function rowActions(row: SocketRow, rows: readonly SocketRow[], published?: Published): RowAction[] {
@@ -46,6 +48,7 @@ export type RowRequest = NonNullable<ReturnType<typeof resolveAction>>;
 function servesPages(row: SocketRow, published?: Published) {
   // SOCKS is not HTTP, and a link-local address needs a network interface that a URL cannot name.
   if (row.forward?.kind === "socks" || row.local.startsWith("[fe80:")) return false;
+  if (row.forward?.tool && NOT_WEB.has(row.forward.tool)) return false;
   const port = answeringPort(row, published);
   // RabbitMQ serves its management page from the broker's own process.
   if (port === 15672) return true;
@@ -94,10 +97,10 @@ export function ageLabel(since = NaN, now = NaN) {
   return hours < 48 ? `${hours} h` : `${Math.floor(hours / 24)} days`;
 }
 
-export function forwardLabel(row: SocketRow) {
-  if (!row.forward) return "";
-  const label = { ssh: "SSH", socks: "SOCKS", kubectl: "kubectl", marked: "Marked" }[row.forward.kind];
-  return label + " forward" + (row.forward.target_port ? " → " + row.forward.target_port : "");
+export function forwardLabel({ forward }: SocketRow) {
+  if (!forward) return "";
+  const label = forward.tool ?? { ssh: "SSH", socks: "SOCKS", kubectl: "kubectl", marked: "Marked" }[forward.kind];
+  return label + " forward" + (forward.target_port ? " → " + forward.target_port : "");
 }
 
 /** Where a connection to this port goes on to. */

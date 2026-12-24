@@ -16,7 +16,10 @@ export interface SocketRow {
   container_engine?: string;
   ipv6: boolean;
   clients?: number;
-  forward?: { kind: "ssh" | "socks" | "kubectl" | "marked"; target_port?: number };
+  /** The scene has a yacht for each kind. A `tool` other than ssh and kubectl sails as one that somebody marked. */
+  forward?: { kind: "ssh" | "socks" | "kubectl" | "marked"; tool?: string; target_port?: number };
+  /** On the wire only, because extensions up to 0.3.0 drop a frame with another kind of `forward` than theirs. */
+  relay?: { kind: string; target_port?: number };
   /** When its process started, in Unix milliseconds, exact to the second. */
   started_at?: number;
   /** What its process holds in memory. It can be some seconds old. */
@@ -41,12 +44,19 @@ export function parseSnapshot(text: string): Snapshot | undefined {
   for (const row of snapshot.conns) {
     // Windows reports long-path names, which terminals and windows do not accept.
     row.project_root &&= row.project_root.replace(/^\\\\\?\\(UNC\\)?/, (_, share) => (share ? "\\\\" : ""));
+    if (row.relay) row.forward = { ...row.relay, kind: "marked", tool: row.relay.kind };
+    delete row.relay;
   }
   return snapshot;
 }
 
 function validPort(port: number) {
   return Number.isInteger(port) && port >= 0 && port <= 65535;
+}
+
+/** Only a TCP listener can be a forward. */
+function validForward(row: SocketRow, { target_port }: { target_port?: number }) {
+  return isListener(row) && (target_port === undefined || (validPort(target_port) && target_port > 0));
 }
 
 export function validSnapshot(value: unknown): value is Snapshot {
@@ -63,9 +73,8 @@ export function validSnapshot(value: unknown): value is Snapshot {
       && ["started_at", "memory_bytes"].every((k) => row[k] === undefined || (Number.isSafeInteger(row[k]) && row[k] > 0))
       && ["lastConnected", "marked", "leftover"].every((k) => row[k] === undefined)
       && (row.clients === undefined || (isListener(row) && Number.isSafeInteger(row.clients) && row.clients >= 0))
-      && (row.forward === undefined || (isListener(row) && row.forward
-        && ["ssh", "socks", "kubectl"].includes(row.forward.kind)
-        && (row.forward.target_port === undefined || (validPort(row.forward.target_port) && row.forward.target_port > 0)))));
+      && (row.forward === undefined || (["ssh", "socks", "kubectl"].includes(row.forward?.kind) && validForward(row, row.forward)))
+      && (row.relay === undefined || (row.relay?.kind && typeof row.relay.kind === "string" && validForward(row, row.relay))));
 }
 
 export function isListener(row: SocketRow) {
@@ -124,7 +133,7 @@ export function setForwardMark(snapshot: Snapshot, message: Record<string, unkno
     row.forward ??= { kind: "marked" };
   } else {
     delete row.marked;
-    if (row.forward?.kind === "marked") delete row.forward;
+    if (row.forward?.kind === "marked" && !row.forward.tool) delete row.forward;
   }
   return true;
 }
