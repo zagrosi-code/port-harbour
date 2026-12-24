@@ -178,7 +178,7 @@ export function drawSailors(
   front: Building[],
   frame: number
 ) {
-  // Pick 2 boat positions, draw sailor figure on seawall above each w/ crate stack.
+  // A sailor with a stack of crates, in front of the first and the third building.
   for (let i = 0; i < 2; i++) {
     const b = front[i * 2];
     if (!b) continue;
@@ -238,7 +238,7 @@ export function drawOldManAndPigeons(ctx: CanvasRenderingContext2D, frame: numbe
 }
 
 export function drawChildren(ctx: CanvasRenderingContext2D, frame: number) {
-  // Tag chase: chaser (red) follows tagger (blue) with slight lag. Roles flip every ~10s.
+  // Tag chase: chaser (red) follows tagger (blue) with slight lag. Roles flip every 20 seconds.
   const { along, direction } = walk(frame * 0.3, 220);
   const role = Math.floor(frame / 600) % 2;
   const y = ZONE.seawallTop;

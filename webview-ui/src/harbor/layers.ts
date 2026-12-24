@@ -32,8 +32,8 @@ export function createStillLayers() {
   let facades: { of?: Building[]; key: string } = { key: "" };
 
   return (buildings: Building[], sky: SkyPalette, tod: TimeOfDay, theme: ThemeKind) => {
-    // Only the geometry and facade influence the building layer. Reuse it while
-    // fresh socket objects arrive for otherwise identical buildings.
+    // Every scan brings fresh socket objects, but only buildings that look different are
+    // painted again. Until then the tower clock, the bell and the princess stand still.
     if (facades.of !== buildings) {
       facades = {
         of: buildings,

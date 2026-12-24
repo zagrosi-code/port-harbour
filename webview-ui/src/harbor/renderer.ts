@@ -38,6 +38,7 @@ interface SceneState {
   stoppedContainers: DockerContainer[];
   images: DockerImage[];
   selectedKey: string | null;
+  /** Counts up by at most 30 a second. */
   frame: number;
   sky: SkyPalette;
   theme: ThemeKind;

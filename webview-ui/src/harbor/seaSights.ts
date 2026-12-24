@@ -2,7 +2,7 @@ import { addScenicHit } from "./hits";
 import { PIXEL_H, PIXEL_W, type TimeOfDay, ZONE } from "./palette";
 
 export function drawSeaSerpent(ctx: CanvasRenderingContext2D, frame: number) {
-  // Rare sea serpent: humps surface every ~30s for ~2s
+  // Rare sea serpent: humps surface for 4 seconds every 3 minutes
   const cycle = 1800;
   const phase = frame % cycle;
   if (phase > 120) return;
@@ -144,7 +144,7 @@ export function drawMermaid(
 }
 
 export function drawSubmarine(ctx: CanvasRenderingContext2D, frame: number) {
-  // Very rare: periscope pokes up in far water for ~3s every ~60s
+  // Very rare: periscope pokes up in far water for 6 seconds every 8 minutes
   const cycle = 3600;
   const phase = frame % cycle;
   if (phase > 180) return;

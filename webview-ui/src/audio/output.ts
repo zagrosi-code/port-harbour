@@ -2,7 +2,7 @@
 export interface Output {
   ctx: AudioContext;
   master: GainNode;
-  /** Set by a mute. Whatever waits for its turn must look at this first. */
+  /** Set by a mute. A sound that had to wait must look at this before it starts. */
   closed: boolean;
 }
 

@@ -27,6 +27,7 @@ export function usePointer(
 
   return {
     hover,
+    /** As of this render. Pressing and letting go do not cause one. */
     dragging: drag.current.active,
     wrapperHandlers: {
       onMouseDown(e: MouseEvent) {
@@ -47,7 +48,7 @@ export function usePointer(
           if (Math.abs(dx) > 4 || Math.abs(dy) > 4) drag.current.moved = true;
           if (drag.current.moved) panTo(startPanX + dx, startPanY + dy);
         }
-        // Whatever has yet to sail in from the left cannot be pointed at.
+        // Left of a narrow picture, whatever is about to drift in does not answer yet.
         const point = pointAt(e);
         hover.current = point && point.x >= 0 ? point : null;
       }

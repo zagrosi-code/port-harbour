@@ -13,7 +13,7 @@ import {
   ZONE
 } from "./palette";
 
-/** The view behind the town. It moves only with the hour, so it is painted once. */
+/** The view behind the town. It changes only with the light and the theme. */
 export function drawBackdrop(ctx: CanvasRenderingContext2D, sky: SkyPalette, theme: ThemeKind) {
   const grad = ctx.createLinearGradient(0, 0, 0, ZONE.skyHeight);
   grad.addColorStop(0, sky.skyHigh);
@@ -68,7 +68,7 @@ interface SkylineLayer {
 function drawSkylineLayer(ctx: CanvasRenderingContext2D, theme: ThemeKind, L: SkylineLayer) {
   const palette = THEMES[theme];
   // Solid baseline strip sized to bridge gap between this layer and the one
-  // above. Tuned per layer (see SKYLINE_LAYERS).
+  // above. Tuned per layer.
   const baselineColor = desat(palette.wallPalette[2], L.desatAmt);
   ctx.fillStyle = baselineColor;
   ctx.fillRect(0, L.baseY - L.stripH, PIXEL_W, L.stripH);
@@ -414,7 +414,7 @@ function drawShootingStars(
   tod: TimeOfDay
 ) {
   if (tod !== "night" && tod !== "dusk") return;
-  // Single shooting star every ~12 seconds (at 60fps = 720 frames).
+  // A single shooting star every 24 seconds.
   const cycle = 720;
   const phase = frame % cycle;
   if (phase > 60) return;

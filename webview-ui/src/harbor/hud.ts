@@ -46,7 +46,7 @@ export function drawMiniMap(
 export function drawHud(
   ctx: CanvasRenderingContext2D,
   listen: number,
-  estab: string,
+  clients: string,
   containers: number
 ) {
   ctx.fillStyle = "rgba(36,26,16,0.55)";
@@ -55,7 +55,7 @@ export function drawHud(
   ctx.font = "6px monospace";
   ctx.textBaseline = "top";
   ctx.fillText(
-    `Port Harbour  listen=${listen}  clients=${estab}  containers=${containers}`,
+    `Port Harbour  listen=${listen}  clients=${clients}  containers=${containers}`,
     8,
     7
   );

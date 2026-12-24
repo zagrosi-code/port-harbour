@@ -3,6 +3,7 @@ import { addScenicHit } from "./hits";
 import { darken, PALETTE, PIXEL_W, type SkyPalette, type TimeOfDay, ZONE } from "./palette";
 import type { Building } from "./skyline";
 
+/** Lamp posts, or palms in the Caribbean. */
 const LAMP_POSTS = [40, 130, 220, 310, 400, 490, 540];
 
 /** The seawall with its arches, the steps down to it and the lamps on it. */

@@ -16,7 +16,7 @@ export interface ShipHit {
 function drawTanker(
   ctx: CanvasRenderingContext2D,
   cx: number, cy: number, shipW: number,
-  conn: Conn, selectedKey: string | null, frame: number, idx: number, anchored: boolean
+  conn: Conn, selectedKey: string | null, frame: number, anchored: boolean
 ): ShipHit {
   const wave = waveAt(cx, frame);
   const bob = anchored ? wave * 0.2 : wave * 0.7;
@@ -54,14 +54,13 @@ function drawTanker(
   ctx.fillText(String(conn.port), cx, y + 5);
   ctx.textAlign = "left";
   ctx.textBaseline = "alphabetic";
-  void idx;
   return { key: connKey(conn), x: x - 1, y: y - 9, w: shipW + 1, h: 15, conn };
 }
 
 function drawSailboat(
   ctx: CanvasRenderingContext2D,
   cx: number, cy: number, shipW: number,
-  conn: Conn, selectedKey: string | null, frame: number, idx: number, anchored: boolean
+  conn: Conn, selectedKey: string | null, frame: number, anchored: boolean
 ): ShipHit {
   const wave = waveAt(cx, frame);
   const bob = anchored ? wave * 0.3 : wave * 1.0;
@@ -109,14 +108,13 @@ function drawSailboat(
   ctx.fillText(String(conn.port), cx, y + 5);
   ctx.textAlign = "left";
   ctx.textBaseline = "alphabetic";
-  void idx;
   return { key: connKey(conn), x: x - 1, y: y - 17, w: shipW + 1, h: 22, conn };
 }
 
 function drawYacht(
   ctx: CanvasRenderingContext2D,
   cx: number, cy: number, shipW: number,
-  conn: Conn, selectedKey: string | null, frame: number, idx: number, anchored: boolean
+  conn: Conn, selectedKey: string | null, frame: number, anchored: boolean
 ): ShipHit {
   const wave = waveAt(cx, frame);
   const bob = anchored ? wave * 0.2 : wave * 0.8;
@@ -155,7 +153,6 @@ function drawYacht(
   ctx.fillText(String(conn.port), cx, y + 4);
   ctx.textAlign = "left";
   ctx.textBaseline = "alphabetic";
-  void idx;
   return { key: connKey(conn), x: x - 1, y: y - 10, w: shipW + 1, h: 14, conn };
 }
 
@@ -292,9 +289,9 @@ function drawFishingBoat(
   timeOfDay: TimeOfDay
 ): ShipHit {
   const btype = boatTypeFor(conn.port);
-  if (btype === "tanker") return drawTanker(ctx, cx, cy, shipW + 6, conn, selectedKey, frame, idx, anchored);
-  if (btype === "sailboat") return drawSailboat(ctx, cx, cy, shipW, conn, selectedKey, frame, idx, anchored);
-  if (btype === "yacht") return drawYacht(ctx, cx, cy, shipW, conn, selectedKey, frame, idx, anchored);
+  if (btype === "tanker") return drawTanker(ctx, cx, cy, shipW + 6, conn, selectedKey, frame, anchored);
+  if (btype === "sailboat") return drawSailboat(ctx, cx, cy, shipW, conn, selectedKey, frame, anchored);
+  if (btype === "yacht") return drawYacht(ctx, cx, cy, shipW, conn, selectedKey, frame, anchored);
   // trawler = original
   // Boats ride the wave at their position. Anchored boats only sway gently.
   const wave = waveAt(cx, frame);

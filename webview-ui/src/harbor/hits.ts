@@ -7,6 +7,7 @@ export interface ScenicHit {
   y: number;
   w: number;
   h: number;
+  /** Its name, which nothing shows yet. */
   label: string;
   lines: string[];
 }
@@ -22,6 +23,7 @@ export function addScenicHit(hit: ScenicHit) {
   scenicHits.push(hit);
 }
 
+/** What answers at this place: a vessel, the first where two overlap, or else the scenery. */
 export function hitAt(ships: ShipHit[], x: number, y: number) {
   const contains = (hit: ShipHit | ScenicHit) =>
     x >= hit.x && x <= hit.x + hit.w && y >= hit.y && y <= hit.y + hit.h;
