@@ -24,12 +24,13 @@ import {
   drawTreasureChest,
   drawWhale
 } from "./seaSights";
-import { drawClouds, drawNightSky, drawStarsOverlay, drawWeather } from "./sky";
+import { drawClouds, drawNightSky, drawStarsOverlay } from "./sky";
 import type { Building } from "./skyline";
 import { drawBackChimneySmoke, drawChimneySmoke } from "./smoke";
 import { drawHeatMap, drawNetworkGraph, drawSparklines } from "./traffic";
 import type { ShipHit } from "./vessel";
 import { drawImagesOnHorizon, drawMoonShimmer, drawRainPuddles, drawSeaLife, drawWaterAndReflection } from "./water";
+import { drawWeather } from "./weather";
 
 interface SceneState {
   buildings: Building[];
