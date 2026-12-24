@@ -186,7 +186,33 @@ test("a server whose first process ends lives on in the others", () => {
   // Linux names only the lowest number of those that share a socket.
   const computer = lookOut();
   computer.stay(20, shop());
-  assert.deepEqual(computer.stay(5, again(101, NOON - 2 * HOUR)), []);
+  const left = again(101, NOON - 2 * HOUR);
+  assert.deepEqual(computer.stay(5, left, again(102, computer.ts)), []);
+  assert.deepEqual(computer.stay(5, left), []);
+});
+
+test("programs that share a socket are one server, named after the one that says most", () => {
+  // Such as systemd, which opens the socket of a service and keeps it, or a shell that hands its own on.
+  const systemd = listener({ pid: 1, process: "systemd", started_at: NOON - 20 * HOUR });
+  const service = (at) => [systemd, shop({ started_at: at }), listener({ pid: 300, process: "helper", started_at: at })];
+  const computer = lookOut();
+  computer.stay(3, other);
+  const at = computer.ts;
+  const started = { kind: "started", port: 3000, server: SHOP, at };
+  for (let i = 0; i < 6; i++) {
+    const rows = service(at);
+    assert.deepEqual(computer.see(other, ...(i % 2 ? rows : rows.reverse())), [started], "in any order");
+  }
+  const early = lookOut();
+  early.stay(3, ...service(NOON - 3 * HOUR));
+  assert.deepEqual(early.stay(2)[0].up, { ms: 3 * HOUR + 3 * SECOND, atLeast: false }, "as old as the service, and not as systemd");
+
+  const plain = [systemd, listener({ pid: 300, process: "helper", started_at: NOON - HOUR })];
+  const unknown = lookOut();
+  unknown.stay(3, other);
+  for (const rows of [plain, plain.toReversed(), plain]) {
+    assert.deepEqual(unknown.see(other, ...rows).map(({ server }) => server), [{ program: "systemd" }]);
+  }
 });
 
 test("another program at the same port is told with both names", async (t) => {
@@ -248,6 +274,14 @@ test("a program without a project is known by its name", () => {
   assert.equal(computer.see(redis(71, computer.ts))[0].kind, "restarted");
   const [, { kind, previous }] = computer.stay(70, redis(71, computer.ts)) && computer.see(listenerAt(6379, { pid: 72, process: "node", started_at: computer.ts }));
   assert.deepEqual([kind, previous], ["replaced", { program: "Redis" }]);
+
+  // Two may run on the same thing.
+  const script = (pid, at, extra) => listener({ pid, started_at: at, ...extra });
+  for (const rows of [[{}, { project_root: "/work/api" }], [{ project_root: "/work/api" }, {}]]) {
+    const node = lookOut();
+    node.stay(3, script(80, NOON, rows[0]));
+    assert.equal(node.see(script(81, node.ts, rows[1]))[0].kind, "replaced");
+  }
 });
 
 test("a scanner that stops and starts loses nothing, and what happened meanwhile is told as a span", async (t) => {
@@ -320,8 +354,11 @@ test("a clock that jumps changes neither what happened nor how long a server was
       const [first, ...more] = computer.stay(60, other, later);
       assert.equal(first.kind, "started");
       assert.deepEqual(more, []);
+      computer.ts += jump;
+      const gone = computer.ts;
       const [, stopped] = computer.stay(2, other);
-      assert.deepEqual([stopped.from, stopped.up], [undefined, { ms: 120 * SECOND, atLeast: false }]);
+      assert.deepEqual([stopped.at, stopped.from, stopped.up], [gone, undefined, { ms: 120 * SECOND, atLeast: false }]);
+      assert.deepEqual(computer.chimes, [{ port: 3000, opening: false }], "somebody was looking");
     }
   }
 });
@@ -416,6 +453,10 @@ test("a dev server and a container that take turns at a port are two programs", 
     computer.stay(3, engine(extra));
     assert.deepEqual(computer.see(local(computer.ts)).map(({ kind }) => kind), ["replaced", "replaced"]);
   }
+  const young = lookOut({ containers: [published("shop-web-1")] });
+  young.stay(3, other);
+  young.stay(3, other, shop({ port: 8080, local: "*:8080", ipv6: true, started_at: young.ts }));
+  assert.deepEqual(young.see(other, engine()).map(({ kind }) => kind), ["started", "replaced"]);
   // An engine has a known process, so it is somebody else even before Docker says who.
   const computer = lookOut();
   computer.stay(20, shop({ port: 8080, local: "*:8080", ipv6: true }));

@@ -86,8 +86,6 @@ interface Server extends Sight {
   first: number;
   last: number;
   mayBeOlder: boolean;
-  /** How far the scanner's clock was ahead of the uptime when the starts of its processes were read. */
-  offset: number;
   /** Its entry in the log, unless it was there from the beginning. */
   came?: Arrival;
   /** The first look that missed it. With an `id` that is told, and it can only come back. */
@@ -180,13 +178,11 @@ export class Changes {
     const { last } = this;
     // The first frame tells what was there before, and it can miss some of it.
     const wasThere = !last || (!before && this.looks === 1 && from === undefined && !startedSince(sight, news.look, last));
-    const earliest = wasThere ? 0 : from === undefined ? uptime : last.uptime;
-    const starts = [...sight.processes.values()]
-      .map((start = NaN) => start - ts + uptime).filter((start) => start >= earliest && start <= uptime);
     const isSeen = !wasThere && from === undefined;
+    const start = startOf(sight, news.look);
+    const isKnown = start >= (wasThere ? 0 : last.uptime) && start <= uptime;
     const server: Server = {
-      ...sight, first: uptime, last: uptime, offset: ts - uptime,
-      since: isSeen || !starts.length ? uptime : Math.min(...starts), mayBeOlder: !isSeen && !starts.length
+      ...sight, first: uptime, last: uptime, since: isSeen || !isKnown ? uptime : start, mayBeOlder: !isSeen && !isKnown
     };
     if (mayBeContainer(sight.row)) news.mayHaveContainer = true;
     if (wasThere) return server;
@@ -250,11 +246,11 @@ function sightOfRow(row: SocketRow, container?: DockerContainer): Sight {
   };
 }
 
-/** The rows of one port are one server if they share a process, an address or an owner. */
+/** The rows of one port are one server if they share an address or an owner. */
 function serversOf(sights: Sight[]) {
   let servers: Sight[] = [];
   for (const sight of sights) {
-    const isKin = (other: Sight) => sharesProcess(other, sight) || sharesAddress(other, sight) || sameOwner(other, sight);
+    const isKin = (other: Sight) => sharesAddress(other, sight) || sameOwner(other, sight);
     servers = [...servers.filter((other) => !isKin(other)), join([...servers.filter(isKin), sight])];
   }
   return servers;
@@ -285,10 +281,6 @@ function isUnread({ row, container }: Sight) {
   return row.pid === null && !container;
 }
 
-function sharesProcess(a: Sight, b: Sight) {
-  return [...a.processes.keys()].some((pid) => b.processes.has(pid));
-}
-
 function sharesAddress(a: Sight, b: Sight) {
   return [...a.addresses].some((address) => b.addresses.has(address));
 }
@@ -305,7 +297,7 @@ function sameOwner(a: Sight, b: Sight) {
 /** Whether a server simply goes on, as far as anybody can tell. */
 function goesOn(server: Server, sight: Sight, look: Look) {
   if (server.gone?.id !== undefined) return false;
-  if (isSameProcess(server, sight, look)) return true;
+  if (isSameProcess(server, sight)) return true;
   const isNew = !server.gone && look.uptime - server.first <= SOON;
   // Linux cannot always read whose socket it is, above all while its process begins or ends.
   if (isUnread(sight) || (isUnread(server) && isNew)) return sharesAddress(server, sight);
@@ -316,9 +308,8 @@ function goesOn(server: Server, sight: Sight, look: Look) {
 
 /** What cannot be told now is still what it was. What was learnt about a new server puts its entry right. */
 function goOn(server: Server, sight: Sight, news: News): Server {
-  const { ts, uptime } = news.look;
-  const known = isNameless(sight) ? { addresses: sight.addresses } : { ...sight, offset: ts - uptime };
-  const now: Server = { ...server, ...known, last: uptime, gone: undefined };
+  const { uptime } = news.look;
+  const now: Server = { ...server, ...(isNameless(sight) ? { addresses: sight.addresses } : sight), last: uptime, gone: undefined };
   if (server.came && uptime - server.first <= SOON) {
     const entry = arrivalOf(now, server.came);
     if (JSON.stringify(entry) !== JSON.stringify(arrivalOf(server, server.came))) tell(news, now, entry);
@@ -326,17 +317,24 @@ function goOn(server: Server, sight: Sight, news: News): Server {
   return now;
 }
 
-/** A number can be given out again. Linux moves the start of a process along with its clock, and macOS does not. */
-function isSameProcess(server: Server, { processes }: Sight, { ts, uptime }: Look) {
-  const isNear = (a: number, b: number) => Math.abs(a - b) <= SAME_START;
+/** By the computer's uptime. An engine's row tells no start, for it is not that of the container. */
+function startOf({ row: { pid }, processes }: Sight, { ts, uptime }: Look) {
+  return ((pid !== null && processes.get(pid)) || NaN) - ts + uptime;
+}
+
+/** The system can give a number out again. */
+function isSameProcess(server: Server, { processes }: Sight) {
   return [...processes].some(([pid, start]) => {
     if (!server.processes.has(pid)) return false;
     const before = server.processes.get(pid);
-    return !start || !before || isNear(start, before) || isNear(start - ts + uptime, before - server.offset);
+    return !start || !before || Math.abs(start - before) <= SAME_START;
   });
 }
 
-/** One of several processes that share a socket can end, and then another one speaks for the server. */
+/**
+ * One of several processes that share a socket can end, and then another one speaks for the server. This also holds when
+ * the clock is set, for Linux moves the start of a process along with it, and macOS does not.
+ */
 function wasAlreadyUp({ processes }: Sight, server: Server, { ts, uptime }: Look) {
   return [...processes.values()].some((start = NaN) => start - ts + uptime < server.last - SAME_START);
 }
