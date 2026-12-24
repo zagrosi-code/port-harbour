@@ -3,7 +3,7 @@
 import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 import type { ContainerChange, DockerContainer, DockerImage } from "./docker";
-import { CONTAINER_FORMAT, parseContainers, parseImages, plainText } from "./dockerOutput";
+import { CONTAINER_FORMAT, isElsewhere, parseContainers, parseImages, plainText } from "./dockerOutput";
 
 const run = promisify(execFile);
 
@@ -13,7 +13,12 @@ export const LOOK_SECONDS = 20;
 const CHANGE_SECONDS = 120;
 
 export async function listContainers(signal: AbortSignal): Promise<DockerContainer[]> {
-  return parseContainers(await docker(["ps", "--all", "--no-trunc", "--format", CONTAINER_FORMAT], signal));
+  const [containers, remote] = await Promise.all([
+    docker(["ps", "--all", "--no-trunc", "--format", CONTAINER_FORMAT], signal).then(parseContainers),
+    // Podman under docker's name knows no contexts. It is taken for one that runs here.
+    docker(["context", "inspect", "--format", "{{.Endpoints.docker.Host}}"], signal).then(isElsewhere, () => false)
+  ]);
+  return remote ? containers.map((container) => ({ ...container, remote })) : containers;
 }
 
 /** One container as it is now. */

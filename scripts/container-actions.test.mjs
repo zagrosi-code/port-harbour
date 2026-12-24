@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { CONTAINER_ID, container, dockerWith, flush, listener, makeView, openHost } from "./extension-host.mjs";
+import { CONTAINER_ID, changes, container, dockerWith, flush, listener, makeView, openHost } from "./extension-host.mjs";
 
 const OTHER_ID = "0ff5e71d".repeat(8);
 const ACTIONS = ["open", "logs", "start", "stop", "restart"];
@@ -17,7 +17,7 @@ async function moor(t, containers, { found, change, ...options } = {}) {
   return Object.assign(host, {
     view, send,
     act: (action, extra) => send({ type: "containerAction", id: CONTAINER_ID, action, ...extra }),
-    changes: () => host.dockerRuns.filter(([command]) => command !== "ps" && command !== "images"),
+    changes: () => changes(host),
     looks: () => host.dockerRuns.filter((args) => args.includes("--filter")),
     polls: () => host.dockerRuns.filter(([command]) => command === "images").length,
     shown: () => view.messages.findLast(({ type }) => type === "docker_snapshot").data.containers[0]

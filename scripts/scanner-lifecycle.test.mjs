@@ -267,11 +267,16 @@ const container = (extra) => JSON.stringify({
 
 function startDocker() {
   const jobs = [];
+  const endpoints = [];
   const messages = [];
   const timer = new Set();
   const streams = [];
   function execFile() {}
   execFile[promisify.custom] = (_binary, args, options) => {
+    if (args[0] === "context") {
+      endpoints.push(args);
+      return Promise.resolve({ stdout: "unix:///var/run/docker.sock\n" });
+    }
     const job = { ...Promise.withResolvers(), command: args[0], args, options };
     jobs.push(job);
     return job.promise;
@@ -288,7 +293,7 @@ function startDocker() {
   });
   const scanner = new DockerScanner((msg) => messages.push(msg), 250);
   scanner.start();
-  return { scanner, messages, jobs, streams, events: streams[0], tick: () => timer.forEach((f) => f()) };
+  return { scanner, messages, jobs, endpoints, streams, events: streams[0], tick: () => timer.forEach((f) => f()) };
 }
 
 test("preserves Docker snapshots, events and daemon-unavailable results", async () => {
@@ -320,7 +325,8 @@ test("preserves Docker snapshots, events and daemon-unavailable results", async 
 });
 
 test("Docker is asked in fixed words, and lines that cannot be read are left out", async () => {
-  const { scanner, messages, jobs, events } = startDocker();
+  const { scanner, messages, jobs, endpoints, events } = startDocker();
+  assert.deepEqual(endpoints, [["context", "inspect", "--format", "{{.Endpoints.docker.Host}}"]]);
   assert.deepEqual(jobs.map(({ args }) => args), [
     ["ps", "--all", "--no-trunc", "--format", '{"id":{{json .ID}},"name":{{json .Names}},"image":{{json .Image}},'
       + '"state":{{json .State}},"status":{{json .Status}},"ports":{{json .Ports}},'

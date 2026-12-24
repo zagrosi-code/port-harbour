@@ -4,7 +4,7 @@ import test from "node:test";
 import { compileFunction } from "node:vm";
 import { buildSync } from "esbuild";
 import {
-  CONTAINER_ID, container, dockerWith, flush, frame, listener, listenerAt, makeView, openHost, printed
+  CONTAINER_ID, changes, container, dockerWith, flush, frame, listener, listenerAt, makeView, openHost, printed
 } from "./extension-host.mjs";
 
 const { outputFiles } = buildSync({
@@ -33,13 +33,14 @@ async function open(t, rows, containers = [container()], options) {
   const send = async (message) => { view.webview.send(message); await flush(); };
   return Object.assign(host, { view, send, act: (action, row, extra) => send({ ...row, ...extra, type: "rowAction", action }) });
 }
-const changes = (host) => host.dockerRuns.filter(([command]) => command !== "ps" && command !== "images");
 const looks = (host) => host.dockerRuns.filter(([command]) => command === "ps");
 
 test("a listener belongs to the container that publishes its port, on its protocol and address", () => {
   const web = { ports: "0.0.0.0:8080->80/tcp, [::]:8080->80/tcp" };
   const range = { ports: "0.0.0.0:3000-3002->3000-3002/tcp" };
-  const two = [{ ports: "127.0.0.1:8080->80/tcp" }, { ports: "192.0.2.4:8080->81/tcp", id: OTHER_ID, name: "shop-api-1" }];
+  const twoAt = (first, second) => [{ ports: `${first}:8080->80/tcp` }, { ports: `${second}:8080->81/tcp`, id: OTHER_ID, name: "shop-api-1" }];
+  const two = twoAt("127.0.0.1", "192.0.2.4");
+  const families = twoAt("0.0.0.0", "[::]");
   for (const [row, containers, expected] of [
     [published, [web], "shop-web-1 80"],
     [{ ...published, ipv6: true }, [web], "shop-web-1 80"],
@@ -50,9 +51,17 @@ test("a listener belongs to the container that publishes its port, on its protoc
     [{ ...published, local: "[::1]:8080", ipv6: true }, [{ ports: "[::1]:8080->80/tcp" }], "shop-web-1 80"],
     [{ ...published, port: 3002, local: "*:3002" }, [range], "shop-web-1 3002"],
     [{ ...published, proto: "UDP" }, [{ ports: "0.0.0.0:8080->53/udp" }], "shop-web-1 53"],
-    // Docker's relay on Windows listens at another address than the published one.
+    // IPv4 and IPv6 can belong to two containers.
+    [published, families, "shop-web-1 80"],
+    [{ ...published, ipv6: true }, families, "shop-api-1 81"],
+    [{ ...unknown, ipv6: true }, families, "shop-api-1 81"],
+    [{ ...unknown, ipv6: true }, families.slice(0, 1), undefined],
+    // Asked for every address, an engine may take both kinds at once or listen on localhost alone.
+    [{ ...published, ipv6: true }, families.slice(0, 1), "shop-web-1 80"],
     [{ ...published, local: "[::1]:8080", ipv6: true }, [web], "shop-web-1 80"],
     [{ ...published, local: "[::1]:8080", ipv6: true }, two, undefined],
+    // One that listens on every address was not asked for localhost: it is another engine.
+    [{ ...published, container_engine: "podman" }, two.slice(0, 1), undefined],
     [{ ...unknown, local: "127.0.0.1:8080" }, [web], undefined],
     [{ ...published, port: 3003, local: "*:3003" }, [range], undefined],
     [{ ...published, proto: "UDP" }, [web], undefined],
@@ -125,6 +134,30 @@ test("a published port stops its container instead, found by the host and asked 
   await host.act("stopContainer", published);
   await host.act("stopContainer", listenerAt(3000));
   assert.deepEqual([host.prompts, changes(host)], [[], []], "nobody publishes these ports");
+});
+
+test("a Docker on another machine names no port of this one and opens none here", async (t) => {
+  for (const [endpoint, here] of [
+    ["ssh://dev@build.example", false], ["tcp://192.0.2.7:2376", false], ["http://localhost.example:2375", false], ["tcp://[2001:db8::7]:2375", false],
+    ["unix:///home/dev/.docker/desktop/docker.sock", true], ["npipe:////./pipe/dockerDesktopLinuxEngine", true],
+    ["tcp://localhost:2375", true], ["tcp://127.0.0.1:2375", true], ["tcp://[::1]:2375", true]
+  ]) {
+    const host = await open(t, [published, unknown], undefined, { docker: dockerWith([container()], { endpoint }), confirm: yes });
+    for (const row of [published, unknown]) await host.act("stopContainer", row);
+    assert.deepEqual(changes(host), here ? [["stop", CONTAINER_ID], ["stop", CONTAINER_ID]] : [], endpoint);
+    await host.send({ type: "containerAction", action: "open", id: CONTAINER_ID, port: 8080 });
+    assert.equal(host.executed.length, here ? 1 : 0, endpoint);
+    await host.send({ type: "containerAction", action: "restart", id: CONTAINER_ID });
+    assert.deepEqual(changes(host).at(-1), ["restart", CONTAINER_ID], "the tab still works there");
+  }
+  const answers = dockerWith([container()]);
+  const docker = (args) => {
+    if (args[0] === "context") throw new Error("unknown command: docker context");
+    return answers(args);
+  };
+  const host = await open(t, [published], undefined, { docker, confirm: yes });
+  await host.act("stopContainer", published);
+  assert.deepEqual(changes(host), [["stop", CONTAINER_ID]], "a docker without contexts runs here");
 });
 
 test("a published port opens by what listens inside its container", async (t) => {
