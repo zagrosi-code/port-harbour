@@ -27,7 +27,7 @@ test("both commands are in the Command Palette under the words people were promi
   const { commands } = JSON.parse(readFileSync("package.json", "utf8")).contributes;
   const titles = Object.fromEntries(commands.map(({ command, category, title }) => [command, `${category}: ${title}`]));
   assert.equal(titles["harbour.findPort"], "Port Harbour: Find Port…");
-  assert.equal(titles["harbour.stopProcess"], "Port Harbour: Stop Process on Port…");
+  assert.equal(titles["harbour.stopProcess"], "Port Harbour: Stop Process or Container on Port…");
   assert.ok(["harbour.findPort", "harbour.stopProcess"].every((name) => openHost().commandNames().includes(name)));
 });
 
