@@ -18,16 +18,18 @@ const POLL: Duration = Duration::from_millis(200);
 
 pub fn run(port: u16, free: bool, timeout: Duration, json: bool) -> Result<Outcome> {
     let started = Instant::now();
-    let mut open = is_open(port)?;
-    while open == free {
+    let is_there = || is_open(port).map(|open| open == Some(!free));
+    let mut timed_out = !is_there()?;
+    while timed_out {
         let left = timeout.saturating_sub(started.elapsed());
         if left.is_zero() {
             break;
         }
         sleep(left.min(POLL));
-        open = is_open(port)?;
+        timed_out = !is_there()?;
     }
-    let timed_out = open == free;
+    // A port that was not free in time is open, and the other way round.
+    let open = timed_out == free;
     let state = if open { "open" } else { "free" };
     if json {
         let result = json!({
@@ -49,12 +51,13 @@ pub fn run(port: u16, free: bool, timeout: Duration, json: bool) -> Result<Outco
     })
 }
 
-fn is_open(port: u16) -> Result<bool> {
+/// `None` if that is not clear, which is not what anybody waits for.
+fn is_open(port: u16) -> Result<Option<bool>> {
     let families = AddressFamilyFlags::IPV4 | AddressFamilyFlags::IPV6;
     for socket in sockets(families, ProtocolFlags::TCP)? {
         if let ProtocolSocketInfo::Tcp(tcp) = socket?.protocol_socket_info {
             if tcp.state == TcpState::Listen && tcp.local_port == port {
-                return Ok(true);
+                return Ok(Some(true));
             }
         }
     }
@@ -63,22 +66,32 @@ fn is_open(port: u16) -> Result<bool> {
 
 /// macOS does not show the sockets of other users, so ask such a port itself.
 #[cfg(target_os = "macos")]
-fn answers(port: u16) -> bool {
+fn answers(port: u16) -> Option<bool> {
+    use std::io::ErrorKind::{ConnectionReset, TimedOut};
     use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr, TcpStream};
     let hosts = [
         SocketAddr::from((Ipv4Addr::LOCALHOST, port)),
         SocketAddr::from((Ipv6Addr::LOCALHOST, port)),
     ];
-    hosts.iter().any(|host| {
+    let answers = hosts.map(|host| match TcpStream::connect_timeout(&host, POLL) {
         // Without a listener, a connection can end up at its own socket.
-        TcpStream::connect_timeout(host, POLL)
-            .is_ok_and(|stream| stream.local_addr().is_ok_and(|own| own != *host))
-    })
+        Ok(stream) => Some(stream.local_addr().is_ok_and(|own| own != host)),
+        // Something may be there that has too much to do, or this computer has.
+        Err(error) if [ConnectionReset, TimedOut].contains(&error.kind()) => None,
+        Err(_) => Some(false),
+    });
+    if answers.contains(&Some(true)) {
+        Some(true)
+    } else if answers.contains(&None) {
+        None
+    } else {
+        Some(false)
+    }
 }
 
 #[cfg(not(target_os = "macos"))]
-fn answers(_port: u16) -> bool {
-    false
+fn answers(_port: u16) -> Option<bool> {
+    Some(false)
 }
 
 #[cfg(all(test, target_os = "macos"))]
@@ -91,8 +104,19 @@ mod tests {
     fn comes_to_answer(port: u16, expected: bool) -> bool {
         (0..100).any(|_| {
             sleep(Duration::from_millis(20));
-            answers(port) == expected
+            answers(port) == Some(expected)
         })
+    }
+
+    #[test]
+    fn a_port_with_too_much_to_do_is_not_free() {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let address = listener.local_addr().unwrap();
+        // Nobody accepts these, and once the queue is full, more of them are turned away.
+        let waiting: Vec<_> =
+            std::iter::from_fn(|| TcpStream::connect_timeout(&address, POLL).ok()).collect();
+        assert!(!waiting.is_empty());
+        assert!((0..20).all(|_| answers(address.port()) != Some(false)));
     }
 
     #[test]
