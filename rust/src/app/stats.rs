@@ -28,6 +28,7 @@ impl App {
             self.ipv6_count += usize::from(c.ipv6);
             *bag.entry(c.process.as_str()).or_insert(0) += 1;
         }
+        self.proc_count = bag.len();
         let total = self.conns.len() as u64;
         push_bounded(&mut self.hist_total, total);
         self.peak_total = self.peak_total.max(total);
@@ -85,11 +86,19 @@ mod tests {
                 .collect::<Vec<_>>(),
             [("node", 2), ("dns", 1)]
         );
+        // The panel has room for a few of them, and still counts all.
+        let mut many = vec![listener(80, None, "", ""); 9];
+        for (i, c) in many.iter_mut().enumerate() {
+            c.process = format!("server-{i}");
+        }
+        app.conns = many;
+        app.recompute_aggregates();
+        assert_eq!((app.top_procs.len(), app.proc_count), (5, 9));
         app.conns.clear();
         for _ in 0..HISTORY_LEN {
             app.recompute_aggregates();
         }
-        assert_eq!(app.peak_total, 3);
+        assert_eq!(app.peak_total, 9);
         assert_eq!(app.hist_total.len(), HISTORY_LEN);
         assert!(app.hist_total.iter().all(|n| *n == 0));
         assert!(app.top_procs.is_empty());
