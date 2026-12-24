@@ -9,6 +9,7 @@ use crate::conn::Conn;
 use crate::detect::container;
 use crate::processes::Processes;
 use crate::program::Program;
+use crate::reach::keep_local;
 use crate::services::well_known;
 use anyhow::Result;
 use netstat2::{get_sockets_info, AddressFamilyFlags, ProtocolFlags, ProtocolSocketInfo, TcpState};
@@ -124,7 +125,7 @@ impl Scanner {
             let inode = Some(si.inode).filter(|&inode| pid.is_none() && inode > 0);
             #[cfg(not(target_os = "linux"))]
             let inode = None;
-            out.push(Conn {
+            let mut conn = Conn {
                 port,
                 proto,
                 state,
@@ -141,6 +142,7 @@ impl Scanner {
                 tunnel: known
                     .and_then(|known| known.tunnel)
                     .map(|tunnel| tunnel.tool),
+                keep_local: None,
                 // The system reports 0 for what it does not know.
                 started_at: listener.map(|o| o.start_time * 1000).filter(|&at| at > 0),
                 memory_bytes: listener.map(|o| o.memory).filter(|&size| size > 0),
@@ -148,7 +150,9 @@ impl Scanner {
                 inode,
                 identity: owner.map(|o| o.identity.clone()).unwrap_or_default(),
                 owners: si.associated_pids,
-            });
+            };
+            conn.keep_local = keep_local(&conn);
+            out.push(conn);
         }
         Ok(out)
     }

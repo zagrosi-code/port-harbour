@@ -74,6 +74,9 @@ fn help_shows_every_key_at_80_by_24_and_scrolls_in_less() {
         " Navigation ",
         " Signs ",
         "  TCP46     on IPv4 and IPv6",
+        "  Localhost this computer only",
+        "  Network   others, unless firewalled",
+        "  Internet  anyone, by a tunnel",
     ]);
     assert_shown(&mut app, (80, 24), &all);
 
@@ -109,14 +112,14 @@ fn the_bar_offers_only_keys_that_work() {
     assert!(bar(&mut app).starts_with(expected));
     app.desktop.no_clipboard = None;
     app.move_cursor(1);
-    let expected = " ? help  c copy  Space fold  / filter  q quit  s sort  a scope  p pause";
+    let expected = " ? help  c copy  Space fold  / filter  q quit  s sort  a scope  e network";
     assert!(bar(&mut app).starts_with(expected));
     app.move_cursor(-1);
     app.toggle_fold();
-    let expected = " ? help  f folder  Space fold  / filter  q quit  s sort  a scope  p pause";
+    let expected = " ? help  f folder  Space fold  / filter  q quit  s sort  a scope  e network";
     assert!(bar(&mut app).starts_with(expected));
     app.desktop.obstacle = Some("There is no desktop");
-    let expected = " ? help  Space fold  / filter  q quit  s sort  a scope";
+    let expected = " ? help  Space fold  / filter  q quit  s sort  a scope  e network  p pause";
     assert!(bar(&mut app).starts_with(expected));
     app.sort_key = SortKey::Port;
     app.filter = "vite".into();

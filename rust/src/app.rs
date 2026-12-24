@@ -59,6 +59,8 @@ pub struct App {
 
     pub paused: bool,
     pub listening_only: bool,
+    /// Shows only what others than this computer can reach.
+    pub network_only: bool,
     /// By `Part`.
     pub parts: [Show; 3],
     pub show_help: bool,
@@ -114,6 +116,7 @@ impl App {
             chosen: None,
             paused: false,
             listening_only: true,
+            network_only: false,
             parts: [Show::IfRoom; 3],
             show_help: false,
             help_offset: 0,

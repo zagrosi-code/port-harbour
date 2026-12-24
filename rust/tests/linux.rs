@@ -1,4 +1,5 @@
-//! A listener whose process the system hides, as it does with those of other users.
+//! What a test can do on Linux only: hide a process, as the system does with those of other
+//! users, and let the network reach a server without a question to the user.
 #![cfg(target_os = "linux")]
 
 mod support;
@@ -8,7 +9,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::process::Command;
 
 use serde_json::Value;
-use support::server::{turn, Program, Server, SERVE};
+use support::server::{turn, Program, Server, OPEN, SERVE};
 use support::{rows_on, scanner};
 
 #[test]
@@ -34,4 +35,23 @@ fn a_socket_without_a_known_process_has_a_number() {
     assert_eq!(unknown["pid"], Value::Null, "root would see it");
     assert!(unknown["inode"].as_u64() > Some(0), "{unknown}");
     assert!(hidden.is_running());
+}
+
+#[test]
+fn an_open_database_says_so_and_how_to_close_it() {
+    let _turn = turn();
+    for (args, local, reach, setting) in [
+        (&[SERVE][..], "127.0.0.1", "Localhost", Value::Null),
+        (&[SERVE, OPEN], "*", "Network", "-l 127.0.0.1".into()),
+    ] {
+        let server = Server::start("memcached", 0, args);
+        let frame: Value = serde_json::from_slice(&scanner(&["--once"]).stdout).unwrap();
+        let mut rows = frame["conns"].as_array().unwrap().iter();
+        let row = rows.find(|row| row["pid"] == server.pid()).unwrap();
+        assert_eq!(row["local"], format!("{local}:{}", server.port));
+        assert_eq!(row["keep_local"], setting);
+        let list = scanner(&["find", &server.port.to_string()]).stdout;
+        let end = format!("  {reach:<9}  {local}:{}\n", server.port);
+        assert!(String::from_utf8(list).unwrap().contains(&end), "{end}");
+    }
 }

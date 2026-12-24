@@ -12,11 +12,13 @@ use ratatui::Frame;
 use super::{neon_block, palette as p, text};
 use crate::app::{plain_path, App, Entry, Group, Line as Shown, Project, SortKey};
 use crate::conn::Conn;
+use crate::reach::Reach;
 
-const TITLES: [&str; 9] = [
+const TITLES: [&str; 10] = [
     "  PORT",
     "SERVICE / HINT",
     "PROJECT / PROCESS",
+    "REACH",
     "PROTO",
     "STATE",
     "PID",
@@ -46,13 +48,17 @@ pub fn draw(f: &mut Frame, area: Rect, app: &mut App, is_alone: bool) {
         return;
     }
 
-    let columns = columns(inner, app.listening_only);
+    // Listeners have no other end.
+    let columns = columns(inner, !app.listening_only && !app.network_only);
     let cell_of = |line: Rect, column: &Rect| Rect {
         x: column.x,
         width: column.width,
         ..line
     };
-    for (title, column) in TITLES.into_iter().zip(&columns) {
+    for (mut title, column) in TITLES.into_iter().zip(&columns) {
+        if title.len() > column.width.into() {
+            title = title.split(" / ").next().unwrap_or_default();
+        }
         let title = Span::styled(title, Style::default().fg(p::NEON_PINK).bold());
         f.render_widget(title, cell_of(head, column));
     }
@@ -94,33 +100,37 @@ fn nothing(app: &App) -> &'static str {
         "Nothing matches the filter. Esc clears it."
     } else if app.failure.is_some() {
         "Nothing is known yet. r scans again."
+    } else if app.network_only {
+        "Nothing that this user can see is open to the network. e shows the rest."
     } else {
         "Nothing that this user can see listens here."
     }
 }
 
 /// The columns that fit into `list`, those of the owner first.
-fn columns(list: Rect, listening_only: bool) -> Vec<Rect> {
+fn columns(list: Rect, has_remote: bool) -> Vec<Rect> {
     let count = match list.width {
-        0..=64 => 3,
-        65..=108 => 6,
-        _ => 9,
+        0..=45 => 3,
+        46..=65 => 4,
+        66..=77 => 6,
+        78..=117 => 7,
+        _ => 10,
     };
     let (rest, wide) = (Constraint::Fill(1), list.width > 38);
     let widths = [
         Constraint::Length(7),
         if wide { Constraint::Length(14) } else { rest },
         rest,
+        Constraint::Length(9),
         Constraint::Length(5),
-        Constraint::Length(12),
+        Constraint::Length(11),
         Constraint::Length(7),
         Constraint::Length(10),
         rest,
-        // Listeners have no other end.
-        if listening_only {
-            Constraint::Length(6)
-        } else {
+        if has_remote {
             rest
+        } else {
+            Constraint::Length(6)
         },
     ];
     let cells = Rect {
@@ -176,7 +186,7 @@ fn header(app: &App, group: &Group, width: u16) -> Line<'static> {
 }
 
 /// What a row has in each of the `columns`, and in those that do not fit.
-fn cells(app: &App, entry: Entry, columns: &[Rect]) -> [Line<'static>; 9] {
+fn cells(app: &App, entry: Entry, columns: &[Rect]) -> [Line<'static>; 10] {
     let c = &app.conns[entry.first];
     let width = |column: usize| columns.get(column).map_or(0, |area| area.width.into());
     let cell = |column, text: &str, color| {
@@ -190,6 +200,7 @@ fn cells(app: &App, entry: Entry, columns: &[Rect]) -> [Line<'static>; 9] {
         None => c.state.clone(),
     };
     let unknown = || "·".to_owned();
+    let reach = app.reach(entry);
     [
         cell(0, &format!("{sign} {}", c.port), color).bold(),
         cell(
@@ -198,16 +209,17 @@ fn cells(app: &App, entry: Entry, columns: &[Rect]) -> [Line<'static>; 9] {
             p::NEON_PURPLE,
         ),
         owner(app, c, width(2)),
-        cell(3, &app.proto(entry), p::NEON_ORANGE),
-        cell(4, &state, p::state_color(&c.state)),
+        cell(3, reach.map_or("·", Reach::label), p::reach_color(reach)),
+        cell(4, &app.proto(entry), p::NEON_ORANGE),
+        cell(5, &state, p::state_color(&c.state)),
         cell(
-            5,
+            6,
             &c.pid.map_or_else(unknown, |pid| pid.to_string()),
             p::TEXT,
         ),
-        cell(6, &c.user, p::TEXT_DIM),
-        cell(7, &c.local, p::TEXT),
-        cell(8, &c.remote, p::TEXT_DIM),
+        cell(7, &c.user, p::TEXT_DIM),
+        cell(8, &c.local, p::TEXT),
+        cell(9, &c.remote, p::TEXT_DIM),
     ]
 }
 

@@ -31,8 +31,11 @@ const NOT_WEB_PORTS: [u16; 33] = [
 
 const TLS_PORTS: [u16; 3] = [443, 6443, 8443];
 
-/// Why a browser cannot show the listener `c`, if that is so.
+/// Why a browser cannot show `c`, if that is so.
 pub fn no_page(c: &Conn) -> Option<String> {
+    if !c.is_listener() {
+        return Some("Only a TCP listener serves pages".into());
+    }
     match c.forward.map(|forward| forward.kind) {
         Some("socks") => return Some("A SOCKS forward serves no page".into()),
         Some(kind) if NOT_WEB.contains(&kind) => return Some(format!("{kind} serves no page")),
@@ -69,7 +72,7 @@ pub fn answering_port(c: &Conn) -> u16 {
 
 /// Where programs on this computer reach `c`.
 pub fn address(c: &Conn) -> String {
-    let host = c.local.rsplit_once(':').map_or("", |(host, _)| host);
+    let host = c.host();
     let mapped = host
         .strip_prefix("[::ffff:")
         .and_then(|h| h.strip_suffix(']'));
@@ -91,98 +94,69 @@ pub fn url(c: &Conn) -> String {
 
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
+
     use super::*;
-    use crate::conn::sample::listener;
+    use crate::conn::sample::{cases, listener};
     use crate::forward::Forward;
 
     #[test]
     fn a_page_opens_wherever_the_extension_opens_one() {
-        let forward = |kind, target_port| Some(Forward { kind, target_port });
+        for (c, case) in cases() {
+            let opened = no_page(&c).is_none().then(|| url(&c));
+            assert_eq!(json!(opened), case["url"], "{case}");
+        }
+    }
+
+    #[test]
+    fn a_reason_names_what_answers_there() {
         for (port, framework, forward, reason) in [
-            (3000, "Next.js", None, None),
-            (3000, "", None, None),
-            (80, "", None, None),
-            (15672, "RabbitMQ", None, None),
-            (5672, "RabbitMQ", None, Some("RabbitMQ serves no page")),
-            (3000, "PostgreSQL", None, Some("PostgreSQL serves no page")),
-            (9200, "Elasticsearch", None, None),
+            (5672, "RabbitMQ", None, "RabbitMQ serves no page"),
             (
                 9300,
                 "Elasticsearch",
                 None,
-                Some("Elasticsearch serves no page at port 9300"),
+                "Elasticsearch serves no page at port 9300",
             ),
-            // What was recognised counts more than the number.
-            (5432, "Vite", None, None),
             (
                 5432,
                 "",
                 None,
-                Some("Port 5432 is usually Postgres, which serves no page"),
+                "Port 5432 is usually Postgres, which serves no page",
             ),
-            // Behind a forward, the target counts.
-            (5432, "", forward("ssh", Some(80)), None),
             (
                 8080,
                 "",
-                forward("ssh", Some(22)),
-                Some("Port 22 is usually SSH, which serves no page"),
+                Some(("ssh", Some(22))),
+                "Port 22 is usually SSH, which serves no page",
             ),
-            (8080, "", forward("ssh", None), None),
             (
                 1080,
                 "",
-                forward("socks", None),
-                Some("A SOCKS forward serves no page"),
+                Some(("socks", None)),
+                "A SOCKS forward serves no page",
             ),
-            (8080, "", forward("Cloud Run", None), None),
             (
                 8080,
                 "",
-                forward("Cloud SQL", None),
-                Some("Cloud SQL serves no page"),
+                Some(("Cloud SQL", None)),
+                "Cloud SQL serves no page",
             ),
         ] {
             let mut c = listener(port, None, "", framework);
-            c.forward = forward;
-            assert_eq!(
-                no_page(&c).as_deref(),
-                reason,
-                "{port} {framework} {forward:?}"
-            );
+            c.forward = forward.map(|(kind, target_port)| Forward { kind, target_port });
+            assert_eq!(no_page(&c).as_deref(), Some(reason));
         }
         let mut c = listener(3000, None, "", "Vite");
         c.local = "[fe80::1]:3000".into();
         assert!(no_page(&c).unwrap().contains("link-local"));
+        c.proto = "UDP";
+        assert_eq!(
+            no_page(&c).as_deref(),
+            Some("Only a TCP listener serves pages")
+        );
         assert!(NOT_WEB_PORTS
             .iter()
             .all(|&port| !well_known(port).is_empty()));
-    }
-
-    #[test]
-    fn an_address_is_one_that_a_browser_reaches() {
-        for (local, port, target, expected) in [
-            ("127.0.0.1:3000", 3000, None, "http://127.0.0.1:3000"),
-            ("*:3000", 3000, None, "http://localhost:3000"),
-            ("[::1]:3000", 3000, None, "http://localhost:3000"),
-            (
-                "[2001:db8::7]:3000",
-                3000,
-                None,
-                "http://[2001:db8::7]:3000",
-            ),
-            ("[::ffff:192.0.2.7]:80", 80, None, "http://192.0.2.7:80"),
-            ("*:8443", 8443, None, "https://localhost:8443"),
-            ("*:9000", 9000, Some(443), "https://localhost:9000"),
-            ("*:443", 443, Some(8000), "http://localhost:443"),
-        ] {
-            let mut c = listener(port, None, "", "");
-            c.local = local.into();
-            c.forward = target.map(|port| Forward {
-                kind: "ssh",
-                target_port: Some(port),
-            });
-            assert_eq!(url(&c), expected);
-        }
     }
 }

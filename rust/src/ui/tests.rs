@@ -15,6 +15,7 @@ use ratatui::Terminal;
 fn harbour() -> App {
     let mut web = listener(3000, Some("/work/shop"), "storefront", "Next.js");
     (web.pid, web.clients, web.user) = (Some(4101), Some(2), "dev".into());
+    web.internet = Some("ngrok");
     let mut api = listener(8000, Some("/work/shop"), "", "");
     (api.pid, api.clients) = (Some(4102), Some(0));
     let mut tunnel = listener(8080, None, "", "");
@@ -35,7 +36,7 @@ fn harbour() -> App {
     let mut open = listener(52011, None, "", "");
     (open.state, open.remote) = ("ESTABLISHED".into(), "192.0.2.7:443".into());
     let mut hidden = listener(443, None, "", "");
-    hidden.process = "?".into();
+    (hidden.process, hidden.local) = ("?".into(), "*:443".into());
 
     let mut app = App::new();
     app.conns = vec![hidden, open, names, socks, tunnel, api, web];
@@ -103,16 +104,16 @@ fn wide_screen_shows_every_panel_and_column() {
 ║                              ║║▅███                                              ║║                                      ║
 ╚══════════════════════════════╝╚══════════════════════════════════════════════════╝╚══════════════════════════════════════╝
 ╔ PORTS ═══════════════════════════════════════════════════════════════════════════════════════════════════════════════════╗
-║    PORT  SERVICE / HINT PROJECT / PROCESS   PROTO STATE        PID     USER       LOCAL               REMOTE             ║
+║    PORT  SERVICE / HINT PROJECT          REACH     PROTO STATE       PID     USER       LOCAL            REMOTE          ║
 ║▾ shop  2 listeners                                                                                                       ║
-║▶ ● 3000  Next.js        storefront · node   TCP   LISTEN 2     4101    dev        127.0.0.1:3000      *:*                ║
-║  ● 8000  ~HTTP-dev      node                TCP   LISTEN idle  4102    ?          127.0.0.1:8000      *:*                ║
+║▶ ● 3000  Next.js        storefro… · node Internet  TCP   LISTEN 2    4101    dev        127.0.0.1:3000   *:*             ║
+║  ● 8000  ~HTTP-dev      node             Localhost TCP   LISTEN idle 4102    ?          127.0.0.1:8000   *:*             ║
 ║▾ No project  4 listeners, 1 connection                                                                                   ║
-║  ◆ 443   ~HTTPS         ?                   TCP   LISTEN       ·       ?          127.0.0.1:443       *:*                ║
-║  ● 1080  socks fwd      ssh                 TCP   LISTEN       71      ?          127.0.0.1:1080      *:*                ║
-║  ● 5353  ·              name-responder-hel… UDP6  LISTEN       ·       _nameresp… *:5353              *:*                ║
-║  ● 8080  ssh→80         ssh                 TCP   LISTEN       71      ?          127.0.0.1:8080      *:*                ║
-║  ○ 52011 ·              node                TCP   ESTABLISHED  ·       ?          127.0.0.1:52011     192.0.2.7:443      ║
+║  ◆ 443   ~HTTPS         ?                Network   TCP   LISTEN      ·       ?          *:443            *:*             ║
+║  ● 1080  socks fwd      ssh              Localhost TCP   LISTEN      71      ?          127.0.0.1:1080   *:*             ║
+║  ● 5353  ·              name-responder-… ·         UDP6  LISTEN      ·       _nameresp… *:5353           *:*             ║
+║  ● 8080  ssh→80         ssh              Localhost TCP   LISTEN      71      ?          127.0.0.1:8080   *:*             ║
+║  ○ 52011 ·              node             ·         TCP   ESTABLISHED ·       ?          127.0.0.1:52011  192.0.2.7:443   ║
 ║                                                                                                                          ║
 ║                                                                                                                          ║
 ║                                                                                                                          ║
@@ -131,18 +132,23 @@ fn narrow_tables_keep_the_owner_columns() {
     app.parts = [Show::Never; 3];
     for (width, header, row) in [
         (
-            90,
-            "║    PORT  SERVICE / HINT PROJECT / PROCESS                    PROTO STATE        PID ",
-            "║▶ ● 3000  Next.js        storefront · node                    TCP   LISTEN 2     4101 ",
+            80,
+            "║    PORT  SERVICE / HINT PROJECT / PROCESS REACH     PROTO STATE       PID    ║",
+            "║▶ ● 3000  Next.js        storefront · node Internet  TCP   LISTEN 2    4101   ║",
+        ),
+        (
+            70,
+            "║    PORT  SERVICE / HINT PROJECT         REACH     PROTO STATE      ║",
+            "║▶ ● 3000  Next.js        storefr… · node Internet  TCP   LISTEN 2   ║",
         ),
         (
             60,
-            "║    PORT  SERVICE / HINT PROJECT / PROCESS                ║",
-            "║▶ ● 3000  Next.js        storefront · node                ║",
+            "║    PORT  SERVICE / HINT PROJECT / PROCESS       REACH    ║",
+            "║▶ ● 3000  Next.js        storefront · node       Internet ║",
         ),
         (
             30,
-            "║    PORT  SERVICE / PROJECT ║",
+            "║    PORT  SERVICE   PROJECT ║",
             "║▶ ● 3000  Next.js   storefr…║",
         ),
     ] {
@@ -150,6 +156,28 @@ fn narrow_tables_keep_the_owner_columns() {
         assert!(drawn[0].starts_with(" ◢ LIVE 1000ms"), "{drawn:?}");
         assert!(drawn[2].starts_with(header), "{:?}", drawn[2]);
         assert!(drawn[4].starts_with(row), "{:?}", drawn[4]);
+    }
+}
+
+#[test]
+fn who_reaches_a_server_is_told_in_a_whole_word_or_not_at_all() {
+    let mut app = harbour();
+    (app.parts, app.has_colors) = ([Show::Never; 3], false);
+    for width in 40..=130 {
+        let drawn = text(&screen(&mut app, width, 14));
+        for (row, word) in [
+            (2, "REACH"),
+            (4, "Internet"),
+            (5, "Localhost"),
+            (7, "Network"),
+        ] {
+            assert_eq!(
+                drawn[row].contains(word),
+                width >= 48,
+                "{width}: {}",
+                drawn[row]
+            );
+        }
     }
 }
 
@@ -167,7 +195,9 @@ fn bar_and_filter_box_follow_the_state() {
     assert!(drawn[1].starts_with("╔  FILTER (Esc to clear, Enter to apply)  ═"));
     assert!(drawn[2].starts_with("║▶ tea▌ "));
     app.filter_mode = false;
+    app.network_only = true;
     let drawn = text(&screen(&mut app, 90, 14));
+    assert!(drawn[0].starts_with(" ◼ PAUSED  scope=NETWORK  sort=project ▼"));
     assert!(drawn[1].starts_with("╔  FILTER  ═"));
     assert!(drawn[2].starts_with("║▶ tea "));
 }
@@ -206,20 +236,22 @@ fn colours_mark_the_port_range_state_and_selection() {
     app.parts = [Show::Never; 3];
     let drawn = screen(&mut app, 124, 14);
     // Below the bar, the border, the titles and the header of the project.
-    for (y, sign, port, state) in [
-        (4, "●", p::BG, p::BG),
-        (5, "●", p::NEON_YELLOW, p::NEON_GREEN),
-        (7, "◆", p::NEON_RED, p::NEON_GREEN),
-        (11, "○", p::NEON_GREEN, p::NEON_CYAN),
+    for (y, sign, port, reach, state) in [
+        (4, "●", p::BG, p::BG, p::BG),
+        (5, "●", p::NEON_YELLOW, p::TEXT_DIM, p::NEON_GREEN),
+        (7, "◆", p::NEON_RED, p::NEON_YELLOW, p::NEON_GREEN),
+        (11, "○", p::NEON_GREEN, p::TEXT_DIM, p::NEON_CYAN),
     ] {
-        let (first, second) = (&drawn[(3, y)], &drawn[(60, y)]);
+        let [first, second, third] = [3, 48, 64].map(|x| &drawn[(x, y)]);
         assert_eq!(
-            (first.symbol(), first.fg, second.fg),
-            (sign, port, state),
+            (first.symbol(), first.fg, second.fg, third.fg),
+            (sign, port, reach, state),
             "{y}"
         );
     }
     assert_eq!((drawn[(3, 4)].bg, drawn[(3, 5)].bg), (p::FRAME, p::PANEL));
+    app.move_cursor(1);
+    assert_eq!(screen(&mut app, 124, 14)[(48, 4)].fg, p::NEON_RED);
 }
 
 #[test]

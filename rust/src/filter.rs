@@ -1,6 +1,7 @@
 //! Match rows against typed text.
 
 use crate::conn::Conn;
+use crate::reach;
 
 /// `f` is lower-case and trimmed.
 pub fn match_filter(c: &Conn, f: &str) -> bool {
@@ -15,6 +16,7 @@ pub fn match_filter(c: &Conn, f: &str) -> bool {
         })
         || c.clients
             .is_some_and(|n| (if n == 0 { "idle" } else { "connected" }).contains(f))
+        || reach::of(c).is_some_and(|reach| reach.is_called(f))
         || c.proto.to_lowercase().contains(f)
         || c.state.to_lowercase().contains(f)
         || c.user.to_lowercase().contains(f)

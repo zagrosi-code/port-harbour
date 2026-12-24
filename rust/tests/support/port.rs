@@ -6,11 +6,11 @@ use std::net::{SocketAddr, TcpListener, UdpSocket};
 /// The variable that names the port to a server.
 pub const PORT: &str = "PORTHARBOUR_TEST_PORT";
 
-/// Listens on `port` or, for 0, on a free one that no other program uses for
+/// Listens at `host` on `port` or, for 0, on a free one that no other program uses for
 /// datagrams either. Browsers take many of those.
-pub fn listen(port: u16) -> TcpListener {
+pub fn listen(host: &str, port: u16) -> TcpListener {
     loop {
-        let listener = TcpListener::bind(("127.0.0.1", port)).unwrap();
+        let listener = TcpListener::bind((host, port)).unwrap();
         let number = listener.local_addr().unwrap().port();
         let taken = ["0.0.0.0", "::"].iter().any(|host| {
             UdpSocket::bind((*host, number)).is_err_and(|e| e.kind() == ErrorKind::AddrInUse)

@@ -15,7 +15,7 @@ fn main() {
         let client = TcpStream::connect(("127.0.0.1", port)).unwrap();
         stay(client.local_addr().unwrap());
     } else {
-        let listener = port::listen(port);
+        let listener = port::listen("127.0.0.1", port);
         stay(listener.local_addr().unwrap());
     }
 }

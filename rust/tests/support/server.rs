@@ -26,6 +26,9 @@ pub const SERVE: &str = "serve_until_stopped";
 pub const BUSY: &str = "busy";
 /// Among its arguments, this makes a server a client of its port. It listens nowhere.
 pub const CLIENT: &str = "as-client";
+/// Among its arguments, this lets the network reach a server. Only for Linux: the other
+/// systems may ask their user about it.
+pub const OPEN: &str = "to-everyone";
 
 /// Lets one test run at a time. While a test starts a process, that process holds
 /// copies of every socket in this one, so another test would see too many owners.
@@ -74,7 +77,7 @@ impl Drop for Program {
     }
 }
 
-/// A server or a client on 127.0.0.1 that stops with this value.
+/// A server or a client that stops with this value. It is on 127.0.0.1, unless it is `OPEN`.
 pub struct Server {
     pub process: Child,
     pub port: u16,
@@ -154,7 +157,8 @@ fn serve_until_stopped() {
         io::stdin().read_line(&mut input).unwrap();
         return;
     }
-    let listener = listen(port);
+    let is_open = env::args().any(|arg| arg == OPEN);
+    let listener = listen(if is_open { "0.0.0.0" } else { "127.0.0.1" }, port);
     let _busy = env::args().any(|arg| arg == BUSY).then(|| {
         let client = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
         let datagrams = UdpSocket::bind(("127.0.0.1", 0)).unwrap();

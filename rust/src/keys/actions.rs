@@ -70,9 +70,6 @@ fn prepare(app: &App, action: LineAction) -> Result<Deed, String> {
         }
         LineAction::OpenPage => {
             let c = row()?;
-            if c.proto != "TCP" || c.state != "LISTEN" {
-                return Err("Only a TCP listener serves pages".into());
-            }
             if let Some(reason) = pages::no_page(c) {
                 return Err(reason);
             }

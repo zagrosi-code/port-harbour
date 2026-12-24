@@ -91,6 +91,11 @@ fn an_empty_list_says_why() {
     app.tick = 0;
     says(&mut app, "Looking at the ports…");
     let mut app = list(vec![listener(3000, None, "", "")]);
+    app.network_only = true;
+    app.apply_filter_and_sort();
+    // Servers of others are not in sight, so this is no all-clear.
+    let words = "Nothing that this user can see is open to the network. e shows the rest.";
+    says(&mut app, words);
     app.filter = "tea".into();
     app.apply_filter_and_sort();
     says(&mut app, "Nothing matches the filter. Esc clears it.");

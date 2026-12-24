@@ -46,7 +46,13 @@ pub fn state(f: &mut Frame, area: Rect, app: &App) {
             Style::default().fg(p::NEON_GREEN).bold(),
         )
     };
-    let scope = if app.listening_only { "LISTEN" } else { "ALL" };
+    let scope = if app.network_only {
+        "NETWORK"
+    } else if app.listening_only {
+        "LISTEN"
+    } else {
+        "ALL"
+    };
     let sort_arrow = if app.sort_reverse { "▼" } else { "▲" };
     // Why the list is old comes first, because a narrow window cuts the end.
     let failure = match &app.failure {
@@ -134,7 +140,7 @@ pub fn filter(f: &mut Frame, area: Rect, app: &App) {
 }
 
 /// The order in which keys get a place in the bar at the bottom.
-const BAR: [Action; 15] = [
+const BAR: [Action; 16] = [
     Action::Help,
     Action::Line(LineAction::OpenPage),
     Action::Line(LineAction::CopyAddress),
@@ -147,6 +153,7 @@ const BAR: [Action; 15] = [
     Action::Quit,
     Action::NextOrder,
     Action::Scope,
+    Action::Network,
     Action::Pause,
     Action::Scan,
     Action::Toggle(Part::Details),

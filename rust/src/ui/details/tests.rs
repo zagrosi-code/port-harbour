@@ -32,7 +32,7 @@ fn all_that_is_known_is_there() {
     assert_eq!(
         pane(vec![four, six], |_| {}),
         [
-            "Address  TCP46 127.0.0.1:3000, [::1]:3000",
+            "Address  TCP46 127.0.0.1:3000, [::1]:3000           Reach    Localhost",
             "Process  node, PID 4101                             User     dev",
             "Service  Next.js",
             "Age      2h               Memory   182MB            Clients  4",
@@ -47,7 +47,13 @@ fn what_is_not_known_is_left_out() {
     c.process = "?".into();
     assert_eq!(
         pane(vec![c.clone()], |_| {}),
-        ["Address  TCP 127.0.0.1:61234", "", "", "", ""]
+        [
+            "Address  TCP 127.0.0.1:61234                        Reach    Localhost",
+            "",
+            "",
+            "",
+            "",
+        ]
     );
     // The rest keeps its place.
     (c.user, c.memory_bytes, c.clients) = ("dev".into(), Some(5_000), Some(0));
@@ -55,7 +61,7 @@ fn what_is_not_known_is_left_out() {
     assert_eq!(
         pane(vec![c], |_| {}),
         [
-            "Address  TCP *:61234 on every address",
+            "Address  TCP *:61234 on every address               Reach    Network",
             "                                                    User     dev",
             "",
             "                          Memory   5KB              Clients  none",
@@ -91,12 +97,34 @@ fn a_service_is_recognised_usual_or_behind_a_forward() {
 }
 
 #[test]
+fn a_tunnel_is_told_with_its_tool_and_an_open_database_with_the_way_to_close_it() {
+    let mut four = listener(5432, None, "", "PostgreSQL");
+    (four.pid, four.keep_local) = (Some(7), Some("listen_addresses = 'localhost'"));
+    four.local = "*:5432".into();
+    let lines = pane(vec![four.clone()], |_| {});
+    assert!(lines[0].ends_with("  Reach    Network"), "{lines:?}");
+    let service = "Service  PostgreSQL, keep it local with listen_addresses = 'localhost'";
+    assert_eq!(lines[2], service);
+
+    // The tunnel may lead to one side of the server only.
+    let mut web = listener(3000, None, "", "Vite");
+    web.pid = Some(8);
+    let mut six = web.clone();
+    (six.ipv6, six.local, six.internet) = (true, "[::1]:3000".into(), Some("cloudflared"));
+    let lines = pane(vec![web, six], |_| {});
+    assert!(lines[0].ends_with("  Reach    Internet"), "{lines:?}");
+    let service = "Service  Vite                                       Tunnel   cloudflared";
+    assert_eq!(lines[2], service);
+}
+
+#[test]
 fn no_other_end_of_a_connection_is_told() {
     let mut c = listener(52011, None, "", "");
     (c.state, c.remote) = ("ESTABLISHED".into(), "192.0.2.7:443".into());
     (c.pid, c.container_engine) = (Some(7), Some("docker"));
     let lines = pane(vec![c], |_| {});
     assert_eq!(lines[1], "Process  node, PID 7, part of docker");
+    assert_eq!(lines[0], "Address  TCP 127.0.0.1:52011");
     assert!(lines[3].ends_with("State    ESTABLISHED"), "{lines:?}");
     assert!(!lines.concat().contains("192.0.2.7"), "{lines:?}");
 }

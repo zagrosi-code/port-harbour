@@ -4,6 +4,7 @@ use std::collections::{HashMap, HashSet};
 
 use super::App;
 use crate::conn::Conn;
+use crate::reach::{self, Reach};
 
 /// One socket, or the two of a server that listens on IPv4 and on IPv6, as positions
 /// in `App::conns`.
@@ -39,7 +40,7 @@ pub fn pair(conns: &[Conn]) -> Vec<Entry> {
 /// What both sides of one server have in common. They serve the same computers: this
 /// one only, or all.
 fn server(c: &Conn) -> Option<(u32, &str, u16, bool)> {
-    let everyone = match c.local.rsplit_once(':')?.0 {
+    let everyone = match c.host() {
         "*" => true,
         "127.0.0.1" | "[::1]" => false,
         _ => return None,
@@ -59,6 +60,11 @@ impl App {
             Some(_) => format!("{}46", c.proto),
             None => c.proto_label(),
         }
+    }
+
+    /// Of two sides, a tunnel may lead to one only. The more open one counts.
+    pub fn reach(&self, entry: Entry) -> Option<Reach> {
+        self.sockets(entry).filter_map(reach::of).max()
     }
 
     /// The clients of both sides, if they are known or at least some are.
