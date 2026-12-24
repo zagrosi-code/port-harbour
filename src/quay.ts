@@ -5,12 +5,17 @@ import {
   CHANGING, CONTAINER_LABELS, containerActions, webPages,
   type ContainerAction, type ContainerChange, type DockerContainer, type DockerSnapshot
 } from "./docker";
-import { changeContainer, findContainer } from "./dockerCli";
+import { changeContainer, findContainer, listContainers } from "./dockerCli";
 import { DockerScanner } from "./dockerScanner";
 import type { Questions } from "./questions";
 
+/** Whoever looks for a port must not wait long for a container's name. */
+const BRIEF_SECONDS = 5;
+
 /** This window's containers: what Docker last said about them, and what may be done with one. */
 export class Quay {
+  /** The containers that Docker listed last, to a view or to a command. */
+  known: readonly DockerContainer[] = [];
   private watcher: DockerScanner | undefined;
   private latest: DockerSnapshot | undefined;
   /** What Docker is doing for us, by container ID. */
@@ -30,6 +35,16 @@ export class Quay {
     return { type: "docker_snapshot", data: { ...this.latest, containers } };
   }
 
+  /** The containers as of now: those of the last poll or, while nobody watches, of one brief look. */
+  async current(): Promise<readonly DockerContainer[]> {
+    if (this.latest || !this.enabled) return this.known;
+    // Without an answer the ports are still worth showing, only under the name of Docker's process.
+    const found = await listContainers(AbortSignal.timeout(BRIEF_SECONDS * 1000)).catch(() => []);
+    // A poll that answered meanwhile is newer.
+    if (!this.latest) this.known = found;
+    return this.known;
+  }
+
   watch() {
     if (this.watcher || !this.enabled) return;
     const interval = vscode.workspace.getConfiguration("harbour").get<number>("dockerIntervalMs") ?? 3000;
@@ -39,6 +54,7 @@ export class Quay {
         return;
       }
       this.latest = message.data;
+      this.known = message.data.containers;
       this.broadcast(this.message);
     }, interval);
     this.watcher.start();
@@ -48,6 +64,7 @@ export class Quay {
     this.watcher?.dispose();
     this.watcher = undefined;
     this.latest = undefined;
+    this.known = [];
   }
 
   /** Ends every docker process that runs for this window. */
@@ -58,7 +75,7 @@ export class Quay {
 
   /** Does what a view asks. The message is untrusted: it points at a container of the latest snapshot, no more. */
   async act({ id, action, port }: Record<string, unknown>, answered: () => void) {
-    const container = this.latest?.containers.find((known) => known.id === id);
+    const container = this.known.find((known) => known.id === id);
     const offered = container && containerActions(container).find((name) => name === action);
     if (!offered) return;
     if (offered !== "open") {

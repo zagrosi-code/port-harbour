@@ -10,8 +10,10 @@ import { listener, listenerAt } from "./extension-host.mjs";
 const { outputFiles } = buildSync({
   stdin: {
     contents: `
+      export { createElement } from "react";
       export { renderToStaticMarkup } from "react-dom/server";
       export { SelectedSocket } from "./inspector/SelectedSocket";
+      export { SocketsTab } from "./inspector/SocketsTab";
       export { SettingsTab } from "./inspector/SettingsTab";
       export { readAudioSettings, readSceneSettings } from "./settings";
     `,
@@ -21,7 +23,7 @@ const { outputFiles } = buildSync({
 });
 const module = { exports: {} };
 compileFunction(outputFiles[0].text, ["module", "exports", "require"])(module, module.exports, createRequire(import.meta.url));
-const { renderToStaticMarkup, SelectedSocket, SettingsTab, readAudioSettings, readSceneSettings } = module.exports;
+const { renderToStaticMarkup, SelectedSocket, SocketsTab, SettingsTab, readAudioSettings, readSceneSettings, createElement } = module.exports;
 
 const posted = [];
 globalThis.window = { acquireVsCodeApi: () => ({ postMessage: (message) => posted.push(message) }) };
@@ -41,7 +43,7 @@ const buttons = (node) => find(node, "button");
 const labels = (node) => buttons(node).map(text);
 
 const inProject = listener({ project: "shop", project_root: "/srv/shop" });
-const select = (conn, conns = [conn]) => SelectedSocket({ conn, conns, onClear() {} });
+const select = (conn, conns = [conn], published) => SelectedSocket({ conn, conns, published, onClear() {} });
 
 test("a selected socket offers what can work and leaves the rest out", () => {
   const forward = listenerAt(9000, { forward: { kind: "ssh", target_port: 80 } });
@@ -64,6 +66,53 @@ test("a button names the row it was drawn for and carries no path, address to op
     buttons(select(inProject)).find((button) => text(button) === label).props.onClick();
     assert.deepEqual(posted, [{ type: "rowAction", action, proto, ipv6, local, remote, pid, process, user }]);
   }
+});
+
+const web = {
+  id: "c0de".repeat(16), name: "shop-web-1", image: "shop/web:1", state: "running", status: "Up 2 minutes",
+  ports: [{ host_ip: "0.0.0.0", host_port: 8080, container_port: 80, proto: "TCP" }]
+};
+const engine = { pid: 900, process: "com.docker.backend", container_engine: "docker" };
+const publishedRow = listener({ port: 8080, local: "*:8080", ...engine });
+
+test("a published port names its container and offers to stop that, never Docker itself", () => {
+  const details = select(publishedRow, [publishedRow], { container: web, port: 80 });
+  assert.deepEqual(labels(details), ["Open in browser", "Copy address", "Mark as forward", "Stop container", "Clear"]);
+  assert.match(text(details), /containershop-web-1.*imageshop\/web:1.*routeContainer → 80/);
+  posted.length = 0;
+  buttons(details).find((button) => text(button) === "Stop container").props.onClick();
+  assert.equal(posted[0].action, "stopContainer");
+  assert.ok(!JSON.stringify(posted).includes(web.id), "the host finds the container by itself");
+
+  const stopping = select(publishedRow, [publishedRow], { container: { ...web, busy: "stop" }, port: 80 });
+  const button = buttons(stopping).find((each) => text(each) === "Stopping…");
+  assert.equal(button.props["aria-disabled"], true);
+  posted.length = 0;
+  button.props.onClick();
+  assert.deepEqual(posted, []);
+
+  const nameless = select(publishedRow);
+  assert.deepEqual(labels(nameless), ["Open in browser", "Copy address", "Mark as forward", "Clear"]);
+  assert.match(text(nameless), /This process runs every container/);
+  const unowned = { pid: null, process: "?" };
+  const marked = listenerAt(9000, { ...unowned, marked: true, forward: { kind: "marked" } });
+  assert.match(text(select(marked)), /Stop forwarding/);
+  assert.doesNotMatch(text(select(listener(unowned), [listener(unowned), marked])), /Stop forwarding/, "two unknown owners need not be one");
+});
+
+test("the list of sockets shows a port under its container's name and finds it by that name", () => {
+  const list = (filterText, rows = [publishedRow, listener()]) => text(createElement(SocketsTab, {
+    snapshot: { conns: rows }, containers: [web], selected: null, filterText, setFilterText() {}, onSelect() {}
+  }));
+  assert.match(list(""), /8080TCPshop-web-1Container → 80Idle/);
+  assert.match(list("shop-web"), /SOCKETS \(1\)/);
+  assert.match(list("container →"), /SOCKETS \(1\)/);
+  assert.match(list("backend"), /SOCKETS \(1\)/, "the process still finds it");
+  const dns = listener({ port: 53, local: "*:53", proto: "UDP", clients: undefined, ...engine });
+  const resolver = { ...web, name: "dns", ports: [{ host_ip: "0.0.0.0", host_port: 53, container_port: 5353, proto: "UDP" }] };
+  assert.match(text(createElement(SocketsTab, {
+    snapshot: { conns: [dns] }, containers: [resolver], selected: null, filterText: "", setFilterText() {}, onSelect() {}
+  })), /53UDPdnsContainer → 5353/);
 });
 
 /** The Settings tab's radio groups by name, each with its options and the one that is checked. */

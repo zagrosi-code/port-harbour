@@ -179,6 +179,7 @@ export function Sidebar({
         {tab === "sockets" && (
           <SocketsTab
             snapshot={snapshot}
+            containers={docker?.containers}
             selected={selected}
             filterText={filterText}
             setFilterText={setFilterText}

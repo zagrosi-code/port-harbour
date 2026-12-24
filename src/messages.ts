@@ -37,8 +37,8 @@ export function handleWebviewMessage(harbour: Harbour, view: HarbourView, receiv
       harbour.scanner.start();
       break;
     case "rowAction": {
-      const request = resolveAction(harbour.scanner.live, message, message.action);
-      if (request) void runRowAction(request.row, request.action, harbour.stopper, answered);
+      const request = resolveAction(harbour.scanner.live, harbour.quay.known, message, message.action);
+      if (request) void runRowAction(harbour, request, answered);
       break;
     }
     case "containerAction":

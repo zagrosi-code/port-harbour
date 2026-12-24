@@ -37,6 +37,17 @@ export const container = (extra) => ({
 
 export const printed = (containers) => containers.map((each) => JSON.stringify(each)).join("\n");
 
+/**
+ * Answers docker commands. `found` is what a look at one container finds, `change` answers start, stop and restart.
+ * A list can be a function, to answer differently over time.
+ */
+export const dockerWith = (containers, { found = containers, change = () => "" } = {}) => (args) => {
+  if (args[0] === "images") return "";
+  if (args[0] !== "ps") return change(args);
+  const list = args.includes("--filter") ? found : containers;
+  return printed(typeof list === "function" ? list() : list);
+};
+
 export function makeView() {
   const messages = [];
   return {

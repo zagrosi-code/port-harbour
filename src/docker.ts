@@ -1,5 +1,6 @@
 // What the host sends about Docker, and what may be done with a container. The views read the same.
 import { mayServePages, pageUrl, reachableAddress } from "./addresses";
+import type { SocketRow } from "./listeners";
 
 export interface DockerPortMap {
   host_ip: string;
@@ -95,4 +96,41 @@ export function webPages({ ports }: DockerContainer) {
     }
   }
   return [...pages].map(([port, url]) => ({ port, url }));
+}
+
+/** A container as it answers at one of this machine's ports. */
+export interface Published {
+  container: DockerContainer;
+  /** The port inside the container. */
+  port: number;
+}
+
+/** A port can only be a container's if an engine listens there, or somebody unknown. Others are servers of this machine. */
+export function mayBeContainer(row: SocketRow) {
+  return row.state === "LISTEN" && (Boolean(row.container_engine) || row.pid === null);
+}
+
+/** The container that publishes the port of this row, if Docker lists one. */
+export function containerAt(row: SocketRow, containers: readonly DockerContainer[]): Published | undefined {
+  if (!mayBeContainer(row)) return undefined;
+  const host = plainHost(row.local.slice(0, row.local.lastIndexOf(":")));
+  const elsewhere = new Map<string, Published>();
+  for (const container of containers) {
+    for (const { host_ip, host_port, container_port, proto, count = 1 } of container.ports) {
+      if (host_port === null || proto !== row.proto) continue;
+      const nth = row.port - host_port;
+      if (nth < 0 || nth >= count) continue;
+      const published = { container, port: container_port + nth };
+      if (plainHost(host_ip) === host) return published;
+      elsewhere.set(container.id, published);
+    }
+  }
+  // An engine may listen at another address than it was asked to, as Docker's relay on Windows does.
+  return row.container_engine && elsewhere.size === 1 ? [...elsewhere.values()][0] : undefined;
+}
+
+/** Docker writes 0.0.0.0 and ::, where the scanner writes * and brackets. */
+function plainHost(host: string) {
+  const plain = host.replace(/^\[(.*)\]$/, "$1").replace(/^::ffff:(?=\d+\.)/, "");
+  return plain === "0.0.0.0" || plain === "::" ? "*" : plain;
 }

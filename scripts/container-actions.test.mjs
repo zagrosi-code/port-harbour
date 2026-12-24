@@ -1,26 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { CONTAINER_ID, container, flush, listener, makeView, openHost, printed } from "./extension-host.mjs";
+import { CONTAINER_ID, container, dockerWith, flush, listener, makeView, openHost } from "./extension-host.mjs";
 
 const OTHER_ID = "0ff5e71d".repeat(8);
 const ACTIONS = ["open", "logs", "start", "stop", "restart"];
 const yes = (_question, _options, word) => word;
-const inList = (value) => (typeof value === "function" ? value() : value);
 
-/**
- * An open sidebar over a Docker with these containers. `act` sends what the tab's buttons send.
- * `found` is what a look at one container finds. `change` answers start, stop and restart.
- */
-async function moor(t, containers, { found = containers, change = () => "", ...options } = {}) {
-  const host = openHost({
-    settings: { docker: true },
-    docker: (args) => {
-      if (args[0] === "images") return "";
-      if (args[0] !== "ps") return change(args);
-      return printed(inList(args.includes("--filter") ? found : containers));
-    },
-    ...options
-  });
+/** An open sidebar over a Docker with these containers. `act` sends what the tab's buttons send. */
+async function moor(t, containers, { found, change, ...options } = {}) {
+  const host = openHost({ settings: { docker: true }, docker: dockerWith(containers, { found, change }), ...options });
   t.after(host.deactivate);
   const view = makeView();
   host.sidebar.provider.resolveWebviewView(view);

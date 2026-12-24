@@ -1,0 +1,219 @@
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import test from "node:test";
+import { compileFunction } from "node:vm";
+import { buildSync } from "esbuild";
+import {
+  CONTAINER_ID, container, dockerWith, flush, frame, listener, listenerAt, makeView, openHost, printed
+} from "./extension-host.mjs";
+
+const { outputFiles } = buildSync({
+  stdin: { contents: 'export { containerAt } from "./src/docker"; export { parseContainers } from "./src/dockerOutput";', resolveDir: "." },
+  bundle: true, write: false, platform: "node"
+});
+const module = { exports: {} };
+compileFunction(outputFiles[0].text, ["module", "require"])(module, createRequire(import.meta.url));
+const { containerAt, parseContainers } = module.exports;
+
+const OTHER_ID = "0ff5e71d".repeat(8);
+const engine = { pid: 900, process: "com.docker.backend", container_engine: "docker" };
+/** What Docker's own process listens on for a container published at port 8080. */
+const published = listener({ port: 8080, local: "*:8080", ...engine });
+const unknown = listener({ port: 8080, local: "*:8080", pid: null, process: "?" });
+const yes = (_question, _options, word) => word;
+
+/** An open sidebar over these rows and containers. */
+async function open(t, rows, containers = [container()], options) {
+  const host = openHost({ settings: { docker: true }, docker: dockerWith(containers), ...options });
+  t.after(host.deactivate);
+  const view = makeView();
+  host.sidebar.provider.resolveWebviewView(view);
+  host.publish(...rows);
+  await flush();
+  const send = async (message) => { view.webview.send(message); await flush(); };
+  return Object.assign(host, { view, send, act: (action, row, extra) => send({ ...row, ...extra, type: "rowAction", action }) });
+}
+const changes = (host) => host.dockerRuns.filter(([command]) => command !== "ps" && command !== "images");
+const looks = (host) => host.dockerRuns.filter(([command]) => command === "ps");
+
+test("a listener belongs to the container that publishes its port, on its protocol and address", () => {
+  const web = { ports: "0.0.0.0:8080->80/tcp, [::]:8080->80/tcp" };
+  const range = { ports: "0.0.0.0:3000-3002->3000-3002/tcp" };
+  const two = [{ ports: "127.0.0.1:8080->80/tcp" }, { ports: "192.0.2.4:8080->81/tcp", id: OTHER_ID, name: "shop-api-1" }];
+  for (const [row, containers, expected] of [
+    [published, [web], "shop-web-1 80"],
+    [{ ...published, ipv6: true }, [web], "shop-web-1 80"],
+    [{ ...published, local: "[::]:8080", ipv6: true }, [web], "shop-web-1 80"],
+    [unknown, [web], "shop-web-1 80"],
+    [{ ...published, local: "127.0.0.1:8080" }, two, "shop-web-1 80"],
+    [{ ...published, local: "192.0.2.4:8080" }, two, "shop-api-1 81"],
+    [{ ...published, local: "[::1]:8080", ipv6: true }, [{ ports: "[::1]:8080->80/tcp" }], "shop-web-1 80"],
+    [{ ...published, port: 3002, local: "*:3002" }, [range], "shop-web-1 3002"],
+    [{ ...published, proto: "UDP" }, [{ ports: "0.0.0.0:8080->53/udp" }], "shop-web-1 53"],
+    // Docker's relay on Windows listens at another address than the published one.
+    [{ ...published, local: "[::1]:8080", ipv6: true }, [web], "shop-web-1 80"],
+    [{ ...published, local: "[::1]:8080", ipv6: true }, two, undefined],
+    [{ ...unknown, local: "127.0.0.1:8080" }, [web], undefined],
+    [{ ...published, port: 3003, local: "*:3003" }, [range], undefined],
+    [{ ...published, proto: "UDP" }, [web], undefined],
+    [{ ...published, state: "ESTABLISHED" }, [web], undefined],
+    [{ ...published, port: 80, local: "*:80" }, [{ ports: "80/tcp" }], undefined],
+    // A server of this machine, beside a Docker that runs on another.
+    [listener({ port: 8080, local: "*:8080" }), [web], undefined]
+  ]) {
+    const found = containerAt(row, parseContainers(printed(containers.map(container))));
+    assert.equal(found && `${found.container.name} ${found.port}`, expected, JSON.stringify([row.local, row.port, containers]));
+  }
+});
+
+test("Docker's own process is never stopped, whichever of its rows is asked and whether Docker is shown or not", async (t) => {
+  const rows = [
+    published,
+    listenerAt(5353, { ...engine, proto: "UDP", clients: undefined }),
+    listenerAt(6443, { ...engine, container_engine: undefined }),
+    listener({ ...engine, container_engine: undefined, state: "ESTABLISHED", remote: "192.0.2.9:443", clients: undefined })
+  ];
+  for (const docker of [true, false]) {
+    const settings = { docker };
+    const host = await open(t, rows, [], { settings, confirm: () => "Kill", pick: (items) => items[0] });
+    for (const row of rows) for (const action of ["stop", "stopContainer"]) await host.act(action, row);
+    await host.command("harbour.stopProcess");
+    const closed = openHost({ settings, scan: () => frame(...rows), docker: dockerWith([]), confirm: () => "Kill", pick: (items) => items[0] });
+    await closed.command("harbour.stopProcess");
+    for (const { prompts, kills, notices } of [host, closed]) {
+      assert.deepEqual([prompts, kills, notices], [[], [], [["info", "No listening process can be stopped from here."]]]);
+    }
+  }
+});
+
+test("without the scanner's word on engines nothing changes", async (t) => {
+  const row = { ...published, container_engine: undefined };
+  const host = await open(t, [row], [container()], { confirm: yes, pick: (items) => items[0] });
+  await host.act("stopContainer", row);
+  assert.deepEqual(host.prompts, []);
+  await host.act("stop", row);
+  assert.deepEqual(host.kills, [[900, "SIGTERM"]]);
+  await host.command("harbour.findPort");
+  assert.equal(host.picks[0].items[0].description, "com.docker.backend (900) · Idle");
+});
+
+test("only text names an engine", async (t) => {
+  for (const container_engine of [7, true, {}, ["docker"]]) {
+    const host = await open(t, [{ ...published, container_engine }]);
+    assert.ok(host.view.messages.every(({ type }) => type !== "snapshot"), String(container_engine));
+  }
+});
+
+test("a published port stops its container instead, found by the host and asked about by name", async (t) => {
+  for (const row of [published, unknown, listenerAt(8080, { ...engine, proto: "UDP", clients: undefined })]) {
+    const ports = row.proto === "UDP" ? "127.0.0.1:8080->53/udp" : "0.0.0.0:8080->80/tcp";
+    const host = await open(t, [row], [container({ ports }), container({ id: OTHER_ID, name: "shop-db-1", ports: "" })], { confirm: yes });
+    await host.act("stop", row);
+    await host.act("stopContainer", row, { id: OTHER_ID, container: OTHER_ID });
+    assert.deepEqual(host.prompts.map(([question]) => question), ["Stop container shop-web-1?"]);
+    assert.deepEqual([changes(host), host.kills], [[["stop", CONTAINER_ID]], []]);
+  }
+  const host = await open(t, [published, listenerAt(3000)], [container({ ports: "" })], { confirm: yes });
+  await host.act("stopContainer", published);
+  await host.act("stopContainer", listenerAt(3000));
+  assert.deepEqual([host.prompts, changes(host)], [[], []], "nobody publishes these ports");
+});
+
+test("a published port opens by what listens inside its container", async (t) => {
+  for (const [ports, url] of [
+    ["0.0.0.0:8080->80/tcp", "http://localhost:8080"],
+    ["0.0.0.0:8080->443/tcp", "https://localhost:8080"],
+    ["0.0.0.0:8080->5432/tcp", undefined]
+  ]) {
+    const host = await open(t, [published], [container({ ports })]);
+    await host.act("open", published);
+    assert.deepEqual(host.executed.map(([, uri]) => String(uri)), url ? [url] : [], ports);
+  }
+  const database = listener({ port: 5432, local: "*:5432", ...engine });
+  const host = await open(t, [database], [container({ ports: "0.0.0.0:5432->8080/tcp" })]);
+  await host.act("open", database);
+  assert.equal(host.executed.length, 1);
+});
+
+/** Picks by the start of a label, in turn. Anything else closes the list. */
+const choose = (...labels) => (items) => {
+  const label = labels.shift();
+  return label && items.find((item) => item.label.startsWith(label));
+};
+const shown = ({ items }) => items.map(({ label, description }) => [label, description]);
+
+test("the palette names the container of a port, and offers to stop it", async (t) => {
+  const twin = { ...published, ipv6: true, clients: 2 };
+  const node = listener();
+  const host = await open(t, [published, twin, node], [container()], { pick: choose("8080", "Stop container"), confirm: yes });
+  await host.command("harbour.findPort");
+  assert.deepEqual(shown(host.picks[0]), [
+    ["3000", "node (123) · Idle"],
+    ["8080", "shop-web-1 · Container → 80 · Connected · 2"]
+  ]);
+  assert.deepEqual(shown(host.picks[1]), [
+    ["Open in browser", "http://localhost:8080"], ["Copy address", "localhost:8080"], ["Stop container", "shop-web-1"]
+  ]);
+  assert.deepEqual(changes(host), [["stop", CONTAINER_ID]]);
+
+  const stopping = await open(t, [published, node], [container()], { pick: choose("8080"), confirm: yes });
+  await stopping.command("harbour.stopProcess");
+  assert.deepEqual(shown(stopping.picks[0]).map(([label]) => label), ["3000", "8080"]);
+  assert.match(stopping.picks[0].options.placeHolder, /container/);
+  assert.deepEqual([stopping.prompts.length, changes(stopping), stopping.kills], [1, [["stop", CONTAINER_ID]], []]);
+});
+
+test("the two processes that carry one port for a container are one entry", async () => {
+  // Without Docker Desktop, IPv4 and IPv6 have a docker-proxy each.
+  const rows = [published, { ...published, pid: 901, ipv6: true }];
+  const host = openHost({ settings: { docker: true }, scan: () => frame(...rows), docker: dockerWith([container()]) });
+  await host.command("harbour.findPort");
+  assert.deepEqual(shown(host.picks[0]), [["8080", "shop-web-1 · Container → 80 · Idle"]]);
+});
+
+test("closed, the palette looks at Docker once, briefly, and only for a port that may be a container's", async (t) => {
+  const limits = [];
+  t.mock.method(AbortSignal, "timeout", (ms) => { limits.push(ms); return new AbortController().signal; });
+  const closed = (rows, options) => openHost({ settings: { docker: true }, scan: () => frame(...rows), docker: dockerWith([container()]), ...options });
+  const host = closed([published], { pick: choose("8080", "Stop container"), confirm: yes });
+  await host.command("harbour.findPort");
+  assert.deepEqual([host.children, host.dockerChildren], [[], []], "nothing keeps running");
+  assert.equal(looks(host).length, 2, "one for the list, one after the yes");
+  assert.ok(limits.includes(5000));
+  assert.deepEqual(changes(host), [["stop", CONTAINER_ID]]);
+
+  const unknownOwner = closed([unknown]);
+  await unknownOwner.command("harbour.findPort");
+  assert.deepEqual(shown(unknownOwner.picks[0]), [["8080", "shop-web-1 · Container → 80 · Idle"]]);
+
+  const plain = closed([listener()]);
+  await plain.command("harbour.findPort");
+  assert.deepEqual(plain.dockerRuns, []);
+
+  const refuse = () => { throw new Error("Cannot connect to the Docker daemon"); };
+  for (const options of [{ docker: refuse }, { settings: { docker: false } }]) {
+    const alone = closed([published], options);
+    await alone.command("harbour.findPort");
+    assert.deepEqual(shown(alone.picks[0]), [["8080", "com.docker.backend (900) · Idle"]]);
+    assert.deepEqual(alone.notices, []);
+    if (options.settings) assert.deepEqual(alone.dockerRuns, []);
+  }
+});
+
+test("a port that passed to another container while the list was open is left alone", async (t) => {
+  let containers = [container()];
+  const host = await open(t, [published], () => containers, {
+    confirm: yes,
+    pick: async (items) => {
+      if (items[0].label !== "8080") return items.find(({ label }) => label === "Stop container");
+      containers = [container({ id: OTHER_ID, name: "shop-web-2" })];
+      host.configure({ docker: false });
+      host.configure({ docker: true });
+      await flush();
+      return items[0];
+    }
+  });
+  await host.command("harbour.findPort");
+  assert.deepEqual([host.prompts, changes(host)], [[], []]);
+  assert.deepEqual(host.notices, [["info", "Port 8080 changed while the list was open. Try again."]]);
+});

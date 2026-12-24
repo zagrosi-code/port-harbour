@@ -205,6 +205,7 @@ test("a yes is checked by a scan of its own, because the newest frame can be an 
     ["the process renamed itself", inProject, [{ ...inProject, process: "next-server", user: "shop" }], true],
     ["the port passed on", inProject, [{ ...inProject, pid: 124 }, elsewhere], false],
     ["a forward started", inProject, [inProject, listenerAt(9000, { forward: { kind: "ssh" } })], false],
+    ["it turned out to run containers", inProject, [inProject, listenerAt(9000, { container_engine: "docker" })], false],
     ["the process ended", inProject, [], false],
     ["nothing changed for UDP", udp, [udp], true],
     ["the UDP port passed on", udp, [{ ...udp, pid: 124 }, elsewhere], false],

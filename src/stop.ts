@@ -1,7 +1,7 @@
 import * as vscode from "vscode";
 import { findRow, rowRef, type Snapshot, type SocketRow } from "./listeners";
 import type { Questions } from "./questions";
-import { ownsForward } from "./rows";
+import { protectedBy } from "./rows";
 import type { Scanner } from "./scanner";
 
 /** Stops a process after asking, and only if a scan made after the yes still shows the owner that was asked about. */
@@ -48,7 +48,7 @@ function underPresentName(owner: SocketRow, snapshot: Snapshot | undefined): Soc
 }
 
 function stillOwns(snapshot: Snapshot | undefined, owner: SocketRow) {
-  if (!snapshot || !owner.pid || ownsForward(owner.pid, snapshot.conns)) return false;
+  if (!snapshot || protectedBy(owner, snapshot.conns)) return false;
   // A port, TCP or UDP, can pass to another process while the first one lives on. A connection may simply end.
   if (owner.state === "LISTEN") return findRow(snapshot, rowRef(owner)) !== undefined;
   return snapshot.conns.some(({ pid, process, user }) =>

@@ -12,6 +12,8 @@ export interface SocketRow {
   framework?: string;
   project?: string;
   project_root?: string;
+  /** Set when the process belongs to a container engine, such as "docker", and not to one server. */
+  container_engine?: string;
   ipv6: boolean;
   clients?: number;
   forward?: { kind: "ssh" | "socks" | "kubectl" | "marked"; target_port?: number };
@@ -51,7 +53,7 @@ export function validSnapshot(value: unknown): value is Snapshot {
       && (row.pid === null || (Number.isInteger(row.pid) && row.pid >= 0 && row.pid <= 0xffffffff))
       && typeof row.ipv6 === "boolean"
       && ["proto", "state", "process", "user", "local", "remote", "service"].every((k) => typeof row[k] === "string")
-      && ["project", "project_root", "framework"].every((k) => row[k] == null || typeof row[k] === "string")
+      && ["project", "project_root", "framework", "container_engine"].every((k) => row[k] == null || typeof row[k] === "string")
       && row.lastConnected === undefined && row.marked === undefined
       && (row.clients === undefined || (isListener(row) && Number.isSafeInteger(row.clients) && row.clients >= 0))
       && (row.forward === undefined || (isListener(row) && row.forward

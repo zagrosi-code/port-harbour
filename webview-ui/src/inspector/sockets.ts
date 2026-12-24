@@ -1,16 +1,29 @@
+import { containerAt, type Published } from "../../../src/docker";
 import { folderName } from "../../../src/rows";
-import { activityLabel, clientTotal, forwardLabel, type Conn, type Snapshot } from "../types";
+import { activityLabel, clientTotal, routeLabel, type Conn, type DockerContainer, type Snapshot } from "../types";
 
 export const SCOPES = ["All", "Forwards", "Connected", "Idle"] as const;
 export type Scope = (typeof SCOPES)[number];
 
-export function filterSockets(conns: Conn[], scope: Scope, query: string) {
+/** The container behind each socket that has one. */
+export function findContainers(conns: Conn[], containers: DockerContainer[]) {
+  const published = new Map<Conn, Published>();
+  for (const conn of conns) {
+    const found = containerAt(conn, containers);
+    if (found) published.set(conn, found);
+  }
+  return published;
+}
+
+export function filterSockets(conns: Conn[], published: Map<Conn, Published>, scope: Scope, query: string) {
   return conns.filter((c) => {
     if (scope === "Forwards" && !c.forward) return false;
     if (scope === "Idle" && c.clients !== 0) return false;
     if (scope === "Connected" && !c.clients) return false;
     if (!query) return true;
-    const fields = [String(c.port), c.process, c.proto, c.local, c.project, c.framework, c.project_root, forwardLabel(c), activityLabel(c)];
+    const behind = published.get(c);
+    const fields = [String(c.port), c.process, c.proto, c.local, c.project, c.framework, c.project_root,
+      behind?.container.name, behind?.container.image, routeLabel(c, behind), activityLabel(c)];
     return fields.some((field) => field?.toLowerCase().includes(query));
   });
 }

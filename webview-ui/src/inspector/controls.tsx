@@ -123,6 +123,20 @@ export function btnStyle(color: string): React.CSSProperties {
   };
 }
 
+/** Says what it waits for instead of acting. `disabled` would drop the focus. */
+export function ActionButton({ label, waiting, style, onClick }: {
+  label: string;
+  waiting?: string;
+  style?: React.CSSProperties;
+  onClick: () => void;
+}) {
+  return (
+    <button aria-disabled={Boolean(waiting)} style={style} onClick={() => { if (!waiting) onClick(); }}>
+      {waiting ?? label}
+    </button>
+  );
+}
+
 export function truncate(s: string, max: number): string {
   return s.length <= max ? s : s.slice(0, max - 1) + "…";
 }
