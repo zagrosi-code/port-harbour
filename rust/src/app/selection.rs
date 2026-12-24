@@ -16,6 +16,15 @@ pub enum Target {
     Project(Project),
 }
 
+impl Target {
+    fn project(&self) -> Project {
+        match self {
+            Self::Listener(sockets) => Project::of(&sockets[0]),
+            Self::Project(project) => project.clone(),
+        }
+    }
+}
+
 fn same_address(a: &Conn, b: &Conn) -> bool {
     (a.proto, a.ipv6, &a.local, &a.remote) == (b.proto, b.ipv6, &b.local, &b.remote)
 }
@@ -59,12 +68,16 @@ impl App {
     /// Takes the selected line as the user's choice. A filter, a fold or a restart can hide
     /// that for a while, and it is selected again as soon as it is back.
     pub fn choose(&mut self) {
-        let here = self.target();
+        let Some(line) = self.lines.get(self.cursor) else {
+            return;
+        };
         // A folded header stands for the row from which it was folded.
-        let closest = self.closest(&here);
-        let is_choice = closest.is_some_and(|(line, bonds)| line == self.cursor && bonds[1]);
-        if !is_choice || self.selected_entry().is_some() {
-            self.chosen = here.or(self.chosen.take());
+        let is_row = matches!(line, Line::Entry(_));
+        let project = self.chosen.as_ref().map(Target::project);
+        let hides_it =
+            project == self.selected_project() && self.shows(line, &self.chosen, same_address);
+        if is_row || !hides_it {
+            self.chosen = self.target();
         }
     }
 
@@ -97,21 +110,8 @@ impl App {
     /// the cursor stays with what was `shown`, or else in its place.
     fn arrange_around(&mut self, shown: &Option<Target>) {
         self.arrange();
-        let closest = self.closest(shown);
-        let nearest = self.cursor.min(self.lines.len().saturating_sub(1));
-        self.cursor = closest.map_or_else(|| self.stop_at(nearest), |(line, _)| line);
-        // An open project has no line of its own, so its first row is meant from now on. At
-        // the start, the first row of all counts as chosen.
-        let is_chosen = closest.is_some_and(|(_, bonds)| bonds[0]);
-        if (is_chosen || self.chosen.is_none()) && self.selected_entry().is_some() {
-            self.chosen = self.target();
-        }
-    }
-
-    /// The line with the strongest bond to the user's choice, or else to what was `shown`.
-    /// A server that was started again has another process at its address, but other
-    /// programs can be there too.
-    fn closest(&self, shown: &Option<Target>) -> Option<(usize, [bool; 4])> {
+        // The first of these that any line has decides. A server that was started again has
+        // another process at its address, but other programs can be there too.
         let bonds = self.lines.iter().map(|line| {
             [
                 self.shows(line, &self.chosen, same_socket),
@@ -120,10 +120,19 @@ impl App {
                 self.shows(line, shown, same_address),
             ]
         });
-        bonds
+        let closest = bonds
             .enumerate()
             .filter(|(_, bonds)| bonds.contains(&true))
-            .min_by_key(|(_, bonds)| Reverse(*bonds))
+            .min_by_key(|(_, bonds)| Reverse(*bonds));
+        let nearest = self.cursor.min(self.lines.len().saturating_sub(1));
+        self.cursor = closest.map_or_else(|| self.stop_at(nearest), |(line, _)| line);
+
+        // An open project has no line of its own, so its first row is meant from now on. At
+        // the start, the first row of all counts as chosen.
+        let is_chosen = closest.is_some_and(|(_, bonds)| bonds[0]);
+        if (is_chosen || self.chosen.is_none()) && self.selected_entry().is_some() {
+            self.chosen = self.target();
+        }
     }
 
     /// Whether the cursor may be on this line.

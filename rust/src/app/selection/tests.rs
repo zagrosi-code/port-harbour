@@ -188,11 +188,12 @@ fn a_server_keeps_the_selection_when_it_loses_or_gets_its_other_side() {
 /// Programs that look for others on the network all listen at one address.
 #[test]
 fn programs_at_one_address_are_told_apart() {
-    let row = |pid: u32| {
-        let mut c = listener(5353, None, "", "");
+    let in_project = |pid: u32, root| {
+        let mut c = listener(5353, root, "", "");
         (c.pid, c.process) = (Some(pid), format!("app{pid}"));
         c
     };
+    let row = |pid| in_project(pid, None);
     let pid = |app: &App| app.selected_conn().unwrap().pid.unwrap();
     let mut app = App::new();
     app.replace_connections([7, 8, 9].map(row).to_vec());
@@ -219,4 +220,13 @@ fn programs_at_one_address_are_told_apart() {
         app.apply_filter_and_sort();
         assert_eq!(pid(&app), successor);
     }
+
+    // A folded project can hide one of them, and is no other's place for that.
+    let mut app = App::new();
+    app.replace_connections(vec![in_project(8, Some("/work/tea")), row(7)]);
+    app.toggle_fold();
+    app.move_cursor(1);
+    assert_eq!(filter(&mut app, "app8"), "tea");
+    app.choose();
+    assert_eq!(filter(&mut app, ""), "tea");
 }
