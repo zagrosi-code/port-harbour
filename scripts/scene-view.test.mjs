@@ -59,11 +59,10 @@ test("dragging moves an enlarged picture as far as its edges", async () => {
 
 test("dragging centres a picture smaller than its surroundings", async () => {
   const { visit } = openHarbour();
-  const { canvas, resize, zoomOut, press, move } = await visit();
+  const { canvas, resize, zoomOut, drag } = await visit();
   resize(1000, 360);
   await zoomOut();
-  await press(300, 200);
-  await move(200, 100);
+  await drag(300, 200, 200, 100);
   assert.deepEqual(offset(canvas), ["260px", "45px"]);
 });
 
@@ -119,11 +118,9 @@ test("the back row peeks over the roofs and cannot be chosen", async () => {
 test("a drag is not a click", async () => {
   const { visit } = openHarbour();
   const selected = [];
-  const { frame, press, move, release, click } = await visit({ onSelect: (key) => selected.push(key) });
+  const { frame, drag, click } = await visit({ onSelect: (key) => selected.push(key) });
   frame();
-  await press(300, 20);
-  await move(320, 20);
-  await release(320, 20);
+  await drag(300, 20, 320, 20);
   assert.deepEqual(selected, []);
   await click(320, 20);
   assert.deepEqual(selected, [null]);
@@ -159,15 +156,13 @@ test("pointing and clicking follow a moved picture", async () => {
   const { scene, visit, find } = openHarbour();
   const selected = [];
   const conn = listener(3000, "node");
-  const { zoomIn, press, move, release, click, frame, discoveries } = await visit({
+  const { zoomIn, drag, move, click, frame, discoveries } = await visit({
     snapshot: { conns: [conn] }, onSelect: (key) => selected.push(key)
   });
   for (let i = 0; i < 4; i++) await zoomIn();
-  await press(300, 200);
-  await move(200, 150);
-  await release(200, 150);
+  await drag(300, 200, 260, 0);
   frame();
-  const shown = (x, y) => [x * 2 - 100, y * 2 - 50];
+  const shown = (x, y) => [x * 2 - 40, y * 2 - 200];
   await click(...shown(273, 262));
   assert.deepEqual(selected, [scene.connKey(conn)]);
   await move(...shown(...find("lighthouse")));
@@ -177,11 +172,9 @@ test("pointing and clicking follow a moved picture", async () => {
 
 test("nothing can be pointed at left of the picture", async () => {
   const { visit, find } = openHarbour();
-  const { canvas, resize, press, move, release, frame, discoveries } = await visit();
+  const { canvas, resize, drag, move, frame, discoveries } = await visit();
   resize(1000, 360);
-  await press(300, 200);
-  await move(200, 100);
-  await release(200, 100);
+  await drag(300, 200, 200, 100);
   assert.deepEqual(offset(canvas), ["180px", "0px"]);
 
   // A bottle drifts in, and most of it is still beyond the edge.
@@ -226,6 +219,16 @@ test("a Docker event is announced once, however often the view updates", async (
   assert.equal(later.match(/= #00f5ff/g).length, 1, "one ship brings the container");
 });
 
+test("a Docker notice goes with the view that showed it", async () => {
+  const { visit } = openHarbour();
+  const { update, frame, close } = await visit();
+  await update({ recentEvents: [{ action: "start", name: "web", id: "c1" }] });
+  assert.match(frame(), /START web/);
+  await close();
+  const reopened = await visit();
+  assert.doesNotMatch(reopened.frame(), /START web/);
+});
+
 test("the jukebox shows at once whether it plays", async () => {
   const { scene, visit } = openHarbour();
   const { update, frame } = await visit({
@@ -242,11 +245,9 @@ test("the jukebox shows at once whether it plays", async () => {
 
 test("reset brings back the whole picture", async () => {
   const { visit } = openHarbour();
-  const { canvas, zoomIn, reset, press, move, release } = await visit();
+  const { canvas, zoomIn, reset, drag } = await visit();
   for (let i = 0; i < 4; i++) await zoomIn();
-  await press(300, 200);
-  await move(200, 150);
-  await release(200, 150);
+  await drag(300, 200, 200, 150);
   assert.deepEqual(offset(canvas), ["-100px", "-50px"]);
   await reset();
   assert.deepEqual([...size(canvas), ...offset(canvas)], ["640px", "360px", 640, 360, "0px", "0px"]);

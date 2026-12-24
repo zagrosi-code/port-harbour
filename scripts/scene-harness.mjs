@@ -1,5 +1,6 @@
 // Runs the webview's harbour outside a browser: a clock that only tests move, a
 // page just big enough for React, and canvases that write down everything done to them.
+import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -169,12 +170,13 @@ export function openHarbour({ reducedMotion = false, random = () => 0.5 } = {}) 
       return settle();
     };
     const press = (x, y, button) => fire("mousedown", canvas, x, y, button);
+    const move = (x, y) => fire("mousemove", canvas, x, y);
     const release = async (x, y) => {
       await fire("mouseup", canvas, x, y);
       await fire("click", canvas, x, y);
     };
     return {
-      canvas, update, press, release,
+      canvas, update, press, move, release,
       async discoveries() {
         await settle();
         return [...discoveries];
@@ -183,6 +185,11 @@ export function openHarbour({ reducedMotion = false, random = () => 0.5 } = {}) 
         await press(x, y);
         await release(x, y);
       },
+      async drag(x, y, toX, toY) {
+        await press(x, y);
+        await move(toX, toY);
+        await release(toX, toY);
+      },
       /** Lets the display ask for its next picture, and returns the calls that drew it. */
       frame(ms = 40) {
         clock.now += ms;
@@ -190,9 +197,9 @@ export function openHarbour({ reducedMotion = false, random = () => 0.5 } = {}) 
         const due = [...frames.values()];
         frames.clear();
         for (const draw of due) draw(clock.now);
+        assert.ok(frames.size <= 1, "a view asks for one picture at a time");
         return calls.slice(before).join("\n");
       },
-      move: (x, y) => fire("mousemove", canvas, x, y),
       leave: () => fire("mouseout", canvas),
       zoomOut: () => fire("click", minus),
       reset: () => fire("click", reset),

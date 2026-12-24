@@ -4,7 +4,7 @@ import { drawBoats, type ShipHit } from "./boats";
 import { drawBridge, drawBunting, drawLovers } from "./bridge";
 import { addBuildingHits } from "./buildings";
 import { drawConstructionCranes } from "./cranes";
-import { drawDockerNotice, drawDockerShips, drawTicker } from "./dockerEvents";
+import { type DockerNotice, drawDockerNotice, drawDockerShips, drawTicker } from "./dockerEvents";
 import { clearScenicHits } from "./hits";
 import { drawHud, drawMiniMap } from "./hud";
 import { drawLighthouse } from "./lighthouse";
@@ -44,6 +44,7 @@ interface SceneState {
   theme: ThemeKind;
   tod: TimeOfDay;
   tickerEvents: DockerEvent[];
+  dockerNotice: DockerNotice | null;
   weather: WeatherKind;
   heatMap: boolean;
   networkGraph: boolean;
@@ -141,7 +142,7 @@ export function drawScene(
   // The heads-up display
   drawMiniMap(ctx, front, ships, s.runningContainers.length);
   drawTicker(ctx, s.tickerEvents);
-  drawDockerNotice(ctx);
+  if (s.dockerNotice) drawDockerNotice(ctx, s.dockerNotice);
   drawHud(ctx, s.listenConns.length, s.total, s.runningContainers.length);
 
   ctx.restore();

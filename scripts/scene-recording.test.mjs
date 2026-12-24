@@ -34,7 +34,7 @@ function record(t, scenes, page) {
       listenConns: conns, total: "7", clients: new Map(conns.map((c) => [c, c.clients]).filter(([, n]) => n !== undefined)),
       frame: 0, sky: scene.getSmoothSky(), tod: scene.getTimeOfDay(), theme: "mediterranean", weather: "clear",
       heatMap: false, networkGraph: false, crtMode: false, musicOn: false, jukeboxSeen: true,
-      runningContainers: [], stoppedContainers: [], images: [], tickerEvents: [],
+      runningContainers: [], stoppedContainers: [], images: [], tickerEvents: [], dockerNotice: null,
       selectedKey: null, boatSpotlight: false, bgCache, buildingsCache,
       // Only the renderer that was recorded first asks for these.
       bubbles: [],

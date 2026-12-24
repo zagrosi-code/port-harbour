@@ -4,7 +4,7 @@ import type { ShipHit } from "./harbor/boats";
 import { markNewBuildings } from "./harbor/cranes";
 import { useCrtMode } from "./harbor/crtMode";
 import { discover } from "./harbor/discoveries";
-import { showDockerEvent } from "./harbor/dockerEvents";
+import { type DockerNotice, noticeOf, sendDockerShip } from "./harbor/dockerEvents";
 import { hitAt } from "./harbor/hits";
 import { createStillLayers } from "./harbor/layers";
 import { getSmoothSky, getTimeOfDay, PIXEL_H, PIXEL_W } from "./harbor/palette";
@@ -90,8 +90,12 @@ export function Harbor({
     [docker]
   );
 
+  const dockerNotice = useRef<DockerNotice | null>(null);
   useEffect(() => {
-    if (recentEvents[0]) showDockerEvent(recentEvents[0]);
+    const latest = recentEvents[0];
+    if (!latest) return;
+    dockerNotice.current = noticeOf(latest);
+    sendDockerShip(latest);
   }, [recentEvents]);
 
   const shipsRef = useRef<ShipHit[]>([]);
@@ -141,6 +145,7 @@ export function Harbor({
       theme: sceneSettings.theme,
       tod,
       tickerEvents: recentEvents,
+      dockerNotice: dockerNotice.current,
       weather: sceneSettings.weather,
       heatMap: sceneSettings.heatMap,
       networkGraph: sceneSettings.networkGraph,

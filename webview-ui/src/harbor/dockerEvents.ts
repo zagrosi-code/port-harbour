@@ -9,19 +9,28 @@ const COURSES = {
   out: { startX: PIXEL_W - 100, endX: PIXEL_W + 30, hull: "#5a3a78" }
 };
 
-let notice = { text: "", color: "", expires: 0 };
+/** The latest event, as the view that heard of it shows it for a moment. */
+export interface DockerNotice {
+  text: string;
+  color: string;
+  expires: number;
+}
+
 let ships: { kind: keyof typeof COURSES; startT: number }[] = [];
 
-/** Announces an event, with a ship when a container comes or goes. */
-export function showDockerEvent({ action, name, image, id }: DockerEvent) {
-  const now = performance.now();
-  notice = {
+export function noticeOf({ action, name, image, id }: DockerEvent): DockerNotice {
+  return {
     text: `${action.toUpperCase()} ${truncate(name || image || id, 36)}`,
     color: actionColor(action),
-    expires: now + NOTICE_MS
+    expires: performance.now() + NOTICE_MS
   };
-  if (action === "start" || action === "create") ships.push({ kind: "in", startT: now });
-  else if (action === "die" || action === "stop" || action === "kill") ships.push({ kind: "out", startT: now });
+}
+
+/** Sends a ship when a container comes or goes. */
+export function sendDockerShip({ action }: DockerEvent) {
+  const startT = performance.now();
+  if (action === "start" || action === "create") ships.push({ kind: "in", startT });
+  else if (action === "die" || action === "stop" || action === "kill") ships.push({ kind: "out", startT });
 }
 
 /** A new container sails in. A stopped one explodes at its berth and sails out. */
@@ -75,8 +84,7 @@ export function drawDockerShips(ctx: CanvasRenderingContext2D) {
   }
 }
 
-/** The latest event, for a moment, under the harbour's name. */
-export function drawDockerNotice(ctx: CanvasRenderingContext2D) {
+export function drawDockerNotice(ctx: CanvasRenderingContext2D, notice: DockerNotice) {
   const ttl = (notice.expires - performance.now()) / NOTICE_MS;
   if (ttl <= 0) return;
   const alpha = ttl < 0.2 ? ttl * 5 : ttl > 0.8 ? (1 - ttl) * 5 : 1;
