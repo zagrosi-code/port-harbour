@@ -24,7 +24,8 @@ const SAMPLES = {
   api: { framework: "Express" },
   database: { framework: "Redis" },
   container: { container_engine: "docker" },
-  forward: { forward: { kind: "ssh", target_port: 80 } }
+  forward: { forward: { kind: "ssh", target_port: 80 } },
+  ghost: { framework: "Vite", leftover: true }
 };
 
 /** This many listeners of every kind, some of them busy, on ports of two to five digits. */
@@ -32,7 +33,7 @@ function town(count) {
   const kinds = Object.values(SAMPLES);
   const ports = [80, 443, 3000, 8080, 49152];
   return Array.from({ length: count }, (_, i) =>
-    listener(ports[i % 5] + i * 13, `process-${i % 9}`, { ...kinds[i % 7 % 6], ...(i % 4 ? { clients: i % 3 } : {}) }));
+    listener(ports[i % 5] + i * 13, `process-${i % 9}`, { ...kinds[i % 8 % 7], ...(i % 4 ? { clients: i % 3 } : {}) }));
 }
 
 /** Forwards have the longest vessels. The boats among them lie where the last forward leaves the least room. */
@@ -95,7 +96,7 @@ test("numbers have room again when a crowd thins out", () => {
   assertEachIsClear(scene, conns.slice(30));
 });
 
-test("the framework, a forward or a container engine decides the vessel", () => {
+test("the framework, a forward, a container engine or having been left over decides the vessel", () => {
   const { scene } = openHarbour();
   const kindOf = (extra) => scene.vesselKind(listener(3000, "node", extra));
   for (const [kind, labels] of Object.entries(LABELS)) {
@@ -107,6 +108,7 @@ test("the framework, a forward or a container engine decides the vessel", () => 
   }
   assert.equal(kindOf({ framework: "nginx", container_engine: "docker" }), "container");
   assert.equal(kindOf({ forward: { kind: "marked" }, container_engine: "podman" }), "container");
+  assert.equal(kindOf({ framework: "Vite", leftover: true }), "ghost");
 });
 
 test("every kind has an outline of its own, the same on any port", () => {
@@ -213,11 +215,11 @@ test("the network graph joins neighbours in a crowd, and everyone in a small har
 });
 
 /** Opens a harbour on a page of 640 by 360, and tells where its vessels are on that page. */
-async function watch(conns) {
+async function watch(conns, ts) {
   let present = conns;
   const { scene, visit } = openHarbour();
   const chosen = [];
-  const view = await visit({ snapshot: { conns }, onSelect: (key) => chosen.push(key) });
+  const view = await visit({ snapshot: { ts, conns }, onSelect: (key) => chosen.push(key) });
   const page = { width: 640, height: 360 };
   let drawn = 0;
   const draw = () => {
@@ -406,6 +408,16 @@ test("what a vessel says stays in view in a narrow harbour and in an enlarged on
       }
     }
   }
+});
+
+test("a ghost ship says that it was left over, and how old it is", async () => {
+  const hour = 3_600_000;
+  const conn = listener(5190, "node", { framework: "Vite", clients: 0, leftover: true, started_at: 10 * hour });
+  const { move, draw, boxOf } = await watch([conn], 23.5 * hour);
+  const { left, right, bottom } = boxOf(conn);
+  await move((left + right) / 2, bottom - 8);
+  const said = [...draw().split("= rgba(36,26,16,0.85)\n")[1].matchAll(/fillText\((.*?),/g)].map(([, line]) => line);
+  assert.deepEqual(said.slice(0, 3), ["port 5190  Vite", "Leftover", "13 h old · Idle"]);
 });
 
 test("choosing in the harbour itself does not move the picture", async () => {

@@ -42,8 +42,8 @@ const CANNOT_TELL = "Port Harbour cannot tell which projects you work on in this
   + "Open a folder first.";
 
 function nothingLeft() {
-  return "No leftover servers. A development server is one if its project is not open in this window, it started more than "
-    + `${leftoverHours()} h ago and no client was seen.`;
+  return "No leftover servers. A development server counts as one if its project is not open in this window, it started more "
+    + `than ${leftoverHours()} h ago, and no client was seen.`;
 }
 
 /** One entry for each process, because a signal ends all that it listens on. */

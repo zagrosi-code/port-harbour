@@ -175,8 +175,8 @@ export function FilterInput({ label, placeholder, value, onChange }: {
 export function ScopeButtons<T extends string>({ label, scopes, counts, value, onChange }: {
   label: string;
   scopes: readonly T[];
-  /** How many each would show. */
-  counts?: Record<string, number>;
+  /** How many each would show, where that is worth telling. */
+  counts?: Partial<Record<T, number>>;
   value: T;
   onChange: (scope: T) => void;
 }) {
@@ -184,7 +184,7 @@ export function ScopeButtons<T extends string>({ label, scopes, counts, value, o
     <div className="scopes" role="group" aria-label={label}>
       {scopes.map((scope) => (
         <button key={scope} aria-pressed={scope === value} onClick={() => onChange(scope)}>
-          {scope}{counts && ` ${counts[scope]}`}
+          {scope}{counts?.[scope] !== undefined && ` ${counts[scope]}`}
         </button>
       ))}
     </div>

@@ -3,6 +3,7 @@ import { placeVessels } from "./berths";
 import { drawFerry } from "./ferry";
 import type { VesselKind } from "./fleet";
 import { drawFreighter } from "./freighter";
+import { drawGhostShip } from "./ghost";
 import type { TimeOfDay } from "./palette";
 import { drawSailboat } from "./sailboat";
 import type { Building } from "./skyline";
@@ -17,7 +18,8 @@ const DRAWINGS: Record<VesselKind, DrawVessel> = {
   api: drawFerry,
   database: drawTanker,
   container: drawFreighter,
-  forward: drawClubYacht
+  forward: drawClubYacht,
+  ghost: drawGhostShip
 };
 
 // Rows that lie over one another, thickest under the middle of the hull.

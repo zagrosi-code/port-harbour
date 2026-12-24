@@ -85,9 +85,9 @@ export function projectName({ project, project_root = "" }: SocketRow) {
 }
 
 /** How long something has been, rounded down. Nothing for a time still to come, which only a changed clock can give. */
-export function ageLabel(since: number | undefined, now: number) {
-  const minutes = Math.floor((now - (since ?? Infinity)) / 60_000);
-  if (minutes < 0) return "";
+export function ageLabel(since = NaN, now = NaN) {
+  const minutes = Math.floor((now - since) / 60_000);
+  if (!(minutes >= 0)) return "";
   if (minutes < 1) return "under 1 min";
   if (minutes < 60) return `${minutes} min`;
   const hours = Math.floor(minutes / 60);
@@ -109,4 +109,10 @@ export function activityLabel(row: SocketRow) {
   if (!isListener(row)) return "";
   if (row.clients === undefined) return "Unknown";
   return row.clients ? `Connected · ${row.clients}` : "Idle";
+}
+
+/** How long ago its process started, and what it is doing now. */
+export function statusLabel(row: SocketRow, now?: number) {
+  const age = ageLabel(row.started_at, now);
+  return [age && `${age} old`, activityLabel(row)].filter(Boolean).join(" · ");
 }

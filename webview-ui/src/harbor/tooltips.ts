@@ -1,5 +1,5 @@
 import { truncate } from "../../../src/text";
-import { activityLabel, type Conn, forwardLabel } from "../types";
+import { type Conn, forwardLabel, statusLabel } from "../types";
 import type { ScenicHit } from "./hits";
 import { PIXEL_H, PIXEL_W } from "./palette";
 import type { Area } from "./view";
@@ -65,11 +65,14 @@ export function drawTooltip(
   px: number,
   py: number,
   conn: Conn,
+  now?: number,
   seen?: Area
 ) {
+  const status = statusLabel(conn, now);
   const lines = [`port ${conn.port}${conn.framework ? "  " + conn.framework : ""}`];
   if (conn.forward) lines.push(forwardLabel(conn));
-  if (activityLabel(conn)) lines.push(activityLabel(conn));
+  if (conn.leftover) lines.push("Leftover");
+  if (status) lines.push(status);
   if (conn.project) lines.push(truncate(conn.project, 48));
   if (!conn.framework && conn.service) lines.push(`port hint  ${conn.service}`);
   lines.push(

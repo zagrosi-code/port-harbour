@@ -167,8 +167,9 @@ export function Harbor({
     });
     view.keepUp();
     const point = hover();
-    if (point) drawHover(ctx, canvas, shipsRef.current, point, view.seen());
+    if (point) drawHover(ctx, canvas, shipsRef.current, point, snapshot?.ts, view.seen());
   }, [
+    snapshot,
     buildings,
     listenConns,
     clients,
@@ -218,13 +219,14 @@ function drawHover(
   canvas: HTMLCanvasElement,
   ships: ShipHit[],
   { x, y }: Point,
+  now?: number,
   seen?: Area
 ) {
   const { shipHit, scenic } = hitAt(ships, x, y);
   if (!shipHit && !scenic) return;
   ctx.save();
   ctx.scale(canvas.width / PIXEL_W, canvas.height / PIXEL_H);
-  if (shipHit) drawTooltip(ctx, x, y, shipHit.conn, seen);
+  if (shipHit) drawTooltip(ctx, x, y, shipHit.conn, now, seen);
   else if (scenic) {
     drawScenicTooltip(ctx, x, y, scenic, seen);
     discover(scenic.key);
