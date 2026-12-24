@@ -222,6 +222,7 @@ mod tests {
             "package.json",
             r#"{"name":"site","devDependencies":{"@sveltejs/kit":"2"}}"#,
         );
+        root.file("tools/check.js", "");
         assert_eq!(root.label("node tools/check.js"), None);
     }
 }

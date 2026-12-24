@@ -4,6 +4,17 @@ use std::path::PathBuf;
 
 use super::{plain, split_options, Launch, Program, Runtime};
 
+// Options of the debugger that VS Code uses, with the next word as their value.
+const DEBUGGER_VALUED: &[&str] = &[
+    "--connect",
+    "--listen",
+    "--log-to",
+    "--configure-qt",
+    "--configure-subProcess",
+    "--parent-session-pid",
+    "--adapter-access-token",
+];
+
 pub fn launch(program: &Program) -> Option<(Runtime, Launch)> {
     let launch = if let Some(title) = program.title().strip_prefix("gunicorn: ") {
         // With setproctitle installed, `gunicorn: master [package.module:app]`
@@ -11,7 +22,7 @@ pub fn launch(program: &Program) -> Option<(Runtime, Launch)> {
         let app = title.split(['[', ']']).nth(1).unwrap_or_default();
         Some(server("Gunicorn", program, &[app]))
     } else if program.runs("python") {
-        interpreter(program)
+        interpreter(program, program.args())
     } else {
         // Windows starts these commands through a program of the same name.
         program
@@ -22,9 +33,9 @@ pub fn launch(program: &Program) -> Option<(Runtime, Launch)> {
     Some((Runtime::Python, launch?))
 }
 
-fn interpreter(program: &Program) -> Option<Launch> {
+fn interpreter(program: &Program, args: &[&str]) -> Option<Launch> {
     let valued = ["-X", "-W", "--check-hash-based-pycs"];
-    match split_options(program.args(), &valued, &["-m", "-c", "-"]).1 {
+    match split_options(args, &valued, &["-m", "-c", "-"]).1 {
         ["-m", module, args @ ..] => {
             let name = match *module {
                 "django" => "django-admin",
@@ -56,6 +67,18 @@ fn interpreter(program: &Program) -> Option<Launch> {
 /// What an installed command serves.
 fn command(program: &Program, name: &str, args: &[&str]) -> Option<Launch> {
     Some(match (name, args) {
+        // Python's own arguments follow the debugger's options.
+        ("debugpy", _) => {
+            let (_, debugged) = split_options(args, DEBUGGER_VALUED, &["-m", "-c"]);
+            interpreter(program, debugged)?
+        }
+        // The debugger's own start of a program that restarted itself.
+        ("pydevd.py", _) => {
+            let at = args.iter().position(|arg| *arg == "--file")?;
+            let module = args[..at].contains(&"--module").then_some("-m");
+            let debugged = module.into_iter().chain(args[at + 1..].iter().copied());
+            interpreter(program, &debugged.collect::<Vec<_>>())?
+        }
         ("flask", _) => flask(args)?,
         ("django-admin", ["runserver", ..]) => Launch::Framework("Django"),
         ("uvicorn", _) => server("Uvicorn", program, args),
@@ -198,6 +221,51 @@ mod tests {
             Some(&root.0),
         );
         assert_eq!(api.project_root.as_deref(), Some(root.0.as_path()));
+    }
+
+    /// VS Code starts a program under its debugger's name.
+    #[test]
+    fn a_debugger_shows_the_server_behind_it() {
+        let root = Fixture::new();
+        root.file("api/main.py", "from fastapi import FastAPI");
+        root.file("web.py", "import flask");
+        root.file("manage.py", "");
+        let debugger = "python -X frozen_modules=off /ext/debugpy --connect 127.0.0.1:5678 \
+                        --configure-qt none --adapter-access-token 3f9a";
+        for (program, label) in [
+            ("-m uvicorn api.main:app --reload", Some("FastAPI")),
+            ("manage.py runserver", Some("Django")),
+            ("web.py", Some("Flask")),
+            ("-m pytest api/main.py", None),
+            ("-c uvicorn", None),
+        ] {
+            let command = format!("{debugger} {program}");
+            assert_eq!(root.label(&command), label, "{command}");
+        }
+        for (command, label) in [
+            (
+                "python -m debugpy --listen 5678 --wait-for-client web.py",
+                Some("Flask"),
+            ),
+            // A reloading server starts itself again, and the debugger follows.
+            (
+                "python /ext/pydevd.py --port 5678 --multiprocess --file manage.py runserver",
+                Some("Django"),
+            ),
+            (
+                "python /ext/pydevd.py --module --port 5678 --file uvicorn api.main:app",
+                Some("FastAPI"),
+            ),
+            (
+                "python /ext/pydevd.py --port 5678 --file /ext/debugpy --listen 5679 web.py",
+                Some("Flask"),
+            ),
+            ("python /ext/pydevd.py --port 5678 --server web.py", None),
+            ("python /ext/debugpy/adapter --port 5678 web.py", None),
+            ("python /ext/debugpy/launcher 5678 -- web.py", None),
+        ] {
+            assert_eq!(root.label(command), label, "{command}");
+        }
     }
 
     #[test]

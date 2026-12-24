@@ -6,6 +6,13 @@ use super::{split_options, Launch, Program, Runtime};
 const WEBPACK: &str = "webpack-dev-server";
 const SERVE: &[&str] = &["serve", "server", "s"];
 
+/// Runners of the TypeScript program that they are given.
+const TYPESCRIPT: &[&str] = &[
+    "node_modules/.bin/ts-node",
+    "node_modules/ts-node/dist/bin.js",
+    "node_modules/ts-node-dev/lib/wrap.js",
+];
+
 /// Launchers by the end of their path. One that also builds or tests counts only
 /// with the commands listed for it.
 const LAUNCHERS: &[(&str, &str, &[&str])] = &[
@@ -105,6 +112,27 @@ const BUN_VALUED: &[&str] = &[
     "-d",
     "--tsconfig-override",
 ];
+const TYPESCRIPT_VALUED: &[&str] = &[
+    "--require",
+    "-r",
+    "--project",
+    "-P",
+    "--cwd",
+    "--dir",
+    "--compiler",
+    "-C",
+    "--compiler-options",
+    "--compilerOptions",
+    "-O",
+    "--ignore",
+    "-I",
+    "--ignore-diagnostics",
+    "--ignoreDiagnostics",
+    "-D",
+    "--scope-dir",
+    "--scopeDir",
+    "--transpiler",
+];
 // Code on the command line or from a pipe is no file to look into.
 const CODE: &[&str] = &["-e", "--eval", "-p", "--print", "-"];
 
@@ -160,25 +188,56 @@ fn script<'w, 'a>(runtime: Runtime, args: &'w [&'a str]) -> Option<(&'a str, &'w
     let (_, mut command) = split_options(args, valued, CODE);
     let first = command.first()?;
     if commands.contains(first) {
-        (_, command) = split_options(&command[1..], valued, CODE);
+        command = &command[1..];
     } else if runtime != Runtime::Node && !first.contains(['.', '/', '\\', ':']) {
         // `deno test` and `bun install` are commands, not files.
         return None;
     }
-    let (&script, args) = command.split_first()?;
-    (!script.starts_with('-')).then_some((script, args))
+    let (script, args) = file(command, valued)?;
+    let path = straight(script);
+    if TYPESCRIPT.iter().any(|runner| leads_to(&path, runner)) {
+        return file(args, TYPESCRIPT_VALUED);
+    }
+    Some((script, args))
+}
+
+/// The file after the options, and what follows it.
+fn file<'w, 'a>(words: &'w [&'a str], valued: &[&str]) -> Option<(&'a str, &'w [&'a str])> {
+    let (&file, args) = split_options(words, valued, CODE).1.split_first()?;
+    (!file.starts_with('-')).then_some((file, args))
+}
+
+/// `path` with `/` between its parts and without steps into a folder and out again.
+/// pnpm, and npm on Windows, start `node_modules/.bin/../astro/astro.js`.
+fn straight(path: &str) -> String {
+    let mut parts: Vec<&str> = Vec::new();
+    for part in path.split(['/', '\\']) {
+        match part {
+            "" | "." => {}
+            ".." if parts.last().is_some_and(|folder| *folder != "..") => {
+                parts.pop();
+            }
+            part => parts.push(part),
+        }
+    }
+    parts.join("/")
+}
+
+/// Whether `path` leads to the file `end` of any project.
+fn leads_to(path: &str, end: &str) -> bool {
+    path.strip_suffix(end)
+        .is_some_and(|start| start.is_empty() || start.ends_with('/'))
 }
 
 fn launcher(script: &str, args: &[&str]) -> Option<Launch> {
     let path = match script.strip_prefix("npm:") {
         // Deno runs the command of a package that is not installed.
         Some(package) => format!("node_modules/.bin/{}", without_version(package)),
-        None => script.replace('\\', "/"),
+        None => straight(script),
     };
     let command = args.iter().find(|arg| !arg.starts_with('-'));
     let &(_, label, _) = LAUNCHERS.iter().find(|(end, _, commands)| {
-        path.strip_suffix(end)
-            .is_some_and(|start| start.is_empty() || start.ends_with('/'))
+        leads_to(&path, end)
             && (commands.is_empty() || command.is_some_and(|command| commands.contains(command)))
     })?;
     if matches!(label, "Next.js" | "Vite" | "Nuxt") {
@@ -270,6 +329,55 @@ mod tests {
             ),
             ("node node_modules/.bin/start-storybook", Some("Storybook")),
             ("node node_modules/.bin/storybook build", None),
+        ] {
+            assert_eq!(root.label(command), label, "{command}");
+        }
+    }
+
+    /// pnpm, and npm on Windows, fill `.bin` with scripts that start a launcher by
+    /// a path that leaves the folder again.
+    #[test]
+    fn a_path_out_of_the_bin_folder_leads_to_the_same_launcher() {
+        let root = Fixture::new();
+        for (launcher, label) in [
+            ("nuxt/bin/nuxt.mjs dev", "Nuxt"),
+            ("astro/astro.js dev", "Astro"),
+            ("@remix-run/dev/dist/cli.js vite:dev", "Remix"),
+            ("fastify-cli/cli.js start app.js", "Fastify"),
+            ("webpack/bin/webpack.js serve", "webpack-dev-server"),
+            ("storybook/dist/bin/dispatcher.js dev", "Storybook"),
+            ("vite/bin/vite.js", "Vite"),
+        ] {
+            let windows = launcher.replace('/', "\\");
+            for command in [
+                format!("node /web/node_modules/.bin/../{launcher}"),
+                format!(r"node C:\web\node_modules\.bin\\..\{windows}"),
+            ] {
+                assert_eq!(root.label(&command), Some(label), "{command}");
+            }
+        }
+        let other = "node /web/node_modules/astro/../../tools/astro.js dev";
+        assert_eq!(root.label(other), None);
+    }
+
+    #[test]
+    fn typescript_runners_show_the_framework_of_their_program() {
+        let root = Fixture::new();
+        root.file("src/main.ts", "import { NestFactory } from '@nestjs/core';");
+        root.file("src/seed.ts", "import { readFile } from 'node:fs';");
+        for (command, label) in [
+            ("node node_modules/.bin/ts-node src/main.ts", Some("NestJS")),
+            (
+                "node /web/node_modules/.bin/../ts-node/dist/bin.js -P api.json src/main.ts",
+                Some("NestJS"),
+            ),
+            (
+                "node -r hook.js node_modules/ts-node-dev/lib/wrap.js src/main.ts",
+                Some("NestJS"),
+            ),
+            ("node node_modules/.bin/ts-node src/seed.ts", None),
+            ("node node_modules/.bin/ts-node -e src/main.ts", None),
+            ("node node_modules/.bin/ts-node-report src/main.ts", None),
         ] {
             assert_eq!(root.label(command), label, "{command}");
         }
