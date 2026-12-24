@@ -13,6 +13,9 @@ const PAGES: [(&[&str], &str, u16); 3] = [
     (&["use_http_health_check"], "health_check_port", 8090),
 ];
 
+/// What the proxies for databases do besides, and then they end by themselves.
+const COMMANDS: [&str; 4] = ["completion", "help", "shutdown", "wait"];
+
 pub fn read(program: &Program) -> Option<Forwards> {
     let databases = [
         ("cloud-sql-proxy", "Cloud SQL"),
@@ -24,7 +27,8 @@ pub fn read(program: &Program) -> Option<Forwards> {
         .iter()
         .find(|(name, _)| program.is_release_of(name))
     {
-        return Some(Forwards {
+        let is_command = args.first().is_some_and(|arg| COMMANDS.contains(arg));
+        return (!is_command).then(|| Forwards {
             own_ports: own_ports(args),
             ..Forwards::all(kind, None)
         });

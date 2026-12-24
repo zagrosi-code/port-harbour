@@ -174,6 +174,7 @@ pub mod sample {
 mod tests {
     use super::sample::{forwards, probe};
     use super::*;
+    use crate::tunnel::is_likely;
 
     #[test]
     fn a_forward_without_a_rule_still_has_a_kind() {
@@ -223,6 +224,9 @@ mod tests {
                 Some("Cloud SQL"),
             ),
             ("alloydb-auth-proxy projects/a", Some("AlloyDB")),
+            // These end by themselves.
+            ("cloud-sql-proxy wait --max 30s", None),
+            ("alloydb-auth-proxy shutdown", None),
             // It may be somebody's shell.
             ("ssh -L 8080:localhost:80 host.example", None),
             ("session-manager-plugin", None),
@@ -234,6 +238,9 @@ mod tests {
                 keeper,
                 "{command}"
             );
+            // Linux cuts the name.
+            let name = &words[0][..words[0].len().min(15)];
+            assert!(keeper.is_none() || is_likely(name), "{name}");
         }
     }
 

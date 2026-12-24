@@ -49,8 +49,8 @@ impl Server {
     }
 }
 
-/// Whether a process of this name may keep a tunnel that no listener of its own shows. Linux
-/// cuts the names of processes.
+/// Whether a process of this name may keep a tunnel or a forward that no listener of its own
+/// shows. Linux cuts the names of processes.
 pub fn is_likely(name: &str) -> bool {
     let name = plain(name);
     [
@@ -128,7 +128,8 @@ fn cloudflared(args: &[&str]) -> Option<Tunnel> {
         ],
     );
     let runs = match line.words[..] {
-        [] | ["tunnel"] | ["tunnel", "run", ..] => true,
+        // An option that is not known can take `tunnel` along.
+        [] | ["tunnel"] | ["tunnel", "run", ..] | ["run", ..] => true,
         ["tunnel", command, ..] if !COMMANDS.contains(&command) => false,
         _ => return None,
     };
@@ -282,6 +283,7 @@ mod tests {
             "cloudflared tunnel --name work --overwrite-dns --url http://localhost:3000",
             // Whatever a later version can do, an option is not the value of another one.
             "cloudflared tunnel --brand-new --url http://localhost:3000",
+            "cloudflared --brand-new tunnel run --url http://localhost:3000 work",
             "ngrok http 3000 --brand-new --region eu",
             "ngrok http 3000",
             "ngrok http --log stdout --inspect=false localhost:3000",
@@ -331,6 +333,7 @@ mod tests {
             "ngrok http --brand-new 3000",
             "ngrok http 70000",
             "cloudflared tunnel --brand-new run --url http://localhost:3000 work",
+            "cloudflared --brand-new tunnel run work",
             "cloudflared tunnel --url tcp://localhost",
             // The ssh below it has the forwards.
             "autossh -M 20000 -N -R 3000:localhost:3000 host.example",
