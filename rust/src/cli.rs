@@ -1,15 +1,28 @@
 //! Command line.
 
-use clap::Parser;
+use std::time::Duration;
+
+use clap::{value_parser, Parser, Subcommand};
+
+const EXIT_CODES: &str = "\
+Exit codes:
+  0  done
+  1  nothing found, or timed out
+  2  refused, failed or wrong usage";
 
 #[derive(Parser, Debug)]
 #[command(
     name = "portharbour",
     version,
     about = "Live retro port visualiser",
-    long_about = "Terminal port visualiser with neon retro styling. Shows which processes own which ports, with live stats, sparkline, top processes, filter, sort, and process kill."
+    long_about = "Terminal port visualiser with neon retro styling. Shows which processes own which ports, with live stats, sparkline, top processes, filter, sort, and process kill. Opens the live view unless a command or an output mode is given.",
+    args_conflicts_with_subcommands = true,
+    after_help = format!("Commands end with a code for scripts. {EXIT_CODES}")
 )]
 pub struct Cli {
+    #[command(subcommand)]
+    pub command: Option<Command>,
+
     /// Refresh interval in milliseconds.
     #[arg(long, default_value_t = 1000)]
     pub interval: u64,
@@ -34,4 +47,98 @@ pub struct Cli {
     /// Intended for the VS Code extension and other host apps.
     #[arg(long)]
     pub stream: bool,
+}
+
+#[derive(Subcommand, Debug)]
+pub enum Command {
+    /// List the ports that something listens on.
+    #[command(after_help = EXIT_CODES)]
+    List {
+        /// Print one JSON snapshot, as `--once` does.
+        #[arg(long)]
+        json: bool,
+    },
+
+    /// Find listeners by port or by text.
+    ///
+    /// A number finds that one port. Other text is looked for where the live
+    /// view's filter looks: process, user, address, project and framework.
+    #[command(after_help = EXIT_CODES)]
+    Find {
+        /// A port from 1 to 65535, or any text.
+        #[arg(value_name = "PORT OR TEXT", value_parser = query)]
+        query: Query,
+
+        /// Print one JSON snapshot, as `--once` does.
+        #[arg(long)]
+        json: bool,
+    },
+
+    /// Wait until something listens on a TCP port, or until nothing does.
+    #[command(after_help = EXIT_CODES)]
+    Wait {
+        /// A port from 1 to 65535.
+        #[arg(value_parser = value_parser!(u16).range(1..))]
+        port: u16,
+
+        /// Wait until the port is free instead.
+        #[arg(long)]
+        free: bool,
+
+        /// Give up after this long. Fractions work, and 0 looks once.
+        #[arg(long, value_name = "SECONDS", default_value = "30", value_parser = seconds)]
+        timeout: Duration,
+
+        /// Print the result as JSON.
+        #[arg(long)]
+        json: bool,
+    },
+
+    /// Stop the process that listens on a port.
+    ///
+    /// Asks first, and refuses when the port has several owners or its owner runs
+    /// a port forward. Sends SIGTERM, or ends the process by force on Windows, and
+    /// does not wait for the end: `wait <PORT> --free` does.
+    #[command(after_help = EXIT_CODES)]
+    Kill {
+        /// A port from 1 to 65535.
+        #[arg(value_parser = value_parser!(u16).range(1..))]
+        port: u16,
+
+        /// Do not ask. Scripts need this, because nobody can answer them.
+        #[arg(long, short)]
+        yes: bool,
+
+        /// Print the result as JSON.
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+#[derive(Clone, Debug)]
+pub enum Query {
+    Port(u16),
+    /// Lower-case and trimmed.
+    Text(String),
+}
+
+fn query(text: &str) -> Result<Query, String> {
+    let text = text.trim();
+    if text.is_empty() {
+        return Err("give a port or some text".into());
+    }
+    if !text.bytes().all(|c| c.is_ascii_digit()) {
+        return Ok(Query::Text(text.to_lowercase()));
+    }
+    match text.parse() {
+        Ok(port) if port > 0 => Ok(Query::Port(port)),
+        _ => Err("a port is a number from 1 to 65535".into()),
+    }
+}
+
+fn seconds(text: &str) -> Result<Duration, String> {
+    text.parse()
+        .ok()
+        .and_then(|seconds| Duration::try_from_secs_f64(seconds).ok())
+        .ok_or_else(|| "give a number of seconds, 0 or more".into())
 }

@@ -99,23 +99,7 @@ pub fn draw(f: &mut Frame, area: Rect, app: &mut App) {
 fn row_for(c: &Conn) -> Row<'static> {
     let port_color = p::port_color(c.port);
     let state_color = p::state_color(&c.state);
-    let proto = if c.ipv6 {
-        format!("{}6", c.proto)
-    } else {
-        c.proto.to_string()
-    };
-    let service = if let Some(route) = c.forward {
-        match route.target_port {
-            Some(port) => format!("{}→{}", route.kind, port),
-            None => format!("{} fwd", route.kind),
-        }
-    } else {
-        match c.identity.framework {
-            Some(name) => name.to_string(),
-            None if c.service.is_empty() => "·".into(),
-            None => format!("~{}", c.service),
-        }
-    };
+    let service = c.service_label().unwrap_or("·".into());
     let process = Span::styled(truncate(&c.process, 18), Style::default().fg(p::NEON_CYAN));
     let mut owner = Vec::new();
     if let Some(project) = &c.identity.project {
@@ -133,7 +117,10 @@ fn row_for(c: &Conn) -> Row<'static> {
         )),
         Cell::from(Span::styled(service, Style::default().fg(p::NEON_PURPLE))),
         Cell::from(ratatui::text::Text::from(owner)),
-        Cell::from(Span::styled(proto, Style::default().fg(p::NEON_ORANGE))),
+        Cell::from(Span::styled(
+            c.proto_label(),
+            Style::default().fg(p::NEON_ORANGE),
+        )),
         Cell::from(Span::styled(
             match c.clients {
                 Some(0) => "LISTEN idle".into(),

@@ -5,6 +5,7 @@ use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::process::{self, Child, Command, Output, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::{env, fs};
 
 use serde_json::Value;
@@ -12,6 +13,13 @@ use serde_json::Value;
 const PORT: &str = "PORTHARBOUR_TEST_PORT";
 /// The one test that a server process runs. It belongs in its arguments.
 pub const SERVE: &str = "serve_until_stopped";
+
+/// Lets one test run at a time. While a test starts a process, that process holds
+/// copies of every socket in this one, so another test would see too many owners.
+pub fn turn() -> MutexGuard<'static, ()> {
+    static TURN: Mutex<()> = Mutex::new(());
+    TURN.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 /// A listener on 127.0.0.1 that stops with this value.
 pub struct Server {
@@ -47,10 +55,16 @@ impl Server {
             .stdout(Stdio::piped())
             .spawn()
             .expect("start a server");
-        let port = BufReader::new(process.stdout.as_mut().unwrap())
-            .lines()
-            .find_map(|line| line.unwrap().strip_prefix("serving ")?.parse().ok())
-            .expect("the server says its port");
+        let mut output = BufReader::new(process.stdout.as_mut().unwrap());
+        let mut said = String::new();
+        let port = loop {
+            let start = said.len();
+            let length = output.read_line(&mut said).unwrap();
+            assert!(length > 0, "the server did not start: {said}");
+            if let Some(port) = said[start..].strip_prefix("serving ") {
+                break port.trim().parse().unwrap();
+            }
+        };
         Self {
             process,
             folder,
@@ -60,6 +74,10 @@ impl Server {
 
     pub fn pid(&self) -> u32 {
         self.process.id()
+    }
+
+    pub fn is_running(&mut self) -> bool {
+        self.process.try_wait().unwrap().is_none()
     }
 }
 

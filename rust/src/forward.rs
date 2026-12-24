@@ -5,6 +5,8 @@ use std::net::IpAddr;
 
 use serde::Serialize;
 
+use crate::detect::plain;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct Forward {
     pub kind: &'static str,
@@ -63,13 +65,8 @@ pub fn for_listener(rules: &[Rule], ip: IpAddr, port: u16) -> Option<Forward> {
 }
 
 pub fn parse(name: &str, argv: &[OsString]) -> Vec<Rule> {
-    let name = name
-        .rsplit(['/', '\\'])
-        .next()
-        .unwrap_or(name)
-        .to_ascii_lowercase();
-    let name = name.strip_suffix(".exe").unwrap_or(&name);
-    if !matches!(name, "ssh" | "kubectl") || argv.len() > 256 {
+    let name = plain(name);
+    if !matches!(name.as_str(), "ssh" | "kubectl") || argv.len() > 256 {
         return Vec::new();
     }
     let Some(words): Option<Vec<_>> = argv
@@ -80,7 +77,7 @@ pub fn parse(name: &str, argv: &[OsString]) -> Vec<Rule> {
     else {
         return Vec::new();
     };
-    match name {
+    match name.as_str() {
         "ssh" => ssh(&words),
         _ => kubectl(&words),
     }

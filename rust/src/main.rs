@@ -3,6 +3,7 @@
 mod activity;
 mod app;
 mod cli;
+mod commands;
 mod detect;
 mod filter;
 mod forward;
@@ -13,14 +14,20 @@ mod terminal;
 mod terminate;
 mod ui;
 
+use std::process::ExitCode;
+
 use anyhow::Result;
 use clap::Parser;
 
-fn main() -> Result<()> {
-    let cli = cli::Cli::parse();
-    if cli.once || cli.stream {
-        snapshot::run(cli)
-    } else {
-        terminal::run(cli)
+fn main() -> Result<ExitCode> {
+    let mut cli = cli::Cli::parse();
+    if let Some(command) = cli.command.take() {
+        return Ok(commands::run(command));
     }
+    if cli.once || cli.stream {
+        snapshot::run(cli)?;
+    } else {
+        terminal::run(cli)?;
+    }
+    Ok(ExitCode::SUCCESS)
 }

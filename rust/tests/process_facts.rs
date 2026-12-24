@@ -5,10 +5,11 @@ mod support;
 use std::net::{TcpListener, TcpStream, UdpSocket};
 
 use serde_json::Value;
-use support::{rows_on, scanner, Server, SERVE};
+use support::{rows_on, scanner, turn, Server, SERVE};
 
 #[test]
 fn listeners_report_when_their_process_started_and_its_memory() {
+    let _turn = turn();
     let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
     let port = listener.local_addr().unwrap().port();
     let _datagrams = UdpSocket::bind(("127.0.0.1", port)).unwrap();
@@ -47,8 +48,9 @@ fn listeners_report_when_their_process_started_and_its_memory() {
 /// command line says nothing about the server.
 #[test]
 fn a_worker_on_its_parents_socket_is_named_after_it() {
+    let _turn = turn();
     let worker = std::env::current_exe().unwrap();
-    let server = Server::start("memcached", 0, &[SERVE, worker.to_str().unwrap()]);
+    let mut server = Server::start("memcached", 0, &[SERVE, worker.to_str().unwrap()]);
     let rows = rows_on(server.port, &scanner(&["--once"]));
     assert!(
         rows.iter().any(|row| row["pid"] == server.pid()),
@@ -59,4 +61,5 @@ fn a_worker_on_its_parents_socket_is_named_after_it() {
     for row in rows {
         assert_eq!(row["framework"], "Memcached", "{row}");
     }
+    assert!(server.is_running());
 }

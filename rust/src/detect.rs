@@ -226,7 +226,7 @@ fn resolve(cwd: Option<&Path>, path: impl AsRef<Path>) -> Option<PathBuf> {
 }
 
 /// A program's name without its path, capitals and `.exe`.
-fn plain(path: &str) -> String {
+pub fn plain(path: &str) -> String {
     let name = basename(path).to_ascii_lowercase();
     name.strip_suffix(".exe").unwrap_or(&name).to_owned()
 }

@@ -104,12 +104,6 @@ impl App {
         self.tick += 1;
     }
 
-    pub fn owns_forward(&self, pid: u32) -> bool {
-        self.conns
-            .iter()
-            .any(|c| c.pid == Some(pid) && c.forward.is_some())
-    }
-
     pub fn set_toast(&mut self, s: String) {
         self.toast = Some((s, Instant::now()));
     }
@@ -134,6 +128,7 @@ mod tests {
     use super::*;
     use crate::filter::match_filter;
     use crate::scan::sample::listener;
+    use crate::terminate::owns_forward;
 
     #[test]
     fn shared_forward_remains_protected_when_filtered_out() {
@@ -153,8 +148,8 @@ mod tests {
         app.filter = "other".into();
         app.apply_filter_and_sort();
         assert!(app.filtered.is_empty());
-        assert!(app.owns_forward(71));
-        assert!(!app.owns_forward(70));
+        assert!(owns_forward(&app.conns, 71));
+        assert!(!owns_forward(&app.conns, 70));
     }
 
     #[test]

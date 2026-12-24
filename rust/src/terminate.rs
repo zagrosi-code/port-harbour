@@ -1,14 +1,24 @@
 //! Stopping a listener's process.
 
+use std::fmt;
+
 use anyhow::{ensure, Context, Result};
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, Signal, System};
 
-#[derive(Clone, Debug)]
+use crate::scan::Conn;
+
+#[derive(Clone, Debug, PartialEq)]
 pub struct KillTarget {
     pub start_time: u64,
     pub pid: u32,
     pub name: String,
     pub port: u16,
+}
+
+impl fmt::Display for KillTarget {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        write!(f, "{} (PID {})", self.name, self.pid)
+    }
 }
 
 pub const FORWARD_NOTICE: &str = "Stop this forward in the tool that started it";
@@ -17,6 +27,13 @@ pub const FORWARD_NOTICE: &str = "Stop this forward in the tool that started it"
 pub const TERMINATION_LABEL: &str = "Force terminate";
 #[cfg(not(windows))]
 pub const TERMINATION_LABEL: &str = "SIGTERM";
+
+/// Whether one of `conns`, on any port, is a forward that `pid` keeps open.
+pub fn owns_forward(conns: &[Conn], pid: u32) -> bool {
+    conns
+        .iter()
+        .any(|c| c.pid == Some(pid) && c.forward.is_some())
+}
 
 fn verify_target<'a>(target: &KillTarget, system: &'a System) -> Result<&'a sysinfo::Process> {
     ensure!(

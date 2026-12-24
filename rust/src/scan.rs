@@ -1,5 +1,6 @@
 //! Port + process scanning.
 
+use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
 use std::net::{IpAddr, SocketAddr};
 use std::time::{Duration, Instant};
@@ -36,6 +37,35 @@ pub struct Conn {
     pub memory_bytes: Option<u64>,
     #[serde(flatten)]
     pub identity: Identity,
+    /// Every process that holds the socket. `pid` is the first of them.
+    #[serde(skip)]
+    pub owners: Vec<u32>,
+}
+
+impl Conn {
+    pub fn proto_label(&self) -> String {
+        if self.ipv6 {
+            format!("{}6", self.proto)
+        } else {
+            self.proto.to_string()
+        }
+    }
+
+    /// What the port serves: a forward, a recognised server or, after a `~`, what
+    /// usually has this port.
+    pub fn service_label(&self) -> Option<String> {
+        if let Some(route) = self.forward {
+            return Some(match route.target_port {
+                Some(port) => format!("{}→{}", route.kind, port),
+                None => format!("{} fwd", route.kind),
+            });
+        }
+        match self.identity.framework {
+            Some(name) => Some(name.to_string()),
+            None if self.service.is_empty() => None,
+            None => Some(format!("~{}", self.service)),
+        }
+    }
 }
 
 // Re-read project files periodically so a rename or a changed manifest appears
@@ -93,7 +123,8 @@ impl Scanner {
         self.pid_cache.clear();
     }
 
-    fn pid_info(&mut self, pid: u32) -> (String, String) {
+    /// The process name and the user name, as of the last scan.
+    pub fn pid_info(&mut self, pid: u32) -> (String, String) {
         if let Some(cached) = self.pid_cache.get(&pid) {
             return cached.clone();
         }
@@ -208,8 +239,8 @@ impl Scanner {
             .collect();
         self.refresh_identities(&owners);
         let activity = Clients::from_sockets(&sockets);
-        let mut out = Vec::with_capacity(sockets.len());
-        let mut seen = HashSet::new();
+        let mut out: Vec<Conn> = Vec::with_capacity(sockets.len());
+        let mut seen = HashMap::new();
 
         for si in sockets {
             let pid = si.associated_pids.first().copied();
@@ -239,9 +270,13 @@ impl Scanner {
 
             let ipv6 = ip.is_ipv6();
             let key = (port, proto, pid, ipv6, local.clone(), remote.clone());
-            if !seen.insert(key) {
-                continue;
-            }
+            match seen.entry(key) {
+                Entry::Vacant(row) => row.insert(out.len()),
+                Entry::Occupied(row) => {
+                    out[*row.get()].owners.extend(si.associated_pids);
+                    continue;
+                }
+            };
 
             let owner = pid
                 .map(|n| (Pid::from_u32(n), port, proto))
@@ -277,6 +312,7 @@ impl Scanner {
                 started_at: listener.map(|o| o.start_time * 1000).filter(|&at| at > 0),
                 memory_bytes: listener.map(|o| o.memory).filter(|&size| size > 0),
                 identity: owner.map(|o| o.identity.clone()).unwrap_or_default(),
+                owners: si.associated_pids,
             });
         }
         Ok(out)
@@ -391,6 +427,7 @@ pub mod sample {
                 project: (!project.is_empty()).then(|| project.to_owned()),
                 framework: (!framework.is_empty()).then_some(framework),
             },
+            owners: Vec::new(),
         }
     }
 }

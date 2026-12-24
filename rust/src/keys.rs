@@ -4,7 +4,7 @@ use anyhow::Result;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use crate::app::App;
-use crate::terminate::{terminate, KillTarget, FORWARD_NOTICE, TERMINATION_LABEL};
+use crate::terminate::{owns_forward, terminate, KillTarget, FORWARD_NOTICE, TERMINATION_LABEL};
 
 pub fn handle_key(app: &mut App, k: KeyEvent) -> Result<()> {
     if app.confirm_kill.is_some() {
@@ -91,12 +91,12 @@ fn handle_kill_key(app: &mut App, k: KeyEvent) -> Result<()> {
     match k.code {
         KeyCode::Char('y') | KeyCode::Char('Y') | KeyCode::Enter => {
             if let Some(target) = app.confirm_kill.take() {
-                if app.owns_forward(target.pid) {
+                if owns_forward(&app.conns, target.pid) {
                     app.set_toast(FORWARD_NOTICE.into());
                     return Ok(());
                 }
                 let message = match terminate(&target) {
-                    Ok(()) => format!("{TERMINATION_LABEL} → {} (PID {})", target.name, target.pid),
+                    Ok(()) => format!("{TERMINATION_LABEL} → {target}"),
                     Err(error) => format!("kill failed: {error}"),
                 };
                 app.set_toast(message);
@@ -115,7 +115,7 @@ fn prompt_kill(app: &mut App) {
     if app
         .selected_conn()
         .and_then(|c| c.pid)
-        .is_some_and(|pid| app.owns_forward(pid))
+        .is_some_and(|pid| owns_forward(&app.conns, pid))
     {
         app.set_toast(FORWARD_NOTICE.into());
         return;
