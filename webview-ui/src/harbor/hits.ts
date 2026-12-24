@@ -23,15 +23,17 @@ export function addScenicHit(hit: ScenicHit) {
   scenicHits.push(hit);
 }
 
-/** What answers at this place: a vessel, the first where two overlap, or else the scenery. */
+/** What answers at this place: a vessel, or else the scenery. Where two overlap, the one on top does. */
 export function hitAt(ships: ShipHit[], x: number, y: number) {
-  const contains = (hit: ShipHit | ScenicHit) =>
-    x >= hit.x && x <= hit.x + hit.w && y >= hit.y && y <= hit.y + hit.h;
-  const shipHit = ships.find(contains);
-  if (shipHit) return { shipHit };
-  // The most recently drawn scenic sprite is on top of overlapping scenery.
-  for (let i = scenicHits.length - 1; i >= 0; i--) {
-    if (contains(scenicHits[i])) return { scenic: scenicHits[i] };
+  // Masts reach over the hulls behind them, but hide next to nothing.
+  const shipHit = topmost(ships.filter(({ deck }) => y >= deck), x, y) ?? topmost(ships, x, y);
+  return shipHit ? { shipHit } : { scenic: topmost(scenicHits, x, y) };
+}
+
+/** The last one drawn at this place. */
+function topmost<Hit extends ShipHit | ScenicHit>(hits: Hit[], x: number, y: number): Hit | undefined {
+  for (let i = hits.length - 1; i >= 0; i--) {
+    const hit = hits[i];
+    if (x >= hit.x && x <= hit.x + hit.w && y >= hit.y && y <= hit.y + hit.h) return hit;
   }
-  return {};
 }

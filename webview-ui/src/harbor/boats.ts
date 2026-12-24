@@ -1,19 +1,29 @@
 import type { Conn } from "../types";
 import { placeVessels } from "./berths";
-import { drawMotorboat } from "./motorboat";
+import { drawFerry } from "./ferry";
+import type { VesselKind } from "./fleet";
+import { drawFreighter } from "./freighter";
 import type { TimeOfDay } from "./palette";
 import { drawSailboat } from "./sailboat";
 import type { Building } from "./skyline";
 import { drawTanker } from "./tanker";
 import { drawTrawler } from "./trawler";
-import type { DrawVessel, ShipHit, Vessel, VesselType } from "./vessel";
-import { drawClubYacht } from "./yacht";
+import { drawNumber, type DrawVessel, type Pixel, type ShipHit, type Vessel } from "./vessel";
+import { drawClubYacht, drawWash } from "./yacht";
 
-const DRAWINGS: Record<VesselType, DrawVessel> = {
-  trawler: drawTrawler, sailboat: drawSailboat, motorboat: drawMotorboat, tanker: drawTanker, yacht: drawClubYacht
+const DRAWINGS: Record<VesselKind, DrawVessel> = {
+  plain: drawTrawler,
+  frontend: drawSailboat,
+  api: drawFerry,
+  database: drawTanker,
+  container: drawFreighter,
+  forward: drawClubYacht
 };
 
-/** Draws the vessels, and returns where each of them can be pointed at. */
+// Rows that lie over one another, thickest under the middle of the hull.
+const FOAM = [[5, 7, 24, 0.09], [9, 7, 16, 0.07], [7, 8, 20, 0.08], [11, 8, 12, 0.05], [11, 9, 12, 0.06]];
+
+/** Draws a vessel for every listener, and returns where each of them can be pointed at. */
 export function drawBoats(
   ctx: CanvasRenderingContext2D,
   buildings: Building[],
@@ -23,39 +33,40 @@ export function drawBoats(
   timeOfDay: TimeOfDay,
   listeners = buildings.flatMap(b => b.ports)
 ): ShipHit[] {
+  const night = timeOfDay === "dusk" || timeOfDay === "night" || timeOfDay === "dawn";
   const vessels = placeVessels(buildings, listeners, clients, selectedKey, frame);
-  drawBoatWakes(ctx, vessels);
-  for (const vessel of vessels) DRAWINGS[vessel.type](ctx, vessel, timeOfDay);
+  for (const vessel of vessels) {
+    if (vessel.kind === "forward") drawWash(brush(ctx, vessel, vessel.mirrored), vessel);
+    else if (vessel.clients) drawWake(brush(ctx, vessel));
+  }
+  for (const vessel of vessels) {
+    DRAWINGS[vessel.kind](brush(ctx, vessel, vessel.mirrored), vessel, night);
+    if (vessel.selected) drawSelectionRing(ctx, vessel.hit);
+  }
+  // Last of all, so that nothing in front of a number hides it.
+  for (const vessel of vessels) drawNumber(brush(ctx, vessel), vessel);
   return vessels.map(({ hit }) => hit);
 }
 
-function drawBoatWakes(
-  ctx: CanvasRenderingContext2D,
-  vessels: Vessel[]
-) {
-  for (const b of vessels) {
-    if (b.type === "yacht" || b.clients === 0) continue;
-    const cx = b.cx;
-    const cy = b.cy + 4;
-    const rx = 16;
-    const ry = 5;
-    for (let dx = -rx; dx <= rx; dx++) {
-      for (let dy = -ry; dy <= ry; dy++) {
-        const d = (dx * dx) / (rx * rx) + (dy * dy) / (ry * ry);
-        if (d > 1) continue;
-        const a = (1 - d) * 0.22;
-        if (a < 0.05) continue;
-        ctx.fillStyle = `rgba(255,255,255,${a.toFixed(2)})`;
-        ctx.fillRect(cx + dx, cy + dy, 1, 1);
-      }
-    }
-    for (let i = 0; i < 6; i++) {
-      const tx = cx - 14 - i * 3;
-      if (tx < 0) break;
-      const off = i + 1;
-      ctx.fillStyle = `rgba(255,255,255,${(0.4 - i * 0.05).toFixed(2)})`;
-      ctx.fillRect(tx, cy - off, 2, 1);
-      ctx.fillRect(tx, cy + off, 2, 1);
-    }
+function brush(ctx: CanvasRenderingContext2D, vessel: Vessel, mirrored = false): Pixel {
+  return (x, y, w, h, color) => {
+    ctx.fillStyle = color;
+    ctx.fillRect(vessel.x + (mirrored ? vessel.width - x - w : x), vessel.y + y, w, h);
+  };
+}
+
+function drawSelectionRing(ctx: CanvasRenderingContext2D, { x, y, w, h }: ShipHit) {
+  ctx.strokeStyle = "#ffe9a8";
+  ctx.lineWidth = 1;
+  ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+}
+
+/** Foam below the hull of a boat under way, and ripples that spread out from its stern. */
+function drawWake(pixel: Pixel) {
+  for (const [x, y, w, strength] of FOAM) pixel(x, y, w, 1, `rgba(255,255,255,${strength})`);
+  for (let i = 0; i < 6; i++) {
+    const foam = `rgba(255,255,255,${(0.4 - i * 0.05).toFixed(2)})`;
+    pixel(29 + i * 3, 4 - i, 2, 1, foam);
+    pixel(29 + i * 3, 6 + i, 2, 1, foam);
   }
 }

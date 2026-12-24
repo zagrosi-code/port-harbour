@@ -119,8 +119,8 @@ test("a click goes to the vessel, the princess, the jukebox, then the building",
   const spotlit = () => frame().includes("fill(evenodd)");
   frame();
 
-  // Two vessels, a quarter of the way in from either side.
-  assert.deepEqual(await clicked(140, 260), ["prime", connKey(node[0]), "horn 0.5"]);
+  // Three vessels, the first a sixth of the way in.
+  assert.deepEqual(await clicked(96, 260), ["prime", connKey(node[0]), "horn 0.5"]);
   await update({ selectedKey: connKey(node[0]) });
   assert.equal(spotlit(), true, "a chosen vessel stands in the light");
 

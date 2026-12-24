@@ -90,13 +90,12 @@ export function drawScene(
   drawPalazzo(ctx, s.runningContainers, s.stoppedContainers, frame);
   drawQuay(ctx, front, frame, sky, tod, s.theme);
 
-  // The water and its vessels
+  // The water
   drawWaterAndReflection(ctx, frame, sky);
   drawLighthouse(ctx, frame, tod);
   drawImagesOnHorizon(ctx, s.images, frame);
   drawMessageInBottle(ctx, frame);
   drawDockerShips(ctx);
-  const ships = drawBoats(ctx, front, s.clients, s.selectedKey, frame, tod, s.listenConns);
 
   // Life on the quay, at sea and on the roofs
   drawWorkers(ctx, frame, front.length);
@@ -120,6 +119,9 @@ export function drawScene(
   drawChildren(ctx, frame);
   drawWhale(ctx, frame);
   drawMermaid(ctx, frame, tod);
+
+  // The vessels, with nothing that swims or drifts in front of them
+  const ships = drawBoats(ctx, front, s.clients, s.selectedKey, frame, tod, s.listenConns);
 
   // The sky and the weather
   drawNightSky(ctx, frame, tod);

@@ -1,14 +1,5 @@
-import type { Conn } from "../types";
-import { drawPixelText, PALETTE, pixelTextWidth } from "./palette";
-import type { DrawVessel } from "./vessel";
-
-type ForwardListener = Conn & { forward: NonNullable<Conn["forward"]> };
-
-export function isForwardListener(conn: Conn): conn is ForwardListener {
-  return conn.proto === "TCP" && conn.state === "LISTEN" && !!conn.forward;
-}
-
-type Pixel = (x: number, y: number, w: number, h: number, color: string) => void;
+import { PALETTE } from "./palette";
+import { type DrawVessel, IVORY, IVORY_SHADE, type Pixel, type Vessel, windowColor } from "./vessel";
 
 const hullTrim = {
   ssh: "#c86457",
@@ -63,69 +54,55 @@ function drawParty(pixel: Pixel, frame: number, night: boolean) {
   }
 }
 
-export const drawClubYacht: DrawVessel = (ctx, { conn, cx, x: left, y: cy, width, tick: frame, facingRight, selected, hit }, timeOfDay) => {
-  const pixel: Pixel = (x, y, w, h, color) => {
-    ctx.fillStyle = color;
-    ctx.fillRect(left + (facingRight ? x : width - x - w), cy + y, w, h);
-  };
-  const active = (conn.clients ?? 0) > 0;
-  const idle = conn.clients === 0;
-  const night = timeOfDay === "dusk" || timeOfDay === "night" || timeOfDay === "dawn";
-  if (active) {
+/** What a yacht has behind it: prop wash under way, and its mooring when nobody is aboard. */
+export function drawWash(pixel: Pixel, { clients, tick }: Vessel) {
+  if (clients) {
     // Broken lines of prop wash narrow into the stern.
-    const phase = Math.floor(frame / 4) % 3;
+    const phase = Math.floor(tick / 4) % 3;
     for (let i = 0; i < 5; i++) {
       const x = -2 - i * 4 - phase;
       const foam = i < 2 ? "#c2e1d8" : "rgba(183,220,213,0.55)";
-      pixel(x, 4 - Math.floor(i / 2), 3, 1, foam);
-      pixel(x - 2, 5 + Math.floor(i / 2), 3, 1, foam);
+      pixel(x, 5 - Math.floor(i / 2), 3, 1, foam);
+      pixel(x - 2, 6 + Math.floor(i / 2), 3, 1, foam);
     }
-  } else if (idle) {
-    // The tender line sags from the stern cleat to a striped mooring buoy.
-    pixel(-11, 3, 3, 3, PALETTE.hullRed);
-    pixel(-11, 4, 3, 1, "#f2e8cf");
-    pixel(-8, 4, 6, 1, PALETTE.ropeColor);
-    pixel(-2, 3, 3, 1, PALETTE.ropeColor);
-    pixel(1, 2, 2, 1, PALETTE.ropeColor);
+  } else if (clients === 0) {
+    // The tender line sags from the stern to a striped mooring buoy.
+    pixel(-9, 4, 3, 3, PALETTE.hullRed);
+    pixel(-9, 5, 3, 1, "#f2e8cf");
+    pixel(-6, 5, 4, 1, PALETTE.ropeColor);
+    pixel(-2, 4, 4, 1, PALETTE.ropeColor);
   }
+}
 
+/** A forward, with a party aboard while it is in use. */
+export const drawClubYacht: DrawVessel = (pixel, { conn, clients, tick }, night) => {
+  const glass = windowColor(night);
   const trim = hullTrim[conn.forward?.kind ?? "marked"];
-  const ivory = "#fff0ce";
-  const shade = "#d6cfb4";
   // A long low hull with a clipped transom, teak deck and rising bow.
-  pixel(1, 0, 52, 2, ivory);
-  pixel(50, -1, 4, 1, ivory);
-  pixel(2, 2, 49, 2, ivory);
-  pixel(3, 4, 45, 1, shade);
-  pixel(5, 5, 40, 1, PALETTE.window);
+  pixel(1, 0, 52, 3, IVORY);
+  pixel(50, -1, 4, 1, IVORY);
+  pixel(2, 3, 49, 2, IVORY);
+  pixel(3, 5, 45, 1, IVORY_SHADE);
+  pixel(5, 6, 40, 1, PALETTE.window);
   pixel(2, -1, 48, 1, "#a57e5b");
-  pixel(4, 3, 44, 1, trim);
-  for (let x = 26; x < 44; x += 4) pixel(x, 1, 2, 1, PALETTE.window);
+  pixel(26, 4, 22, 1, trim);
+  for (let x = 27; x < 45; x += 4) pixel(x, 2, 2, 1, glass);
 
   // Raked wheelhouse, overhanging flybridge and a signal pennant.
-  pixel(26, -7, 15, 6, ivory);
-  pixel(41, -5, 3, 4, ivory);
-  pixel(44, -3, 2, 2, ivory);
-  pixel(28, -6, 7, 3, PALETTE.window);
-  pixel(36, -6, 4, 3, PALETTE.window);
-  pixel(40, -4, 2, 1, PALETTE.window);
-  pixel(24, -8, 17, 1, shade);
-  pixel(27, -9, 11, 1, ivory);
+  pixel(26, -7, 15, 6, IVORY);
+  pixel(41, -5, 3, 4, IVORY);
+  pixel(44, -3, 2, 2, IVORY);
+  pixel(28, -6, 7, 3, glass);
+  pixel(36, -6, 4, 3, glass);
+  pixel(40, -4, 2, 1, glass);
+  pixel(24, -8, 17, 1, IVORY_SHADE);
+  pixel(27, -9, 11, 1, IVORY);
   pixel(29, -16, 1, 7, PALETTE.mast);
   pixel(30, -16, 4, 2, trim);
   pixel(30, -14, 2, 1, trim);
-  pixel(47, -3, 1, 2, shade);
-  pixel(51, -3, 1, 2, shade);
-  pixel(47, -4, 5, 1, ivory);
+  pixel(47, -3, 1, 2, IVORY_SHADE);
+  pixel(51, -3, 1, 2, IVORY_SHADE);
+  pixel(47, -4, 5, 1, IVORY);
 
-  if (active) drawParty(pixel, frame + conn.port % 24, night);
-
-  if (selected) {
-    ctx.strokeStyle = "#ffe9a8";
-    ctx.lineWidth = 1;
-    ctx.strokeRect(hit.x, hit.y, hit.w, 25);
-  }
-  const port = String(conn.port);
-  const labelX = cx - Math.floor(pixelTextWidth(port) / 2);
-  drawPixelText(ctx, port, labelX, cy + 7, night ? "#f4ebcf" : "#241a10");
+  if (clients) drawParty(pixel, tick + conn.port % 24, night);
 };

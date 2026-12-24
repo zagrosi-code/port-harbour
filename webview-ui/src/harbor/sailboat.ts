@@ -1,36 +1,17 @@
-import { drawPortLabel, drawSelectionRing, type DrawVessel } from "./vessel";
+import { drawHull, drawMast, type DrawVessel } from "./vessel";
 
-export const drawSailboat: DrawVessel = (ctx, vessel) => {
-  const { x, y, width } = vessel;
-  // Hull v-shape
-  ctx.fillStyle = "#ffffff";
-  ctx.fillRect(x + 2, y, width - 4, 1);
-  ctx.fillStyle = "#3a5a78";
-  ctx.fillRect(x + 3, y + 1, width - 6, 2);
-  ctx.fillRect(x + 5, y + 3, width - 10, 1);
-  // Mast
-  const mastX = x + Math.floor(width / 2);
-  ctx.fillStyle = "#241a10";
-  ctx.fillRect(mastX, y - 16, 1, 16);
-  // Main sail triangle
-  ctx.fillStyle = "#ffffff";
-  for (let dy = 0; dy < 14; dy++) {
-    const span = 10 - Math.floor(dy * 0.6);
-    if (span <= 0) break;
-    ctx.fillRect(mastX + 1, y - 14 + dy, span, 1);
+const CLOTH = "#fffaf0";
+const FOLD = "#d9dcd6";
+
+/** A front end, which goes with every wind. */
+export const drawSailboat: DrawVessel = (pixel, vessel, night) => {
+  drawMast(pixel, vessel, night, 16, -16, 16, "#e25c66");
+  // Main sail with its boom, and a jib before the mast
+  for (let i = 0; i < 12; i++) pixel(17, -14 + i, 2 + Math.floor(i * 0.95), 1, i % 4 === 3 ? FOLD : CLOTH);
+  pixel(17, -2, 14, 1, "#a57e5b");
+  for (let i = 0; i < 11; i++) {
+    const span = 1 + Math.floor(i * 0.95);
+    pixel(15 - span, -13 + i, span, 1, i % 4 === 3 ? FOLD : CLOTH);
   }
-  // Sail line shadow
-  ctx.fillStyle = "rgba(0,0,0,0.1)";
-  for (let dy = 0; dy < 14; dy += 4) {
-    ctx.fillRect(mastX + 1, y - 14 + dy, 8 - dy, 1);
-  }
-  // Jib (front sail)
-  for (let dy = 0; dy < 8; dy++) {
-    const span = 5 - Math.floor(dy * 0.5);
-    if (span <= 0) break;
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(mastX - 1 - span, y - 8 + dy, span, 1);
-  }
-  drawSelectionRing(ctx, vessel, 22);
-  drawPortLabel(ctx, vessel, y + 5);
+  drawHull(pixel, vessel.width, "#3a5a78", "#ffffff");
 };

@@ -12,6 +12,8 @@ export interface SocketRow {
   framework?: string;
   project?: string;
   project_root?: string;
+  /** Set when the process belongs to a container engine, such as "docker", and not to one server. */
+  container_engine?: string;
   ipv6: boolean;
   clients?: number;
   forward?: { kind: "ssh" | "socks" | "kubectl" | "marked"; target_port?: number };
