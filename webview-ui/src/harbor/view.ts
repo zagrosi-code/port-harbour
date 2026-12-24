@@ -46,6 +46,7 @@ export function useView() {
     reset() {
       setZoom(1);
       setPanX(0);
+      setPanY(0);
     }
   };
 }

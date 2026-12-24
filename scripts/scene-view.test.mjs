@@ -168,3 +168,15 @@ test("frames stop for a hidden view, a pause and a fast display", async () => {
   assert.equal(drawn(), still);
   assert.equal(await close(), 0, "nothing keeps running once the view is gone");
 });
+
+test("reset brings back the whole picture", async () => {
+  const { visit } = openHarbour();
+  const { canvas, zoomIn, reset, press, move, release } = await visit();
+  for (let i = 0; i < 4; i++) await zoomIn();
+  await press(300, 200);
+  await move(200, 150);
+  await release(200, 150);
+  assert.deepEqual(offset(canvas), ["-100px", "-50px"]);
+  await reset();
+  assert.deepEqual([...size(canvas), ...offset(canvas)], ["640px", "360px", 640, 360, "0px", "0px"]);
+});
