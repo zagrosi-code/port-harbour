@@ -1,9 +1,9 @@
 import { audio } from "../audio";
 import { readAudioSettings, readSceneSettings } from "../settings";
-import type { AudioChannel, AudioSettings, SceneSettings } from "../types";
+import { THEMES, WEATHERS, type AudioChannel, type AudioSettings, type SceneSettings } from "../types";
 import { vscode } from "../vscode";
 import { NEON } from "./colors";
-import { Section, ToggleRow, btnStyle } from "./controls";
+import { ChoiceRow, Section, ToggleRow, btnStyle } from "./controls";
 import { exportSettings, importSettings, saveScreenshot } from "./files";
 
 export function SettingsTab({
@@ -24,6 +24,18 @@ export function SettingsTab({
   return (
     <>
       <Section title="WORLD" color={NEON.green}>
+        <ChoiceRow
+          label="theme"
+          options={THEMES}
+          value={sceneSettings.theme}
+          onChange={(theme) => onSceneChange({ ...sceneSettings, theme })}
+        />
+        <ChoiceRow
+          label="weather"
+          options={WEATHERS}
+          value={sceneSettings.weather}
+          onChange={(weather) => onSceneChange({ ...sceneSettings, weather })}
+        />
         <ToggleRow
           label="heat map"
           on={sceneSettings.heatMap}

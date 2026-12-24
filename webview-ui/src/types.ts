@@ -72,8 +72,10 @@ export interface AudioSettings {
   music: boolean;
 }
 
-export type WeatherKind = "clear" | "rain" | "storm" | "fog";
-export type ThemeKind = "mediterranean" | "tokyo" | "caribbean" | "scandinavian";
+export const THEMES = ["mediterranean", "tokyo", "caribbean", "scandinavian"] as const;
+export const WEATHERS = ["clear", "rain", "storm", "fog"] as const;
+export type ThemeKind = (typeof THEMES)[number];
+export type WeatherKind = (typeof WEATHERS)[number];
 
 export interface SceneSettings {
   weather: WeatherKind;

@@ -74,6 +74,31 @@ export function ToggleRow({
   );
 }
 
+/** One choice of a few, all in sight. The browser moves it with the arrow keys. */
+export function ChoiceRow<T extends string>({
+  label,
+  options,
+  value,
+  onChange
+}: {
+  label: string;
+  options: readonly T[];
+  value: T;
+  onChange: (value: T) => void;
+}) {
+  return (
+    <fieldset className="choices">
+      <legend style={{ color: NEON.dim }}>{label}</legend>
+      {options.map((option) => (
+        <label key={option}>
+          <input type="radio" name={label} checked={option === value} onChange={() => onChange(option)} />
+          {option}
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
 export function DetailRow({ label, value, color }: { label: string; value: string; color?: string }) {
   return (
     <div style={{ display: "flex", gap: 8 }}>

@@ -12,6 +12,8 @@ const { outputFiles } = buildSync({
     contents: `
       export { renderToStaticMarkup } from "react-dom/server";
       export { SelectedSocket } from "./inspector/SelectedSocket";
+      export { SettingsTab } from "./inspector/SettingsTab";
+      export { readAudioSettings, readSceneSettings } from "./settings";
     `,
     resolveDir: fileURLToPath(new URL("../webview-ui/src/", import.meta.url))
   },
@@ -19,7 +21,7 @@ const { outputFiles } = buildSync({
 });
 const module = { exports: {} };
 compileFunction(outputFiles[0].text, ["module", "exports", "require"])(module, module.exports, createRequire(import.meta.url));
-const { renderToStaticMarkup, SelectedSocket } = module.exports;
+const { renderToStaticMarkup, SelectedSocket, SettingsTab, readAudioSettings, readSceneSettings } = module.exports;
 
 const posted = [];
 globalThis.window = { acquireVsCodeApi: () => ({ postMessage: (message) => posted.push(message) }) };
@@ -34,7 +36,8 @@ function* elements(node) {
   }
 }
 const text = (node) => renderToStaticMarkup(node).replace(/<[^>]*>/g, "");
-const buttons = (node) => [...elements(node)].filter(({ type }) => type === "button");
+const find = (node, wanted) => [...elements(node)].filter(({ type }) => type === wanted);
+const buttons = (node) => find(node, "button");
 const labels = (node) => buttons(node).map(text);
 
 const inProject = listener({ project: "shop", project_root: "/srv/shop" });
@@ -60,5 +63,39 @@ test("a button names the row it was drawn for and carries no path, address to op
     posted.length = 0;
     buttons(select(inProject)).find((button) => text(button) === label).props.onClick();
     assert.deepEqual(posted, [{ type: "rowAction", action, proto, ipv6, local, remote, pid, process, user }]);
+  }
+});
+
+/** The Settings tab's radio groups by name, each with its options and the one that is checked. */
+function pickers(sceneSettings, onSceneChange = () => {}) {
+  const tab = SettingsTab({ sceneSettings, audioSettings: readAudioSettings(), onSceneChange, onAudioChange() {} });
+  return Object.fromEntries(find(tab, "fieldset").map((group) => {
+    const options = find(group, "label").map((label) => ({ name: text(label), input: find(label, "input")[0].props }));
+    return [text(find(group, "legend")[0]), options];
+  }));
+}
+
+test("the Settings tab offers every theme and weather and shows the current ones", () => {
+  const groups = pickers(readSceneSettings({ theme: "caribbean", weather: "fog" }));
+  assert.deepEqual(Object.entries(groups).map(([group, options]) => [group, options.map(({ name }) => name)]), [
+    ["theme", ["mediterranean", "tokyo", "caribbean", "scandinavian"]],
+    ["weather", ["clear", "rain", "storm", "fog"]]
+  ]);
+  const options = Object.values(groups).flat();
+  assert.ok(options.every(({ input }) => input.type === "radio"));
+  assert.deepEqual(options.filter(({ input }) => input.checked).map(({ name }) => name), ["caribbean", "fog"]);
+  const names = Object.values(groups).map((group) => [...new Set(group.map(({ input }) => input.name))]);
+  assert.ok(names.every(({ length }) => length === 1) && names[0][0] !== names[1][0], "arrow keys move within one group");
+});
+
+test("a theme or weather applies at once, changes nothing else and survives being saved", () => {
+  const scene = readSceneSettings({ heatMap: true, networkGraph: true });
+  for (const group of ["theme", "weather"]) {
+    for (const { name } of pickers(scene)[group]) {
+      const changes = [];
+      pickers(scene, (next) => changes.push(next))[group].find((option) => option.name === name).input.onChange();
+      assert.deepEqual(changes, [{ ...scene, [group]: name }]);
+      assert.deepEqual(readSceneSettings(JSON.parse(JSON.stringify(changes[0]))), changes[0]);
+    }
   }
 });
