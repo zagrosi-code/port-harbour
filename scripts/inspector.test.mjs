@@ -5,12 +5,12 @@ import { loadWebview } from "./webview.mjs";
 
 const {
   createElement, posted, text, find, buttons, labels,
-  HelpDialog, ScopeButtons, SelectedSocket, SocketsTab, SettingsTab, TidyUp, ZoomControls, filterSockets,
+  HelpDialog, ScopeButtons, SelectedSocket, SocketsTab, SettingsTab, TidyUp, ZoomControls, filterSockets, groupSockets,
   readAudioSettings, readSceneSettings
 } = loadWebview(`
   export { HelpDialog } from "./HelpDialog";
   export { ScopeButtons } from "./inspector/controls";
-  export { filterSockets } from "./inspector/sockets";
+  export { filterSockets, groupSockets } from "./inspector/sockets";
   export { SelectedSocket } from "./inspector/SelectedSocket";
   export { SocketsTab, TidyUp } from "./inspector/SocketsTab";
   export { SettingsTab } from "./inspector/SettingsTab";
@@ -146,6 +146,17 @@ function pickers(sceneSettings, onSceneChange = () => {}) {
     return [text(find(group, "legend")[0]), options];
   }));
 }
+
+test("sockets come under the folder of their project, and all others after them", () => {
+  const at = (port, project_root) => listenerAt(port, { project_root });
+  const [web, api, loose] = [at(3000, "/srv/shop"), at(4000, "/srv/shop"), at(5173)];
+  for (const [rows, expected] of [
+    [[loose, web, api], [["shop", [3000, 4000]], ["Other sockets", [5173]]]],
+    [[loose], [["", [5173]]]],
+    [[web, at(4000, "/home/dev/shop")], [["/srv/shop", [3000]], ["/home/dev/shop", [4000]]]],
+    [[], []]
+  ]) assert.deepEqual(groupSockets(rows).map(({ name, sockets }) => [name, sockets.map(({ port }) => port)]), expected);
+});
 
 test("the Settings tab offers every theme and weather and shows the current ones", () => {
   const groups = pickers(readSceneSettings({ theme: "caribbean", weather: "fog" }));

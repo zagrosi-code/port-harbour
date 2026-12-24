@@ -1,8 +1,8 @@
-import { CONTAINER_LABELS, containerActions, webPages, type ContainerAction } from "../../../src/docker";
+import { CONTAINER_LABELS, containerActions, isUp, webPages, type ContainerAction } from "../../../src/docker";
 import type { DockerContainer } from "../types";
 import { vscode } from "../vscode";
 import { HEALTH_COLORS, NEON } from "./colors";
-import { isUp, portLabels, progressLabel } from "./containers";
+import { portLabels, progressLabel } from "./containers";
 import { ActionButton, Chevron, DetailRow } from "./controls";
 
 /** More would push the other containers out of a narrow view. The details list them all. */

@@ -51,6 +51,7 @@ test("a listener belongs to the container that publishes its port, on its protoc
   const range = { ports: "0.0.0.0:3000-3002->3000-3002/tcp" };
   const two = twoAt("127.0.0.1", "192.0.2.4");
   const families = twoAt("0.0.0.0", "[::]");
+  const elsewhere = { local: "[::1]:8080", ipv6: true };
   for (const [row, containers, expected] of [
     [published, [web], "shop-web-1 80"],
     [{ ...published, ipv6: true }, [web], "shop-web-1 80"],
@@ -68,18 +69,26 @@ test("a listener belongs to the container that publishes its port, on its protoc
     // One socket can serve both kinds, while Docker lists only IPv4: Docker Desktop, seen from WSL.
     [{ ...unknown, ipv6: true }, families.slice(0, 1), "shop-web-1 80"],
     [{ ...published, ipv6: true }, families.slice(0, 1), "shop-web-1 80"],
+    [{ ...published, ipv6: true }, twoAt("0.0.0.0", "192.0.2.4"), "shop-web-1 80"],
     // No IPv4 socket serves IPv6. This one is another server's, unless an engine has it.
     [unknown, families.slice(1), undefined],
     [published, families.slice(1), "shop-api-1 81"],
+    [published, twoAt("[::]", "192.0.2.4"), undefined],
     // An engine may listen on localhost alone when asked for every address, and the other way round.
-    [{ ...published, local: "[::1]:8080", ipv6: true }, [web], "shop-web-1 80"],
+    [{ ...published, ...elsewhere }, [web], "shop-web-1 80"],
     [{ ...published, container_engine: "lima" }, two.slice(0, 1), "shop-web-1 80"],
-    [{ ...published, local: "[::1]:8080", ipv6: true }, two, undefined],
+    [{ ...published, ...elsewhere }, two, undefined],
     [{ ...unknown, local: "127.0.0.1:8080" }, [web], undefined],
     [{ ...published, port: 3003, local: "*:3003" }, [range], undefined],
     [{ ...published, proto: "UDP" }, [web], undefined],
     [{ ...published, state: "ESTABLISHED" }, [web], undefined],
     [{ ...published, port: 80, local: "*:80" }, [{ ports: "80/tcp" }], undefined],
+    [{ ...published, ...elsewhere }, [{ ports: "127.0.0.1:8080->80/tcp, 192.0.2.4:8080->81/tcp" }], undefined],
+    // Podman lists ports of stopped containers too, and all of a pod's ports for each container in it.
+    [published, [{ ...web, state: "exited", id: OTHER_ID, name: "shop-old-1" }, web], "shop-web-1 80"],
+    [published, [{ ...web, state: "exited" }], undefined],
+    [published, [{ ...web, state: "paused" }], "shop-web-1 80"],
+    [published, [web, { ...web, id: OTHER_ID, name: "shop-api-1" }], undefined],
     // A server of this machine, beside a Docker that runs on another.
     [listener({ port: 8080, local: "*:8080" }), [web], undefined]
   ]) {
@@ -92,6 +101,7 @@ test("of several listeners at one port, a container has the one at its own addre
   const podman = { pid: 901, process: "gvproxy", container_engine: "podman" };
   const local = { local: "127.0.0.1:8080" };
   const localIpv6 = { ...published, local: "[::1]:8080", ipv6: true };
+  const everywhere = [{ ports: "0.0.0.0:8080->80/tcp, [::]:8080->80/tcp" }];
   for (const [rows, containers, expected] of [
     // Seen without rights: Docker and a server of root's, such as nginx, which takes IPv6 alone.
     [[ipv4, ipv6], twoAt("0.0.0.0", "[::]").slice(0, 1), ["shop-web-1 80", undefined]],
@@ -99,25 +109,37 @@ test("of several listeners at one port, a container has the one at its own addre
     [[ipv4, ipv6], twoAt("0.0.0.0", "[::]"), ["shop-web-1 80", "shop-api-1 81"]],
     // The same nginx beside an engine that listens on localhost alone.
     [[{ ...published, ...local }, ipv6], twoAt("0.0.0.0").slice(0, 1), ["shop-web-1 80", undefined]],
+    [[{ ...published, ...local }, ipv6], everywhere, ["shop-web-1 80", undefined]],
+    // Either can have it: the one at the very address, or the engine that was refused there.
+    [[{ ...published, ...local }, ipv4], twoAt("0.0.0.0").slice(0, 1), [undefined, undefined]],
+    // Linux refuses node this address beside a socket that serves IPv4 too.
+    [[listener({ port: 8080, ...local }), ipv6], twoAt("0.0.0.0").slice(0, 1), [undefined, undefined]],
     // Two engines: nobody knows which one the docker command talks to.
     [[{ ...published, ...podman }, { ...published, ...local }], twoAt("127.0.0.1").slice(0, 1), [undefined, undefined]],
     [[published, { ...published, ...podman, ...local }], twoAt("0.0.0.0").slice(0, 1), [undefined, undefined]],
     // One engine that listens on localhost alone, for IPv4 and IPv6.
     [[{ ...published, ...local }, localIpv6], twoAt("0.0.0.0").slice(0, 1), ["shop-web-1 80", "shop-web-1 80"]],
     [[{ ...published, ...local }, localIpv6], twoAt("127.0.0.1", "192.0.2.4"), ["shop-web-1 80", undefined]],
-    // What listens elsewhere says nothing about this port.
-    [[ipv6, { ...ipv4, port: 3000, local: "*:3000" }, { ...ipv4, proto: "UDP" }], twoAt("0.0.0.0").slice(0, 1), ["shop-web-1 80", undefined, undefined]]
+    // A server of the user's on localhost, beside Docker Desktop on every address. Macs allow that.
+    [[listener({ port: 8080, ...local }), { ...published, ipv6: true }], everywhere, [undefined, "shop-web-1 80"]],
+    // What listens elsewhere says nothing about this port, and nor does a connection to it.
+    [
+      [ipv6, { ...ipv4, port: 3000, local: "*:3000" }, { ...ipv4, proto: "UDP" }, { ...ipv4, state: "ESTABLISHED" }],
+      twoAt("0.0.0.0").slice(0, 1), ["shop-web-1 80", undefined, undefined, undefined]
+    ]
   ]) {
     assert.deepEqual(behind(rows, containers), expected, JSON.stringify([rows.map(({ local }) => local), containers]));
   }
 });
 
-test("a container that publishes thousands of ports is found at each of them at once", () => {
-  const rows = Array.from({ length: 4000 }, (_, nth) => ({ ...published, port: 3000 + nth, local: `*:${3000 + nth}` }));
-  const started = performance.now();
+test("a container that publishes thousands of ports takes a few looks at each row, not one for every other row", () => {
+  let looks = 0;
+  const rows = Array.from({ length: 4000 }, (_, nth) => ({
+    ...published, local: `*:${3000 + nth}`, get port() { looks++; return 3000 + nth; }
+  }));
   const found = behind(rows, [{ ports: "0.0.0.0:3000-6999->3000-6999/tcp" }]);
   assert.deepEqual([found[0], found.at(-1)], ["shop-web-1 3000", "shop-web-1 6999"]);
-  assert.ok(performance.now() - started < 500, "every scan does this");
+  assert.ok(looks < 20 * rows.length, `${looks} looks`);
 });
 
 test("a server that shares its port number with a container is not offered as that container", async (t) => {
@@ -198,13 +220,15 @@ test("a Docker on another machine names no port of this one and opens none here"
     ["unix:///home/dev/.docker/desktop/docker.sock", true], ["npipe:////./pipe/dockerDesktopLinuxEngine", true],
     ["tcp://localhost:2375", true], ["tcp://127.0.0.1:2375", true], ["tcp://[::1]:2375", true], ["tcp://0.0.0.0:2375", true], ["tcp://[::]:2375", true]
   ]) {
-    const host = await open(t, [published, unknown], undefined, { docker: dockerWith([container()], { endpoint }), confirm: yes });
-    for (const row of [published, unknown]) await host.act("stopContainer", row);
-    assert.deepEqual(changes(host), here ? [["stop", CONTAINER_ID], ["stop", CONTAINER_ID]] : [], endpoint);
-    await host.send({ type: "containerAction", action: "open", id: CONTAINER_ID, port: 8080 });
-    assert.equal(host.executed.length, here ? 1 : 0, endpoint);
-    await host.send({ type: "containerAction", action: "restart", id: CONTAINER_ID });
-    assert.deepEqual(changes(host).at(-1), ["restart", CONTAINER_ID], "the tab still works there");
+    for (const row of [published, unknown]) {
+      const host = await open(t, [row], undefined, { docker: dockerWith([container()], { endpoint }), confirm: yes });
+      await host.act("stopContainer", row);
+      assert.deepEqual(changes(host), here ? [["stop", CONTAINER_ID]] : [], endpoint);
+      await host.send({ type: "containerAction", action: "open", id: CONTAINER_ID, port: 8080 });
+      assert.equal(host.executed.length, here ? 1 : 0, endpoint);
+      await host.send({ type: "containerAction", action: "restart", id: CONTAINER_ID });
+      assert.deepEqual(changes(host).at(-1), ["restart", CONTAINER_ID], "the tab still works there");
+    }
   }
   const answers = dockerWith([container()]);
   const docker = (args) => {

@@ -1,13 +1,8 @@
-import { CHANGING, plainHost, type ContainerChange, type DockerPortMap } from "../../../src/docker";
+import { CHANGING, isUp, plainHost, type ContainerChange, type DockerPortMap } from "../../../src/docker";
 import type { DockerContainer } from "../types";
 
 export const SCOPES = ["All", "Running", "Stopped"] as const;
 export type Scope = (typeof SCOPES)[number];
-
-/** As in `docker ps`, a paused container and one between two restarts are not stopped. */
-export function isUp({ state }: DockerContainer) {
-  return state === "running" || state === "paused" || state === "restarting";
-}
 
 export function inScope(container: DockerContainer, scope: Scope) {
   return scope === "All" || isUp(container) === (scope === "Running");

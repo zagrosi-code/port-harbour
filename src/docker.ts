@@ -77,6 +77,11 @@ const OFFERED = new Map<string, ContainerAction[]>([
   ["created", ["start"]]
 ]);
 
+/** As in `docker ps`, a paused container and one between two restarts are not stopped. */
+export function isUp({ state }: DockerContainer) {
+  return state === "running" || state === "paused" || state === "restarting";
+}
+
 /** The Docker tab offers exactly these, and the host runs nothing else. */
 export function containerActions(container: DockerContainer): ContainerAction[] {
   const actions = OFFERED.get(container.state) ?? [];
@@ -116,41 +121,56 @@ export function mayBeContainer(row: SocketRow) {
 /** The container behind each row, where Docker lists one at its port. `rows` are all of one scan. */
 export function containersAt(rows: readonly SocketRow[], containers: readonly DockerContainer[]) {
   const found = new Map<SocketRow, Published>();
-  for (const sharers of groupRows(rows.filter(mayBeContainer), ({ proto, port }) => `${proto} ${port}`).values()) {
+  const listening = rows.filter(({ state }) => state === "LISTEN");
+  for (const neighbours of groupRows(listening, ({ proto, port }) => `${proto} ${port}`).values()) {
+    const sharers = neighbours.filter(mayBeContainer);
+    const engines = new Set(sharers.flatMap(({ container_engine }) => container_engine ?? []));
     // Nothing tells which one of two engines the docker command talks to.
-    if (new Set(sharers.flatMap(({ container_engine }) => container_engine ?? [])).size > 1) continue;
-    const offers = offersAt(sharers[0], containers);
-    const alone = offers.every(({ container }) => container === offers[0].container);
+    if (engines.size > 1) continue;
+    const offers = offersAt(neighbours[0], containers);
+    const port = { hasOneOffer: Boolean(agreed(offers)), hasIpv4: neighbours.some(({ ipv6 }) => !ipv6) };
     for (const row of sharers) {
-      const [best] = offers
-        .map((offer) => ({ ...offer, fit: fitness(row, offer.host_ip, alone) }))
+      // Beside an engine, a server that nobody can see is somebody else's.
+      if (engines.size && !row.container_engine) continue;
+      const fits = offers
+        .map((offer) => ({ ...offer, fit: fitness(row, offer.host_ip, port) }))
         // Where another listener fits better, the port is published there, and nothing tells what this one is.
-        .filter(({ fit, host_ip }) => fit && sharers.every((other) => fitness(other, host_ip, alone) <= fit))
-        .sort((a, b) => b.fit - a.fit);
-      if (best) found.set(row, { container: best.container, port: best.port });
+        .filter(({ fit, host_ip }) => fit && sharers.every((other) => fitness(other, host_ip, port) <= fit));
+      const best = Math.max(...fits.map(({ fit }) => fit));
+      const published = agreed(fits.filter(({ fit }) => fit === best));
+      if (published) found.set(row, published);
     }
   }
   return found;
 }
 
-/** Every address at which a container of this machine publishes the port. */
+/** Every address at which a running container of this machine publishes the port. Podman lists stopped ones' ports too. */
 function offersAt({ proto, port }: SocketRow, containers: readonly DockerContainer[]) {
-  return containers.filter(({ remote }) => !remote).flatMap((container) => container.ports.flatMap((map) => {
-    const nth = map.host_port === null ? -1 : port - map.host_port;
-    if (map.proto !== proto || nth < 0 || nth >= (map.count ?? 1)) return [];
-    return { container, port: map.container_port + nth, host_ip: map.host_ip };
-  }));
+  return containers.filter((container) => isUp(container) && !container.remote).flatMap((container) => {
+    return container.ports.flatMap((map) => {
+      const nth = map.host_port === null ? -1 : port - map.host_port;
+      if (map.proto !== proto || nth < 0 || nth >= (map.count ?? 1)) return [];
+      return { container, port: map.container_port + nth, host_ip: map.host_ip };
+    });
+  });
+}
+
+/** What all of them say. The containers of a Podman pod list the same ports, so there nobody knows. */
+function agreed([first, ...others]: Published[]): Published | undefined {
+  if (!first || others.some(({ container, port }) => container !== first.container || port !== first.port)) return undefined;
+  return { container: first.container, port: first.port };
 }
 
 /** How well a row fits an address that Docker lists: 4 is that very address, and 0 cannot be it. */
-function fitness(row: SocketRow, host_ip: string, alone: boolean) {
+function fitness(row: SocketRow, host_ip: string, { hasOneOffer, hasIpv4 }: { hasOneOffer: boolean; hasIpv4: boolean }) {
   const sameHost = plainHost(row.local.slice(0, row.local.lastIndexOf(":"))) === plainHost(host_ip);
   if (sameHost && host_ip.includes(":") === row.ipv6) return 4;
   // One IPv6 socket can serve both kinds while Docker lists only IPv4, as Docker Desktop does for WSL.
-  const servesBoth = sameHost && row.ipv6;
-  if (!row.container_engine) return servesBoth ? 1 : 0;
+  const mayServeBoth = sameHost && row.ipv6;
+  // Without a known owner that takes proof: Linux refuses an IPv4 listener beside a socket that serves both.
+  if (!row.container_engine) return mayServeBoth && !hasIpv4 ? 1 : 0;
   // An engine may listen at another address than it was asked to. Then any of several containers could be the one.
-  return servesBoth ? 3 : alone ? 2 : 0;
+  return mayServeBoth ? 3 : hasOneOffer ? 2 : 0;
 }
 
 /** "*" for every address. Docker writes 0.0.0.0 and ::, where the scanner writes * and brackets. */
