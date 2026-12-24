@@ -36,11 +36,7 @@ export function handleWebviewMessage(harbour: Harbour, view: HarbourView, receiv
       break;
     case "rowAction": {
       const request = resolveAction(harbour.scanner.live, message, message.action);
-      if (!request) break;
-      void runRowAction(request.row, request.action, harbour.stopper).then(() => {
-        // The question took the keyboard away from the page that asked.
-        if (request.action === "stop") harbour.views.focus(view);
-      });
+      if (request) void runRowAction(request.row, request.action, harbour.stopper);
       break;
     }
   }

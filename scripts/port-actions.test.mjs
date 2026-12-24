@@ -207,27 +207,3 @@ test("a stop asked from a connection outlives that connection, not its process",
     assert.deepEqual(host.kills, kills);
   }
 });
-
-test("the view that asked for a stop gets the keyboard back once the question is answered", async () => {
-  for (const answer of ["Kill", undefined]) {
-    const question = Promise.withResolvers();
-    const host = openHost({ confirm: () => question.promise });
-    const sidebar = makeView();
-    host.sidebar.provider.resolveWebviewView(sidebar);
-    host.command("harbour.show");
-    const [panel] = host.panels;
-    host.publish(inProject);
-    for (const view of [sidebar, panel]) view.webview.send({ ...inProject, type: "rowAction", action: "copy" });
-    await flush();
-    sidebar.webview.send({ ...inProject, type: "rowAction", action: "stop" });
-    await flush();
-    assert.deepEqual([sidebar.shown, panel.revealed], [undefined, undefined], "nothing may cover the question");
-    question.resolve(answer);
-    await flush();
-    assert.deepEqual([sidebar.shown, panel.revealed], [{ preserveFocus: undefined }, undefined]);
-    sidebar.shown = undefined;
-    panel.webview.send({ ...inProject, type: "rowAction", action: "stop" });
-    await flush();
-    assert.deepEqual([sidebar.shown, panel.revealed], [undefined, true]);
-  }
-});
