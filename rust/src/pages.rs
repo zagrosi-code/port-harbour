@@ -41,6 +41,10 @@ pub fn no_page(c: &Conn) -> Option<String> {
         // RabbitMQ serves its management page from the broker's own process.
         _ if port == 15672 => None,
         Some(name) if NOT_WEB.contains(&name) => Some(format!("{name} serves no page")),
+        // From 9300 on, its nodes talk to each other.
+        Some(name @ "Elasticsearch") if (9300..9400).contains(&port) => {
+            Some(format!("{name} serves no page at port {port}"))
+        }
         None if NOT_WEB_PORTS.contains(&port) => {
             let service = well_known(port);
             Some(format!(
@@ -95,6 +99,13 @@ mod tests {
             (15672, "RabbitMQ", None, None),
             (5672, "RabbitMQ", None, Some("RabbitMQ serves no page")),
             (3000, "PostgreSQL", None, Some("PostgreSQL serves no page")),
+            (9200, "Elasticsearch", None, None),
+            (
+                9300,
+                "Elasticsearch",
+                None,
+                Some("Elasticsearch serves no page at port 9300"),
+            ),
             // What was recognised counts more than the number.
             (5432, "Vite", None, None),
             (
