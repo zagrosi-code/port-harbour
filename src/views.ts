@@ -1,0 +1,128 @@
+import * as fs from "node:fs";
+import * as vscode from "vscode";
+
+export const SIDEBAR_VIEW_ID = "harbour.sidebar";
+
+export type HarbourView = vscode.WebviewPanel | vscode.WebviewView;
+
+interface ViewEvents {
+  onMessage(view: HarbourView, message: unknown): void;
+  /** The sidebar mounted or came back into sight. */
+  onShown(): void;
+  onVisibility(view: HarbourView): void;
+  onGone(): void;
+}
+
+/** The editor panel and the Activity Bar view. Either may be missing, and both show the same harbour. */
+export class Views implements vscode.WebviewViewProvider {
+  private panel: vscode.WebviewPanel | undefined;
+  private sidebar: vscode.WebviewView | undefined;
+
+  constructor(private readonly extensionUri: vscode.Uri, private readonly events: ViewEvents) {}
+
+  get mounted(): HarbourView[] {
+    return [this.panel, this.sidebar].filter((view) => view !== undefined);
+  }
+
+  showPanel() {
+    if (this.panel) {
+      this.panel.reveal(vscode.ViewColumn.Active);
+      return;
+    }
+    const panel = vscode.window.createWebviewPanel("harbour.panel", "Port Harbour", vscode.ViewColumn.Active, {
+      ...this.webviewOptions(),
+      retainContextWhenHidden: true
+    });
+    this.panel = panel;
+    this.connect(panel);
+    panel.onDidChangeViewState?.(() => this.events.onVisibility(panel));
+    panel.onDidDispose(() => {
+      this.panel = undefined;
+      this.events.onGone();
+    });
+  }
+
+  async showSidebar() {
+    await vscode.commands.executeCommand("workbench.view.extension.port-harbour");
+    await vscode.commands.executeCommand(`${SIDEBAR_VIEW_ID}.focus`);
+    this.sidebar?.show(false);
+  }
+
+  resolveWebviewView(view: vscode.WebviewView) {
+    this.sidebar = view;
+    view.title = "Harbour";
+    const messages = this.connect(view);
+
+    view.onDidDispose(() => {
+      messages.dispose();
+      if (this.sidebar === view) this.sidebar = undefined;
+      this.events.onGone();
+    });
+    view.onDidChangeVisibility(() => {
+      this.events.onVisibility(view);
+      if (view.visible) this.events.onShown();
+    });
+    this.events.onShown();
+  }
+
+  post(view: HarbourView, message: unknown) {
+    view.webview.postMessage(message).then(undefined, (err) => {
+      console.error("[harbour] failed to post webview message", err);
+    });
+  }
+
+  broadcast(message: unknown) {
+    for (const view of this.mounted) this.post(view, message);
+  }
+
+  closePanel() {
+    this.panel?.dispose();
+  }
+
+  dispose() {
+    this.closePanel();
+    this.panel = undefined;
+    this.sidebar = undefined;
+  }
+
+  /** Listens before the page loads, so its first message is not lost. */
+  private connect(view: HarbourView): vscode.Disposable {
+    const messages = view.webview.onDidReceiveMessage((message: unknown) => {
+      if (this.mounted.includes(view)) this.events.onMessage(view, message);
+    });
+    view.webview.options = this.webviewOptions();
+    view.webview.html = this.renderHtml(view.webview);
+    return messages;
+  }
+
+  private webviewOptions(): vscode.WebviewOptions {
+    return {
+      enableScripts: true,
+      localResourceRoots: [
+        vscode.Uri.joinPath(this.extensionUri, "out", "webview"),
+        vscode.Uri.joinPath(this.extensionUri, "assets")
+      ]
+    };
+  }
+
+  private renderHtml(webview: vscode.Webview): string {
+    const webviewRoot = vscode.Uri.joinPath(this.extensionUri, "out", "webview");
+    const indexPath = vscode.Uri.joinPath(webviewRoot, "index.html").fsPath;
+    if (!fs.existsSync(indexPath)) return FALLBACK_HTML;
+
+    const baseUri = webview.asWebviewUri(webviewRoot).toString();
+    const html = fs.readFileSync(indexPath, "utf8").replace(/(href|src)="([^"]+)"/g, (m, attr, val) => {
+      if (val.startsWith("http") || val.startsWith("data:") || val.startsWith("vscode-")) return m;
+      return `${attr}="${baseUri}/${val.startsWith("/") ? val.slice(1) : val}"`;
+    });
+    const { cspSource } = webview;
+    const csp = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${cspSource} data: blob:; style-src ${cspSource} 'unsafe-inline'; script-src ${cspSource}; font-src ${cspSource};">`;
+    return html.replace("<head>", `<head>\n${csp}`);
+  }
+}
+
+const FALLBACK_HTML = `<!doctype html>
+<html><body style="background:#080418;color:#0ff;font-family:monospace;padding:24px">
+<h1 style="color:#ff00aa">Port Harbour</h1>
+<p>The webview bundle is missing. Run <code>npm install</code> and <code>npm run build</code> in the project root.</p>
+</body></html>`;

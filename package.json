@@ -62,6 +62,18 @@
         "icon": "$(close)"
       },
       {
+        "command": "harbour.findPort",
+        "title": "Find Port…",
+        "category": "Port Harbour",
+        "icon": "$(search)"
+      },
+      {
+        "command": "harbour.stopProcess",
+        "title": "Stop Process on Port…",
+        "category": "Port Harbour",
+        "icon": "$(debug-stop)"
+      },
+      {
         "command": "harbour.openSidebar",
         "title": "Port Harbour: Show in Activity Bar",
         "category": "Port Harbour",

@@ -25,6 +25,8 @@ assert.ok(manifest.activationEvents.includes("onView:harbour.sidebar"));
 
 assert.ok(hasCommand("harbour.show"), "Open command is missing");
 assert.ok(hasCommand("harbour.openSidebar"), "Sidebar command is missing");
+assert.ok(hasCommand("harbour.findPort"), "Find Port command is missing");
+assert.ok(hasCommand("harbour.stopProcess"), "Stop Process command is missing");
 
 const activityContainers = manifest.contributes.viewsContainers.activitybar;
 assert.ok(
