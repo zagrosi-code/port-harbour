@@ -1,7 +1,8 @@
 import * as vscode from "vscode";
-import { nameOf, serverOf, serversIn, type News, type Sight } from "./changes";
+import type { News } from "./changes";
 import { mayBeContainer } from "./docker";
 import type { Harbour } from "./harbour";
+import { nameOf, serverOf, serversIn, type Sight } from "./identity";
 import { isListener, type Snapshot, type SocketRow } from "./listeners";
 import { serverLabel } from "./log";
 import { scanning } from "./palette";

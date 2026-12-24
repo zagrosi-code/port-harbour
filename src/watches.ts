@@ -1,6 +1,7 @@
 // The ports that this window watches: what it keeps of them, and which changes are worth a message. Nothing here
 // touches VS Code or the page.
-import { isNameless, nameOf, serverName, type Changes, type News, type Renamed, type ServerName, type Sight } from "./changes";
+import type { Changes, News, Renamed } from "./changes";
+import { isNameless, nameOf, serverName, type ServerName, type Sight } from "./identity";
 import { clockLabel, isUnseen, otherLabel } from "./log";
 
 declare module "./listeners" {
