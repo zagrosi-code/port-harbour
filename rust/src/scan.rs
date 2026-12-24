@@ -319,3 +319,31 @@ pub fn well_known(port: u16) -> &'static str {
         _ => "",
     }
 }
+
+#[cfg(test)]
+pub mod sample {
+    use super::{well_known, Conn};
+    use crate::detect::Identity;
+
+    pub fn listener(port: u16, root: Option<&str>, project: &str, framework: &'static str) -> Conn {
+        Conn {
+            port,
+            proto: "TCP",
+            state: "LISTEN".into(),
+            pid: None,
+            process: "node".into(),
+            user: "?".into(),
+            local: format!("127.0.0.1:{port}"),
+            remote: "*:*".into(),
+            service: well_known(port),
+            ipv6: false,
+            clients: None,
+            forward: None,
+            identity: Identity {
+                project_root: root.map(Into::into),
+                project: (!project.is_empty()).then(|| project.to_owned()),
+                framework: (!framework.is_empty()).then_some(framework),
+            },
+        }
+    }
+}

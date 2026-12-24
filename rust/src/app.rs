@@ -377,30 +377,7 @@ fn match_filter(c: &Conn, f: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::detect::Identity;
-    use crate::scan::well_known;
-
-    fn listener(port: u16, root: Option<&str>, project: &str, framework: &'static str) -> Conn {
-        Conn {
-            port,
-            proto: "TCP",
-            state: "LISTEN".into(),
-            pid: None,
-            process: "node".into(),
-            user: "?".into(),
-            local: format!("127.0.0.1:{port}"),
-            remote: "*:*".into(),
-            service: well_known(port),
-            ipv6: false,
-            clients: None,
-            forward: None,
-            identity: Identity {
-                project_root: root.map(Into::into),
-                project: (!project.is_empty()).then(|| project.to_owned()),
-                framework: (!framework.is_empty()).then_some(framework),
-            },
-        }
-    }
+    use crate::scan::sample::listener;
 
     #[test]
     fn shared_forward_remains_protected_when_filtered_out() {
