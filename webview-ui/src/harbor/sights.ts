@@ -49,11 +49,11 @@ const CLIENTS = /\b[1-9]\d*\+? clients?\b/g;
 
 /** Everything in a frame that has a tooltip. What moves about keeps the turn that it had where it was first seen. */
 export function listSights(ships: ShipHit[], scenery: readonly ScenicHit[], before: Sight[], now?: number): Sight[] {
-  const vessels = ships.map(({ key, port, expected, conn, home, ...box }): Sight => ({
+  const vessels = ships.map(({ key, port, expected, conn, reach, home, ...box }): Sight => ({
     key, kind: "Vessels", area: inPicture(box), row: home.y, column: home.x, turn: home.x,
     // A process that is started again is another one, with another key.
-    lines: berthLines({ port, expected, conn }, now), age: 0,
-    gist: berthLines({ port, expected, conn: conn && { ...conn, clients: conn.clients && 1 } }).join(),
+    lines: berthLines({ port, expected, conn, reach }, now), age: 0,
+    gist: berthLines({ port, expected, conn: conn && { ...conn, clients: conn.clients && 1 }, reach }).join(),
     addresses: [...(conn ? [`${conn.proto} ${conn.local}`] : []), ...(expected.length ? [berthKey(port)] : [])]
   }));
   const others = scenery.map(({ key, lines, ...box }): Sight => {

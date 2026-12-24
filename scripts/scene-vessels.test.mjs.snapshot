@@ -440,11 +440,11 @@ exports[`the still layers are painted again only when they change 1`] = `
 
 exports[`tooltips 1`] = `
 {
-  "a server": "200 lines, 462f6791b3339687",
-  "a server in a long folder": "169 lines, 43f8df2ba8f2c901",
-  "a known port": "178 lines, ccf11e09b822f19e",
-  "a forward": "244 lines, 725f6740f3bbbb54",
-  "a forward without a target": "152 lines, 1e543cd62ecf50d9",
+  "a server": "202 lines, 9b005d34a82b0ed5",
+  "a server in a long folder": "171 lines, 6c1c94db7818bbde",
+  "a known port": "180 lines, 91a7f9d4aa2db942",
+  "a forward": "246 lines, a2dc0147cfcba9bb",
+  "a forward without a target": "154 lines, a099d7f80cfd26f9",
   "a datagram socket": "170 lines, fab8a58ab3f0bf0b",
   "bldg mdns": "151 lines, 8f66c21c4351b526",
   "lighthouse": "151 lines, 4f1051c3291bfdbb",

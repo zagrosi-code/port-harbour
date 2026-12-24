@@ -110,7 +110,7 @@ export function drawSightTooltip(ctx: CanvasRenderingContext2D, sight: Sight, se
 }
 
 /** What there is to say of a berth: what is expected there, and who is. */
-export function berthLines({ port, expected, conn }: Pick<ShipHit, "port" | "expected" | "conn">, now?: number): string[] {
+export function berthLines({ port, expected, conn, reach }: Pick<ShipHit, "port" | "expected" | "conn" | "reach">, now?: number): string[] {
   const purposes = expected.map(purposeLabel);
   if (!conn) return [`port ${port}`, ...purposes, NOBODY];
   const status = statusLabel(conn, now);
@@ -119,6 +119,7 @@ export function berthLines({ port, expected, conn }: Pick<ShipHit, "port" | "exp
   if (conn.leftover) lines.push("Leftover");
   if (status) lines.push(status);
   if (conn.project) lines.push(truncate(conn.project, 48));
+  if (reach) lines.push(reach);
   if (!conn.framework && conn.service) lines.push(`port hint  ${conn.service}`);
   lines.push(
     `${conn.proto}${conn.ipv6 ? "6" : ""}  ${conn.state}`,

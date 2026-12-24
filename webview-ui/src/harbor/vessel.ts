@@ -1,4 +1,5 @@
 import type { ExpectedPort } from "../../../src/expected";
+import type { Reach } from "../../../src/reach";
 import type { Conn } from "../types";
 import { darken } from "./colors";
 import type { VesselKind } from "./fleet";
@@ -24,6 +25,8 @@ export interface ShipHit {
   expected: readonly ExpectedPort[];
   /** Nobody in an empty berth. */
   conn?: Conn;
+  /** Who can reach that listener, which takes more than its row to tell. */
+  reach?: Reach;
 }
 
 export type VesselHit = ShipHit & Required<Pick<ShipHit, "conn">>;

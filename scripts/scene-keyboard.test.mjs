@@ -88,7 +88,7 @@ test("whatever is reached says what its tooltip says, and shows it", async () =>
   const { enter, here, key, draw, move, find, options } = await open(conns, withDocker);
   await enter();
   assert.equal(options().length, new Set(options().map(label)).size + 2, "only the three fishermen say the same");
-  assert.ok(options().map(label).includes("port 3000 Vite, 5 min old · Connected · 2, shop, TCP LISTEN, node pid 3000, 127.0.0.1:3000"));
+  assert.ok(options().map(label).includes("port 3000 Vite, 5 min old · Connected · 2, shop, Localhost, TCP LISTEN, node pid 3000, 127.0.0.1:3000"));
   for (let i = 0; i < options().length; i++) {
     const lines = tooltip(await draw());
     assert.equal(lines.join(", ").replace(/ +/g, " "), here());

@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { containersAt } from "../../src/docker";
 import type { ExpectedPort } from "../../src/expected";
+import { reachOf } from "../../src/reach";
 import { useHoverColors, useStill } from "./appearance";
 import { audio } from "./audio";
 import { markNewBuildings } from "./harbor/cranes";
@@ -77,6 +79,11 @@ export function Harbor({
   const clients = useMemo(() => new Map(
     listenConns.filter(c => c.clients !== undefined).map(c => [c, c.clients!])
   ), [listenConns]);
+
+  const reaches = useMemo(() => {
+    const published = containersAt(listenConns, docker?.containers ?? []);
+    return new Map(listenConns.map((conn) => [conn, reachOf(conn, published.get(conn))]));
+  }, [listenConns, docker]);
 
   useEffect(() => {
     recordPortTraffic(clients, still);
@@ -194,7 +201,7 @@ export function Harbor({
       jukeboxSeen,
       colors: hoverColors,
       ...paintStillLayers(buildings, sky, tod, sceneSettings.theme)
-    });
+    }).map((hit) => ({ ...hit, reach: hit.conn && reaches.get(hit.conn) }));
     keyboard.see(shipsRef.current, allScenicHits(), snapshot?.ts);
     view.keepUp();
     describe(ctx, canvas, {
@@ -210,6 +217,7 @@ export function Harbor({
     expected,
     buildings,
     listenConns,
+    reaches,
     clients,
     total,
     runningContainers,
