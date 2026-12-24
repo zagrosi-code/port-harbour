@@ -85,18 +85,18 @@ test("text from outside becomes one short line that steers nothing", () => {
   }
 });
 
-test("an event never tells which command ran in a container, and keeps the result of a health check", () => {
+test("a command that runs in a container is no event, and of an event only a health check's result is kept", () => {
+  for (const action of ["exec_create: /bin/sh -c PASSWORD=hunter2 true", "exec_start: /bin/sh -c PASSWORD=hunter2 true", "exec_detach: hunter2", "exec_die"]) {
+    assert.equal(event(action), undefined, "every health check runs one, which would push all other events out of the list");
+  }
   for (const [action, shown] of [
-    ["exec_create: /bin/sh -c PASSWORD=hunter2 true || exit 1", "exec_create"],
-    ["exec_start: /bin/sh -c PASSWORD=hunter2 true || exit 1", "exec_start"],
-    ["exec_detach: hunter2", "exec_detach"],
-    ["exec_die", "exec_die"],
     ["health_status: healthy", "health_status: healthy"],
     ["health_status: unhealthy", "health_status: unhealthy"],
     ["health_status: PASSWORD=hunter2", "health_status"],
     ["health_status: healthy hunter2", "health_status"],
+    ["top: PASSWORD=hunter2", "top"],
     ["start", "start"], ["die", "die"]
   ]) assert.deepEqual(event(action), { type: "container", action: shown, id: ID, name: "shop-web-1", image: "harbour/base:1", time: 7 });
-  assert.equal(event("exec_create: hunter2", { name: "web", execID: "hunter2", note: "hunter2" }).image, undefined);
-  assert.ok(!JSON.stringify(event("exec_start: hunter2", { name: "web", execID: "hunter2", note: "hunter2" })).includes("hunter2"));
+  assert.equal(event("top: hunter2", { name: "web", note: "hunter2" }).image, undefined);
+  assert.ok(!JSON.stringify(event("top: hunter2", { name: "web", note: "hunter2" })).includes("hunter2"));
 });

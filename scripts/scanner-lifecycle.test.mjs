@@ -361,9 +361,9 @@ test("an event keeps what Docker says about it, and a line without an action is 
   assert.deepEqual(sent({ Type: "container", Action: "die", Actor: { ID: "abc", Attributes: { name: "web", image: "shop:1", exitCode: "3" } }, time: 5 }),
     [{ type: "container", action: "die", id: "abc", name: "web", image: "shop:1", time: 5 }]);
   const before = Date.now() / 1000;
-  const [bare] = sent({ Action: "exec_start: sh -c secret", from: "shop:2" });
+  const [bare] = sent({ Action: "pause", from: "shop:2" });
   assert.ok(bare.time >= before && bare.time <= Date.now() / 1000);
-  assert.deepEqual({ ...bare, time: 0 }, { type: "container", action: "exec_start", id: "", name: undefined, image: "shop:2", time: 0 });
+  assert.deepEqual({ ...bare, time: 0 }, { type: "container", action: "pause", id: "", name: undefined, image: "shop:2", time: 0 });
   scanner.dispose();
 });
 

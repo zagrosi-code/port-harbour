@@ -48,9 +48,10 @@ export function parseImages(text: string): DockerImage[] {
   });
 }
 
+/** Leaves out commands that run in a container. Every health check is one, and they would bury all other events. */
 export function parseEvent(line: string): DockerEvent | undefined {
   return readLine(line, (raw) => {
-    if (typeof raw.Action !== "string") return undefined;
+    if (typeof raw.Action !== "string" || raw.Action.startsWith("exec_")) return undefined;
     const actor = fields(raw.Actor);
     const { name, image = raw.from } = fields(actor.Attributes);
     return {
@@ -74,7 +75,7 @@ export function plainText(value: unknown, longest = 200): string {
   return line.length > longest ? line.slice(0, longest - 1) + "…" : line;
 }
 
-/** Docker adds the command of an exec behind a colon. Only the result of a health check may follow one. */
+/** Only the result of a health check may follow a colon. Docker also puts commands there, which can hold passwords. */
 function eventAction(action: string) {
   return /^health_status: [a-z]+$/.test(action) ? action : plainText(action.split(":", 1)[0]);
 }
