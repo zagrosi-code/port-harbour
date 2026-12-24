@@ -1,5 +1,7 @@
 //! The running view, on a screen in memory and with scans of the test's making.
 
+mod question;
+
 use std::panic::resume_unwind;
 use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -15,8 +17,8 @@ use crate::scan::sample::listener;
 use crate::ui::tests::text;
 
 /// Runs the view with `scan`, which gets the number of the scan, until it quits. After
-/// every picture, `hand` presses a key at once or waits. `\u{3}` is Ctrl+C, and a dot is a
-/// person's pause before the next key.
+/// every picture, `hand` presses a key at once or waits. `\u{3}` is Ctrl+C, a dot is a
+/// person's pause before the next key, and a quote is a pasted text.
 fn view(
     mut app: App,
     scan: impl Fn(usize) -> Result<Scan> + Clone + Send + 'static,
@@ -46,15 +48,19 @@ fn view(
             return Ok((wait, None));
         };
         let mut quiet = Duration::ZERO;
-        let mut k: KeyEvent = KeyCode::Char(key).into();
-        if key == '.' {
-            quiet = wait.min(Duration::from_millis(50));
-            // Windows tells when a key is let go.
-            k.kind = KeyEventKind::Release;
-        } else if key == '\u{3}' {
-            k = KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL);
-        }
-        Ok((quiet, Some(Event::Key(k))))
+        let event = match key {
+            '.' => {
+                quiet = wait.min(Duration::from_millis(50));
+                let (key, none) = (KeyCode::Null, KeyModifiers::NONE);
+                // Windows tells when a key is let go.
+                Event::Key(KeyEvent::new_with_kind(key, none, KeyEventKind::Release))
+            }
+            '"' => Event::Paste("make".into()),
+            '\r' => Event::Key(KeyCode::Enter.into()),
+            '\u{3}' => Event::Key(KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL)),
+            _ => Event::Key(KeyCode::Char(key).into()),
+        };
+        Ok((quiet, Some(event)))
     })
     .unwrap();
     app
@@ -203,57 +209,4 @@ fn a_page_that_does_not_open_is_told_even_while_paused() {
     assert!(app.running.is_none(), "nobody asked for a scan");
     // The first notice would hide a late one.
     assert!(started.elapsed() < Duration::from_secs(3));
-}
-
-/// Presses `keys` in a view where `k` asks. At a blank, nothing comes until the view does
-/// something by itself. Returns what was seen, and the view.
-fn ask(keys: &str) -> (String, App) {
-    let mut app = App::new();
-    let mut c = listener(3000, None, "", "");
-    // No system gives a process this number, so a failure of this test stops nothing.
-    let nobody = i32::MAX as u32;
-    c.pid = Some(nobody);
-    app.starts.insert(nobody, 1);
-    app.conns = vec![c];
-    app.apply_filter_and_sort();
-    (app.paused, app.scan_at) = (true, None);
-    let mut keys = keys.chars();
-    let mut pictures = String::new();
-    let app = view(
-        app,
-        |_| Ok(found(3000)),
-        |picture| {
-            pictures += picture;
-            keys.next().filter(|&key| key != ' ')
-        },
-    );
-    assert!(pictures.contains("KILL PROCESS"), "{pictures}");
-    (pictures, app)
-}
-
-/// Without a sign for pasted text, its letters come as keys. Some may stay with the
-/// terminal until the next key is pressed.
-#[test]
-fn only_a_key_that_comes_alone_answers_the_question() {
-    for (keys, is_answer) in [
-        ("k.y q", true),
-        ("k..y..q", true),
-        ("ky..n.q", false),
-        ("k.yes..n.q", false),
-        ("k.my..n.q", false),
-        ("k.yn..n.q", false),
-        ("k.ny..n.q", false),
-    ] {
-        let (pictures, app) = ask(keys);
-        assert_eq!(pictures.contains("kill failed"), is_answer, "{keys}");
-        assert!(app.confirm_kill.is_none());
-    }
-}
-
-#[test]
-fn ctrl_c_quits_also_among_other_keys() {
-    for keys in ["k\u{3}", "k.y\u{3}", "k.yes\u{3}"] {
-        let (pictures, app) = ask(keys);
-        assert!(app.confirm_kill.is_none() && !pictures.contains("kill failed"));
-    }
 }

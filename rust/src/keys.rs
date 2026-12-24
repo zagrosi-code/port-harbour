@@ -11,6 +11,7 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use crate::app::{App, Part, Show};
 use crate::ui;
 pub use actions::is_offered;
+pub use stop::confirms;
 use table::action;
 pub use table::{Action, LineAction, KEYS};
 

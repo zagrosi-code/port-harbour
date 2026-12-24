@@ -14,7 +14,7 @@ use ratatui::Terminal;
 
 use crate::app::{App, Part, Show};
 use crate::cli::Cli;
-use crate::keys::{handle_key, is_ctrl_c, paste};
+use crate::keys::{confirms, handle_key, is_ctrl_c, paste};
 use crate::scan::Scanner;
 use crate::scans::{Scan, Scans};
 use crate::ui;
@@ -90,10 +90,10 @@ fn event_loop<B: Backend>(
     scans: &mut Scans,
     mut next: impl FnMut(&B, Duration) -> io::Result<(Duration, Option<Event>)>,
 ) -> Result<()> {
-    // How long no key has come, and the last one if it may answer the stop question. It has
-    // to stand alone for that, or it could be a letter of a pasted text.
+    // How long nothing has been typed or pasted, and the last key if it says yes to the stop
+    // question. It has to stand alone for that, or it could be a letter of a pasted text.
     let mut quiet = Duration::ZERO;
-    let mut answer = None;
+    let mut yes = None;
     while !app.should_quit {
         scans.step(app);
         if let Some(news) = app.desktop.news() {
@@ -103,7 +103,7 @@ fn event_loop<B: Backend>(
 
         // Platform pollers accept a narrower timeout than the CLI interval.
         // Capping a single wait preserves the requested scan schedule.
-        let longest = match answer {
+        let longest = match yes {
             Some(_) => PAUSE.saturating_sub(quiet),
             None => Duration::from_secs(86_400),
         };
@@ -117,18 +117,23 @@ fn event_loop<B: Backend>(
         match event {
             Some(Event::Key(k)) if k.kind == KeyEventKind::Press => {
                 let is_first = mem::take(&mut quiet) >= PAUSE;
-                answer = None;
+                yes = None;
                 if app.confirm_kill.is_none() || is_ctrl_c(k) {
                     handle_key(app, k);
+                } else if is_first && confirms(k) {
+                    yes = Some(k);
                 } else if is_first {
-                    answer = Some(k);
+                    handle_key(app, k);
                 }
             }
-            Some(Event::Paste(text)) => paste(app, &text),
+            Some(Event::Paste(text)) => {
+                (quiet, yes) = (Duration::ZERO, None);
+                paste(app, &text);
+            }
             _ => {}
         }
         if quiet >= PAUSE {
-            if let Some(k) = answer.take() {
+            if let Some(k) = yes.take() {
                 handle_key(app, k);
             }
         }

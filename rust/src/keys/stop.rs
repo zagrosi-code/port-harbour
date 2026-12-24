@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use crossterm::event::{KeyCode, KeyEvent};
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use crate::app::App;
 use crate::scan::Conn;
@@ -40,30 +40,40 @@ pub fn ask(app: &mut App, target: KillTarget) {
     }
 }
 
+/// Whether `k` says yes to the question. With Alt it does not: Esc, and what is pressed
+/// soon after it, can come as one key.
+pub fn confirms(k: KeyEvent) -> bool {
+    let is_combined = k
+        .modifiers
+        .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT);
+    !is_combined && matches!(k.code, KeyCode::Char('y' | 'Y') | KeyCode::Enter)
+}
+
 /// Takes the answer to the question.
 pub fn answer(app: &mut App, k: KeyEvent) {
-    match k.code {
-        KeyCode::Char('y' | 'Y') | KeyCode::Enter => {
-            let Some(target) = app.confirm_kill.take() else {
-                return;
-            };
-            if let Some(notice) = refusal(&app.conns, target.pid) {
-                return app.set_toast(notice.into());
-            }
-            app.set_toast(match terminate(&target) {
-                Ok(()) => format!("{TERMINATION_LABEL} → {target}"),
-                Err(error) => format!("kill failed: {error}"),
-            });
-            // By then most processes have ended.
-            app.rescan(Duration::from_millis(250));
+    if !confirms(k) {
+        // Whoever types something else may not even mean this window.
+        if matches!(k.code, KeyCode::Char(_) | KeyCode::Enter | KeyCode::Esc) {
+            app.confirm_kill = None;
         }
-        KeyCode::Esc | KeyCode::Char('n' | 'N' | 'q') => app.confirm_kill = None,
-        _ => {}
+        return;
     }
+    let Some(target) = app.confirm_kill.take() else {
+        return;
+    };
+    if let Some(notice) = refusal(&app.conns, target.pid) {
+        return app.set_toast(notice.into());
+    }
+    app.set_toast(match terminate(&target) {
+        Ok(()) => format!("{TERMINATION_LABEL} → {target}"),
+        Err(error) => format!("kill failed: {error}"),
+    });
+    // By then most processes have ended.
+    app.rescan(Duration::from_millis(250));
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
     use crate::app::{Entry, Line};
     use crate::forward::undeclared;
@@ -72,6 +82,39 @@ mod tests {
     use crate::scans::Scan;
     use crate::server::{turn, Server, BUSY, SERVE};
     use crate::terminate::{CONTAINER_NOTICE, FORWARD_NOTICE};
+
+    /// The start time is wrong, so that a test that fails stops nothing.
+    pub fn question(pid: u32) -> KillTarget {
+        KillTarget {
+            start_time: 1,
+            pid,
+            name: "node".into(),
+            port: 9000,
+        }
+    }
+
+    #[test]
+    fn whatever_else_is_typed_at_the_stop_question_is_a_no() {
+        use KeyModifiers as Held;
+
+        for (code, held, is_open) in [
+            (KeyCode::Char('n'), Held::NONE, false),
+            (KeyCode::Char('e'), Held::NONE, false),
+            (KeyCode::Char('Y'), Held::CONTROL, false),
+            // Esc and what is pressed soon after it can come as one key.
+            (KeyCode::Char('y'), Held::ALT, false),
+            (KeyCode::Enter, Held::ALT, false),
+            (KeyCode::Esc, Held::NONE, false),
+            // Some terminals send this for a turn of the wheel.
+            (KeyCode::Up, Held::NONE, true),
+        ] {
+            let mut app = App::new();
+            app.confirm_kill = Some(question(std::process::id()));
+            handle_key(&mut app, KeyEvent::new(code, held));
+            let state = (app.confirm_kill.is_some(), app.toast);
+            assert_eq!(state, (is_open, None), "{code:?} with {held:?}");
+        }
+    }
 
     /// Shows only this row of `app` and selects it. Another program's new row can
     /// have moved the selection.
@@ -88,12 +131,7 @@ mod tests {
         assert_eq!(app.toast.take().unwrap().0, notice);
 
         // An older question gets the same answer.
-        app.confirm_kill = Some(KillTarget {
-            start_time: 1,
-            pid,
-            name: "node".into(),
-            port: 9000,
-        });
+        app.confirm_kill = Some(question(pid));
         handle_key(&mut app, KeyCode::Char('y').into());
         assert_eq!(app.toast.unwrap().0, notice);
     }

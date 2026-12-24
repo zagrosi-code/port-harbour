@@ -1,9 +1,9 @@
 //! What keys do.
 
 use super::*;
+use crate::keys::stop::tests::question;
 use crate::scan::sample::listener;
 use crate::scans::Scan;
-use crate::terminate::KillTarget;
 
 #[test]
 fn shifted_k_navigates_up_without_prompting() {
@@ -31,12 +31,7 @@ fn ctrl_c_quits_from_every_mode_and_stops_nothing() {
             let mut app = App::new();
             app.filter_mode = mode == "filter";
             app.show_help = mode == "help";
-            app.confirm_kill = (mode == "question").then(|| KillTarget {
-                start_time: 1,
-                pid: std::process::id(),
-                name: "node".into(),
-                port: 9000,
-            });
+            app.confirm_kill = (mode == "question").then(|| question(std::process::id()));
             press(&mut app, letter, KeyModifiers::CONTROL);
             assert!(app.should_quit, "{mode}");
             assert!(app.confirm_kill.is_none(), "{mode}");
