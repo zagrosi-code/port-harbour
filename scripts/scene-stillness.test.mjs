@@ -1,5 +1,6 @@
 // A harbour that is asked to stand still. Nothing in it moves by itself, and what happens shows all the same.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { listener, openHarbour } from "./scene-harness.mjs";
 import { loadWebview } from "./webview.mjs";
@@ -156,15 +157,24 @@ test("a vessel that arrives is at its berth in the next picture", async () => {
   assert.equal(await after(MINUTE), picture);
 });
 
-test("a harbour that opens with less motion shows its sights at their best", async () => {
-  const harbour = openHarbour({ reducedMotion: true });
-  const { frame, settle } = await harbour.visit();
-  frame();
-  await settle();
-  const first = frame();
-  assert.equal(frame(MINUTE), first);
-  for (const sight of ["whale", "serpent", "submarine", "treasure"]) assert.ok(harbour.find(sight), sight);
-  assert.doesNotMatch(first, /NaN/);
+test("a harbour that opens with less motion has every sight that can be discovered", async () => {
+  const { scene, clock, visit } = openHarbour({ reducedMotion: true });
+  const { frame, settle } = await visit({ snapshot: { conns } });
+  const there = new Set();
+  // The mermaid comes at the golden hour, a visitor at three, and the owl by night.
+  for (const hour of [12, 18, 3]) {
+    clock.date = new Date(2026, 5, 16, hour, 34);
+    frame();
+    await settle();
+    const first = frame();
+    assert.equal(frame(MINUTE), first);
+    assert.doesNotMatch(first, /NaN/);
+    for (const { key } of scene.allScenicHits()) there.add(key);
+  }
+  const about = readFileSync(new URL("../webview-ui/src/inspector/AboutTab.tsx", import.meta.url), "utf8");
+  const eggs = [...about.matchAll(/\{ key: "(\w+)", label:/g)].map(([, key]) => key);
+  assert.ok(eggs.length > 15);
+  assert.deepEqual([...eggs, "submarine"].filter((egg) => !there.has(egg)), []);
 });
 
 test("the inspector does not slide when less motion is asked for, and the settings say who asks", (t) => {
