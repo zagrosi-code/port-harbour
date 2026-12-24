@@ -38,8 +38,8 @@ export async function tidyUp(harbour: Harbour, answered?: () => void) {
   tell(await stopper.stopLeftovers(picked.map(({ rows }) => rows), title, { detail, answered }));
 }
 
-const CANNOT_TELL = "Port Harbour cannot tell which projects you work on in this window, so it calls no server left over. "
-  + "Open a folder first.";
+const CANNOT_TELL = "Open a folder first. Without one, Port Harbour cannot tell which projects you work on in this window, "
+  + "and calls no server left over.";
 
 function nothingLeft() {
   return "No leftover servers. A development server counts as one if its project is not open in this window, it started more "
@@ -66,15 +66,16 @@ function nameOf(rows: SocketRow[]) {
   return { name: plainText(projectName(rows[0])), ports: [...new Set(rows.map(({ port }) => port))].sort((a, b) => a - b) };
 }
 
+/** In the order they are told, because a long message may be cut off. */
 const SAID: Record<Outcome, string> = {
-  stopped: "Stopped",
-  gone: "Had already ended",
-  replaced: "Ended, but its port is in use again",
-  closed: "Closed its port, but has not ended yet",
+  failed: "Failed",
   running: `Still running ${PATIENCE_SECONDS} seconds after SIGTERM`,
-  needed: "Left alone, may be in use again",
+  closed: "Closed its port, but has not ended yet",
+  replaced: "Ended, but its port is in use again",
   changed: "Left alone, changed since you chose",
-  failed: "Failed"
+  needed: "Left alone, may be in use again",
+  gone: "Had already ended",
+  stopped: "Stopped"
 };
 
 function tell(results: Result[]) {
@@ -87,5 +88,6 @@ function tell(results: Result[]) {
     return names.length ? `${words}: ${names.join(", ")}.` : [];
   }).join(" ");
   if (results.every(({ outcome }) => outcome === "stopped" || outcome === "gone")) vscode.window.showInformationMessage(said);
-  else vscode.window.showWarningMessage(said);
+  // VS Code shows more than one line of a message only if it has a button.
+  else vscode.window.showWarningMessage(said, "OK");
 }

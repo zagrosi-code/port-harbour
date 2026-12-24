@@ -81,7 +81,7 @@ test("with nothing left over it says what would be", async () => {
   assert.match((await tidyUp(open([ours])))[0].join(" "), /^info No leftover servers\. .*more than 12 h ago/);
   assert.match((await tidyUp(open([admin], { settings: { leftoverHours: 100 } })))[0][1], /more than 100 h ago/);
   const homeless = open([admin], { folders: undefined });
-  assert.match((await tidyUp(homeless))[0].join(" "), /^info .*cannot tell.*Open a folder/);
+  assert.match((await tidyUp(homeless))[0].join(" "), /^info Open a folder first\. .*cannot tell/);
   assert.deepEqual([homeless.picks, homeless.prompts], [[], []]);
 });
 
@@ -116,8 +116,7 @@ test("each is looked at again right before its own signal, and the others go on"
       return nth < 3 ? [admin, api, docs] : [admin, ...present, docs];
     });
     const [[, text]] = await tidyUp(host);
-    assert.ok(text.includes(said), `${change}: ${text}`);
-    assert.ok(text.startsWith("Stopped: old-admin (5190), old-docs (5192)."), `${change}: ${text}`);
+    assert.equal(text, `${said} Stopped: old-admin (5190), old-docs (5192).`, change);
     assert.deepEqual(host.kills.map(([pid]) => pid), [200, 202], change);
   }
 });
@@ -154,22 +153,22 @@ test("what was seen while the list or the question was open counts, however brie
     host.publish(admin, api);
     waiting.resolve();
     const [[kind, text]] = await tidied;
-    assert.deepEqual([kind, text], ["warning", `Stopped: old-api (5191). ${said}`]);
+    assert.deepEqual([kind, text], ["warning", `${said} Stopped: old-api (5191).`]);
     assert.deepEqual(host.kills.map(([pid]) => pid), [201]);
   }
 });
 
 test("a folder opened after the choice protects its servers", async () => {
   const host = open([admin, api], { confirm: () => { host.folders = [here, roots[0]]; return "Stop"; } });
-  assert.deepEqual(await tidyUp(host), [["warning", "Stopped: old-api (5191). Left alone, may be in use again: old-admin (5190)."]]);
+  assert.deepEqual(await tidyUp(host), [["warning", "Left alone, may be in use again: old-admin (5190). Stopped: old-api (5191)."]]);
 });
 
 test("one that cannot be looked at or signalled does not hold up the rest", async () => {
   const refused = open([admin, api], { kill: (pid) => { if (pid === 200) throw new Error("kill EPERM"); return true; } });
-  assert.deepEqual(await tidyUp(refused), [["warning", "Stopped: old-api (5191). Failed: old-admin (5190), kill EPERM."]]);
+  assert.deepEqual(await tidyUp(refused), [["warning", "Failed: old-admin (5190), kill EPERM. Stopped: old-api (5191)."]]);
 
   const blind = open((nth) => { if (nth === 2) throw new Error("out of memory"); return [admin, api]; });
-  assert.deepEqual(await tidyUp(blind), [["warning", "Stopped: old-api (5191). Failed: old-admin (5190), out of memory."]]);
+  assert.deepEqual(await tidyUp(blind), [["warning", "Failed: old-admin (5190), out of memory. Stopped: old-api (5191)."]]);
   assert.deepEqual(blind.kills.map(([pid]) => pid), [201]);
 });
 
