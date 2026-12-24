@@ -6,7 +6,7 @@ import { promisify } from "node:util";
 import * as vscode from "vscode";
 import { observe, parseSnapshot, setForwardMark, type Snapshot } from "./listeners";
 
-export type ScannerMessage =
+type ScannerMessage =
   | { type: "snapshot"; data: Snapshot }
   | { type: "error" | "info"; message: string };
 
