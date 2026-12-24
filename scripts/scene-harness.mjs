@@ -241,7 +241,7 @@ export function openHarbour({ reducedMotion = false, random = () => 0.5 } = {}) 
   /** Puts the harbour on the page and returns what a person can do to it. */
   async function visit(given) {
     let props = {
-      snapshot: null, docker: null, recentEvents: [], selection: { key: null }, onSelect() {},
+      snapshot: null, docker: null, expected: [], recentEvents: [], selection: { key: null }, onSelect() {},
       sceneSettings: scene.defaultSceneSettings(), musicOn: false, jukeboxSeen: true, onToggleJukebox() {}
     };
     let discoveries;

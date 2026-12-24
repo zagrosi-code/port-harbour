@@ -28,12 +28,13 @@ export function forwards(count) {
   return Array.from({ length: count }, (_, i) => listener(20_000 + i, "ssh", { ...kindOf(i), clients: i % 3 }));
 }
 
-/** Draws the vessels of these listeners, and nothing else. */
-export function sail(scene, conns, { frame = 0, selected, tod = "day" } = {}) {
+/** Draws the vessels of these listeners and the berths of expected ports, and nothing else. `selected` can be a key. */
+export function sail(scene, conns, { frame = 0, selected, tod = "day", expected = [], colors } = {}) {
   const front = scene.buildSkyline(conns, "mediterranean").filter((b) => !b.back);
   const clients = new Map(conns.filter((c) => c.clients !== undefined).map((c) => [c, c.clients]));
   const paper = openPaper();
-  const hits = scene.drawBoats(paper.ctx, front, clients, selected ? scene.connKey(selected) : null, frame, tod, conns);
+  const key = typeof selected === "object" ? scene.connKey(selected) : selected ?? null;
+  const hits = scene.drawBoats(paper.ctx, front, clients, key, frame, tod, conns, expected, colors);
   return { paper, hits, of: (conn) => hits.find((hit) => hit.key === scene.connKey(conn)) };
 }
 

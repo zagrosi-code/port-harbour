@@ -1,6 +1,7 @@
 // A stand-in for VS Code that loads the bundled extension and records what it asks for.
 import { EventEmitter } from "node:events";
 import { createRequire } from "node:module";
+import { isIP } from "node:net";
 import path from "node:path";
 import { PassThrough } from "node:stream";
 import { promisify } from "node:util";
@@ -78,6 +79,9 @@ export function makeView() {
  * `lives` tells whether a process still runs, which otherwise ends with its signal.
  * `folders` are open in the window, as paths or as URIs. `home` and `account` are the user's own folder and name, and
  * the computer is up for `uptime` seconds.
+ * `settings` are the user's, `workspaceSettings` those in the file of a workspace, and `folderSettings` those of every
+ * folder, by its path. `update` is what happens when one of them is to be written.
+ * `listening` tells who is at a port that no row shows: somebody who "answers" there, or who only keeps it "busy".
  * `answer` answers a message with buttons, `save` the dialog that asks where to save, and `write` is what a disk does.
  * `kept` is what VS Code keeps for the open workspace. Another host with the same is this window after a reload.
  */
@@ -85,11 +89,13 @@ export function openHost({
   settings = {}, stored = {}, remoteName, extensionMode = 1, exists = () => true, html = "<head></head>",
   confirm = () => undefined, pick = () => undefined, scan, docker = () => "", external = (uri) => uri,
   execute = () => undefined, spawn = () => {}, kill = () => true, lives, folders, home = "/home/dev", account = () => "dev", uptime = 0,
-  answer = () => undefined, save = () => undefined, write = () => {}, kept = {}
+  answer = () => undefined, save = () => undefined, write = () => {}, kept = {},
+  workspaceSettings, folderSettings = {}, update = () => {}, listening = () => undefined
 } = {}) {
   const configured = { binaryPath: "portharbour", docker: false, intervalMs: 700, ...settings };
   const commands = new Map();
   const configListeners = [];
+  const folderListeners = [];
   let published = frame();
   const host = {
     folders,
@@ -100,6 +106,8 @@ export function openHost({
     kept,
     /** The buttons of every message, the dialogs that asked where to save, and the files written since. */
     offers: [], saves: [], files: [],
+    /** The settings that were written, and each trial at a port: "connect" or "listening", the port and the address. */
+    updates: [], tried: [],
     /** How many milliseconds the extension has waited. No test waits for them. */
     waited: 0,
     /** The processes that a signal has ended. */
@@ -109,6 +117,10 @@ export function openHost({
     dockerRuns: [], dockerChildren: [], progress: [], stored, panels: [], statusBarItem: { show() { this.shown = true; } }
   };
   const uri = (value, fsPath) => ({ fsPath, toString: () => value });
+  const tellChange = (keys) => {
+    const affectsConfiguration = (name) => keys.some((key) => `harbour.${key}` === name);
+    for (const callback of configListeners) callback({ affectsConfiguration });
+  };
   const notify = (kind) => async (text, ...buttons) => {
     host.notices.push([kind, text]);
     host.offers.push(buttons);
@@ -116,7 +128,7 @@ export function openHost({
   };
   const vscode = {
     ExtensionMode: { Development: 2 }, StatusBarAlignment: { Left: 1 }, ViewColumn: { Active: 1 },
-    ProgressLocation: { Window: 10 },
+    ProgressLocation: { Window: 10 }, ConfigurationTarget: { Global: 1, Workspace: 2, WorkspaceFolder: 3 },
     EventEmitter: class {
       listeners = [];
       event = (callback) => { this.listeners.push(callback); return { dispose() {} }; };
@@ -172,15 +184,36 @@ export function openHost({
     workspace: {
       /** A fresh copy at each look, as in VS Code. */
       get workspaceFolders() {
-        return host.folders?.map((at) => ({ uri: typeof at === "string" ? { scheme: "file", ...uri(`file://${at}`, at) } : at }));
+        return host.folders?.map((at, index) => {
+          const its = typeof at === "string" ? { scheme: "file", ...uri(`file://${at}`, at) } : at;
+          return { uri: its, name: path.basename(its.fsPath ?? String(its)), index };
+        });
       },
+      onDidChangeWorkspaceFolders: (callback) => { folderListeners.push(callback); },
       fs: {
         async writeFile({ fsPath }, bytes) {
           write(fsPath);
           host.files.push({ path: fsPath, text: new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes) });
         }
       },
-      getConfiguration: () => ({ get: (key, fallback) => configured[key] ?? fallback }),
+      getConfiguration: (_, folder) => ({
+        get: (key, fallback) => configured[key] ?? fallback,
+        inspect: (key) => {
+          const workspaceFolderValue = folderSettings[folder?.fsPath]?.[key];
+          // Without a file of its own, a workspace is its one folder.
+          const isFolder = !workspaceSettings && host.folders?.length === 1;
+          return {
+            key: `harbour.${key}`, globalValue: configured[key], workspaceFolderValue,
+            workspaceValue: isFolder ? workspaceFolderValue : workspaceSettings?.[key]
+          };
+        },
+        async update(key, value, target) {
+          host.updates.push({ folder: folder?.fsPath, key, value, target });
+          await update(key, value, target);
+          folderSettings[folder.fsPath] = { ...folderSettings[folder.fsPath], [key]: value };
+          tellChange([key]);
+        }
+      }),
       onDidChangeConfiguration: (callback) => { configListeners.push(callback); }
     }
   };
@@ -194,8 +227,28 @@ export function openHost({
     const result = scan ? await scan(host.scans.length) : published;
     return { stdout: typeof result === "string" ? result : JSON.stringify(result) };
   };
+  /** Stands in for a port of this computer. What comes of a trial there is told a moment later. */
+  const tryPort = (emitter, event, { port, host: at }, failure) => {
+    host.tried.push([event, port, at]);
+    setImmediate(() => {
+      const code = failure(listening(port, at));
+      if (code) emitter.emit("error", Object.assign(new Error(`${event} ${code}`), { code }));
+      else emitter.emit(event);
+    });
+    return emitter;
+  };
+  class Server extends EventEmitter {
+    listen(at, listens) { tryPort(this.once("listening", listens), "listening", at, (who) => who === "busy" && "EADDRINUSE"); }
+    close(closed) { setImmediate(closed); }
+  }
   const mocks = {
     vscode,
+    "node:net": {
+      isIP,
+      createServer: () => new Server(),
+      connect: (at) => tryPort(Object.assign(new EventEmitter(), { destroy() {} }), "connect", at,
+        (who) => who !== "answers" && "ECONNREFUSED")
+    },
     "node:fs": { existsSync: exists, readFileSync: () => html },
     "node:timers/promises": { setTimeout: async (ms) => { host.waited += ms; } },
     "node:os": { homedir: () => home, userInfo: () => ({ username: account() }), uptime: () => host.uptime },
@@ -240,11 +293,16 @@ export function openHost({
     deactivate: module.exports.deactivate,
     command: (name, ...args) => commands.get(name)(...args),
     commandNames: () => [...commands.keys()],
-    /** Changes settings of the open window. */
-    configure(change) {
-      Object.assign(configured, change);
-      const affectsConfiguration = (name) => Object.keys(change).some((key) => `harbour.${key}` === name);
-      for (const callback of configListeners) callback({ affectsConfiguration });
+    /** Changes the user's settings or, with a path, those of that folder. */
+    configure(change, folder) {
+      if (folder) folderSettings[folder] = { ...folderSettings[folder], ...change };
+      else Object.assign(configured, change);
+      tellChange(Object.keys(change));
+    },
+    /** Has these folders open from now on. */
+    openFolders(...folders) {
+      host.folders = folders;
+      for (const callback of folderListeners) callback();
     },
     /** Sends one frame through the running scanner. */
     publish(...conns) {
