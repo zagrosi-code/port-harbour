@@ -197,7 +197,7 @@ fn the_clipboard_finishes_before_the_view_is_gone() {
     struct Copied(Sender<String>);
     impl Drop for Copied {
         fn drop(&mut self) {
-            self.0.send("handed over".into()).unwrap();
+            let _ = self.0.send("handed over".into());
         }
     }
     let (texts, copied) = channel();
@@ -205,7 +205,8 @@ fn the_clipboard_finishes_before_the_view_is_gone() {
         let copied = Copied(texts);
         move |text| {
             thread::sleep(Duration::from_millis(100));
-            copied.0.send(text).unwrap();
+            // Nobody is there any more if this took too long.
+            let _ = copied.0.send(text);
             Ok(())
         }
     });
