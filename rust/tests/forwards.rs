@@ -168,7 +168,11 @@ fn a_process_that_forwards_is_left_alone_where_no_listener_shows_it() {
         (page.get("relay"), &page["tunnel"]),
         (None, &json!("Cloud SQL"))
     );
-    assert_eq!(kill(port)["reason"], "forward");
+    let answer = kill(port);
+    assert_eq!(answer["reason"], "forward");
+    // What it forwards may well be out of reach for the internet.
+    let words = "Stop this forward or tunnel in the tool that started it";
+    assert_eq!(answer["message"], words);
     assert!(proxy.is_running());
 }
 

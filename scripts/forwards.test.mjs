@@ -124,7 +124,8 @@ test("the process of a tunnel cannot be stopped, on any of its rows", async () =
     assert.ok(!labels(details([row, ...host.shown()])).includes("Stop process"));
     await host.send({ ...row, type: "rowAction", action: "stop" });
   }
-  assert.match(text(details(host.shown())), /keeps a tunnel open/);
+  // A proxy for a database counts as well, and nobody but this computer may reach that.
+  assert.match(text(details(host.shown())), /keeps a forward or a tunnel open/);
   assert.deepEqual([host.prompts, host.kills], [[], []]);
   await host.command("harbour.stopProcess");
   assert.deepEqual(host.picks[0].items.map(({ label }) => label), ["3000"]);

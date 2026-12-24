@@ -103,6 +103,8 @@ test("a container is as open as the listener that carries it, unless its engine 
     ["*:80", own, "Network"],
     ["*:80", own, "Localhost", lima],
     ["*:80", own, "Localhost", { ...lima, container_engine: "rancher desktop" }],
+    // On Windows, Rancher Desktop does not use Lima.
+    ["*:80", own, "Network", { process: "host-switch.exe", container_engine: "rancher desktop" }],
     ["*:80", other, "Network", lima],
     ["*:80", `${own}, ${other}`, "Network", lima],
     ["*:80", `${other}, ${own}`, "Network", lima]
@@ -112,7 +114,7 @@ test("a container is as open as the listener that carries it, unless its engine 
     const { details, list } = sidebar(host.shown(), [{ ports }]);
     const [described] = await host.described();
     const shown = [wordIn(list), wordIn(details, "reach"), wordIn(described)];
-    assert.deepEqual(shown, [reach, reach, reach], `${local} ${ports} ${row.container_engine}`);
+    assert.deepEqual(shown, [reach, reach, reach], `${local} ${ports} ${row.process}`);
   }
 });
 

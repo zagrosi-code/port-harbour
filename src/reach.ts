@@ -19,15 +19,13 @@ function isOpen(row: SocketRow, published?: Published) {
   return !isLoopback(rowHost(row)) && !turnsOthersAway(row, published);
 }
 
-/** The engines that are built on Lima. */
-const ON_LIMA = new Set(["lima", "colima", "rancher desktop"]);
-
 /**
  * On macOS, Lima has to listen for everyone to get a port below 1024, and then takes only the connections that Docker
- * lets in. Everywhere else the listener decides: Docker may list an address inside a virtual machine.
+ * lets in. A rule of the user's own that opens such a port looks the same. Everywhere else the listener decides: Docker
+ * may list an address inside a virtual machine.
  */
-function turnsOthersAway({ container_engine = "", port }: SocketRow, published?: Published) {
-  return Boolean(published?.isLocal) && port < 1024 && ON_LIMA.has(container_engine);
+function turnsOthersAway({ port, process }: SocketRow, published?: Published) {
+  return Boolean(published?.isLocal) && port < 1024 && process === "limactl";
 }
 
 /** The more open of two, such as those of one server on IPv4 and IPv6. */

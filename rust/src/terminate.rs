@@ -24,7 +24,7 @@ impl fmt::Display for KillTarget {
 }
 
 pub const FORWARD_NOTICE: &str = "Stop this forward in the tool that started it";
-pub const TUNNEL_NOTICE: &str = "Stop this tunnel in the tool that started it";
+pub const TUNNEL_NOTICE: &str = "Stop this forward or tunnel in the tool that started it";
 pub const CONTAINER_NOTICE: &str = "Stop the container instead of its engine";
 
 #[cfg(windows)]
