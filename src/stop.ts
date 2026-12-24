@@ -1,25 +1,23 @@
 import * as vscode from "vscode";
 import type { Snapshot, SocketRow } from "./listeners";
 import { ownsForward } from "./rows";
+import type { Scanner } from "./scanner";
 
 /** Stops a process after asking, and only while the scans still show the owner that was asked about. */
 export class ProcessStopper {
   // A modal can outlive several scans. Any observed gap invalidates consent.
   private pending: { owner: SocketRow } | undefined;
 
-  constructor(private readonly latest: () => Snapshot | undefined) {}
+  constructor(private readonly scanner: Scanner) {}
 
   /** Call for every new frame, and when the scanner fails or stops. */
   recheck() {
-    if (!this.pending) return;
-    const { owner } = this.pending;
-    const current = ownerFor(this.latest(), owner.pid);
-    if (current?.process !== owner.process || current.user !== owner.user) this.pending = undefined;
+    if (this.pending && !stillOwns(this.scanner.snapshot, this.pending.owner)) this.pending = undefined;
   }
 
-  async stop({ pid }: SocketRow) {
-    const owner = ownerFor(this.latest(), pid);
-    if (!pid || !owner || this.pending) return;
+  async stop(owner: SocketRow) {
+    const { pid } = owner;
+    if (!pid || this.pending) return;
     const request = { owner };
     this.pending = request;
     const choice = await vscode.window.showWarningMessage(
@@ -28,14 +26,15 @@ export class ProcessStopper {
       "Kill",
       "Cancel"
     );
-    const valid = this.pending === request;
-    if (valid) this.pending = undefined;
+    const unchanged = this.pending === request;
+    if (unchanged) this.pending = undefined;
     if (choice !== "Kill") return;
-    if (!valid) {
-      vscode.window.showInformationMessage(`PID ${pid} changed since confirmation opened. Refresh and try again.`);
-      return;
-    }
     try {
+      // Without a stream nothing watched the owner while the question was open, so this scans once more.
+      if (!unchanged || !stillOwns(await this.scanner.current(), owner)) {
+        vscode.window.showInformationMessage(`PID ${pid} changed since confirmation opened. Refresh and try again.`);
+        return;
+      }
       process.kill(pid, "SIGTERM");
       vscode.window.showInformationMessage(`SIGTERM sent to PID ${pid}`);
     } catch (err) {
@@ -44,8 +43,9 @@ export class ProcessStopper {
   }
 }
 
-function ownerFor(snapshot: Snapshot | undefined, pid: number | null): SocketRow | undefined {
+function stillOwns(snapshot: Snapshot | undefined, owner: SocketRow) {
   const rows = snapshot?.conns ?? [];
-  if (!pid || ownsForward(pid, rows)) return;
-  return rows.find((row) => row.pid === pid);
+  if (!owner.pid || ownsForward(owner.pid, rows)) return false;
+  const current = rows.find((row) => row.pid === owner.pid);
+  return current?.process === owner.process && current.user === owner.user;
 }

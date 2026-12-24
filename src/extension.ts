@@ -1,6 +1,7 @@
 import * as vscode from "vscode";
 import { Harbour } from "./harbour";
 import { handleWebviewMessage } from "./messages";
+import { findPort, stopProcess } from "./palette";
 import { SIDEBAR_VIEW_ID } from "./views";
 
 const OPEN_SIDEBAR_COMMAND = "harbour.openSidebar";
@@ -23,6 +24,8 @@ export function activate(context: vscode.ExtensionContext) {
     vscode.commands.registerCommand(OPEN_SIDEBAR_COMMAND, () => active.openSidebar()),
     vscode.commands.registerCommand("harbour.toggleMute", () => active.toggleMute()),
     vscode.commands.registerCommand("harbour.close", () => active.close()),
+    vscode.commands.registerCommand("harbour.findPort", () => findPort(active)),
+    vscode.commands.registerCommand("harbour.stopProcess", () => stopProcess(active)),
     vscode.window.registerWebviewViewProvider(SIDEBAR_VIEW_ID, active.views, {
       webviewOptions: { retainContextWhenHidden: true }
     }),

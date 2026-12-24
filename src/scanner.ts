@@ -1,7 +1,8 @@
-import { spawn, type ChildProcess } from "node:child_process";
+import { execFile, spawn, type ChildProcess } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { createInterface } from "node:readline";
+import { promisify } from "node:util";
 import * as vscode from "vscode";
 import { observe, setForwardMark, validSnapshot, type Snapshot } from "./listeners";
 
@@ -9,9 +10,16 @@ export type ScannerMessage =
   | { type: "snapshot"; data: Snapshot }
   | { type: "error" | "info"; message: string };
 
+const run = promisify(execFile);
+const SCAN_SECONDS = 10;
+const BINARY_MISSING =
+  "Port Harbour binary not found. Build it with `cargo build --release` in the `rust/` folder, or set `harbour.binaryPath` in settings.";
+
 /** Streams from the scanner binary and keeps the latest message for a view that mounts late. */
 export class Scanner {
   latest: ScannerMessage | undefined;
+  /** The newest frame of all, streamed or not. It outlives a stream, and so do the marks on it. */
+  newest: Snapshot | undefined;
   private child: ChildProcess | undefined;
 
   /** `onChange` also runs without a message, when a stop or restart leaves nothing known. */
@@ -24,25 +32,43 @@ export class Scanner {
     return this.child !== undefined;
   }
 
-  /** The newest frame. An error, an exit or a stop leaves none. */
+  /** The latest frame of a running stream. An error, an exit or a stop leaves none. */
   get snapshot(): Snapshot | undefined {
     return this.latest?.type === "snapshot" ? this.latest.data : undefined;
+  }
+
+  /** What listens now: the streamed frame, or one scan while nothing streams. */
+  async current(): Promise<Snapshot> {
+    return this.snapshot ?? this.scanOnce();
+  }
+
+  /** Leaves nothing running, and no view shows the result. */
+  private async scanOnce(): Promise<Snapshot> {
+    const binPath = resolveBinary(this.context);
+    if (!binPath) throw new Error(BINARY_MISSING);
+    const { stdout } = await run(binPath, ["--once"], {
+      timeout: SCAN_SECONDS * 1000, maxBuffer: 16 * 1024 * 1024, windowsHide: true
+    }).catch((err: Error & { killed?: boolean }) => {
+      // A scan ended by the time limit looks like any other failed command.
+      throw err.killed ? new Error(`the scanner did not answer within ${SCAN_SECONDS} seconds`) : err;
+    });
+    const snapshot: unknown = JSON.parse(stdout);
+    if (!validSnapshot(snapshot)) throw new Error("the scanner did not send a snapshot");
+    observe(snapshot, this.newest);
+    this.newest = snapshot;
+    return snapshot;
   }
 
   start() {
     this.stop();
 
-    const cfg = vscode.workspace.getConfiguration("harbour");
-    const binPath = resolveBinary(this.context, cfg.get<string>("binaryPath") ?? "");
+    const binPath = resolveBinary(this.context);
     if (!binPath) {
-      this.publish({
-        type: "error",
-        message:
-          "Port Harbour binary not found. Build it with `cargo build --release` in the `rust/` folder, or set `harbour.binaryPath` in settings."
-      });
+      this.publish({ type: "error", message: BINARY_MISSING });
       return;
     }
 
+    const cfg = vscode.workspace.getConfiguration("harbour");
     const args = ["--stream", "--interval", String(cfg.get<number>("intervalMs") ?? 1000)];
     if (cfg.get<boolean>("showAll")) args.push("--all");
 
@@ -103,11 +129,13 @@ export class Scanner {
 
   private publish(message: ScannerMessage) {
     this.latest = message;
+    if (message.type === "snapshot") this.newest = message.data;
     this.onChange(message);
   }
 }
 
-function resolveBinary(context: vscode.ExtensionContext, configured: string): string | undefined {
+function resolveBinary(context: vscode.ExtensionContext): string | undefined {
+  const configured = vscode.workspace.getConfiguration("harbour").get<string>("binaryPath");
   if (configured) {
     if (configured === "portharbour" || configured === "portharbour.exe") return configured;
     return fs.existsSync(configured) ? configured : undefined;

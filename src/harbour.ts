@@ -29,7 +29,7 @@ export class Harbour {
       this.stopper.recheck();
       if (message) this.views.broadcast(message);
     });
-    this.stopper = new ProcessStopper(() => this.scanner.snapshot);
+    this.stopper = new ProcessStopper(this.scanner);
   }
 
   get isClosed(): boolean {

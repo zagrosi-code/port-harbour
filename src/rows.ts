@@ -1,5 +1,5 @@
 // What the host and the inspector both say about a row. Nothing here touches VS Code or the page.
-import { isListener, type SocketRow } from "./listeners";
+import { findRow, isListener, type Snapshot, type SocketRow } from "./listeners";
 
 export const ACTION_LABELS = {
   open: "Open in browser",
@@ -29,6 +29,13 @@ export function rowActions(row: SocketRow, rows: readonly SocketRow[]): RowActio
   }
   if (row.pid && row.pid <= 0x7fffffff && !ownsForward(row.pid, rows)) actions.push("stop");
   return actions;
+}
+
+/** The row that `ref` points at in this snapshot, if it is still there and still offers the action. */
+export function resolveAction(snapshot: Snapshot | undefined, ref: Record<string, unknown>, action: unknown) {
+  const row = snapshot && findRow(snapshot, ref);
+  const offered = row && rowActions(row, snapshot.conns).find((name) => name === action);
+  return offered && { row, action: offered };
 }
 
 function servesPages(row: SocketRow) {
