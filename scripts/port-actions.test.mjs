@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { flush, listener, listenerAt, makeView, openHost } from "./extension-host.mjs";
+import { flush, frame, listener, listenerAt, makeView, openHost } from "./extension-host.mjs";
 
 const inProject = listener({ project: "shop", project_root: "/srv/shop" });
 const ACTIONS = ["open", "copy", "folder", "terminal", "stop"];
@@ -193,6 +193,52 @@ test("a yes no longer counts once the port has another owner or its process a fo
     assert.deepEqual(host.kills, [], change);
     assert.deepEqual(host.notices, [["info", "PID 123 changed since confirmation opened. Refresh and try again."]], change);
   }
+});
+
+test("a yes is checked by a scan of its own, because the newest frame can be an interval old", async () => {
+  const udp = listenerAt(5353, { proto: "UDP", clients: undefined });
+  const connection = listener({ state: "ESTABLISHED", remote: "192.0.2.9:443", clients: undefined });
+  const elsewhere = listenerAt(5000);
+  for (const [change, row, found, stopped] of [
+    ["nothing changed", inProject, [inProject], true],
+    ["the port passed on", inProject, [{ ...inProject, pid: 124 }, elsewhere], false],
+    ["a forward started", inProject, [inProject, listenerAt(9000, { forward: { kind: "ssh" } })], false],
+    ["the process ended", inProject, [], false],
+    ["nothing changed for UDP", udp, [udp], true],
+    ["the UDP port passed on", udp, [{ ...udp, pid: 124 }, elsewhere], false],
+    ["the connection stayed", connection, [connection], true],
+    ["the connection ended with its process", connection, [], false]
+  ]) {
+    const host = open([row], { confirm: () => "Kill", scan: () => frame(...found) });
+    await host.act("stop", row);
+    assert.deepEqual(host.kills, stopped ? [[123, "SIGTERM"]] : [], change);
+    assert.equal(host.notices.length, 1, change);
+    assert.deepEqual(host.scans.map(({ args }) => args), [["--once", "--all"]], change);
+  }
+});
+
+test("a frame that arrives during that scan can still take the yes back", async () => {
+  const scan = Promise.withResolvers();
+  const host = open([inProject], { confirm: () => "Kill", scan: () => scan.promise });
+  await host.act("stop", inProject);
+  host.publish({ ...inProject, pid: 124 });
+  host.publish(inProject);
+  scan.resolve(frame(inProject));
+  await flush();
+  assert.deepEqual(host.kills, []);
+  assert.deepEqual(host.notices, [["info", "PID 123 changed since confirmation opened. Refresh and try again."]]);
+});
+
+test("a stop asked from a UDP port ends when the port passes on, though the process lives", async () => {
+  const udp = listenerAt(5353, { proto: "UDP", clients: undefined });
+  const answer = Promise.withResolvers();
+  const host = open([udp, inProject], { confirm: () => answer.promise });
+  await host.act("stop", udp);
+  host.publish({ ...udp, pid: 124 }, inProject);
+  host.publish(udp, inProject);
+  answer.resolve("Kill");
+  await flush();
+  assert.deepEqual(host.kills, []);
 });
 
 test("a stop asked from a connection outlives that connection, not its process", async () => {

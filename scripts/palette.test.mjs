@@ -153,7 +153,7 @@ test("Stop Process leaves out what cannot be stopped and asks as the inspector d
   assert.deepEqual(host.prompts, [["Send SIGTERM to PID 123?", { modal: true }, "Kill", "Cancel"]]);
   assert.deepEqual(host.kills, [[123, "SIGTERM"]]);
   assert.deepEqual(host.notices, [["info", "SIGTERM sent to PID 123"]]);
-  assert.equal(host.scans.length, 0);
+  assert.equal(host.scans.length, 1, "only the yes needs a scan of its own");
 });
 
 test("closed, a stop scans again after the yes and signals only the owner it asked about", async () => {

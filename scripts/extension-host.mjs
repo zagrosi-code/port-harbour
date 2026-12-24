@@ -48,15 +48,17 @@ export function makeView() {
 
 /**
  * Every option replaces one answer of the user or the machine:
- * `confirm` answers a modal, `pick` a quick pick, `scan` a one-shot scan, `external` a forwarded address.
+ * `confirm` answers a modal, `pick` a quick pick, `external` a forwarded address.
+ * `scan` answers a one-shot scan, which otherwise finds what was published last.
  */
 export function openHost({
   settings = {}, stored = {}, remoteName, extensionMode = 1, exists = () => true, html = "<head></head>",
-  confirm = () => undefined, pick = () => undefined, scan = () => frame(), external = (uri) => uri,
+  confirm = () => undefined, pick = () => undefined, scan, external = (uri) => uri,
   execute = () => undefined, spawn = () => {}, kill = () => true
 } = {}) {
   const configured = { binaryPath: "portharbour", docker: false, intervalMs: 700, ...settings };
   const commands = new Map();
+  let published = frame();
   const host = {
     children: [], scans: [], executed: [], prompts: [], notices: [], picks: [], terminals: [], copied: [], kills: [],
     stored, panels: [], statusBarItem: { show() { this.shown = true; } }
@@ -110,7 +112,7 @@ export function openHost({
   execFile[promisify.custom] = async (binary, args, options) => {
     if (binary === "docker") return { stdout: "" };
     host.scans.push({ binary, args, options });
-    const result = await scan(host.scans.length);
+    const result = scan ? await scan(host.scans.length) : published;
     return { stdout: typeof result === "string" ? result : JSON.stringify(result) };
   };
   const mocks = {
@@ -142,6 +144,9 @@ export function openHost({
     command: (name, ...args) => commands.get(name)(...args),
     commandNames: () => [...commands.keys()],
     /** Sends one frame through the running scanner. */
-    publish: (...conns) => host.children.at(-1).stdout.write(JSON.stringify(frame(...conns)) + "\n")
+    publish(...conns) {
+      published = frame(...conns);
+      host.children.at(-1).stdout.write(JSON.stringify(published) + "\n");
+    }
   });
 }

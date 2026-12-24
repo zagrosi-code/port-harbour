@@ -39,28 +39,30 @@ export class Scanner {
 
   /** What listens now: the streamed frame, or one scan while nothing streams. No view shows that scan. */
   async current(): Promise<Snapshot> {
-    const scanned = this.live ?? (await this.scanOnce());
+    const scanned = this.live ?? (await this.scan());
     // A stream that answered during the scan is newer.
-    return this.live ?? this.remember(scanned);
+    return this.live ?? (this.known = scanned);
   }
 
-  private async scanOnce(): Promise<Snapshot> {
+  /** Scans once, starting now, also while a stream runs. Only the caller sees the result. */
+  async scan(...flags: string[]): Promise<Snapshot> {
     const binPath = resolveBinary(this.context);
     if (!binPath) throw new Error(BINARY_MISSING);
-    const { stdout } = await run(binPath, ["--once"], {
+    const { stdout } = await run(binPath, ["--once", ...flags], {
       timeout: SCAN_SECONDS * 1000, maxBuffer: 16 * 1024 * 1024, windowsHide: true
     }).catch((err: Error & { killed?: boolean }) => {
       // A scan ended by the time limit looks like any other failed command.
       throw err.killed ? new Error(`the scanner did not answer within ${SCAN_SECONDS} seconds`) : err;
     });
-    const snapshot = parseSnapshot(stdout);
+    const snapshot = this.read(stdout);
     if (!snapshot) throw new Error("the scanner did not send a snapshot");
     return snapshot;
   }
 
-  private remember(snapshot: Snapshot): Snapshot {
-    observe(snapshot, this.known);
-    this.known = snapshot;
+  /** Every frame takes over the marks and times of the rows it continues. */
+  private read(text: string): Snapshot | undefined {
+    const snapshot = parseSnapshot(text);
+    if (snapshot) observe(snapshot, this.known);
     return snapshot;
   }
 
@@ -90,8 +92,10 @@ export class Scanner {
     lines.on("line", (line: string) => {
       if (this.child !== scanner || !line.trim()) return;
       try {
-        const snapshot = parseSnapshot(line);
-        if (snapshot) this.publish({ type: "snapshot", data: this.remember(snapshot) });
+        const snapshot = this.read(line);
+        if (!snapshot) return;
+        this.known = snapshot;
+        this.publish({ type: "snapshot", data: snapshot });
       } catch {
         console.error("[harbour] invalid scanner JSON");
       }
