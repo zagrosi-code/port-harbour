@@ -96,13 +96,14 @@ test("a picked port offers the inspector's actions, and runs the chosen one", as
     ["Copy address", "127.0.0.1:3000"],
     ["Open project folder", "/srv/shop"],
     ["Open terminal", "/srv/shop"],
+    ["Watch port", "storefront"],
     ["Stop process", "node (123)"]
   ]);
   assert.deepEqual(host.terminals.map(({ options }) => options), [{ name: "shop", cwd: "/srv/shop" }]);
 
   const protectedPort = live([forward], { pick: choose("9000") });
   await protectedPort.command("harbour.findPort");
-  assert.deepEqual(shown(protectedPort.picks[1]).map(([label]) => label), ["Open in browser", "Copy address"]);
+  assert.deepEqual(shown(protectedPort.picks[1]).map(([label]) => label), ["Open in browser", "Copy address", "Watch port"]);
 
   const windows = live([{ ...shop, project_root: "\\\\?\\C:\\work\\shop" }], { pick: choose("3000") });
   await windows.command("harbour.findPort");

@@ -8,6 +8,8 @@ export const ACTION_LABELS = {
   copy: "Copy address",
   folder: "Open project folder",
   terminal: "Open terminal",
+  watch: "Watch port",
+  unwatch: "End watch",
   stop: "Stop process",
   stopContainer: "Stop container"
 };
@@ -24,6 +26,7 @@ export function rowActions(row: SocketRow, rows: readonly SocketRow[], published
     if (servesPages(row, published)) actions.push("open");
     actions.push("copy");
     if (row.project_root) actions.push("folder", "terminal");
+    actions.push(row.watched ? "unwatch" : "watch");
   }
   if (row.pid && row.pid <= 0x7fffffff && !protectedBy(row, rows)) actions.push("stop");
   if (published && containerActions(published.container).includes("stop")) actions.push("stopContainer");

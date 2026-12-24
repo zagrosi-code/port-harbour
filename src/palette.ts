@@ -24,9 +24,10 @@ export async function findPort(harbour: Harbour) {
   if (!entry) return;
   const { row, published, actions } = entry;
   const { project_root } = row;
+  const server = published?.container.name ?? (projectName(row) || owner(row));
   const targets: Record<RowAction, string | undefined> = {
     open: rowUrl(row, published), copy: rowAddress(row), folder: project_root, terminal: project_root,
-    stop: owner(row), stopContainer: published?.container.name
+    watch: server, unwatch: server, stop: owner(row), stopContainer: published?.container.name
   };
   const picked = await vscode.window.showQuickPick(
     actions.map((action) => ({ label: ACTION_LABELS[action], description: targets[action], action })),

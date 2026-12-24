@@ -4,7 +4,6 @@ import * as path from "node:path";
 import { createInterface } from "node:readline";
 import { promisify } from "node:util";
 import * as vscode from "vscode";
-import type { Leftovers } from "./leftovers";
 import { observe, parseSnapshot, setForwardMark, type Snapshot } from "./listeners";
 
 type ScannerMessage =
@@ -13,6 +12,8 @@ type ScannerMessage =
 
 const run = promisify(execFile);
 const SCAN_SECONDS = 10;
+/** How often it looks while no view is open. */
+const UNSEEN_INTERVAL_MS = 5000;
 const BINARY_MISSING =
   "Port Harbour binary not found. Build it with `cargo build --release` in the `rust/` folder, or set `harbour.binaryPath` in settings.";
 
@@ -24,11 +25,16 @@ export class Scanner {
   /** The time of the first frame of the running stream. */
   since: number | undefined;
   private child: ChildProcess | undefined;
+  /** Whether a view shows what it finds. */
+  private isSeen = true;
 
-  /** `onChange` also runs without a message, when a stop or restart leaves nothing of what was known. */
+  /**
+   * `judge` marks the rows of every frame. `onChange` also runs without a message, when a stop or restart leaves nothing
+   * of what was known.
+   */
   constructor(
     private readonly context: vscode.ExtensionContext,
-    private readonly leftovers: Leftovers,
+    private readonly judge: (snapshot: Snapshot) => void,
     private readonly onChange: (message?: ScannerMessage) => void
   ) {}
 
@@ -41,11 +47,13 @@ export class Scanner {
     return this.latest?.type === "snapshot" ? this.latest.data : undefined;
   }
 
-  /** What listens now: the streamed frame, or one scan while nothing streams. No view shows that scan. */
+  /** What listens now: the streamed frame, or one scan while no view keeps the stream fresh. No view shows that scan. */
   async current(): Promise<Snapshot> {
-    const scanned = this.live ?? (await this.scan());
+    const { live } = this;
+    if (live && this.isSeen) return live;
+    const scanned = await this.scan();
     // A stream that answered during the scan is newer.
-    return this.live ?? (this.known = scanned);
+    return this.live && this.live !== live ? this.live : (this.known = scanned);
   }
 
   /** Scans once, starting now, also while a stream runs. Only the caller sees the result. */
@@ -63,13 +71,20 @@ export class Scanner {
     return snapshot;
   }
 
-  /** Every frame takes over the marks and times of the rows it continues, and is searched for leftovers. */
+  /** Every frame takes over the marks and times of the rows it continues, and gets those that go by all of it. */
   private read(text: string): Snapshot | undefined {
     const snapshot = parseSnapshot(text);
     if (!snapshot) return undefined;
     observe(snapshot, this.known);
-    this.leftovers.judge(snapshot);
+    this.judge(snapshot);
     return snapshot;
+  }
+
+  /** Lets it run, and look less often if no view shows it. Only a new process has another rhythm. */
+  keep(isSeen: boolean) {
+    if (this.running && isSeen === this.isSeen) return;
+    this.isSeen = isSeen;
+    this.start();
   }
 
   start() {
@@ -82,7 +97,8 @@ export class Scanner {
     }
 
     const cfg = vscode.workspace.getConfiguration("harbour");
-    const args = ["--stream", "--interval", String(cfg.get<number>("intervalMs") ?? 1000)];
+    const interval = Math.max(cfg.get<number>("intervalMs") ?? 1000, this.isSeen ? 0 : UNSEEN_INTERVAL_MS);
+    const args = ["--stream", "--interval", String(interval)];
     if (cfg.get<boolean>("showAll")) args.push("--all");
 
     let scanner;
@@ -135,12 +151,15 @@ export class Scanner {
     }
   }
 
-  /** Marks belong to the latest frame, so publishing it again shows them in every view. */
   mark(message: Record<string, unknown>) {
-    const { latest } = this;
-    if (latest?.type !== "snapshot" || !setForwardMark(latest.data, message)) return;
-    this.leftovers.judge(latest.data);
-    this.publish(latest);
+    if (this.live && setForwardMark(this.live, message)) this.review();
+  }
+
+  /** Marks belong to the latest frame, so publishing it again shows them in every view. */
+  review() {
+    if (!this.live) return;
+    this.judge(this.live);
+    this.publish({ type: "snapshot", data: this.live });
   }
 
   private publish(message: ScannerMessage) {

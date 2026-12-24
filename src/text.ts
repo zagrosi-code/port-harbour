@@ -14,3 +14,8 @@ export function plainText(value: unknown, longest = 200): string {
   const line = value.replace(/[\p{Cc}\p{Cf}\s]+/gu, " ").replace(/\](?=\()|\$(?=\()/g, "$& ").trim();
   return truncate(line, longest);
 }
+
+/** Such as "1 image" or "3 images". A count can be more than a number, as in "3+". */
+export function counted(count: number | string, noun: string, nouns = `${noun}s`) {
+  return `${count} ${String(count) === "1" ? noun : nouns}`;
+}

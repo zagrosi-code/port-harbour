@@ -1,0 +1,489 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import test from "node:test";
+import { container, dockerWith, flush, frame, listener, listenerAt, makeView, openHost } from "./extension-host.mjs";
+
+process.env.TZ = "UTC";
+const NOON = Date.UTC(2026, 5, 16, 12);
+const LOOK = 5;
+
+/**
+ * A window without a view, with somebody at the keyboard who picks these ports from every list. `see` shows what listens
+ * for so many seconds, in one look after another. `told` are the messages about watched ports.
+ */
+function openWindow(t, { pick, ports = [3000], ...options } = {}) {
+  const host = openHost({
+    uptime: 86_400, scan: () => ({ ...frame(...host.listening), ts: host.now }),
+    pick: pick ?? ((items, { canPickMany } = {}) => {
+      const wanted = items.filter(({ label }) => ports.includes(Number(label)));
+      return canPickMany ? wanted : wanted[0];
+    }),
+    ...options
+  });
+  t.after(host.deactivate);
+  return Object.assign(host, {
+    now: NOON, listening: [],
+    told: () => host.notices.filter(([kind]) => kind === "info").map(([, text]) => text),
+    async see(seconds, ...conns) {
+      host.listening = conns;
+      for (let passed = 0; passed < seconds; passed += LOOK) {
+        host.now += LOOK * 1000;
+        host.uptime += LOOK;
+        host.publish(...conns);
+        await flush();
+      }
+    },
+    /** The same, after a time in which nobody looked. */
+    async miss(seconds) {
+      host.now += seconds * 1000;
+      host.uptime += seconds;
+    }
+  });
+}
+
+const shop = (extra) => listener({ pid: 100, framework: "Next.js", project: "shop", project_root: "/work/shop", started_at: NOON, ...extra });
+const blog = (extra) => listener({ pid: 200, framework: "Vite", project: "blog", project_root: "/work/blog", started_at: NOON, ...extra });
+const at = (port, make, extra) => make({ port, local: `127.0.0.1:${port}`, pid: port, ...extra });
+const steady = listenerAt(9000, { pid: 9, process: "steady" });
+
+/** A window that watches these servers, seen once. */
+async function watching(t, servers, options = {}) {
+  const host = openWindow(t, { ports: servers.map(({ port }) => port), ...options });
+  host.listening = [steady, ...servers];
+  for (const { port } of servers) {
+    const before = host.picks.length;
+    await host.command("harbour.watchPort");
+    assert.equal(host.picks.length, before + 1, `port ${port} was not offered`);
+  }
+  host.notices.length = 0;
+  await host.see(LOOK, steady, ...servers);
+  return host;
+}
+
+test("a watched port that stops for good is told once, also without a view", async (t) => {
+  const host = await watching(t, [shop()]);
+  await host.see(60, steady, shop());
+  assert.deepEqual(host.told(), []);
+  await host.see(15, steady);
+  assert.deepEqual(host.told(), [], "it may still come back");
+  await host.see(LOOK, steady);
+  assert.deepEqual(host.told(), ["shop stopped listening on port 3000 at 12:01."]);
+  assert.deepEqual(host.offers.at(-1), ["Show Log", "End Watch"]);
+  await host.see(3600, steady);
+  assert.equal(host.told().length, 1);
+  assert.equal(host.panels.length, 0);
+});
+
+test("a server that comes back, and another one that takes its place, are told", async (t) => {
+  const host = await watching(t, [shop()]);
+  await host.see(20, steady);
+  await host.see(60, steady, shop({ pid: 101 }));
+  assert.equal(host.told().length, 1, "after a message a port has to settle for a minute");
+  await host.see(LOOK, steady, shop({ pid: 101 }));
+  assert.equal(host.told()[1], "shop came back to port 3000 at 12:00.");
+  assert.deepEqual(host.offers.at(-1), ["Show Listener", "End Watch"]);
+
+  await host.see(3600, steady, shop({ pid: 101 }));
+  await host.see(20, steady, blog());
+  assert.equal(host.told()[2], "shop stopped listening on port 3000 at 13:01. blog listens there now.");
+  assert.deepEqual(host.offers.at(-1), ["Show Listener", "End Watch"]);
+  await host.see(3600, steady, blog());
+  await host.see(20, steady);
+  assert.equal(host.told()[3], "blog stopped listening on port 3000 at 14:01.");
+  await host.see(3600, steady);
+  await host.see(20, steady, blog({ pid: 201 }));
+  assert.equal(host.told()[4], "blog started listening on port 3000 at 15:02, in place of shop.");
+  assert.equal(host.told().length, 5);
+});
+
+test("a quick restart, another process, address or framework of the project is no news", async (t) => {
+  const host = await watching(t, [shop()]);
+  await host.see(LOOK, steady);
+  await host.see(60, steady, shop({ pid: 101, started_at: NOON + 10_000 }));
+  await host.see(60, steady, shop({ pid: 101, local: "*:3000", ipv6: true }));
+  await host.see(60, steady, shop({ pid: 102, framework: "Express", project: "Shop" }));
+  assert.deepEqual(host.told(), []);
+});
+
+test("a port that keeps changing is told less and less often, and in the end how it is", async (t) => {
+  const host = await watching(t, [shop()]);
+  for (let i = 0; i < 60; i++) {
+    await host.see(30, steady);
+    await host.see(30, steady, shop({ pid: 1000 + i }));
+  }
+  assert.equal(host.told().length, 1, "for an hour nothing lasted a minute");
+  for (let i = 0; i < 12; i++) {
+    await host.see(300, steady);
+    await host.see(300, steady, shop({ pid: 2000 + i }));
+  }
+  assert.ok(host.told().length <= 6, `${host.told().length} messages in three hours`);
+  await host.see(1200, steady);
+  assert.match(host.told().at(-1), /stopped listening/);
+});
+
+test("many watched servers that end or change at about the same time make one message", async (t) => {
+  const ports = [3000, 3001, 3002, 3003, 3004, 3005];
+  const servers = ports.map((port) => at(port, shop, { project: `app${port}`, project_root: `/work/app${port}` }));
+  const host = await watching(t, servers);
+  await host.see(20, steady);
+  assert.deepEqual(host.told(), ["6 watched ports changed. Stopped: app3000 (3000), app3001 (3001), app3002 (3002) and 3 more."]);
+  assert.deepEqual(host.offers.at(-1), ["Show Log", "End Watches…"]);
+
+  const later = await watching(t, servers.slice(0, 3));
+  await later.see(LOOK, steady, servers[1], servers[2]);
+  await later.see(LOOK, steady, servers[2]);
+  await later.see(60, steady, servers[2], at(3001, blog));
+  assert.deepEqual(later.told(), ["2 watched ports changed. Stopped: app3000 (3000). Replaced: app3001 (3001) by blog."]);
+});
+
+test("a server that goes a moment before others does not wait for them for ever", async (t) => {
+  const servers = [3000, 3001, 3002, 3003, 3004, 3005, 3006, 3007].map((port) => at(port, shop));
+  const host = await watching(t, servers);
+  for (let gone = 1; gone <= servers.length; gone++) await host.see(LOOK, steady, ...servers.slice(gone));
+  assert.ok(host.told().length >= 1, "the first has been gone for 35 seconds");
+  await host.see(60, steady);
+  assert.ok(host.told().length <= 3, `${host.told().length} messages for one event`);
+});
+
+test("a message shows the listener or the log, and ends the watch", async (t) => {
+  let button = "Show Log";
+  const host = await watching(t, [shop()], { answer: (text, ...buttons) => buttons.find((name) => name === button) });
+  const view = makeView();
+  view.visible = false;
+  host.sidebar.provider.resolveWebviewView(view);
+  view.webview.send({ type: "ready" });
+  view.visible = true;
+  view.change();
+  await host.see(20, steady);
+  assert.deepEqual(view.messages.filter(({ type }) => type === "show").map(({ row }) => row), [undefined]);
+  assert.ok(view.shown);
+
+  button = "Show Listener";
+  await host.see(65, steady, shop({ pid: 101 }));
+  const { type, row } = view.messages.findLast((message) => message.type === "show");
+  assert.deepEqual([type, row.port, row.pid], ["show", 3000, 101]);
+
+  button = "End Watch";
+  await host.see(600, steady, shop({ pid: 101 }));
+  await host.see(600, steady);
+  assert.equal(host.told().length, 3);
+  assert.deepEqual(view.messages.findLast((message) => message.type === "watches").watches, []);
+  await host.see(600, steady, shop());
+  assert.equal(host.told().length, 3);
+});
+
+test("without a view a message opens the one in the Activity Bar, which shows what was asked for as soon as it can", async (t) => {
+  const view = makeView();
+  const host = await watching(t, [shop()], {
+    answer: (text, show) => show,
+    execute: (command) => { if (command === "harbour.sidebar.focus") host.sidebar.provider.resolveWebviewView(view); }
+  });
+  await host.see(20, steady);
+  assert.deepEqual(host.executed.at(-1), ["harbour.sidebar.focus"]);
+  assert.equal(view.messages.some(({ type }) => type === "show"), false, "the page does not listen yet");
+  view.webview.send({ type: "ready" });
+  assert.deepEqual([view.messages.at(-1).type, view.messages.at(-1).row], ["show", undefined]);
+  view.webview.send({ type: "ready" });
+  assert.equal(view.messages.filter(({ type }) => type === "show").length, 1);
+});
+
+test("a message about several watches lists them, with those ticked that it was about", async (t) => {
+  const servers = [3000, 3001, 3002].map((port) => at(port, shop));
+  const host = await watching(t, servers, { answer: (text, show, end) => end });
+  await host.see(20, steady, servers[2]);
+  const { items, options } = host.picks.at(-1);
+  assert.equal(options.canPickMany, true);
+  assert.deepEqual(items.map(({ label, description, picked }) => [label, description, picked]), [
+    ["3000", "Next.js · shop · Nothing listens", true], ["3001", "Next.js · shop · Nothing listens", true],
+    ["3002", "Next.js · shop · Listening", false]
+  ]);
+});
+
+test("a watch survives a reload, and what has changed since is told once", async (t) => {
+  const kept = {};
+  const before = await watching(t, [shop()], { kept });
+  before.deactivate();
+  assert.equal(before.children.at(-1).signal, "SIGTERM");
+
+  const reloaded = openWindow(t, { kept });
+  assert.equal(reloaded.children.length, 1, "nobody has to open a view");
+  await reloaded.see(60, steady, shop({ pid: 101 }));
+  assert.deepEqual(reloaded.told(), []);
+  reloaded.deactivate();
+
+  const after = openWindow(t, { kept });
+  await after.see(15, steady);
+  assert.deepEqual(after.told(), ["shop stopped listening on port 3000 while Port Harbour was not looking."]);
+  await after.see(60, steady);
+  after.deactivate();
+  const again = openWindow(t, { kept });
+  await again.see(600, steady);
+  assert.deepEqual(again.told(), []);
+  assert.equal(openWindow(t, { kept: {} }).children.length, 0, "another workspace has no watches");
+});
+
+test("what VS Code keeps is the port, the project and what was told, and nothing else of a row", async (t) => {
+  const kept = {};
+  const secret = "s3cr3t";
+  await watching(t, [shop({ user: secret, remote: secret, service: secret, command: secret, forward: { kind: "ssh", host: secret } })], { kept });
+  assert.deepEqual(Object.values(kept).map(JSON.parse), [{
+    resting: false,
+    watches: [{
+      port: 3000, name: { project: "shop", program: "Next.js" }, owner: { kind: "folder", name: "/work/shop" }, told: { is: "up" }
+    }]
+  }]);
+});
+
+test("kept data that is no watch is left out, and the rest still counts", async (t) => {
+  const good = { port: 3000, name: { project: "shop" }, owner: { kind: "folder", name: "/work/shop" }, told: { is: "up" } };
+  const bad = [
+    null, 7, "3000", [], {}, { ...good, port: "3000" }, { ...good, port: 0 }, { ...good, port: 70_000 }, { ...good, port: 1.5 },
+    { ...good, told: "up" }, { ...good, told: { is: "constructor" } }, { ...good, owner: { kind: "constructor", name: "x" } },
+    { ...good, owner: { kind: "folder", name: 5 } }, { ...good, owner: null }
+  ];
+  for (const stored of [undefined, null, 5, "x", [], {}, { watches: "all" }, { watches: bad }]) {
+    const host = openWindow(t, { kept: { "harbour.watches": JSON.stringify(stored) } });
+    assert.equal(host.children.length, 0);
+    assert.equal(host.statusBarItem.text, "$(plug) Port Harbour");
+  }
+  const host = openWindow(t, { kept: { "harbour.watches": JSON.stringify({ watches: [...bad, { ...good, name: 5 }] }) } });
+  assert.equal(host.children.length, 1);
+  await host.see(15, steady);
+  assert.deepEqual(host.told(), ["The server stopped listening on port 3000 while Port Harbour was not looking."]);
+});
+
+test("after the computer slept nobody claims to know when a server went", async (t) => {
+  const host = await watching(t, [shop()]);
+  await host.miss(7200);
+  await host.see(20, steady);
+  assert.deepEqual(host.told(), ["shop stopped listening on port 3000 while Port Harbour was not looking."]);
+});
+
+test("without a view the scanner looks every five seconds, and only while something is watched", async (t) => {
+  const host = openWindow(t);
+  host.listening = [shop()];
+  assert.equal(host.children.length, 0);
+  await host.command("harbour.watchPort");
+  const interval = ({ args }) => args[args.indexOf("--interval") + 1];
+  assert.deepEqual(host.children.map(interval), ["5000"]);
+
+  host.command("harbour.show");
+  assert.deepEqual(host.children.map(interval), ["5000", "700"]);
+  assert.equal(host.children[0].signal, "SIGTERM");
+  host.panels[0].dispose();
+  assert.deepEqual(host.children.map(interval), ["5000", "700", "5000"]);
+  await host.command("harbour.endWatch");
+  assert.equal(host.children.length, 3);
+  assert.equal(host.children[2].signal, "SIGTERM");
+
+  const slow = openWindow(t, { settings: { intervalMs: 10_000 } });
+  slow.listening = [shop()];
+  await slow.command("harbour.watchPort");
+  assert.deepEqual(slow.children.map(interval), ["10000"]);
+});
+
+test("without a view the palette still finds what has started since the last look", async (t) => {
+  const host = await watching(t, [shop()]);
+  host.listening = [steady, shop(), at(5173, blog)];
+  await host.command("harbour.findPort");
+  assert.deepEqual(host.picks[1].items.map(({ label }) => label), ["3000", "5173", "9000"]);
+});
+
+test("closing the harbour lets the watches rest until it opens again, also after a reload", async (t) => {
+  const kept = {};
+  const host = await watching(t, [shop()], { kept });
+  host.command("harbour.close");
+  assert.equal(host.children.at(-1).signal, "SIGTERM");
+  assert.equal(host.statusBarItem.text, "$(plug) Port Harbour $(eye-closed) 1");
+  assert.match(host.statusBarItem.tooltip, /Paused/);
+  host.deactivate();
+
+  const reloaded = openWindow(t, { kept });
+  assert.equal(reloaded.children.length, 0);
+  assert.equal(reloaded.statusBarItem.text, "$(plug) Port Harbour $(eye-closed) 1");
+  reloaded.command("harbour.show");
+  assert.equal(reloaded.children.length, 1);
+  assert.equal(reloaded.statusBarItem.text, "$(plug) Port Harbour $(eye) 1");
+  await reloaded.see(15, steady);
+  assert.equal(reloaded.told().length, 1);
+  reloaded.panels[0].dispose();
+  assert.equal(reloaded.children.length, 2, "it was opened, so the watch goes on without the view");
+});
+
+test("a new watch opens a closed harbour", async (t) => {
+  const host = openWindow(t);
+  const view = makeView();
+  host.sidebar.provider.resolveWebviewView(view);
+  host.command("harbour.close");
+  host.listening = [shop()];
+  await host.command("harbour.watchPort");
+  assert.equal(view.messages.findLast(({ type }) => type === "controls").closed, false);
+  assert.equal(host.children.length, 2);
+  assert.equal(host.children[1].signal, undefined);
+});
+
+test("the status bar shows how many ports are watched and how they are", async (t) => {
+  const host = await watching(t, [shop(), at(4000, blog)]);
+  const { statusBarItem } = host;
+  assert.equal(statusBarItem.text, "$(plug) Port Harbour $(eye) 2");
+  assert.equal(statusBarItem.accessibilityInformation.label, "Port Harbour. Watching, 2 ports");
+  assert.deepEqual(statusBarItem.tooltip.split("\n"), [
+    "Open Port Harbour", "", "Watching:", "3000 · shop · Listening", "4000 · blog · Listening"
+  ]);
+  await host.see(20, steady, at(4000, shop));
+  assert.deepEqual(statusBarItem.tooltip.split("\n").slice(3), ["3000 · shop · Nothing listens", "4000 · blog · Now Next.js · shop"]);
+  await host.command("harbour.endWatch");
+  assert.deepEqual([statusBarItem.text, statusBarItem.tooltip], ["$(plug) Port Harbour", "Open Port Harbour"]);
+  assert.equal(statusBarItem.accessibilityInformation, undefined);
+});
+
+test("a scanner that ends is started again for a watch, and the status bar tells of it", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const host = await watching(t, [shop()]);
+  host.children[0].emit("close", 1, null);
+  assert.equal(host.statusBarItem.text, "$(plug) Port Harbour $(warning) 1");
+  assert.match(host.statusBarItem.tooltip, /scanner does not run/);
+  t.mock.timers.tick(29_000);
+  assert.equal(host.children.length, 1);
+  t.mock.timers.tick(1000);
+  assert.equal(host.children.length, 2);
+  assert.equal(host.statusBarItem.text, "$(plug) Port Harbour $(eye) 1");
+  await host.miss(30);
+  await host.see(60, steady, shop());
+  assert.deepEqual(host.told(), []);
+
+  host.children[1].emit("error", new Error("not executable"));
+  host.command("harbour.close");
+  t.mock.timers.tick(60_000);
+  assert.equal(host.children.length, 2, "a closed harbour starts nothing");
+  const unwatched = openWindow(t);
+  unwatched.command("harbour.show");
+  unwatched.children[0].emit("close", 1, null);
+  t.mock.timers.tick(60_000);
+  assert.equal(unwatched.children.length, 1, "the view offers that by itself");
+});
+
+const engine = (extra) => listenerAt(8080, { local: "*:8080", ipv6: true, pid: 900, process: "com.docker.backend", container_engine: "docker", ...extra });
+const twin = engine({ ipv6: false });
+
+test("a container's port can be watched, and Docker is asked only when a container may have come", async (t) => {
+  let running = [container()];
+  const host = openWindow(t, { settings: { docker: true }, docker: dockerWith(() => running), ports: [8080] });
+  const asked = () => host.dockerRuns.filter(([command]) => command === "ps").length;
+  host.listening = [steady, engine(), twin];
+  await host.command("harbour.watchPort");
+  assert.deepEqual(host.picks[0].items.map(({ label, description }) => [label, description]), [["8080", "shop-web-1 · shop"], ["9000", "steady"]]);
+  await host.see(300, steady, engine(), twin);
+  assert.ok(asked() <= 3, `Docker was asked ${asked()} times in five minutes`);
+  assert.equal(host.dockerChildren.length, 0, "without a view nothing follows Docker's events");
+
+  await host.see(LOOK, steady);
+  await host.see(60, steady, engine(), twin);
+  assert.deepEqual(host.told(), [], "a restarted container");
+  running = [];
+  await host.see(20, steady);
+  assert.deepEqual(host.told(), ["shop-web-1 stopped listening on port 8080 at 12:06."]);
+  running = [container({ name: "blog-web-1", project: "blog" })];
+  await host.see(600, steady, engine(), twin);
+  assert.deepEqual(host.told().slice(1), ["blog-web-1 started listening on port 8080 at 12:06, in place of shop-web-1."]);
+});
+
+test("a listener's own actions begin and end its watch, for every address of the port", async (t) => {
+  const host = openWindow(t);
+  host.command("harbour.show");
+  const [{ messages, webview }] = host.panels;
+  const rows = [shop(), shop({ local: "[::1]:3000", ipv6: true }), listenerAt(3001, { pid: 100 }), listener({ proto: "UDP", clients: undefined })];
+  const act = async (action, row) => {
+    const { proto, ipv6, local, remote, pid, process, user } = row;
+    webview.send({ type: "rowAction", action, proto, ipv6, local, remote, pid, process, user });
+    await flush();
+  };
+  const marks = () => messages.findLast(({ type }) => type === "snapshot").data.conns.map(({ watched }) => watched);
+  await host.see(LOOK, ...rows);
+  await act("watch", rows[3]);
+  await act("unwatch", rows[0]);
+  assert.deepEqual([marks(), host.notices], [[undefined, undefined, undefined, undefined], []]);
+
+  await act("watch", rows[1]);
+  assert.deepEqual(marks(), [true, true, undefined, undefined]);
+  assert.deepEqual(messages.findLast(({ type }) => type === "watches"), {
+    type: "watches", watches: [{ port: 3000, name: { project: "shop", program: "Next.js" }, now: { is: "up" } }]
+  });
+  assert.deepEqual(host.notices.pop(), ["status", "Watching port 3000"]);
+  await host.see(LOOK, ...rows);
+  assert.deepEqual(marks(), [true, true, undefined, undefined]);
+  await act("watch", rows[0]);
+  assert.deepEqual(host.notices, [], "it is watched already");
+  await act("unwatch", rows[0]);
+  assert.deepEqual(marks(), [undefined, undefined, undefined, undefined]);
+  assert.deepEqual(host.notices.pop(), ["status", "No longer watching port 3000"]);
+
+  await act("watch", rows[0]);
+  webview.send({ type: "endWatch", port: "3000" });
+  webview.send({ type: "endWatch" });
+  assert.deepEqual(marks(), [true, true, undefined, undefined]);
+  webview.send({ type: "endWatch", port: 3000 });
+  assert.deepEqual(marks(), [undefined, undefined, undefined, undefined]);
+});
+
+test("the palette offers what is not watched yet, and ends what is", async (t) => {
+  const host = openWindow(t);
+  await host.command("harbour.watchPort");
+  assert.deepEqual(host.notices.pop(), ["info", "No TCP port is listening."]);
+  await host.command("harbour.endWatch");
+  assert.deepEqual(host.notices.pop(), ["info", "No port is watched. Choose Watch Port… to begin."]);
+
+  host.listening = [at(8000, blog), shop(), shop({ local: "[::1]:3000", ipv6: true }), listener({ proto: "UDP", port: 5353, clients: undefined })];
+  await host.command("harbour.watchPort");
+  const offered = ({ items }) => items.map(({ label, description }) => `${label} ${description}`);
+  assert.deepEqual(offered(host.picks[0]), ["3000 Next.js · shop", "8000 Vite · blog"]);
+  await host.command("harbour.watchPort");
+  assert.deepEqual(offered(host.picks[1]), ["8000 Vite · blog"]);
+
+  await host.command("harbour.endWatch");
+  assert.deepEqual(offered(host.picks[2]), ["3000 Next.js · shop · Listening"]);
+  assert.deepEqual(host.notices.pop(), ["status", "No longer watching port 3000"]);
+  assert.equal(host.children[0].signal, "SIGTERM");
+
+  host.listening = [shop()];
+  await host.command("harbour.watchPort");
+  await host.command("harbour.watchPort");
+  assert.deepEqual(host.notices.pop(), ["info", "Every listening port is watched already."]);
+});
+
+test("the list of ports offers to begin and to end a watch", async (t) => {
+  let wanted = "Watch port";
+  const host = openWindow(t, { pick: (items) => items.find(({ label }) => label === wanted) ?? items[0] });
+  host.listening = [shop()];
+  await host.command("harbour.findPort");
+  assert.deepEqual(host.picks[1].items.find(({ label }) => label === "Watch port").description, "shop");
+  assert.deepEqual(host.notices.pop(), ["status", "Watching port 3000"]);
+  wanted = "End watch";
+  await host.command("harbour.findPort");
+  assert.equal(host.picks[3].items.some(({ label }) => label === "Watch port"), false);
+  assert.deepEqual(host.notices.pop(), ["status", "No longer watching port 3000"]);
+});
+
+test("a scan that fails, a list that is dismissed and a server without a known owner do no harm", async (t) => {
+  const failing = openWindow(t, { scan: () => { throw new Error("no scanner"); } });
+  await failing.command("harbour.watchPort");
+  assert.deepEqual(failing.notices, [["error", "Scan failed: no scanner"]]);
+  const dismissed = openWindow(t, { pick: () => undefined });
+  dismissed.listening = [shop()];
+  await dismissed.command("harbour.watchPort");
+  assert.equal(dismissed.children.length, 0);
+
+  const unknown = listener({ pid: null, process: "?", user: "?" });
+  const host = await watching(t, [unknown]);
+  await host.see(60, steady, unknown);
+  await host.see(20, steady);
+  assert.deepEqual(host.told(), ["The server stopped listening on port 3000 at 12:01."]);
+});
+
+test("the commands that a message or the page names are in the palette", () => {
+  const { contributes } = JSON.parse(fs.readFileSync("package.json", "utf8"));
+  const titles = Object.fromEntries(contributes.commands.map(({ command, title, category }) => [command, `${category}: ${title}`]));
+  assert.deepEqual(["watchPort", "endWatch", "showLog", "exportLog"].map((name) => titles[`harbour.${name}`]), [
+    "Port Harbour: Watch Port…", "Port Harbour: End Watch…", "Port Harbour: Show Log", "Port Harbour: Export Log…"
+  ]);
+});

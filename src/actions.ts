@@ -27,6 +27,12 @@ export async function runRowAction(harbour: Harbour, { row, published, action }:
         vscode.window.createTerminal({ name: folderName(cwd), cwd }).show();
         break;
       }
+      case "watch":
+        harbour.lookout.watch(row);
+        break;
+      case "unwatch":
+        harbour.lookout.end([row.port]);
+        break;
       case "stop":
         await harbour.stopper.stop(row, answered);
         break;

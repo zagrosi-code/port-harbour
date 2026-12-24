@@ -15,7 +15,7 @@ export function handleWebviewMessage(harbour: Harbour, view: HarbourView, receiv
   }
   if (message.type === "reopen") {
     harbour.reopen();
-    harbour.ensureScanners();
+    harbour.tend();
     return;
   }
   if (harbour.isClosed) return;
@@ -47,6 +47,15 @@ export function handleWebviewMessage(harbour: Harbour, view: HarbourView, receiv
       break;
     case "containerAction":
       void harbour.quay.act(message, answered);
+      break;
+    case "exportLog":
+      void harbour.log.export(message, answered);
+      break;
+    case "clearLog":
+      harbour.log.clear();
+      break;
+    case "endWatch":
+      if (typeof message.port === "number") harbour.lookout.end([message.port]);
       break;
   }
 }

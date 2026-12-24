@@ -1,35 +1,64 @@
+import * as os from "node:os";
 import * as vscode from "vscode";
+import { Changes } from "./changes";
 import { Leftovers } from "./leftovers";
+import type { Snapshot, SocketRow } from "./listeners";
+import { Logbook } from "./logbook";
+import { Lookout } from "./lookout";
 import { Quay } from "./quay";
 import { Questions } from "./questions";
 import { Scanner } from "./scanner";
+import type { StatusBar } from "./statusBar";
 import { ProcessStopper } from "./stop";
 import { Views, type HarbourView } from "./views";
 
-/** One window's harbour: up to two views over one scanner, one quay of containers and one mute switch. */
+/** How long a scanner that ended by itself stays away while something is watched. */
+const RETRY_MS = 30_000;
+
+/** One window's harbour: up to two views and some watches over one scanner, one quay of containers and one mute switch. */
 export class Harbour {
   readonly views: Views;
   readonly leftovers = new Leftovers();
+  readonly changes = new Changes();
+  readonly log = new Logbook(this.changes, (message) => this.views.broadcast(message));
+  readonly lookout: Lookout;
   readonly scanner: Scanner;
   readonly stopper: ProcessStopper;
   readonly quay: Quay;
   private closed = false;
+  private disposed = false;
   private muted: boolean;
+  private retry: NodeJS.Timeout | undefined;
+  /** The views whose page has begun to listen, and what the first of them in sight is to show. */
+  private ready = new WeakSet<HarbourView>();
+  private target: { type: "show"; row?: SocketRow } | undefined;
 
   constructor(
     private readonly context: vscode.ExtensionContext,
+    private readonly statusBar: StatusBar,
     onMessage: (harbour: Harbour, view: HarbourView, message: unknown) => void
   ) {
     this.muted = context.globalState?.get<boolean>("harbour.muted") ?? false;
     this.views = new Views(context.extensionUri, {
       onMessage: (view, message) => onMessage(this, view, message),
-      onShown: () => this.ensureScanners(),
-      onVisibility: (view) => this.sendControls(view),
-      onGone: () => this.stopScannersIfIdle()
+      onShown: () => this.tend(),
+      onVisibility: (view) => {
+        this.sendControls(view);
+        this.sendTarget(view);
+      },
+      onGone: () => this.tend()
     });
-    this.scanner = new Scanner(context, this.leftovers, (message) => {
+    this.lookout = new Lookout(context, this);
+    this.scanner = new Scanner(context, (snapshot) => {
+      this.leftovers.judge(snapshot);
+      this.lookout.judge(snapshot);
+    }, (message) => {
       this.stopper.recheck();
-      if (message) this.views.broadcast(message);
+      if (!message) return;
+      if (message.type === "snapshot") this.compare(message.data);
+      else this.retryLater();
+      this.views.broadcast(message);
+      this.showStatus();
     });
     const questions = new Questions();
     this.stopper = new ProcessStopper(this.scanner, this.leftovers, questions);
@@ -43,14 +72,14 @@ export class Harbour {
   showPanel() {
     this.reopen();
     this.views.showPanel();
-    this.ensureScanners();
+    this.tend();
   }
 
   async openSidebar() {
     this.reopen();
     try {
       await this.views.showSidebar();
-      this.ensureScanners();
+      this.tend();
     } catch (err) {
       console.error("[harbour] failed to open sidebar", err);
       this.showPanel();
@@ -59,8 +88,10 @@ export class Harbour {
 
   close() {
     this.closed = true;
+    this.ready = new WeakSet();
+    this.lookout.rest(true);
     this.views.closePanel();
-    this.stopScannersIfIdle();
+    this.tend();
     // VS Code owns the sidebar. Leave a reopen button without hiding unrelated views.
     this.syncControls();
   }
@@ -90,40 +121,92 @@ export class Harbour {
 
   /** Catches up a view that mounted after the last scan. */
   replay(view: HarbourView) {
+    this.ready.add(view);
+    if (!this.log.isEmpty) this.views.post(view, this.log.message);
+    if (this.lookout.all.length) this.views.post(view, this.lookout.message);
     if (this.scanner.latest) this.views.post(view, this.scanner.latest);
     if (this.quay.message) this.views.post(view, this.quay.message);
+    this.sendTarget(view);
   }
 
-  ensureScanners() {
-    if (!this.inUse) return;
-    if (!this.scanner.running) this.scanner.start();
-    this.quay.watch();
+  /** Shows a listener or, without one, the log: in a view that is in sight, or else in the Activity Bar. */
+  async show(row?: SocketRow) {
+    this.target = { type: "show", row };
+    const open = this.views.mounted.find((view) => view.visible && this.ready.has(view));
+    if (open) this.views.focus(open);
+    else await this.openSidebar();
+    for (const view of this.views.mounted) this.sendTarget(view);
+  }
+
+  /** Runs what is needed now: the scanner for a view or a watch, and what polls Docker for a view only. */
+  tend() {
+    const { isSeen } = this;
+    if (isSeen) this.lookout.rest(false);
+    if (isSeen || (this.lookout.isActive && !this.disposed)) this.scanner.keep(isSeen);
+    else this.scanner.stop();
+    if (isSeen) this.quay.watch();
+    else this.quay.unwatch();
+    this.showStatus();
   }
 
   /** `harbour.docker` counts at once, in both directions. */
   applyDockerSetting() {
     if (!this.quay.enabled) this.quay.dispose();
-    else if (this.inUse) this.quay.watch();
+    else if (this.isSeen) this.quay.watch();
     this.syncControls();
   }
 
   dispose() {
+    this.disposed = true;
+    clearTimeout(this.retry);
     this.views.dispose();
-    this.stopScannersIfIdle();
+    this.tend();
     this.quay.dispose();
   }
 
-  private get inUse() {
+  private get isSeen() {
     return !this.closed && this.views.mounted.length > 0;
+  }
+
+  /** Finds out what is new in a frame, for the log, the chimes and the watches. */
+  private compare(snapshot: Snapshot) {
+    const news = this.changes.next(snapshot, this.quay.known, uptime());
+    if (!news) return;
+    this.log.add(news.changes);
+    if (news.chimes.length) this.views.broadcast({ type: "chimes", chimes: news.chimes });
+    this.lookout.look(news);
+    // Docker is polled only for a view. Without one, this look finds the name for the next frame.
+    if (news.mayHaveContainer && !this.isSeen) void this.quay.current();
+  }
+
+  /** A view offers to start the scanner again, but a watch may have nobody who sees that. */
+  private retryLater() {
+    if (!this.lookout.isActive) return;
+    clearTimeout(this.retry);
+    this.retry = setTimeout(() => this.tend(), RETRY_MS);
+    this.retry.unref();
+  }
+
+  private showStatus() {
+    this.statusBar.show(this.lookout, this.scanner.running);
+  }
+
+  private sendTarget(view: HarbourView) {
+    if (!this.target || !view.visible || !this.ready.has(view)) return;
+    this.views.post(view, this.target);
+    this.target = undefined;
   }
 
   private syncControls() {
     for (const view of this.views.mounted) this.sendControls(view);
   }
+}
 
-  private stopScannersIfIdle() {
-    if (this.inUse) return;
-    this.scanner.stop();
-    this.quay.unwatch();
+/** How long the computer is up, in milliseconds. Unlike the clock of this process, this also counts its sleep. */
+function uptime() {
+  try {
+    return os.uptime() * 1000;
+  } catch {
+    return performance.now();
   }
 }

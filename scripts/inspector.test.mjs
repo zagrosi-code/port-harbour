@@ -24,12 +24,13 @@ const select = (conn, conns = [conn], published) => SelectedSocket({ conn, conns
 test("a selected socket offers what can work and leaves the rest out", () => {
   const forward = listenerAt(9000, { forward: { kind: "ssh", target_port: 80 } });
   for (const [conn, conns, expected] of [
-    [inProject, [inProject], ["Open in browser", "Copy address", "Open project folder", "Open terminal", "Mark as forward", "Stop process", "Clear"]],
-    [listener(), [listener()], ["Open in browser", "Copy address", "Mark as forward", "Stop process", "Clear"]],
-    [listenerAt(6379), [], ["Copy address", "Mark as forward", "Stop process", "Clear"]],
-    [listener({ pid: null }), [], ["Open in browser", "Copy address", "Mark as forward", "Clear"]],
-    [forward, [forward], ["Open in browser", "Copy address", "Clear"]],
-    [listener(), [listener(), forward], ["Open in browser", "Copy address", "Mark as forward", "Clear"]],
+    [inProject, [inProject], ["Open in browser", "Copy address", "Open project folder", "Open terminal", "Watch port", "Mark as forward", "Stop process", "Clear"]],
+    [listener(), [listener()], ["Open in browser", "Copy address", "Watch port", "Mark as forward", "Stop process", "Clear"]],
+    [listenerAt(6379), [], ["Copy address", "Watch port", "Mark as forward", "Stop process", "Clear"]],
+    [listener({ pid: null }), [], ["Open in browser", "Copy address", "Watch port", "Mark as forward", "Clear"]],
+    [forward, [forward], ["Open in browser", "Copy address", "Watch port", "Clear"]],
+    [listener({ watched: true }), [], ["Open in browser", "Copy address", "End watch", "Mark as forward", "Stop process", "Clear"]],
+    [listener(), [listener(), forward], ["Open in browser", "Copy address", "Watch port", "Mark as forward", "Clear"]],
     [listener({ proto: "UDP", clients: undefined }), [], ["Stop process", "Clear"]]
   ]) assert.deepEqual(labels(select(conn, conns)), expected);
 });
@@ -53,7 +54,7 @@ const publishedRow = listener({ port: 8080, local: "*:8080", ...engine });
 
 test("a published port names its container and offers to stop that, never Docker itself", () => {
   const details = select(publishedRow, [publishedRow], { container: web, port: 80 });
-  assert.deepEqual(labels(details), ["Open in browser", "Copy address", "Mark as forward", "Stop container", "Clear"]);
+  assert.deepEqual(labels(details), ["Open in browser", "Copy address", "Watch port", "Mark as forward", "Stop container", "Clear"]);
   assert.match(text(details), /containershop-web-1.*imageshop\/web:1.*routeContainer → 80/);
   posted.length = 0;
   buttons(details).find((button) => text(button) === "Stop container").props.onClick();
@@ -68,7 +69,7 @@ test("a published port names its container and offers to stop that, never Docker
   assert.deepEqual(posted, []);
 
   const nameless = select(publishedRow);
-  assert.deepEqual(labels(nameless), ["Open in browser", "Copy address", "Mark as forward", "Clear"]);
+  assert.deepEqual(labels(nameless), ["Open in browser", "Copy address", "Watch port", "Mark as forward", "Clear"]);
   assert.match(text(nameless), /This process runs every container/);
   const unowned = { pid: null, process: "?" };
   const marked = listenerAt(9000, { ...unowned, marked: true, forward: { kind: "marked" } });

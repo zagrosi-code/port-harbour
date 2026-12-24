@@ -273,7 +273,8 @@ test("the palette names the container of a port, and offers to stop it", async (
     ["8080", "shop-web-1 · Container → 80 · Connected · 2"]
   ]);
   assert.deepEqual(shown(host.picks[1]), [
-    ["Open in browser", "http://localhost:8080"], ["Copy address", "localhost:8080"], ["Stop container", "shop-web-1"]
+    ["Open in browser", "http://localhost:8080"], ["Copy address", "localhost:8080"], ["Watch port", "shop-web-1"],
+    ["Stop container", "shop-web-1"]
   ]);
   assert.deepEqual(changes(host), [["stop", CONTAINER_ID]]);
 
