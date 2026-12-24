@@ -60,6 +60,14 @@ test("one server on IPv4 and IPv6 is one entry with the busier activity", async 
   const unknown = live([listener({ local: "*:3000" }), listener({ local: "*:3000", ipv6: true, clients: undefined })]);
   await unknown.command("harbour.findPort");
   assert.deepEqual(shown(unknown.picks[0]), [["3000", "node (123) · Clients unknown"]], "a partial count must not look idle");
+
+  const marked = openHost();
+  const view = makeView();
+  marked.sidebar.provider.resolveWebviewView(view);
+  marked.publish(...both);
+  view.webview.send({ ...both[1], type: "markForward", marked: true });
+  await marked.command("harbour.findPort");
+  assert.deepEqual(shown(marked.picks[0]), [["3000", "Marked forward · node (123) · Connected · 4"]], "the mark explains why there is no stop");
 });
 
 test("listeners that share a port stay apart when their process or address differs", async () => {
