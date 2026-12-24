@@ -90,8 +90,9 @@
   cursor: pointer;
 }
 .tabs button[aria-pressed="true"] { color: var(--cyan); background: var(--panel); border-color: currentColor; }
-.scopes { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 12px; font-size: 11px; }
-.scopes button { flex: 1 0 auto; padding-inline: 2px; }
+/* As many beside one another as leave none alone below them */
+.scopes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; margin-bottom: 12px; font-size: 11px; }
+.scopes button { padding-inline: 2px; }
 .scopes button[aria-pressed="true"], .choices label:has(:checked) { color: var(--cyan); border-color: currentColor; }
 .row-actions {
   display: grid;
@@ -145,7 +146,8 @@ input::placeholder { color: var(--placeholder); }
 @media (max-width: 245px) {
   .scan-status { display: none; }
   .harbour-controls { justify-content: space-between; flex-wrap: wrap; }
-  .scopes button, .tabs button { flex-basis: 40%; }
+  .scopes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tabs button { flex-basis: 40%; }
 }
 
 /* Over the picture, for the keyboard and for screen readers. The mouse reaches the picture through it. */
