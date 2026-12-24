@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
+use super::{action, Action, LineAction};
 use crate::app::App;
 use crate::scan::Conn;
 use crate::terminate::{
@@ -49,16 +50,16 @@ pub fn confirms(k: KeyEvent) -> bool {
     !is_combined && matches!(k.code, KeyCode::Char('y' | 'Y') | KeyCode::Enter)
 }
 
-/// Takes the answer to the question.
+/// Takes the answer to the question. Whatever else is typed is a no, as it may not even be
+/// meant for this window.
 pub fn answer(app: &mut App, k: KeyEvent) {
-    if !confirms(k) {
-        // Whoever types something else may not even mean this window.
-        if matches!(k.code, KeyCode::Char(_) | KeyCode::Enter | KeyCode::Esc) {
-            app.confirm_kill = None;
-        }
+    let is_typed = matches!(k.code, KeyCode::Char(_) | KeyCode::Enter | KeyCode::Esc);
+    // The key that asks comes again while it is held.
+    let asks_again = action(k) == Some(Action::Line(LineAction::Stop));
+    if !is_typed || asks_again {
         return;
     }
-    let Some(target) = app.confirm_kill.take() else {
+    let Some(target) = app.confirm_kill.take().filter(|_| confirms(k)) else {
         return;
     };
     if let Some(notice) = refusal(&app.conns, target.pid) {
@@ -107,6 +108,8 @@ pub mod tests {
             (KeyCode::Esc, Held::NONE, false),
             // Some terminals send this for a turn of the wheel.
             (KeyCode::Up, Held::NONE, true),
+            // This one asked, and comes again while it is held.
+            (KeyCode::Char('k'), Held::NONE, true),
         ] {
             let mut app = App::new();
             app.confirm_kill = Some(question(std::process::id()));
