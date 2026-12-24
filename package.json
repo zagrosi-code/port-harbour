@@ -92,6 +92,12 @@
         "icon": "$(eye-closed)"
       },
       {
+        "command": "harbour.suggestPorts",
+        "title": "Suggest Expected Ports…",
+        "category": "Port Harbour",
+        "icon": "$(checklist)"
+      },
+      {
         "command": "harbour.showLog",
         "title": "Show Log",
         "category": "Port Harbour",
@@ -183,7 +189,7 @@
             }
           },
           "additionalProperties": false,
-          "markdownDescription": "The ports that this project needs, each with a name, such as `3000` and `Web app`. Port Harbour shows which of them are up, which are missing and which somebody else has taken. It never starts anything."
+          "markdownDescription": "The ports that this project needs, each with a name, such as `3000` and `Web app`. Port Harbour shows which of them are up, which are missing and which somebody else has taken. It never starts anything. The command *Port Harbour: Suggest Expected Ports…* finds them in package scripts and Compose files."
         }
       }
     }
