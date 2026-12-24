@@ -11,12 +11,14 @@ use super::{neon_block, palette as p, text};
 use crate::app::App;
 
 pub fn draw(f: &mut Frame, area: Rect, app: &App) {
+    // Numbers and names need their columns more than the history.
+    let (left, right) = if area.width < 100 { (27, 30) } else { (32, 40) };
     let cols = Layout::default()
         .direction(Direction::Horizontal)
         .constraints([
-            Constraint::Length(32),
-            Constraint::Min(20),
-            Constraint::Length(40),
+            Constraint::Length(left),
+            Constraint::Fill(1),
+            Constraint::Length(right),
         ])
         .split(area);
 

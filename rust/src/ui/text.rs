@@ -105,6 +105,31 @@ fn shorten(text: &str, max: usize, from_start: bool) -> String {
     }
 }
 
+/// `text` in lines of at most `max` columns. They end between words where that is
+/// possible.
+pub fn wrap(text: &str, max: usize) -> Vec<String> {
+    let mut lines: Vec<String> = Vec::new();
+    for word in clean(text).split(' ') {
+        match lines.last_mut() {
+            Some(line) if width(line) + 1 + width(word) <= max => {
+                line.push(' ');
+                line.push_str(word);
+            }
+            _ => {
+                let mut line = String::new();
+                parts(word, |part, columns| {
+                    if !line.is_empty() && width(&line) + columns > max {
+                        lines.push(std::mem::take(&mut line));
+                    }
+                    line.push_str(part);
+                });
+                lines.push(line);
+            }
+        }
+    }
+    lines
+}
+
 /// `text` in exactly `columns` columns.
 pub fn cell(text: &str, columns: usize) -> String {
     let mut text = cut(text, columns);
@@ -164,5 +189,23 @@ mod tests {
         }
         assert_eq!(cell("日本語", 4), "日… ");
         assert_eq!(cell("e\u{301}", 3), "e\u{301}  ");
+    }
+
+    #[test]
+    fn text_is_wrapped_between_words() {
+        for (text, max, lines) in [
+            ("copied", 20, vec!["copied"]),
+            ("no desktop here", 10, vec!["no desktop", "here"]),
+            (
+                "at http://localhost:3000",
+                21,
+                vec!["at", "http://localhost:3000"],
+            ),
+            ("a long-name b", 5, vec!["a", "long-", "name", "b"]),
+            ("日本語 ab", 5, vec!["日本", "語 ab"]),
+            ("evil\u{1b}[2J", 9, vec!["evil\u{fffd}[2J"]),
+        ] {
+            assert_eq!(wrap(text, max), lines, "{text} {max}");
+        }
     }
 }

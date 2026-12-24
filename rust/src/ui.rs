@@ -1,6 +1,9 @@
 //! Rendering. Retro neon pixel-art look.
 
 mod bars;
+mod details;
+mod help;
+mod layout;
 mod modal;
 mod palette;
 mod stats;
@@ -9,60 +12,51 @@ mod table;
 pub mod tests;
 mod text;
 
-use ratatui::layout::{Constraint, Direction, Layout};
-use ratatui::style::{Style, Stylize};
+use ratatui::style::{Color, Modifier, Style, Stylize};
 use ratatui::text::Span;
 use ratatui::widgets::{Block, BorderType, Borders};
 use ratatui::Frame;
 
 use crate::app::App;
+pub use layout::is_drawn;
 use palette as p;
 
 pub fn draw(f: &mut Frame, app: &mut App) {
+    app.window = f.area();
     let bg = Block::new().style(Style::default().bg(p::BG).fg(p::TEXT));
-    f.render_widget(bg, f.area());
+    f.render_widget(bg, app.window);
 
-    let banner_h: u16 = if app.show_banner { 5 } else { 0 };
-    let stats_h: u16 = if app.show_stats { 9 } else { 0 };
-    let filter_h: u16 = if app.filter_mode || !app.filter.is_empty() {
-        3
-    } else {
-        0
-    };
-
-    let chunks = Layout::default()
-        .direction(Direction::Vertical)
-        .constraints([
-            Constraint::Length(banner_h),
-            Constraint::Length(1),
-            Constraint::Length(stats_h),
-            Constraint::Length(filter_h),
-            Constraint::Min(5),
-            Constraint::Length(1),
-        ])
-        .split(f.area());
-
-    if app.show_banner {
-        bars::banner(f, chunks[0], app);
-    }
-    bars::state(f, chunks[1], app);
-    if app.show_stats {
-        stats::draw(f, chunks[2], app);
-    }
-    if filter_h > 0 {
-        bars::filter(f, chunks[3], app);
-    }
-    table::draw(f, chunks[4], app);
-    bars::legend(f, chunks[5]);
+    let areas = layout::areas(app.window, app);
+    bars::banner(f, areas.banner, app);
+    bars::state(f, areas.state, app);
+    stats::draw(f, areas.totals, app);
+    bars::filter(f, areas.filter, app);
+    table::draw(f, areas.list, app, areas.details.is_empty());
+    details::draw(f, areas.details, app);
+    bars::keys(f, areas.keys, app);
 
     if let Some(target) = &app.confirm_kill {
         modal::kill(f, target);
     }
     if app.show_help {
-        modal::help(f);
+        help::draw(f, app);
     }
     if let Some(msg) = app.toast_active() {
         modal::toast(f, msg);
+    }
+    if !app.has_colors {
+        remove_colors(f);
+    }
+}
+
+/// Leaves only what a terminal shows without colors.
+fn remove_colors(f: &mut Frame) {
+    for cell in &mut f.buffer_mut().content {
+        // The background is what tells the selected line from the others.
+        if cell.bg == p::FRAME {
+            cell.modifier.insert(Modifier::REVERSED);
+        }
+        (cell.fg, cell.bg) = (Color::Reset, Color::Reset);
     }
 }
 

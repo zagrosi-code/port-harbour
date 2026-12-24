@@ -6,6 +6,7 @@ mod tests;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Style, Stylize};
 use ratatui::text::{Line, Span};
+use ratatui::widgets::Borders;
 use ratatui::Frame;
 
 use super::{neon_block, palette as p, text};
@@ -24,9 +25,12 @@ const TITLES: [&str; 9] = [
     "REMOTE",
 ];
 
-pub fn draw(f: &mut Frame, area: Rect, app: &mut App) {
+/// Without the details below it, the list shows the folder of the selected line itself.
+pub fn draw(f: &mut Frame, area: Rect, app: &mut App, is_alone: bool) {
     let mut block = neon_block("PORTS", p::NEON_PINK);
-    if let Some(Project::Folder(folder)) = app.selected_project() {
+    if !is_alone {
+        block = block.borders(Borders::ALL - Borders::BOTTOM);
+    } else if let Some(Project::Folder(folder)) = app.selected_project() {
         let room = usize::from(area.width).saturating_sub(12);
         let folder = text::cut_start(&plain_path(&folder), room);
         let title = Line::styled(format!(" {folder} "), Style::default().fg(p::TEXT));
@@ -148,8 +152,13 @@ fn header(app: &App, group: &Group, width: u16) -> Line<'static> {
         .filter(|(count, _)| *count > 0)
         .map(|(count, word)| format!("{count} {word}{}", if count == 1 { "" } else { "s" }))
         .collect();
-    let counts = counts.join(", ");
-    let room = usize::from(width).saturating_sub(counts.len() + 4);
+    let mut counts = counts.join(", ");
+    let width = usize::from(width);
+    // The name is worth more than the words.
+    if width < counts.len() + 16 {
+        counts = group.entries.len().to_string();
+    }
+    let room = width.saturating_sub(counts.len() + 4);
     let label = if group.label.contains(['/', '\\']) {
         text::cut_start(&group.label, room)
     } else {

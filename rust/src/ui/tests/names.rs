@@ -50,12 +50,30 @@ fn no_name_drives_the_terminal_or_breaks_a_line_at_any_size() {
         app.filter_mode = i % 4 == 3;
         app.filter = if app.filter_mode { name } else { "" }.into();
         app.failure = (i % 5 == 0).then(|| name.into());
-        (app.show_banner, app.show_stats) = (i % 3 == 0, i % 3 == 1);
+        app.parts[i % 3] = [Show::Never, Show::IfRoom, Show::Always][i / 3 % 3];
         app.apply_filter_and_sort();
         app.move_cursor(if i / 8 % 2 == 0 { 1 } else { -1 });
         let lines = text(&screen(&mut app, width, height)).concat();
         let bad = "\u{202e}\u{2066}\u{200f}\u{200b}\u{200d}\u{feff}";
         let is_bad = |c: char| c.is_control() || bad.contains(c);
         assert!(!lines.contains(is_bad), "{width}x{height}: {lines:?}");
+    }
+}
+
+#[test]
+fn a_box_keeps_its_edge_beside_wide_characters() {
+    let mut app = App::new();
+    let rows = (3000..3020).map(|port| {
+        let mut c = listener(port, None, "", "");
+        c.process = "港".repeat(40);
+        c
+    });
+    app.conns = rows.collect();
+    app.apply_filter_and_sort();
+    app.set_toast("copied".into());
+    // In one of these widths, the box begins in the middle of a character.
+    for width in [60, 61] {
+        let drawn = text(&screen(&mut app, width, 16));
+        assert!(drawn[13].contains("│ copied │"), "{drawn:#?}");
     }
 }

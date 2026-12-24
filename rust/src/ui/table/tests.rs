@@ -3,12 +3,13 @@
 use std::path::Path;
 
 use super::*;
+use crate::app::Show;
 use crate::scan::sample::listener;
 use crate::ui::tests::{screen, text};
 
 fn list(conns: Vec<Conn>) -> App {
     let mut app = App::new();
-    (app.show_banner, app.show_stats) = (false, false);
+    app.parts = [Show::Never; 3];
     app.conns = conns;
     app.apply_filter_and_sort();
     (app.tick, app.scan_at) = (1, None);
@@ -20,7 +21,7 @@ fn the_selected_row_and_its_project_are_always_in_view() {
     let projects = ["/work/shop", "/work/tea", "/work/tide"];
     let rows = (0..36).map(|i| listener(3000 + i, Some(projects[usize::from(i / 12)]), "", ""));
     let mut app = list(rows.collect());
-    for height in [6, 7, 12, 24] {
+    for height in [7, 8, 12, 24] {
         for rows in [1, -1, 10, -10] {
             for _ in 0..40 {
                 app.move_cursor(rows);

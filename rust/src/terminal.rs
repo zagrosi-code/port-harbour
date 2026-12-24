@@ -11,7 +11,7 @@ use crossterm::event::{self, Event, KeyEventKind};
 use ratatui::backend::Backend;
 use ratatui::Terminal;
 
-use crate::app::App;
+use crate::app::{App, Part, Show};
 use crate::cli::Cli;
 use crate::keys::handle_key;
 use crate::scan::Scanner;
@@ -22,8 +22,12 @@ pub fn run(cli: Cli) -> Result<()> {
     let mut app = App::new();
     app.interval_ms = cli.interval.max(100);
     app.listening_only = !cli.all;
-    app.show_banner = !cli.no_banner;
-    app.show_stats = !cli.no_stats;
+    for (part, is_off) in [(Part::Banner, cli.no_banner), (Part::Totals, cli.no_stats)] {
+        if is_off {
+            app.parts[part as usize] = Show::Never;
+        }
+    }
+    app.has_colors = std::env::var_os("NO_COLOR").is_none_or(|value| value.is_empty());
     let mut scans = Scans::start(|| {
         let mut scanner = Scanner::new();
         move |listening_only| Scan::take(&mut scanner, listening_only)
@@ -68,6 +72,9 @@ fn event_loop<B: Backend>(
 ) -> Result<()> {
     while !app.should_quit {
         scans.step(app);
+        if let Some(failure) = app.desktop.failure() {
+            app.set_toast(failure);
+        }
         terminal.draw(|f| ui::draw(f, app))?;
 
         // Platform pollers accept a narrower timeout than the CLI interval.
@@ -75,6 +82,7 @@ fn event_loop<B: Backend>(
         let wait = scans
             .wait(app)
             .min(app.toast_time_left().unwrap_or(Duration::MAX))
+            .min(app.desktop.wait())
             .min(Duration::from_secs(86_400));
         if let Some(Event::Key(k)) = next(terminal.backend(), wait)? {
             if k.kind == KeyEventKind::Press {

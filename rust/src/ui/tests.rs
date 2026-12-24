@@ -1,9 +1,10 @@
 //! What the screen shows.
 
+mod boxes;
 mod names;
 
 use super::*;
-use crate::app::ProcAgg;
+use crate::app::{Part, ProcAgg, Show};
 use crate::forward::Forward;
 use crate::scan::sample::listener;
 use crate::terminate::KillTarget;
@@ -43,6 +44,8 @@ fn harbour() -> App {
     (app.estab_count, app.ipv6_count, app.peak_total) = (1, 1, 9);
     app.hist_total.extend([1, 4, 9, 7]);
     (app.last_scan_ms, app.scan_at) = (42, None);
+    // This computer may have no desktop.
+    app.desktop.obstacle = None;
     app
 }
 
@@ -75,6 +78,7 @@ pub fn text(buffer: &Buffer) -> Vec<String> {
 fn wide_screen_shows_every_panel_and_column() {
     let mut app = harbour();
     app.listening_only = false;
+    app.parts[Part::Details as usize] = Show::Never;
     app.top_procs = [("node", 4), ("a-long-process-name", 1)]
         .map(|(name, count)| ProcAgg {
             name: name.into(),
@@ -108,19 +112,22 @@ fn wide_screen_shows_every_panel_and_column() {
 ║  ● 5353  ·              name-responder-hel… UDP6  LISTEN       ·       _nameresp… *:5353              *:*                ║
 ║  ● 8080  ssh→80         ssh                 TCP   LISTEN       71      ?          127.0.0.1:8080      *:*                ║
 ║  ○ 52011 ·              node                TCP   ESTABLISHED  ·       ?          127.0.0.1:52011     192.0.2.7:443      ║
-╚══════════════════════════════════════════════════════════════════════════════════════════════════════════════ /work/shop ╝
-◆ sys<1024  ● reg<49152  ○ dyn≥49152  │  ? help  k kill  / filter  s sort  a scope  p pause  q quit";
-    let drawn = text(&screen(&mut app, 124, 28));
+║                                                                                                                          ║
+║                                                                                                                          ║
+║                                                                                                                          ║
+║                                                                                                                          ║
+╚══════════════════════════════════════════════════════════════════════════════════════════════════════════════ /work/shop ╝";
+    let drawn = text(&screen(&mut app, 124, 32));
     for (row, line) in expected.lines().skip(1).enumerate() {
         assert_eq!(drawn[row], line, "row {row}");
     }
-    assert_eq!(drawn.len(), expected.lines().count() - 1);
+    assert!(drawn[expected.lines().count() - 1].starts_with(" ? help  o open"));
 }
 
 #[test]
 fn narrow_tables_keep_the_owner_columns() {
     let mut app = harbour();
-    (app.show_banner, app.show_stats) = (false, false);
+    app.parts = [Show::Never; 3];
     for (width, header, row) in [
         (
             90,
@@ -148,7 +155,7 @@ fn narrow_tables_keep_the_owner_columns() {
 #[test]
 fn bar_and_filter_box_follow_the_state() {
     let mut app = harbour();
-    (app.show_banner, app.show_stats) = (false, false);
+    app.parts = [Show::Never; 3];
     (app.paused, app.listening_only, app.sort_reverse) = (true, false, true);
     (app.filter_mode, app.filter) = (true, "tea".into());
     let drawn = text(&screen(&mut app, 90, 14));
@@ -165,49 +172,37 @@ fn bar_and_filter_box_follow_the_state() {
 }
 
 #[test]
-fn prompts_and_notices_cover_the_table() {
+fn without_colors_signs_words_and_a_reversed_line_remain() {
     let mut app = harbour();
-    app.confirm_kill = Some(KillTarget {
-        start_time: 1,
-        pid: 4101,
-        name: "node".into(),
-        port: 3000,
-    });
-    app.set_toast("copied".into());
-    let drawn = text(&screen(&mut app, 90, 34)).join("\n");
-    let signal = if cfg!(windows) {
-        "Force terminate → PID 4101 (node)"
-    } else {
-        "SIGTERM → PID 4101 (node)"
+    app.has_colors = false;
+    let drawn = screen(&mut app, 124, 24);
+    let plain = |cell: &Cell| (cell.fg, cell.bg) == (Color::Reset, Color::Reset);
+    assert!(drawn.content.iter().all(plain));
+    let is_reversed = |y: u16| {
+        let mut cells = (1..123).map(|x| drawn[(x, y)].modifier);
+        cells.all(|modifier| modifier.contains(Modifier::REVERSED))
     };
-    for part in [
-        "╔ ⚠  KILL PROCESS ═",
-        signal,
-        "holding port 3000",
-        "[Y] confirm   [N/Esc] cancel",
-        "╭────────╮",
-        "│ copied │",
+    let reversed: Vec<_> = (0..24).filter(|&y| is_reversed(y)).collect();
+    assert_eq!(reversed, [4]);
+    let lines = text(&drawn);
+    for (y, sign, state) in [
+        (4, "▶ ● 3000", "LISTEN 2"),
+        (5, "● 8000", "LISTEN idle"),
+        (7, "◆ 443", "LISTEN "),
+        (11, "○ 52011", "ESTABLISHED"),
     ] {
-        assert!(drawn.contains(part), "{part} in\n{drawn}");
-    }
-    app.confirm_kill = None;
-    app.show_help = true;
-    let drawn = text(&screen(&mut app, 90, 40)).join("\n");
-    for part in [
-        "╔ ░▒▓ HELP ▓▒░ ═",
-        "║Navigation",
-        "║  ↓/j       row down",
-        "║  Esc       exit filter / close modal",
-        "║  q         quit",
-    ] {
-        assert!(drawn.contains(part), "{part} in\n{drawn}");
+        assert!(
+            lines[y].contains(sign) && lines[y].contains(state),
+            "{}",
+            lines[y]
+        );
     }
 }
 
 #[test]
 fn colours_mark_the_port_range_state_and_selection() {
     let mut app = harbour();
-    (app.show_banner, app.show_stats) = (false, false);
+    app.parts = [Show::Never; 3];
     let drawn = screen(&mut app, 124, 14);
     // Below the bar, the border, the titles and the header of the project.
     for (y, sign, port, state) in [
@@ -229,7 +224,7 @@ fn colours_mark_the_port_range_state_and_selection() {
 #[test]
 fn a_project_has_one_header_and_no_row_repeats_its_name() {
     let mut app = harbour();
-    (app.show_banner, app.show_stats) = (false, false);
+    app.parts = [Show::Never; 3];
     let drawn = text(&screen(&mut app, 80, 24));
     let headers: Vec<_> = drawn.iter().filter(|line| line.contains('▾')).collect();
     assert_eq!(headers.len(), 2, "{drawn:#?}");
@@ -237,4 +232,20 @@ fn a_project_has_one_header_and_no_row_repeats_its_name() {
         headers[0].starts_with("║▾ shop  2 listeners "),
         "{headers:?}"
     );
+}
+
+#[test]
+fn five_projects_and_the_details_fit_80_by_24_also_while_filtering() {
+    let mut app = App::new();
+    app.conns = (0..5)
+        .map(|i| listener(3000 + i, Some(&format!("/work/shop{i}")), "", "Vite"))
+        .collect();
+    for filter in ["", "shop"] {
+        app.filter = filter.into();
+        app.apply_filter_and_sort();
+        let drawn = text(&screen(&mut app, 80, 24)).join("\n");
+        for part in ["╠ DETAILS ═", "3000", "3001", "3002", "3003", "3004"] {
+            assert!(drawn.contains(part), "{part} in\n{drawn}");
+        }
+    }
 }

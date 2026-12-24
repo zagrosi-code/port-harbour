@@ -2,55 +2,63 @@
 
 use std::time::Duration;
 
-use anyhow::Result;
 use crossterm::event::{KeyCode, KeyEvent};
 
 use crate::app::App;
-use crate::terminate::{refusal, terminate, KillTarget, TERMINATION_LABEL};
+use crate::scan::Conn;
+use crate::terminate::{
+    owns_forward, refusal, terminate, KillTarget, CONTAINER_NOTICE, FORWARD_NOTICE,
+    TERMINATION_LABEL,
+};
 
-pub fn handle_kill_key(app: &mut App, k: KeyEvent) -> Result<()> {
-    match k.code {
-        KeyCode::Char('y') | KeyCode::Char('Y') | KeyCode::Enter => {
-            if let Some(target) = app.confirm_kill.take() {
-                if let Some(notice) = refusal(&app.conns, target.pid) {
-                    app.set_toast(notice.into());
-                    return Ok(());
-                }
-                let message = match terminate(&target) {
-                    Ok(()) => format!("{TERMINATION_LABEL} → {target}"),
-                    Err(error) => format!("kill failed: {error}"),
-                };
-                app.set_toast(message);
-                // By then most processes have ended.
-                app.rescan(Duration::from_millis(250));
-            }
-        }
-        KeyCode::Esc | KeyCode::Char('n') | KeyCode::Char('N') | KeyCode::Char('q') => {
-            app.confirm_kill = None;
-        }
-        _ => {}
+pub const UNKNOWN: &str = "The process on this row is not known. It may belong to another user";
+
+/// The process that serves `c`, or why it cannot be stopped.
+pub fn target(app: &App, c: &Conn) -> Result<KillTarget, &'static str> {
+    let pid = c.pid.ok_or(UNKNOWN)?;
+    if owns_forward(&app.conns, pid) {
+        return Err(FORWARD_NOTICE);
     }
-    Ok(())
+    let mut rows = app.conns.iter().filter(|c| c.pid == Some(pid));
+    if rows.any(|c| c.container_engine.is_some()) {
+        return Err(CONTAINER_NOTICE);
+    }
+    Ok(KillTarget {
+        pid,
+        start_time: *app.starts.get(&pid).ok_or(UNKNOWN)?,
+        name: c.process.clone(),
+        port: c.port,
+    })
 }
 
-pub fn prompt_kill(app: &mut App) {
-    let pid = app.selected_conn().and_then(|c| c.pid);
-    if let Some(notice) = pid.and_then(|pid| refusal(&app.conns, pid)) {
-        app.set_toast(notice.into());
-        return;
+/// Asks whether to stop `target`.
+pub fn ask(app: &mut App, target: KillTarget) {
+    // The list does not show what the process has become since the last scan.
+    match refusal(&app.conns, target.pid) {
+        Some(notice) => app.set_toast(notice.into()),
+        None => app.confirm_kill = Some(target),
     }
-    let target = app.selected_conn().and_then(|c| {
-        let pid = c.pid?;
-        Some(KillTarget {
-            pid,
-            start_time: *app.starts.get(&pid)?,
-            name: c.process.clone(),
-            port: c.port,
-        })
-    });
-    match target {
-        Some(t) => app.confirm_kill = Some(t),
-        None => app.set_toast("cannot verify the process on this row".into()),
+}
+
+/// Takes the answer to the question.
+pub fn answer(app: &mut App, k: KeyEvent) {
+    match k.code {
+        KeyCode::Char('y' | 'Y') | KeyCode::Enter => {
+            let Some(target) = app.confirm_kill.take() else {
+                return;
+            };
+            if let Some(notice) = refusal(&app.conns, target.pid) {
+                return app.set_toast(notice.into());
+            }
+            app.set_toast(match terminate(&target) {
+                Ok(()) => format!("{TERMINATION_LABEL} → {target}"),
+                Err(error) => format!("kill failed: {error}"),
+            });
+            // By then most processes have ended.
+            app.rescan(Duration::from_millis(250));
+        }
+        KeyCode::Esc | KeyCode::Char('n' | 'N' | 'q') => app.confirm_kill = None,
+        _ => {}
     }
 }
 

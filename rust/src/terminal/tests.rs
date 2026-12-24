@@ -1,6 +1,7 @@
 //! The running view, on a screen in memory and with scans of the test's making.
 
 use std::panic::resume_unwind;
+use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Instant;
@@ -10,12 +11,14 @@ use crossterm::event::KeyCode;
 use ratatui::backend::TestBackend;
 
 use super::*;
+use crate::desktop::tests::with_opener;
 use crate::scan::sample::listener;
 use crate::ui::tests::text;
 
 /// Runs the view with `scan`, which gets the number of the scan, until it quits. After
 /// every picture, `hand` presses a key or waits.
 fn view(
+    mut app: App,
     scan: impl Fn(usize) -> Result<Scan> + Clone + Send + 'static,
     mut hand: impl FnMut(&str) -> Option<char>,
 ) -> App {
@@ -25,9 +28,8 @@ fn view(
         move |_| scan(count.fetch_add(1, Ordering::Relaxed))
     })
     .unwrap();
-    let mut app = App::new();
     app.interval_ms = 10;
-    (app.show_banner, app.show_stats) = (false, false);
+    app.parts = [Show::Never; 3];
     let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
     let started = Instant::now();
     event_loop(&mut terminal, &mut app, &mut scans, |screen, wait| {
@@ -35,7 +37,8 @@ fn view(
         assert!(started.elapsed().as_secs() < 30, "stuck at\n{picture}");
         let key = hand(&picture);
         if key.is_none() {
-            thread::sleep(wait.min(Duration::from_millis(5)));
+            assert!(wait.as_secs() < 30, "nothing will change\n{picture}");
+            thread::sleep(wait);
         }
         Ok(key.map(|key| Event::Key(KeyCode::Char(key).into())))
     })
@@ -58,7 +61,7 @@ fn a_key_changes_the_picture_within_100_ms_while_a_scan_takes_a_second() {
     };
     let mut answers = Vec::new();
     let mut pressed: Option<(Instant, String)> = None;
-    let app = view(slow, |picture| {
+    let app = view(App::new(), slow, |picture| {
         if let Some((at, before)) = pressed.take() {
             answers.push(at.elapsed());
             assert_ne!(picture, before);
@@ -90,7 +93,7 @@ fn a_scan_that_never_ends_stops_neither_keys_nor_quitting() {
     };
     let mut keys = "rrarr?".chars();
     let mut pictures = Vec::new();
-    view(endless, |picture| {
+    view(App::new(), endless, |picture| {
         pictures.push(picture.to_owned());
         if scans.load(Ordering::Relaxed) == 0 {
             return None;
@@ -112,7 +115,7 @@ fn a_failed_scan_leaves_the_list_and_says_why() {
         0 => Ok(found(3000)),
         _ => bail!("no more files"),
     };
-    let app = view(failing, |picture| {
+    let app = view(App::new(), failing, |picture| {
         picture.contains("scan failed: no more files").then(|| {
             assert!(picture.contains("3000"), "{picture}");
             'q'
@@ -128,9 +131,31 @@ fn a_scanner_that_breaks_down_is_replaced() {
         _ => Ok(found(3000)),
     };
     let mut reasons = Vec::new();
-    view(breaking, |picture| {
+    view(App::new(), breaking, |picture| {
         reasons.push(picture.contains("scan failed: the scanner broke down"));
         picture.contains("3000").then_some('q')
     });
     assert!(reasons.contains(&true) && reasons.last() == Some(&false));
+}
+
+#[test]
+fn a_page_that_does_not_open_is_told_even_while_paused() {
+    let mut app = App::new();
+    app.conns = vec![listener(3000, None, "", "")];
+    app.apply_filter_and_sort();
+    (app.paused, app.scan_at) = (true, None);
+    app.desktop = with_opener(|_| Command::new("portharbour-has-no-such-program"));
+    let mut keys = "o".chars();
+    let started = Instant::now();
+    let app = view(
+        app,
+        |_| Ok(found(3000)),
+        |picture| {
+            let is_told = picture.contains("This needs portharbour-has-no-such-program");
+            keys.next().or(is_told.then_some('q'))
+        },
+    );
+    assert!(app.running.is_none(), "nobody asked for a scan");
+    // The first notice would hide a late one.
+    assert!(started.elapsed() < Duration::from_secs(3));
 }

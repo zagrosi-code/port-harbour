@@ -10,7 +10,9 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::time::{Duration, Instant};
 
 use anyhow::Result;
+use ratatui::layout::Rect;
 
+use crate::desktop::Desktop;
 use crate::scan::Conn;
 use crate::scans::{Running, Scan};
 use crate::terminate::KillTarget;
@@ -22,8 +24,28 @@ use selection::Target;
 pub use stats::ProcAgg;
 use stats::HISTORY_LEN;
 
+/// A part of the window that can be hidden.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Part {
+    Details,
+    Totals,
+    Banner,
+}
+
+/// When a part of the window is shown.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Show {
+    Never,
+    /// While it leaves enough room for the list.
+    IfRoom,
+    /// The user asked for it.
+    Always,
+}
+
 pub struct App {
     pub conns: Vec<Conn>,
+    /// When the last scan ended, in Unix milliseconds.
+    pub scanned_at: u64,
     /// When the processes in `conns` started.
     pub starts: HashMap<u32, u64>,
     /// The list as it is shown, and how many of its rows match the filter.
@@ -37,9 +59,11 @@ pub struct App {
 
     pub paused: bool,
     pub listening_only: bool,
-    pub show_stats: bool,
-    pub show_banner: bool,
+    /// By `Part`.
+    pub parts: [Show; 3],
     pub show_help: bool,
+    /// The first line of help in view.
+    pub help_offset: usize,
     pub filter_mode: bool,
     pub filter: String,
     pub sort_key: SortKey,
@@ -63,6 +87,11 @@ pub struct App {
     pub estab_count: usize,
     pub ipv6_count: usize,
 
+    /// The whole window, as it was at the last drawing.
+    pub window: Rect,
+    /// Without them, signs and words have to do.
+    pub has_colors: bool,
+    pub desktop: Desktop,
     pub confirm_kill: Option<KillTarget>,
     pub toast: Option<(String, Instant)>,
     pub should_quit: bool,
@@ -73,6 +102,7 @@ impl App {
     pub fn new() -> Self {
         Self {
             conns: Vec::new(),
+            scanned_at: 0,
             starts: HashMap::new(),
             lines: Vec::new(),
             matches: 0,
@@ -82,9 +112,9 @@ impl App {
             chosen: None,
             paused: false,
             listening_only: true,
-            show_stats: true,
-            show_banner: true,
+            parts: [Show::IfRoom; 3],
             show_help: false,
+            help_offset: 0,
             filter_mode: false,
             filter: String::new(),
             sort_key: SortKey::Project,
@@ -102,6 +132,9 @@ impl App {
             listen_count: 0,
             estab_count: 0,
             ipv6_count: 0,
+            window: Rect::default(),
+            has_colors: true,
+            desktop: Desktop::new(),
             confirm_kill: None,
             toast: None,
             should_quit: false,
@@ -120,6 +153,7 @@ impl App {
             Ok(scan) => {
                 self.failure = None;
                 self.last_scan_ms = scan.took.as_millis();
+                self.scanned_at = scan.ts;
                 self.starts = scan.starts;
                 self.replace_connections(scan.conns);
             }
@@ -139,8 +173,11 @@ impl App {
 
     /// How long the notice stays on the screen, if there is one.
     pub fn toast_time_left(&self) -> Option<Duration> {
-        let (_, since) = self.toast.as_ref()?;
-        let left = Duration::from_secs(4).saturating_sub(since.elapsed());
+        let (text, since) = self.toast.as_ref()?;
+        // Longer ones take longer to read.
+        let stay =
+            Duration::from_secs(text.chars().count() as u64 / 15).max(Duration::from_secs(4));
+        let left = stay.saturating_sub(since.elapsed());
         (!left.is_zero()).then_some(left)
     }
 

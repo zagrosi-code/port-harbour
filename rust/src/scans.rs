@@ -16,6 +16,8 @@ use crate::snapshot::Snapshot;
 /// What one scan found.
 #[derive(Default)]
 pub struct Scan {
+    /// When it ended, in Unix milliseconds.
+    pub ts: u64,
     pub took: Duration,
     pub conns: Vec<Conn>,
     /// When the processes on the rows started, as this very scan saw them.
@@ -25,12 +27,13 @@ pub struct Scan {
 impl Scan {
     pub fn take(scanner: &mut Scanner, listening_only: bool) -> Result<Self> {
         let started = Instant::now();
-        let conns = Snapshot::take(scanner, listening_only)?.conns;
+        let Snapshot { ts, conns, .. } = Snapshot::take(scanner, listening_only)?;
         let starts = conns.iter().filter_map(|c| {
             let pid = c.pid?;
             Some((pid, scanner.observed_process_start(pid, &c.process)?))
         });
         Ok(Self {
+            ts,
             starts: starts.collect(),
             conns,
             took: started.elapsed(),

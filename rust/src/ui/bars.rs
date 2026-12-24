@@ -1,4 +1,4 @@
-//! The banner, the state bar, the filter box and the key legend.
+//! The banner, the state bar, the filter box and the bar with the keys.
 
 use ratatui::layout::{Alignment, Rect};
 use ratatui::style::{Modifier, Style, Stylize};
@@ -7,7 +7,8 @@ use ratatui::widgets::Paragraph;
 use ratatui::Frame;
 
 use super::{neon_block, palette as p, text};
-use crate::app::App;
+use crate::app::{App, Part};
+use crate::keys::{is_offered, Action, LineAction, KEYS};
 
 const BANNER: [&str; 5] = [
     "█▀█ █▀█ █▀█ ▀█▀   █ █ █ ▀█",
@@ -132,29 +133,60 @@ pub fn filter(f: &mut Frame, area: Rect, app: &App) {
     f.render_widget(Paragraph::new(text), inner);
 }
 
-pub fn legend(f: &mut Frame, area: Rect) {
-    let mut line = Line::default();
-    for (sign, color, meaning) in p::PORT_KINDS {
-        line.push_span(Span::styled(sign, Style::default().fg(color)));
-        line.push_span(format!(" {meaning}  "));
+/// The order in which keys get a place in the bar at the bottom.
+const BAR: [Action; 15] = [
+    Action::Help,
+    Action::Line(LineAction::OpenPage),
+    Action::Line(LineAction::CopyAddress),
+    Action::Line(LineAction::OpenFolder),
+    Action::Line(LineAction::Stop),
+    Action::Leave,
+    Action::Line(LineAction::CopyPid),
+    Action::Line(LineAction::Fold),
+    Action::Filter,
+    Action::Quit,
+    Action::NextOrder,
+    Action::Scope,
+    Action::Pause,
+    Action::Scan,
+    Action::Toggle(Part::Details),
+];
+
+/// The keys that work now, as many as there is room for, and what the signs of the ports
+/// mean.
+pub fn keys(f: &mut Frame, area: Rect, app: &App) {
+    let keys = if app.confirm_kill.is_some() {
+        vec![("y", "confirm"), ("n", "cancel"), ("Ctrl+C", "quit")]
+    } else if app.show_help {
+        vec![("↑/↓", "scroll"), ("Esc", "close"), ("Ctrl+C", "quit")]
+    } else if app.filter_mode {
+        vec![("Enter", "apply"), ("Esc", "clear"), ("Ctrl+C", "quit")]
+    } else {
+        let offered = BAR.into_iter().filter(|action| is_offered(app, *action));
+        let all = || KEYS.into_iter().flat_map(|(_, keys)| keys);
+        let key = |action| all().find(|(actions, ..)| actions.contains(&action));
+        offered
+            .filter_map(key)
+            .map(|(_, key, _, word)| (*key, *word))
+            .collect()
+    };
+    let keys = keys
+        .into_iter()
+        .map(|(key, word)| vec![(key, p::NEON_PINK, word)]);
+    let mut line = Line::raw(" ");
+    for group in keys.chain([p::PORT_KINDS.to_vec()]) {
+        let spans = group.into_iter().flat_map(|(sign, color, word)| {
+            let sign = Span::styled(sign, Style::default().fg(color).bold());
+            [sign, Span::raw(format!(" {word}  "))]
+        });
+        let spans: Vec<_> = spans.collect();
+        let width: usize = spans.iter().map(Span::width).sum();
+        // The spaces at the end need no room.
+        if line.width() + width > usize::from(area.width) + 2 {
+            break;
+        }
+        line.extend(spans);
     }
-    line.extend([
-        Span::raw("│  "),
-        Span::styled("?", Style::default().fg(p::NEON_CYAN).bold()),
-        Span::raw(" help  "),
-        Span::styled("k", Style::default().fg(p::NEON_PINK).bold()),
-        Span::raw(" kill  "),
-        Span::styled("/", Style::default().fg(p::NEON_PINK).bold()),
-        Span::raw(" filter  "),
-        Span::styled("s", Style::default().fg(p::NEON_PINK).bold()),
-        Span::raw(" sort  "),
-        Span::styled("a", Style::default().fg(p::NEON_PINK).bold()),
-        Span::raw(" scope  "),
-        Span::styled("p", Style::default().fg(p::NEON_PINK).bold()),
-        Span::raw(" pause  "),
-        Span::styled("q", Style::default().fg(p::NEON_PINK).bold()),
-        Span::raw(" quit"),
-    ]);
     let para = Paragraph::new(line).style(Style::default().bg(p::BG_ALT).fg(p::TEXT_DIM));
     f.render_widget(para, area);
 }
