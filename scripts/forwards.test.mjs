@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
-import { flush, listenerAt, makeView, openHost } from "./extension-host.mjs";
+import { flush, frame, listener, listenerAt, makeView, openHost } from "./extension-host.mjs";
 import { loadWebview } from "./webview.mjs";
 
 const { createElement, text, labels, SelectedSocket, SocketsTab, filterSockets } = loadWebview(`
@@ -91,6 +92,27 @@ test("a tool of a later scanner is shown, and a frame that makes no sense is not
     host.publish(broken);
     assert.deepEqual(host.shown().map(({ port }) => port), [9002], JSON.stringify(broken));
   }
+});
+
+test("an extension that is older than its scanner drops no frame", () => {
+  const isListener = (row) => row.proto === "TCP" && row.state === "LISTEN";
+  const isPort = (port) => Number.isInteger(port) && port >= 0 && port <= 65535;
+  // The rules that `validSnapshot` had for a row before there were more forwards. 0.3.0 asked for no more than these.
+  const takes = ({ conns }) => conns.every((row) => isPort(row.port) && (row.pid === null || Number.isInteger(row.pid))
+    && typeof row.ipv6 === "boolean"
+    && ["proto", "state", "process", "user", "local", "remote", "service"].every((k) => typeof row[k] === "string")
+    && ["project", "project_root", "framework", "container_engine"].every((k) => row[k] == null || typeof row[k] === "string")
+    && ["started_at", "memory_bytes"].every((k) => row[k] === undefined || (Number.isSafeInteger(row[k]) && row[k] > 0))
+    && ["lastConnected", "marked", "leftover"].every((k) => row[k] === undefined)
+    && (row.clients === undefined || (isListener(row) && Number.isSafeInteger(row.clients) && row.clients >= 0))
+    && (row.forward === undefined || (isListener(row) && ["ssh", "socks", "kubectl"].includes(row.forward?.kind)
+      && (row.forward.target_port === undefined || (isPort(row.forward.target_port) && row.forward.target_port > 0)))));
+  // The scanner's tests hold it to these rows.
+  for (const { is, row } of JSON.parse(readFileSync("rust/tests/listeners.json", "utf8"))) {
+    assert.ok(takes(frame(listener({ ...row, clients: undefined }))), is);
+  }
+  assert.ok(takes(frame({ ...relay("socat", 80), internet: "ngrok", tunnel: "socat", keep_local: "bind", inode: 71 })));
+  assert.ok(!takes(frame(listenerAt(9000, { forward: { kind: "socat" } }))));
 });
 
 test("the process of a tunnel cannot be stopped, on any of its rows", async () => {

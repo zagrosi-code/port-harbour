@@ -94,7 +94,7 @@ pub fn url(c: &Conn) -> String {
 
 #[cfg(test)]
 mod tests {
-    use serde_json::json;
+    use serde_json::{json, Value};
 
     use super::*;
     use crate::conn::sample::{cases, listener};
@@ -105,6 +105,20 @@ mod tests {
         for (c, case) in cases() {
             let opened = no_page(&c).is_none().then(|| url(&c));
             assert_eq!(json!(opened), case["url"], "{case}");
+        }
+    }
+
+    #[test]
+    fn the_tables_are_those_of_the_extension() {
+        let shared: Value = serde_json::from_str(include_str!("../tests/pages.json")).unwrap();
+        let mut names = NOT_WEB;
+        names.sort_unstable();
+        assert_eq!(json!(names), shared["no_page_from"]);
+        for port in 1..=u16::MAX {
+            let c = listener(port, None, "", "");
+            let is_in = |table: &str| shared[table].as_array().unwrap().contains(&json!(port));
+            assert_eq!(no_page(&c).is_some(), is_in("no_page_at"), "{port}");
+            assert_eq!(url(&c).starts_with("https"), is_in("https_at"), "{port}");
         }
     }
 

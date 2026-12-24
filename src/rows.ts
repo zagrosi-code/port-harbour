@@ -15,7 +15,7 @@ export const ACTION_LABELS = {
 export type RowAction = keyof typeof ACTION_LABELS;
 
 // A browser cannot talk to these detected servers, nor through the two proxies for databases.
-const NOT_WEB = new Set([
+export const NOT_WEB = new Set([
   "PostgreSQL", "MySQL", "MariaDB", "MongoDB", "Redis", "Memcached", "Kafka", "RabbitMQ", "Cloud SQL", "AlloyDB"
 ]);
 
