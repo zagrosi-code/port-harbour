@@ -131,15 +131,17 @@ export function useKeyboard(view: ReturnType<typeof useView>, selection: Selecti
         const zoom = { "+": 0.25, "=": 0.25, "-": -0.25 }[key];
         const next = sightAfter(key, here, sights);
         if (shiftKey && key in STEPS) view.panBy(...STEPS[key]);
-        else if (next) options.get(next.key)?.focus({ preventScroll: true });
-        else if (key === "Enter" || key === " ") {
-          if (!repeat) onPress(here);
-        } else if (key === "Escape") document.querySelector<HTMLElement>("[data-anchor]")?.focus();
-        else if (zoom || key === "0") {
-          if (zoom) view.zoomBy(zoom);
-          else view.reset();
+        else if (key === "Escape") document.querySelector<HTMLElement>("[data-anchor]")?.focus();
+        else {
+          if (next) options.get(next.key)?.focus({ preventScroll: true });
+          else if (zoom) view.zoomBy(zoom);
+          else if (key === "0") view.reset();
+          else if (key === "Enter" || key === " ") {
+            if (!repeat) onPress(here);
+          } else return;
+          // Whatever has been moved out of view comes back, even if the key leads no further.
           follow();
-        } else return;
+        }
         event.preventDefault();
       }
     }

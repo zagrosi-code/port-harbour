@@ -363,10 +363,49 @@ test("Shift and the arrows move the view, until the next vessel is reached", asy
   for (let i = 0; i < 9; i++) await key("ArrowRight", { shiftKey: true });
   await draw();
   assert.deepEqual(offset()[0], -640, "as far as the edge");
+  const isInView = () => {
+    const { left, right } = onPage(harbour);
+    return left >= 0 && right <= 640;
+  };
+  assert.ok(!isInView());
   await key("ArrowRight");
   await draw();
-  const { left: x, right } = onPage(harbour);
-  assert.ok(x >= 0 && right <= 640);
+  assert.ok(isInView());
+
+  // A key that leads no further, or chooses, brings the view back as well.
+  for (const back of ["ArrowLeft", "Enter"]) {
+    await key("Home");
+    for (let i = 0; i < 9; i++) await key("ArrowRight", { shiftKey: true });
+    await draw();
+    assert.ok(!isInView());
+    await key(back);
+    await draw();
+    assert.ok(isInView(), back);
+  }
+});
+
+test("a press on the picture that brings the page back finds it where it was", async () => {
+  const harbour = await open(town(40));
+  const { enter, key, canvas, draw, document, leavePage, returnToPage } = harbour;
+  const offset = () => [canvas.style.left, canvas.style.top];
+  await enter();
+  for (let i = 0; i < 4; i++) await key("+");
+  for (let i = 0; i < 9; i++) await key("ArrowRight", { shiftKey: true });
+  await draw();
+  const [element, before] = [document.activeElement, offset()];
+  const comeBack = async (pressed) => {
+    leavePage();
+    await draw();
+    returnToPage();
+    element.focus();
+    // The browser gives the focus back, and takes it away again before the next frame.
+    if (pressed) document.body.focus();
+    await draw(2);
+  };
+  await comeBack(true);
+  assert.deepEqual(offset(), before);
+  await comeBack(false);
+  assert.notDeepEqual(offset(), before, "without a press, what has the keyboard comes into view");
 });
 
 test("a harbour without any room, beside a sidebar as wide as the view, offers nothing to the keyboard", async () => {
