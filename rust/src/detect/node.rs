@@ -95,6 +95,7 @@ pub fn launch(program: &Program) -> Option<(Runtime, Launch)> {
     let (script, args) = script(runtime, program.args())?;
     let launch = launchers::launcher(script, args)
         .or_else(|| builds::nitro_build(program, script))
+        .or_else(|| builds::project_build(program, script))
         .unwrap_or_else(|| match runtime {
             Runtime::Deno => Launch::Application("Deno", script.into()),
             Runtime::Bun => Launch::Application("Bun", script.into()),
@@ -153,6 +154,7 @@ mod tests {
         let root = Fixture::new();
         root.file("src/main.ts", "import { NestFactory } from '@nestjs/core';");
         root.file("src/seed.ts", "import { readFile } from 'node:fs';");
+        root.file("api/index.ts", "import express from 'express';");
         for (command, label) in [
             ("node node_modules/.bin/ts-node src/main.ts", Some("NestJS")),
             (
@@ -163,6 +165,10 @@ mod tests {
                 "node -r hook.js node_modules/ts-node-dev/lib/wrap.js src/main.ts",
                 Some("NestJS"),
             ),
+            // It completes the name of a file as Node does.
+            ("node node_modules/.bin/ts-node src/main", Some("NestJS")),
+            ("node node_modules/.bin/ts-node api", Some("Express")),
+            ("node node_modules/.bin/ts-node src/seed", None),
             ("node node_modules/.bin/ts-node src/seed.ts", None),
             ("node node_modules/.bin/ts-node -e src/main.ts", None),
             ("node node_modules/.bin/ts-node-report src/main.ts", None),

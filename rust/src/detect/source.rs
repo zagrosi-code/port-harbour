@@ -1,10 +1,9 @@
 //! Frameworks that a launched source file imports.
 
-use std::fs;
-use std::io::Read;
 use std::path::Path;
 
 use super::node::launchers::without_version;
+use super::project::read_start;
 use super::Runtime;
 
 // The first match counts. A framework that builds on another one, or that
@@ -12,6 +11,8 @@ use super::Runtime;
 const JAVASCRIPT: &[(&str, &str)] = &[
     ("@nestjs/core", "NestJS"),
     ("fastify", "Fastify"),
+    ("@remix-run/express", "Remix"),
+    ("@react-router/express", "React Router"),
     ("express", "Express"),
 ];
 const PYTHON: &[(&str, &str)] = &[
@@ -33,12 +34,7 @@ pub fn framework(runtime: Runtime, file: &Path) -> Option<&'static str> {
         Runtime::Python => (PYTHON, '.', python_imports),
         _ => return None,
     };
-    let mut prefix = Vec::new();
-    fs::File::open(file)
-        .ok()?
-        .take(16 * 1024)
-        .read_to_end(&mut prefix)
-        .ok()?;
+    let prefix = read_start(file, 16 * 1024)?;
     let source = String::from_utf8_lossy(&prefix);
     let imports: Vec<&str> = source
         .lines()
@@ -234,6 +230,16 @@ mod tests {
                 None,
             ),
             ("legacy.js", "const app = require('express.io')();", None),
+            (
+                "remix.js",
+                "import { createRequestHandler } from \"@remix-run/express\";\nimport express from \"express\";",
+                Some("Remix"),
+            ),
+            (
+                "router.js",
+                "import express from 'express';\nimport { createRequestHandler } from '@react-router/express';",
+                Some("React Router"),
+            ),
             (
                 "typed.js",
                 "const express_1 = __importDefault(require(\"express\"));",

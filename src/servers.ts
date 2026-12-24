@@ -4,8 +4,8 @@ export type ServerKind = "frontend" | "api" | "database";
 
 const LABELS: [ServerKind, string[]][] = [
   ["frontend", [
-    "Angular", "Astro", "Next.js", "Nuxt", "React", "React (Vite)", "Remix", "Storybook", "SvelteKit", "Vite",
-    "webpack-dev-server"
+    "Angular", "Astro", "Next.js", "Nuxt", "React", "React (Vite)", "React Router", "Remix", "Storybook", "SvelteKit",
+    "Vite", "webpack-dev-server"
   ]],
   ["api", [
     "ASP.NET", "Bun", "Deno", "Django", "Express", "FastAPI", "Fastify", "Flask", "Go", "Gunicorn", "Jupyter",

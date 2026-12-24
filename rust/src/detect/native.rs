@@ -1,7 +1,8 @@
-//! Programs that Go and Cargo have just built.
+//! Programs that Go and Cargo have built.
 
 use std::path::Path;
 
+use super::project::{read_start, LEVELS};
 use super::{Launch, Runtime};
 use crate::program::Program;
 
@@ -10,11 +11,20 @@ pub fn launch(program: &Program) -> Option<(Runtime, Launch)> {
     if built_by_go(exe) {
         return Some((Runtime::Go, Launch::Framework("Go")));
     }
-    let root = cargo_root(exe)?;
-    // A member of a workspace is usually started from its own folder.
-    let folder = program.cwd.filter(|cwd| cwd.starts_with(root));
-    let launch = Launch::Directory("Rust", folder.unwrap_or(root).into());
-    Some((Runtime::Rust, launch))
+    if let Some(root) = cargo_root(exe) {
+        // A member of a workspace is usually started from its own folder.
+        let folder = program.cwd.filter(|cwd| cwd.starts_with(root));
+        let launch = Launch::Directory("Rust", folder.unwrap_or(root).into());
+        return Some((Runtime::Rust, launch));
+    }
+    // Cargo can be told to build elsewhere, for all projects.
+    if cargo_folder(exe).is_some_and(|folder| folder.join(".fingerprint").is_dir()) {
+        return Some((Runtime::Rust, Launch::Framework("Rust")));
+    }
+    let folder = exe.parent()?;
+    let mut above = folder.ancestors().take(LEVELS);
+    (above.any(|folder| folder.join("go.mod").is_file()) && is_go(exe))
+        .then(|| (Runtime::Go, Launch::Directory("Go", folder.into())))
 }
 
 /// `go run` builds `go-build417/b001/exe/name` and keeps it as `ab/ab…-d/name` in
@@ -34,17 +44,29 @@ fn built_by_go(exe: &Path) -> bool {
     }
 }
 
-/// The folder whose `Cargo.toml` this executable was built from, given
-/// `target/debug/name`, `target/<platform>/release/name` or an example.
-fn cargo_root(exe: &Path) -> Option<&Path> {
+/// Whether an executable has Go's build ID, which stands near its start: on Linux in a note,
+/// elsewhere as a text.
+fn is_go(exe: &Path) -> bool {
+    let marks: [&[u8]; 2] = [b"\x04\0\0\0Go\0\0", b"\xff Go build ID: \""];
+    read_start(exe, 32 * 1024).is_some_and(|start| {
+        let has = |mark: &[u8]| start.windows(mark.len()).any(|bytes| bytes == mark);
+        marks.into_iter().any(has)
+    })
+}
+
+/// The folder `debug` or `release` in which Cargo builds this executable or example.
+fn cargo_folder(exe: &Path) -> Option<&Path> {
     let mut folder = exe.parent()?;
     if folder.ends_with("examples") {
         folder = folder.parent()?;
     }
-    if !folder.ends_with("debug") && !folder.ends_with("release") {
-        return None;
-    }
-    let target = folder
+    (folder.ends_with("debug") || folder.ends_with("release")).then_some(folder)
+}
+
+/// The folder whose `Cargo.toml` this executable was built from, given
+/// `target/debug/name`, `target/<platform>/release/name` or an example.
+fn cargo_root(exe: &Path) -> Option<&Path> {
+    let target = cargo_folder(exe)?
         .ancestors()
         .skip(1)
         .take(2)
@@ -56,6 +78,8 @@ fn cargo_root(exe: &Path) -> Option<&Path> {
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+
     use crate::detect::fixture::{probe_program, Fixture};
 
     #[test]
@@ -84,6 +108,50 @@ mod tests {
                 probe_program("api", Some(&root.0.join(&program)), &["api"], Some(&root.0));
             assert_eq!(service.framework, label, "{program}");
             assert_eq!(service.project_root.is_some(), label.is_some());
+        }
+    }
+
+    #[test]
+    fn go_marks_what_it_builds_and_cargo_the_folder_it_builds_in() {
+        let root = Fixture::new();
+        root.file("api/go.mod", "module example.org/api");
+        let build_id = b"\xff Go build ID: \"a/b/c/d\"\n \xff";
+        let note = b"\x04\0\0\0S\0\0\0\x04\0\0\0Go\0\0a/b/c/d";
+        let other_note = b"\x04\0\0\0\x14\0\0\0\x03\0\0\0GNU\0";
+        for (program, start, mark) in [
+            ("api/bin/api", 4096, &build_id[..]),
+            ("api/bin/linux", 3968, note),
+            ("api/bin/other", 3968, other_note),
+            // Only the start of a file is read.
+            ("api/bin/late", 1 << 20, build_id),
+            ("tools/api", 4096, build_id),
+        ] {
+            root.file(program, "");
+            fs::write(root.0.join(program), [&vec![0; start], mark].concat()).unwrap();
+        }
+        root.file("builds/debug/.fingerprint/api-0f3e/invoked.timestamp", "");
+        root.file("shop/Cargo.toml", "");
+        for (program, folder, label, project) in [
+            ("api/bin/api", "", Some("Go"), Some("api")),
+            ("api/bin/linux", "shop", Some("Go"), Some("api")),
+            ("api/bin/other", "api", None, None),
+            ("api/bin/late", "api", None, None),
+            ("tools/api", "", None, None),
+            // The folder says nothing about the project, where Cargo is told to build elsewhere.
+            ("builds/debug/api", "shop", Some("Rust"), Some("shop")),
+            (
+                "builds/debug/examples/api",
+                "shop",
+                Some("Rust"),
+                Some("shop"),
+            ),
+            ("builds/debug/deps/api-0f3e", "shop", None, None),
+            ("builds/api", "shop", None, None),
+        ] {
+            let (exe, cwd) = (root.0.join(program), root.0.join(folder));
+            let service = probe_program("api", Some(&exe), &["api"], Some(&cwd));
+            assert_eq!(service.framework, label, "{program}");
+            assert_eq!(service.project.as_deref(), project, "{program} in {folder}");
         }
     }
 }

@@ -39,6 +39,28 @@ const LAUNCHERS: &[(&str, &str, &[&str])] = &[
     ("node_modules/@remix-run/serve/dist/cli.js", "Remix", &[]),
     ("node_modules/.bin/remix", "Remix", &[]),
     ("node_modules/.bin/remix-serve", "Remix", &[]),
+    (
+        "node_modules/@react-router/dev/bin.cjs",
+        "React Router",
+        &["dev"],
+    ),
+    (
+        "node_modules/@react-router/dev/bin.js",
+        "React Router",
+        &["dev"],
+    ),
+    ("node_modules/.bin/react-router", "React Router", &["dev"]),
+    (
+        "node_modules/@react-router/serve/bin.cjs",
+        "React Router",
+        &[],
+    ),
+    (
+        "node_modules/@react-router/serve/bin.js",
+        "React Router",
+        &[],
+    ),
+    ("node_modules/.bin/react-router-serve", "React Router", &[]),
     ("node_modules/fastify-cli/cli.js", "Fastify", &["start"]),
     ("node_modules/fastify-cli/lib/watch/fork.js", "Fastify", &[]),
     ("node_modules/.bin/fastify", "Fastify", &["start"]),
@@ -157,7 +179,25 @@ mod tests {
                 "node node_modules/.bin/remix-serve build/server.js",
                 Some("Remix"),
             ),
-            ("node node_modules/.bin/react-router dev", None),
+            (
+                "node node_modules/.bin/react-router dev",
+                Some("React Router"),
+            ),
+            (
+                "node node_modules/@react-router/dev/bin.cjs dev --port 5174",
+                Some("React Router"),
+            ),
+            ("node node_modules/@react-router/dev/bin.js build", None),
+            ("node node_modules/.bin/react-router typegen", None),
+            (
+                "node node_modules/.bin/react-router-serve ./build/server/index.js",
+                Some("React Router"),
+            ),
+            (
+                "node node_modules/@react-router/serve/bin.cjs build/server/index.js",
+                Some("React Router"),
+            ),
+            ("node node_modules/react-router/bin.js dev", None),
             (
                 "node node_modules/fastify-cli/cli.js start -w app.js",
                 Some("Fastify"),

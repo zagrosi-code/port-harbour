@@ -124,10 +124,14 @@ fn own_file(program: &Program, runtime: Runtime, path: &Path) -> Option<PathBuf>
     let path = program.resolve(path)?;
     let mut candidates = vec![path.clone()];
     if runtime == Runtime::Node {
-        // Node completes `dist/main` by itself.
-        let mut named = path.clone().into_os_string();
-        named.push(".js");
-        candidates.extend([named.into(), path.join("index.js")]);
+        // Node completes `dist/main` by itself, and ts-node `src/main`.
+        let named = |ending: &str| {
+            let mut file = path.clone().into_os_string();
+            file.push(ending);
+            PathBuf::from(file)
+        };
+        candidates.extend([named(".js"), named(".ts")]);
+        candidates.extend(["index.js", "index.ts"].map(|file| path.join(file)));
     }
     let file = candidates.into_iter().find(|file| file.is_file())?;
     file.canonicalize().ok().filter(|file| {

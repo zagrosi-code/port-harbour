@@ -8,6 +8,9 @@ use serde_json::Value;
 
 use super::{Identity, Runtime};
 
+/// How many folders above a program can belong to its project.
+pub const LEVELS: usize = 12;
+
 // Project files are untrusted. Skip symlinks, pipes and oversized manifests and
 // cap reads even if a regular file grows between inspection and reading.
 pub fn read_text(path: &Path) -> Option<String> {
@@ -25,6 +28,18 @@ pub fn read_text(path: &Path) -> Option<String> {
     (text.len() as u64 <= LIMIT).then_some(text)
 }
 
+/// The first bytes of a file.
+pub fn read_start(path: &Path, limit: u64) -> Option<Vec<u8>> {
+    // Opening a pipe would wait for somebody who writes to it.
+    if !path.is_file() {
+        return None;
+    }
+    let mut start = Vec::new();
+    let file = fs::File::open(path).ok()?;
+    file.take(limit).read_to_end(&mut start).ok()?;
+    Some(start)
+}
+
 pub fn read_json(path: &Path) -> Option<Value> {
     serde_json::from_str(&read_text(path)?).ok()
 }
@@ -34,7 +49,7 @@ pub fn identify(id: &mut Identity, start: &Path, runtime: Runtime) {
     let mut group_dir = None;
     for dir in start
         .ancestors()
-        .take(12)
+        .take(LEVELS)
         .take_while(|d| d.parent().is_some())
     {
         let package = read_json(&dir.join("package.json")).filter(Value::is_object);
@@ -115,16 +130,18 @@ fn read_package(id: &mut Identity, package: &Value) {
         .as_str()
         .filter(|s| valid_name(s))
         .map(str::to_owned);
-    let depends_on = |name: &str| {
-        package["dependencies"][name].is_string() || package["devDependencies"][name].is_string()
-    };
     if id.framework == Some("Vite") {
-        if depends_on("@sveltejs/kit") {
+        if depends_on(package, "@sveltejs/kit") {
             id.framework = Some("SvelteKit");
-        } else if depends_on("react") {
+        } else if depends_on(package, "react") {
             id.framework = Some("React (Vite)");
         }
     }
+}
+
+/// Whether the manifest `package` names another package.
+pub fn depends_on(package: &Value, name: &str) -> bool {
+    package["dependencies"][name].is_string() || package["devDependencies"][name].is_string()
 }
 
 fn valid_name(s: &str) -> bool {
