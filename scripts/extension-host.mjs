@@ -27,6 +27,31 @@ export const listenerAt = (port, extra) => listener({ port, local: `127.0.0.1:${
 
 export const frame = (...conns) => ({ ts: 42, scan_ms: 1, listening_only: true, conns });
 
+export const CONTAINER_ID = "c0de".repeat(16);
+
+/** A container as Docker prints it: a web server at port 80, published at 8080. */
+export const container = (extra) => ({
+  id: CONTAINER_ID, name: "shop-web-1", image: "shop/web:1", state: "running", status: "Up 2 minutes (healthy)",
+  ports: "0.0.0.0:8080->80/tcp, [::]:8080->80/tcp", project: "shop", service: "web", ...extra
+});
+
+export const printed = (containers) => containers.map((each) => JSON.stringify(each)).join("\n");
+
+/**
+ * Answers docker commands. `found` is what a look at one container finds, `change` answers start, stop and restart,
+ * and `endpoint` is where Docker runs. A list can be a function, to answer differently over time.
+ */
+export const dockerWith = (containers, { found = containers, change = () => "", endpoint = "unix:///var/run/docker.sock" } = {}) => (args) => {
+  if (args[0] === "images") return "";
+  if (args[0] === "context") return endpoint + "\n";
+  if (args[0] !== "ps") return change(args);
+  const list = args.includes("--filter") ? found : containers;
+  return printed(typeof list === "function" ? list() : list);
+};
+
+/** The docker commands that did something and did not only look. */
+export const changes = (host) => host.dockerRuns.filter(([command]) => !["ps", "images", "context"].includes(command));
+
 export function makeView() {
   const messages = [];
   return {
@@ -49,25 +74,32 @@ export function makeView() {
 /**
  * Every option replaces one answer of the user or the machine:
  * `confirm` answers a modal, `pick` a quick pick, `external` a forwarded address.
- * `scan` answers a one-shot scan, which otherwise finds what was published last.
+ * `scan` answers a one-shot scan, which otherwise finds what was published last. `docker` answers a docker command.
  */
 export function openHost({
   settings = {}, stored = {}, remoteName, extensionMode = 1, exists = () => true, html = "<head></head>",
-  confirm = () => undefined, pick = () => undefined, scan, external = (uri) => uri,
+  confirm = () => undefined, pick = () => undefined, scan, docker = () => "", external = (uri) => uri,
   execute = () => undefined, spawn = () => {}, kill = () => true
 } = {}) {
   const configured = { binaryPath: "portharbour", docker: false, intervalMs: 700, ...settings };
   const commands = new Map();
+  const configListeners = [];
   let published = frame();
   const host = {
     children: [], scans: [], executed: [], prompts: [], notices: [], picks: [], terminals: [], copied: [], kills: [],
-    stored, panels: [], statusBarItem: { show() { this.shown = true; } }
+    /** The arguments of every docker command that ended, and every docker process that runs on. */
+    dockerRuns: [], dockerChildren: [], progress: [], stored, panels: [], statusBarItem: { show() { this.shown = true; } }
   };
   const uri = (value, fsPath) => ({ fsPath, toString: () => value });
   const notify = (kind) => async (text) => { host.notices.push([kind, text]); };
   const vscode = {
     ExtensionMode: { Development: 2 }, StatusBarAlignment: { Left: 1 }, ViewColumn: { Active: 1 },
     ProgressLocation: { Window: 10 },
+    EventEmitter: class {
+      listeners = [];
+      event = (callback) => { this.listeners.push(callback); return { dispose() {} }; };
+      fire(value) { for (const callback of this.listeners) callback(value); }
+    },
     Uri: {
       joinPath: (root, ...parts) => uri("joined", path.join(root.fsPath, ...parts)),
       file: (fsPath) => uri("file://" + fsPath, fsPath),
@@ -99,18 +131,24 @@ export function openHost({
         host.picks.push({ items: shown, options });
         return pick(shown, options);
       },
-      withProgress: async (_, task) => task(),
+      withProgress: async ({ title }, task) => { host.progress.push(title); return task(); },
       createTerminal: (options) => {
-        const terminal = { options, show() { this.shown = true; } };
+        const terminal = { options, show() { this.shown = true; }, dispose() { this.disposed = true; } };
         host.terminals.push(terminal);
         return terminal;
       }
     },
-    workspace: { getConfiguration: () => ({ get: (key, fallback) => configured[key] ?? fallback }) }
+    workspace: {
+      getConfiguration: () => ({ get: (key, fallback) => configured[key] ?? fallback }),
+      onDidChangeConfiguration: (callback) => { configListeners.push(callback); }
+    }
   };
   function execFile() {}
   execFile[promisify.custom] = async (binary, args, options) => {
-    if (binary === "docker") return { stdout: "" };
+    if (binary === "docker") {
+      host.dockerRuns.push(args);
+      return { stdout: await docker(args, options) };
+    }
     host.scans.push({ binary, args, options });
     const result = scan ? await scan(host.scans.length) : published;
     return { stdout: typeof result === "string" ? result : JSON.stringify(result) };
@@ -126,7 +164,7 @@ export function openHost({
           binary, args, stdout: new PassThrough(), stderr: new PassThrough(),
           kill(signal) { this.signal = signal; return true; }
         });
-        if (binary !== "docker") host.children.push(child);
+        (binary === "docker" ? host.dockerChildren : host.children).push(child);
         return child;
       }
     }
@@ -143,6 +181,12 @@ export function openHost({
     deactivate: module.exports.deactivate,
     command: (name, ...args) => commands.get(name)(...args),
     commandNames: () => [...commands.keys()],
+    /** Changes settings of the open window. */
+    configure(change) {
+      Object.assign(configured, change);
+      const affectsConfiguration = (name) => Object.keys(change).some((key) => `harbour.${key}` === name);
+      for (const callback of configListeners) callback({ affectsConfiguration });
+    },
     /** Sends one frame through the running scanner. */
     publish(...conns) {
       published = frame(...conns);

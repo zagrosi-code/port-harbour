@@ -12,6 +12,8 @@ export const NEON = {
   dim: "#ada1ca"
 };
 
+export const HEALTH_COLORS = { healthy: NEON.green, starting: NEON.yellow, unhealthy: NEON.red };
+
 export function portColor(port: number): string {
   if (port < 1024) return NEON.red;
   if (port < 49152) return NEON.yellow;

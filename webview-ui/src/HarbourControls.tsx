@@ -2,14 +2,16 @@ import { audio } from "./audio";
 import type { DockerSnapshot } from "./types";
 import { vscode } from "./vscode";
 
-export function HarbourControls({ status, remote, docker, muted, onToggleMute, onHelp }: {
+export function HarbourControls({ status, remote, docker, dockerEnabled, muted, onToggleMute, onHelp }: {
   status: string;
   remote?: string;
   docker: DockerSnapshot | null;
+  dockerEnabled: boolean;
   muted: boolean;
   onToggleMute: () => void;
   onHelp: () => void;
 }) {
+  const missing = dockerEnabled ? "not detected" : "off";
   return (
     <footer className="harbour-controls">
       <button aria-label="Show help" title="Help" onClick={onHelp}>?</button>
@@ -17,7 +19,7 @@ export function HarbourControls({ status, remote, docker, muted, onToggleMute, o
         {remote && <strong>{remote} · </strong>}{status}
       </span>
       <span className="docker-status">
-        Docker · {docker?.available ? `${docker.containers.length} containers · ${docker.images.length} images` : "not detected"}
+        Docker · {docker?.available ? `${docker.containers.length} containers · ${docker.images.length} images` : missing}
       </span>
       <button aria-pressed={muted} onClick={onToggleMute} title={muted ? "Unmute both harbour views" : "Mute both harbour views"}>
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true">

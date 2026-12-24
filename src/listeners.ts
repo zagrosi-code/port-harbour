@@ -12,6 +12,8 @@ export interface SocketRow {
   framework?: string;
   project?: string;
   project_root?: string;
+  /** Set when the process belongs to a container engine, such as "docker", and not to one server. */
+  container_engine?: string;
   ipv6: boolean;
   clients?: number;
   forward?: { kind: "ssh" | "socks" | "kubectl" | "marked"; target_port?: number };
@@ -51,7 +53,7 @@ export function validSnapshot(value: unknown): value is Snapshot {
       && (row.pid === null || (Number.isInteger(row.pid) && row.pid >= 0 && row.pid <= 0xffffffff))
       && typeof row.ipv6 === "boolean"
       && ["proto", "state", "process", "user", "local", "remote", "service"].every((k) => typeof row[k] === "string")
-      && ["project", "project_root", "framework"].every((k) => row[k] == null || typeof row[k] === "string")
+      && ["project", "project_root", "framework", "container_engine"].every((k) => row[k] == null || typeof row[k] === "string")
       && row.lastConnected === undefined && row.marked === undefined
       && (row.clients === undefined || (isListener(row) && Number.isSafeInteger(row.clients) && row.clients >= 0))
       && (row.forward === undefined || (isListener(row) && row.forward
@@ -61,6 +63,17 @@ export function validSnapshot(value: unknown): value is Snapshot {
 
 export function isListener(row: SocketRow) {
   return row.proto === "TCP" && row.state === "LISTEN";
+}
+
+/** The rows that share a key, in the order they come. */
+export function groupRows(rows: readonly SocketRow[], keyOf: (row: SocketRow) => string) {
+  const groups = new Map<string, SocketRow[]>();
+  for (const row of rows) {
+    const group = groups.get(keyOf(row));
+    if (group) group.push(row);
+    else groups.set(keyOf(row), [row]);
+  }
+  return groups;
 }
 
 // State belongs to one continuous observation, never to a port number alone.

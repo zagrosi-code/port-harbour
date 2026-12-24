@@ -1,6 +1,7 @@
 import * as vscode from "vscode";
 import { findRow, rowRef, type Snapshot, type SocketRow } from "./listeners";
-import { ownsForward } from "./rows";
+import type { Questions } from "./questions";
+import { protectedBy } from "./rows";
 import type { Scanner } from "./scanner";
 
 /** Stops a process after asking, and only if a scan made after the yes still shows the owner that was asked about. */
@@ -8,26 +9,20 @@ export class ProcessStopper {
   // A modal can outlive several scans. Any observed gap invalidates consent.
   private pending: { owner: SocketRow } | undefined;
 
-  constructor(private readonly scanner: Scanner) {}
+  constructor(private readonly scanner: Scanner, private readonly questions: Questions) {}
 
   /** Call for every new frame, and when the scanner fails or stops. */
   recheck() {
     if (this.pending && !stillOwns(this.scanner.live, this.pending.owner)) this.pending = undefined;
   }
 
-  async stop(owner: SocketRow) {
+  async stop(owner: SocketRow, answered?: () => void) {
     const { pid } = owner;
     if (!pid || this.pending) return;
     const request = { owner };
     this.pending = request;
     try {
-      const choice = await vscode.window.showWarningMessage(
-        `Send SIGTERM to PID ${pid}?`,
-        { modal: true },
-        "Kill",
-        "Cancel"
-      );
-      if (choice !== "Kill") return;
+      if (!(await this.questions.ask(`Send SIGTERM to PID ${pid}?`, "Kill", { answered }))) return;
       // The newest frame can be an interval old. The owner may also be a connection, which a plain scan leaves out.
       const now = this.pending === request ? await this.scanner.scan("--all") : undefined;
       // Frames of one stream agree on names, so recheck() has already watched for another one.
@@ -53,7 +48,7 @@ function underPresentName(owner: SocketRow, snapshot: Snapshot | undefined): Soc
 }
 
 function stillOwns(snapshot: Snapshot | undefined, owner: SocketRow) {
-  if (!snapshot || !owner.pid || ownsForward(owner.pid, snapshot.conns)) return false;
+  if (!snapshot || protectedBy(owner, snapshot.conns)) return false;
   // A port, TCP or UDP, can pass to another process while the first one lives on. A connection may simply end.
   if (owner.state === "LISTEN") return findRow(snapshot, rowRef(owner)) !== undefined;
   return snapshot.conns.some(({ pid, process, user }) =>

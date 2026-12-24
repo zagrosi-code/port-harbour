@@ -52,6 +52,7 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
           <li>Small boats, including blue-striped motorboats, represent processes. Long yachts with a raised bridge represent forwards.</li>
           <li>Moored yachts have no observed clients. A party means a TCP connection is open.</li>
           <li>Open Sockets to mark a forward from VS Code’s Ports view.</li>
+          <li>Open Docker to start, stop or restart a container and follow its logs.</li>
           <li>Mute and Close apply to both harbour views in this window.</li>
           <li>🏛️ Red palazzo = Docker (windows = containers)</li>
           <li>🏘️ Buildings = processes; hover for info</li>

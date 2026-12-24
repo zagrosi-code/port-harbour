@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { isUp } from "../../src/docker";
 import { AboutTab } from "./inspector/AboutTab";
 import { DockerTab } from "./inspector/DockerTab";
 import { SettingsTab } from "./inspector/SettingsTab";
@@ -18,6 +19,7 @@ import type {
 interface Props {
   snapshot: Snapshot | null;
   docker: DockerSnapshot | null;
+  dockerEnabled: boolean;
   selected: Conn | null;
   recentEvents: DockerEvent[];
   audioSettings: AudioSettings;
@@ -34,6 +36,7 @@ type TabKey = "sockets" | "docker" | "settings" | "about";
 export function Sidebar({
   snapshot,
   docker,
+  dockerEnabled,
   selected,
   recentEvents,
   audioSettings,
@@ -46,6 +49,7 @@ export function Sidebar({
 }: Props) {
   const [tab, setTab] = useState<TabKey>("sockets");
   const [filterText, setFilterText] = useState("");
+  const [containerFilter, setContainerFilter] = useState("");
   const content = useRef<HTMLDivElement>(null);
   const selection = selected && connKey(selected);
   useEffect(() => {
@@ -67,6 +71,7 @@ export function Sidebar({
           padding: "8px 4px",
           cursor: "pointer"
         }}
+        data-anchor
         onClick={onToggleOpen}
         title="Open sidebar"
         aria-label="Expand sidebar"
@@ -125,7 +130,7 @@ export function Sidebar({
             PORT HARBOUR
           </div>
           <div style={{ color: NEON.dim, fontSize: 10 }}>
-            {stats.total} sockets · {docker?.containers.filter((c) => c.state === "running").length ?? 0} containers · {stats.clients} {stats.clients === "1" ? "client" : "clients"}
+            {stats.total} sockets · {docker?.containers.filter(isUp).length ?? 0} containers · {stats.clients} {stats.clients === "1" ? "client" : "clients"}
           </div>
         </div>
         <button
@@ -154,6 +159,7 @@ export function Sidebar({
         {(["sockets", "docker", "settings", "about"] as TabKey[]).map((t) => (
           <button
             key={t}
+            data-anchor={tab === t || undefined}
             onClick={() => setTab(t)}
             style={{
               flex: 1,
@@ -179,6 +185,7 @@ export function Sidebar({
         {tab === "sockets" && (
           <SocketsTab
             snapshot={snapshot}
+            containers={docker?.containers}
             selected={selected}
             filterText={filterText}
             setFilterText={setFilterText}
@@ -186,7 +193,13 @@ export function Sidebar({
           />
         )}
         {tab === "docker" && (
-          <DockerTab docker={docker} recentEvents={recentEvents} />
+          <DockerTab
+            docker={docker}
+            enabled={dockerEnabled}
+            filterText={containerFilter}
+            setFilterText={setContainerFilter}
+            recentEvents={recentEvents}
+          />
         )}
         {tab === "settings" && (
           <SettingsTab

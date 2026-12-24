@@ -1,32 +1,28 @@
+import type { Published } from "../../../src/docker";
+import { groupRows } from "../../../src/listeners";
 import { folderName } from "../../../src/rows";
-import { activityLabel, clientTotal, forwardLabel, type Conn, type Snapshot } from "../types";
+import { activityLabel, clientTotal, routeLabel, type Conn, type Snapshot } from "../types";
 
 export const SCOPES = ["All", "Forwards", "Connected", "Idle"] as const;
 export type Scope = (typeof SCOPES)[number];
 
-export function filterSockets(conns: Conn[], scope: Scope, query: string) {
+export function filterSockets(conns: Conn[], published: Map<Conn, Published>, scope: Scope, query: string) {
   return conns.filter((c) => {
     if (scope === "Forwards" && !c.forward) return false;
     if (scope === "Idle" && c.clients !== 0) return false;
     if (scope === "Connected" && !c.clients) return false;
     if (!query) return true;
-    const fields = [String(c.port), c.process, c.proto, c.local, c.project, c.framework, c.project_root, forwardLabel(c), activityLabel(c)];
+    const behind = published.get(c);
+    const fields = [String(c.port), c.process, c.proto, c.local, c.project, c.framework, c.project_root,
+      behind?.container.name, behind?.container.image, routeLabel(c, behind), activityLabel(c)];
     return fields.some((field) => field?.toLowerCase().includes(query));
   });
 }
 
 export function groupSockets(conns: Conn[]) {
-  const byRoot = new Map<string, Conn[]>();
-  const other: Conn[] = [];
-  for (const c of conns) {
-    if (c.project_root) {
-      const group = byRoot.get(c.project_root);
-      if (group) group.push(c);
-      else byRoot.set(c.project_root, [c]);
-    } else {
-      other.push(c);
-    }
-  }
+  const byRoot = groupRows(conns, ({ project_root }) => project_root || "");
+  const other = byRoot.get("");
+  byRoot.delete("");
   const countsByName = new Map<string, number>();
   const groups = Array.from(byRoot, ([root, sockets]) => {
     const name = folderName(root);
@@ -36,7 +32,7 @@ export function groupSockets(conns: Conn[]) {
   for (const group of groups) {
     if ((countsByName.get(group.name) ?? 0) > 1) group.name = group.root;
   }
-  if (other.length) {
+  if (other) {
     groups.push({ root: "", name: groups.length ? "Other sockets" : "", sockets: other });
   }
   return groups;

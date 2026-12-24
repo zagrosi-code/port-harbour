@@ -1,28 +1,36 @@
+import type { Published } from "../../../src/docker";
 import { rowRef } from "../../../src/listeners";
-import { ACTION_LABELS, ownsForward, rowActions, type RowAction } from "../../../src/rows";
-import { activityLabel, forwardLabel, type Conn } from "../types";
+import { ACTION_LABELS, protectedBy, rowActions, type RowAction } from "../../../src/rows";
+import { activityLabel, routeLabel, type Conn } from "../types";
 import { vscode } from "../vscode";
 import { NEON, portColor, stateColor } from "./colors";
-import { DetailRow, Section, btnStyle } from "./controls";
+import { progressLabel } from "./containers";
+import { ActionButton, DetailRow, Section, btnStyle } from "./controls";
 
-export function SelectedSocket({ conn, conns, onClear }: {
+export function SelectedSocket({ conn, conns, published, onClear }: {
   conn: Conn;
   conns: Conn[];
+  published?: Published;
   onClear: () => void;
 }) {
-  const actions = rowActions(conn, conns);
-  const harmless = actions.filter((action) => action !== "stop");
-  const sharedForward = conn.forward || (conn.pid != null && ownsForward(conn.pid, conns));
+  const actions = rowActions(conn, conns, published);
+  const harmless = actions.filter((action) => action !== "stop" && action !== "stopContainer");
+  const guard = protectedBy(conn, conns);
+  const route = routeLabel(conn, published);
+  const container = published?.container;
+  const act = (action: RowAction) => vscode().postMessage({ type: "rowAction", action, ...rowRef(conn) });
 
   return (
     <Section title="SELECTED" color={NEON.yellow}>
       {harmless.length > 0 && (
         <div className="row-actions">
-          {harmless.map((action) => <ActionButton key={action} conn={conn} action={action} />)}
+          {harmless.map((action) => <ActionButton key={action} label={ACTION_LABELS[action]} onClick={() => act(action)} />)}
         </div>
       )}
       <DetailRow label="port" value={String(conn.port)} color={portColor(conn.port)} />
-      {conn.forward && <DetailRow label="route" value={forwardLabel(conn)} color={NEON.cyan} />}
+      {container && <DetailRow label="container" value={container.name} color={NEON.cyan} />}
+      {container && <DetailRow label="image" value={container.image} />}
+      {route && <DetailRow label="route" value={route} color={NEON.cyan} />}
       {activityLabel(conn) && (
         <>
           <DetailRow label="clients" value={activityLabel(conn)} />
@@ -54,21 +62,26 @@ export function SelectedSocket({ conn, conns, onClear }: {
           {conn.marked ? "Unmark forward" : "Mark as forward"}
         </button>
       )}
-      {sharedForward && <p style={{ color: NEON.dim }}>Stop forwarding in the original tool or VS Code’s Ports view.</p>}
+      {guard === "forward" && <p style={{ color: NEON.dim }}>Stop forwarding in the original tool or VS Code’s Ports view.</p>}
+      {guard === "engine" && !container && (
+        <p style={{ color: NEON.dim }}>This process runs every container, so it cannot be stopped here.</p>
+      )}
       <div style={{ marginTop: 8, display: "flex", gap: 6 }}>
-        {actions.includes("stop") && <ActionButton conn={conn} action="stop" style={btnStyle(NEON.red)} />}
+        {actions.includes("stop") && (
+          <ActionButton label={ACTION_LABELS.stop} style={btnStyle(NEON.red)} onClick={() => act("stop")} />
+        )}
+        {actions.includes("stopContainer") && (
+          <ActionButton
+            label={container?.busy ? progressLabel(container.busy) : ACTION_LABELS.stopContainer}
+            disabled={Boolean(container?.busy)}
+            style={btnStyle(NEON.red)}
+            onClick={() => act("stopContainer")}
+          />
+        )}
         <button onClick={onClear} style={btnStyle(NEON.dim)}>
           Clear
         </button>
       </div>
     </Section>
-  );
-}
-
-function ActionButton({ conn, action, style }: { conn: Conn; action: RowAction; style?: React.CSSProperties }) {
-  return (
-    <button style={style} onClick={() => vscode().postMessage({ type: "rowAction", action, ...rowRef(conn) })}>
-      {ACTION_LABELS[action]}
-    </button>
   );
 }

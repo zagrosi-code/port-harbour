@@ -1,47 +1,21 @@
 import assert from "node:assert/strict";
-import { createRequire } from "node:module";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
-import { compileFunction } from "node:vm";
-import { buildSync } from "esbuild";
 import { listener, listenerAt } from "./extension-host.mjs";
+import { loadWebview } from "./webview.mjs";
 
-// The inspector's own components and React, bundled without a browser.
-const { outputFiles } = buildSync({
-  stdin: {
-    contents: `
-      export { renderToStaticMarkup } from "react-dom/server";
-      export { SelectedSocket } from "./inspector/SelectedSocket";
-      export { SettingsTab } from "./inspector/SettingsTab";
-      export { readAudioSettings, readSceneSettings } from "./settings";
-    `,
-    resolveDir: fileURLToPath(new URL("../webview-ui/src/", import.meta.url))
-  },
-  bundle: true, write: false, platform: "node", format: "cjs"
-});
-const module = { exports: {} };
-compileFunction(outputFiles[0].text, ["module", "exports", "require"])(module, module.exports, createRequire(import.meta.url));
-const { renderToStaticMarkup, SelectedSocket, SettingsTab, readAudioSettings, readSceneSettings } = module.exports;
-
-const posted = [];
-globalThis.window = { acquireVsCodeApi: () => ({ postMessage: (message) => posted.push(message) }) };
-
-/** Every element below `node`. Components without state are called like functions. */
-function* elements(node) {
-  if (Array.isArray(node)) for (const child of node) yield* elements(child);
-  else if (typeof node?.type === "function") yield* elements(node.type(node.props));
-  else if (node?.props) {
-    yield node;
-    yield* elements(node.props.children);
-  }
-}
-const text = (node) => renderToStaticMarkup(node).replace(/<[^>]*>/g, "");
-const find = (node, wanted) => [...elements(node)].filter(({ type }) => type === wanted);
-const buttons = (node) => find(node, "button");
-const labels = (node) => buttons(node).map(text);
+const {
+  createElement, posted, text, find, buttons, labels,
+  SelectedSocket, SocketsTab, SettingsTab, groupSockets, readAudioSettings, readSceneSettings
+} = loadWebview(`
+  export { SelectedSocket } from "./inspector/SelectedSocket";
+  export { SocketsTab } from "./inspector/SocketsTab";
+  export { groupSockets } from "./inspector/sockets";
+  export { SettingsTab } from "./inspector/SettingsTab";
+  export { readAudioSettings, readSceneSettings } from "./settings";
+`);
 
 const inProject = listener({ project: "shop", project_root: "/srv/shop" });
-const select = (conn, conns = [conn]) => SelectedSocket({ conn, conns, onClear() {} });
+const select = (conn, conns = [conn], published) => SelectedSocket({ conn, conns, published, onClear() {} });
 
 test("a selected socket offers what can work and leaves the rest out", () => {
   const forward = listenerAt(9000, { forward: { kind: "ssh", target_port: 80 } });
@@ -66,6 +40,53 @@ test("a button names the row it was drawn for and carries no path, address to op
   }
 });
 
+const web = {
+  id: "c0de".repeat(16), name: "shop-web-1", image: "shop/web:1", state: "running", status: "Up 2 minutes",
+  ports: [{ host_ip: "0.0.0.0", host_port: 8080, container_port: 80, proto: "TCP" }]
+};
+const engine = { pid: 900, process: "com.docker.backend", container_engine: "docker" };
+const publishedRow = listener({ port: 8080, local: "*:8080", ...engine });
+
+test("a published port names its container and offers to stop that, never Docker itself", () => {
+  const details = select(publishedRow, [publishedRow], { container: web, port: 80 });
+  assert.deepEqual(labels(details), ["Open in browser", "Copy address", "Mark as forward", "Stop container", "Clear"]);
+  assert.match(text(details), /containershop-web-1.*imageshop\/web:1.*routeContainer → 80/);
+  posted.length = 0;
+  buttons(details).find((button) => text(button) === "Stop container").props.onClick();
+  assert.equal(posted[0].action, "stopContainer");
+  assert.ok(!JSON.stringify(posted).includes(web.id), "the host finds the container by itself");
+
+  const stopping = select(publishedRow, [publishedRow], { container: { ...web, busy: "stop" }, port: 80 });
+  const button = buttons(stopping).find((each) => text(each) === "Stopping…");
+  assert.equal(button.props["aria-disabled"], true);
+  posted.length = 0;
+  button.props.onClick();
+  assert.deepEqual(posted, []);
+
+  const nameless = select(publishedRow);
+  assert.deepEqual(labels(nameless), ["Open in browser", "Copy address", "Mark as forward", "Clear"]);
+  assert.match(text(nameless), /This process runs every container/);
+  const unowned = { pid: null, process: "?" };
+  const marked = listenerAt(9000, { ...unowned, marked: true, forward: { kind: "marked" } });
+  assert.match(text(select(marked)), /Stop forwarding/);
+  assert.doesNotMatch(text(select(listener(unowned), [listener(unowned), marked])), /Stop forwarding/, "two unknown owners need not be one");
+});
+
+test("the list of sockets shows a port under its container's name and finds it by that name", () => {
+  const list = (filterText, rows = [publishedRow, listener()]) => text(createElement(SocketsTab, {
+    snapshot: { conns: rows }, containers: [web], selected: null, filterText, setFilterText() {}, onSelect() {}
+  }));
+  assert.match(list(""), /8080TCPshop-web-1Container → 80Idle/);
+  assert.match(list("shop-web"), /SOCKETS \(1\)/);
+  assert.match(list("container →"), /SOCKETS \(1\)/);
+  assert.match(list("backend"), /SOCKETS \(1\)/, "the process still finds it");
+  const dns = listener({ port: 53, local: "*:53", proto: "UDP", clients: undefined, ...engine });
+  const resolver = { ...web, name: "dns", ports: [{ host_ip: "0.0.0.0", host_port: 53, container_port: 5353, proto: "UDP" }] };
+  assert.match(text(createElement(SocketsTab, {
+    snapshot: { conns: [dns] }, containers: [resolver], selected: null, filterText: "", setFilterText() {}, onSelect() {}
+  })), /53UDPdnsContainer → 5353/);
+});
+
 /** The Settings tab's radio groups by name, each with its options and the one that is checked. */
 function pickers(sceneSettings, onSceneChange = () => {}) {
   const tab = SettingsTab({ sceneSettings, audioSettings: readAudioSettings(), onSceneChange, onAudioChange() {} });
@@ -74,6 +95,17 @@ function pickers(sceneSettings, onSceneChange = () => {}) {
     return [text(find(group, "legend")[0]), options];
   }));
 }
+
+test("sockets come under the folder of their project, and all others after them", () => {
+  const at = (port, project_root) => listenerAt(port, { project_root });
+  const [web, api, loose] = [at(3000, "/srv/shop"), at(4000, "/srv/shop"), at(5173)];
+  for (const [rows, expected] of [
+    [[loose, web, api], [["shop", [3000, 4000]], ["Other sockets", [5173]]]],
+    [[loose], [["", [5173]]]],
+    [[web, at(4000, "/home/dev/shop")], [["/srv/shop", [3000]], ["/home/dev/shop", [4000]]]],
+    [[], []]
+  ]) assert.deepEqual(groupSockets(rows).map(({ name, sockets }) => [name, sockets.map(({ port }) => port)]), expected);
+});
 
 test("the Settings tab offers every theme and weather and shows the current ones", () => {
   const groups = pickers(readSceneSettings({ theme: "caribbean", weather: "fog" }));

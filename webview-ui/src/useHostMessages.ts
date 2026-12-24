@@ -49,6 +49,12 @@ export function useHostMessages() {
         case "docker_snapshot":
           setDocker(msg.data);
           break;
+        case "controls":
+          // Turned off, Docker has nothing more to say, and what it said last goes stale.
+          if (msg.docker) break;
+          setDocker(null);
+          setRecentEvents([]);
+          break;
         case "docker_event":
           setRecentEvents((prev) => [msg.data, ...prev].slice(0, 20));
           audio.onDockerEvent(msg.data);

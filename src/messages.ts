@@ -18,6 +18,8 @@ export function handleWebviewMessage(harbour: Harbour, view: HarbourView, receiv
     return;
   }
   if (harbour.isClosed) return;
+  // A question that VS Code draws leaves the keyboard outside the page that asked.
+  const answered = () => harbour.views.focus(view);
   switch (message.type) {
     case "mute":
       if (typeof message.muted === "boolean") void harbour.setMuted(message.muted);
@@ -35,9 +37,12 @@ export function handleWebviewMessage(harbour: Harbour, view: HarbourView, receiv
       harbour.scanner.start();
       break;
     case "rowAction": {
-      const request = resolveAction(harbour.scanner.live, message, message.action);
-      if (request) void runRowAction(request.row, request.action, harbour.stopper);
+      const request = resolveAction(harbour.scanner.live, harbour.quay.known, message, message.action);
+      if (request) void runRowAction(harbour, request, answered);
       break;
     }
+    case "containerAction":
+      void harbour.quay.act(message, answered);
+      break;
   }
 }

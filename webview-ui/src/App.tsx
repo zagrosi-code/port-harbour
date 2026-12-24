@@ -8,6 +8,7 @@ import { audio } from "./audio";
 import { readAudioSettings, readSceneSettings } from "./settings";
 import { connKey, type Conn, type HostMessage } from "./types";
 import { useAmbientSound } from "./useAmbientSound";
+import { useFocusReturn } from "./useFocusReturn";
 import { useHostMessages } from "./useHostMessages";
 import { loadPersistedState, savePersistedState, vscode } from "./vscode";
 
@@ -15,7 +16,7 @@ type Controls = Extract<HostMessage, { type: "controls" }>;
 
 export function App() {
   const [controls, setControls] = useState<Controls>({
-    type: "controls", muted: false, visible: false, closed: false
+    type: "controls", muted: false, visible: false, closed: false, docker: true
   });
   useEffect(() => {
     const sync = () => {
@@ -36,11 +37,12 @@ export function App() {
       audio.setBlocked(true);
     };
   }, []);
+  useFocusReturn();
 
   if (controls.closed) {
     return (
       <div className="closed-harbour">
-        <button onClick={() => vscode().postMessage({ type: "reopen" })}>Open Harbour</button>
+        <button data-anchor onClick={() => vscode().postMessage({ type: "reopen" })}>Open Harbour</button>
       </div>
     );
   }
@@ -52,10 +54,15 @@ export function App() {
     setControls({ ...controls, muted });
     vscode().postMessage({ type: "mute", muted });
   };
-  return <Harbour muted={controls.muted} remote={controls.remote} toggleMute={toggleMute} />;
+  return <Harbour muted={controls.muted} remote={controls.remote} dockerEnabled={controls.docker} toggleMute={toggleMute} />;
 }
 
-function Harbour({ muted, remote, toggleMute }: { muted: boolean; remote?: string; toggleMute: () => void }) {
+function Harbour({ muted, remote, dockerEnabled, toggleMute }: {
+  muted: boolean;
+  remote?: string;
+  dockerEnabled: boolean;
+  toggleMute: () => void;
+}) {
   const { snapshot, docker, recentEvents, status } = useHostMessages();
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [audioSettings, setAudioSettings] = useState(() =>
@@ -120,6 +127,7 @@ function Harbour({ muted, remote, toggleMute }: { muted: boolean; remote?: strin
       <Sidebar
         snapshot={snapshot}
         docker={docker}
+        dockerEnabled={dockerEnabled}
         selected={selected}
         recentEvents={recentEvents}
         audioSettings={audioSettings}
@@ -142,6 +150,7 @@ function Harbour({ muted, remote, toggleMute }: { muted: boolean; remote?: strin
         status={status}
         remote={remote}
         docker={docker}
+        dockerEnabled={dockerEnabled}
         muted={muted}
         onToggleMute={toggleMute}
         onHelp={() => setShowTutorial(true)}

@@ -22,6 +22,7 @@ function view() {
       async postMessage(message) { messages.push(structuredClone(message)); return true; }
     },
     visible: true, messages,
+    reveal() {}, show() {},
     onDidChangeViewState(handler) { this.change = () => handler({ webviewPanel: this }); },
     onDidChangeVisibility(handler) { this.change = handler; },
     onDidDispose(handler) { this.dispose = handler; }
@@ -41,7 +42,7 @@ test("mute follows both views, close releases the scanner, reopening starts exac
     ExtensionMode: { Development: 2 }, StatusBarAlignment: { Left: 1 }, ViewColumn: { Active: 1 },
     env: { remoteName: "ssh-remote" }, Uri: { joinPath: () => ({ fsPath: "" }) },
     commands: { registerCommand: (id, callback) => commands.set(id, callback) },
-    workspace: { getConfiguration: () => ({ get: key => ({ binaryPath: "portharbour", docker: false })[key] }) },
+    workspace: { onDidChangeConfiguration() {}, getConfiguration: () => ({ get: key => ({ binaryPath: "portharbour", docker: false })[key] }) },
     window: {
       createStatusBarItem: () => ({ show() {} }),
       registerWebviewViewProvider: (_, value) => { provider = value; },

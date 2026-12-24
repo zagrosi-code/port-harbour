@@ -159,12 +159,12 @@ test("a failed action says which one failed and why", async () => {
   }
 });
 
-test("a stop asks once, in the words used until now, and signals only after a yes", async () => {
+test("a stop asks once and signals only after a yes", async () => {
   const answer = Promise.withResolvers();
   const host = open([inProject], { confirm: () => answer.promise });
   await host.act("stop", inProject);
   await host.act("stop", inProject);
-  assert.deepEqual(host.prompts, [["Send SIGTERM to PID 123?", { modal: true }, "Kill", "Cancel"]]);
+  assert.deepEqual(host.prompts, [["Send SIGTERM to PID 123?", { modal: true }, "Kill"]]);
   assert.deepEqual(host.kills, []);
   answer.resolve("Kill");
   await flush();

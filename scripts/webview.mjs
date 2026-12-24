@@ -1,0 +1,40 @@
+// The webview's own components and React, bundled without a browser, and ways to look into what they draw.
+import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
+import { compileFunction } from "node:vm";
+import { buildSync } from "esbuild";
+
+/** Loads what `exports` names, written as a module of webview-ui/src. `posted` holds what goes to the host. */
+export function loadWebview(exports) {
+  const { outputFiles } = buildSync({
+    stdin: {
+      contents: `
+        export { createElement } from "react";
+        export { renderToStaticMarkup } from "react-dom/server";
+        ${exports}
+      `,
+      resolveDir: fileURLToPath(new URL("../webview-ui/src/", import.meta.url))
+    },
+    bundle: true, write: false, platform: "node", format: "cjs"
+  });
+  const module = { exports: {} };
+  compileFunction(outputFiles[0].text, ["module", "exports", "require"])(module, module.exports, createRequire(import.meta.url));
+  const posted = [];
+  globalThis.window = { acquireVsCodeApi: () => ({ postMessage: (message) => posted.push(message) }) };
+
+  const text = (node) => module.exports.renderToStaticMarkup(node).replace(/<[^>]*>/g, "");
+  const find = (node, wanted) => [...elements(node)].filter(({ type }) => type === wanted);
+  const buttons = (node) => find(node, "button");
+  const labels = (node) => buttons(node).map(text);
+  return { ...module.exports, posted, text, find, buttons, labels };
+}
+
+/** Every element below `node`. Components without state are called like functions. */
+function* elements(node) {
+  if (Array.isArray(node)) for (const child of node) yield* elements(child);
+  else if (typeof node?.type === "function") yield* elements(node.type(node.props));
+  else if (node?.props) {
+    yield node;
+    yield* elements(node.props.children);
+  }
+}
