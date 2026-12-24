@@ -113,8 +113,6 @@ export function drawFireworks(ctx: CanvasRenderingContext2D, frame: number) {
       const px = cx + Math.cos(ang) * r;
       const py = cy + Math.sin(ang) * r + t * t * 6;
       const alpha = (1 - t);
-      ctx.fillStyle = color.replace(")", `,${alpha.toFixed(2)})`).replace("#", "rgba(").replace(/^(rgba\()(.)(.)(.)(.)(.)(.)$/, "$1$2$3,$4$5,$6$7");
-      // simpler: skip alpha mixing; use plain color
       ctx.fillStyle = color;
       if (alpha > 0.4) ctx.fillRect(Math.floor(px), Math.floor(py), 1, 1);
     }

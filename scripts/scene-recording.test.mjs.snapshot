@@ -339,11 +339,11 @@ exports[`the calendar 1`] = `
     "targets": "331 lines, d2dba40084336072"
   },
   "New Year's Eve at nine": {
-    "drawn": "19795 lines, 9e208af47ebc9f7e",
+    "drawn": "19755 lines, 2060ae5fb34bb0c1",
     "targets": "323 lines, 2e66f31f5251e206"
   },
   "New Year's Day at half past midnight": {
-    "drawn": "19588 lines, 817e983dc1ff72d1",
+    "drawn": "19548 lines, 936924e043fa5dbd",
     "targets": "323 lines, e02399a2c04d01f6"
   },
   "New Year's Day at half past one": {
