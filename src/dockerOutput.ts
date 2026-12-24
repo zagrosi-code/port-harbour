@@ -6,14 +6,15 @@ import { plainText } from "./text";
 /** One JSON object per line. Docker looks the labels up by name: in its joined list, a comma in one could pass for another. */
 export const CONTAINER_FORMAT = '{"id":{{json .ID}},"name":{{json .Names}},"image":{{json .Image}},'
   + '"state":{{json .State}},"status":{{json .Status}},"ports":{{json .Ports}},'
-  + '"project":{{json (.Label "com.docker.compose.project")}},"service":{{json (.Label "com.docker.compose.service")}}}';
+  + '"project":{{json (.Label "com.docker.compose.project")}},"service":{{json (.Label "com.docker.compose.service")}},'
+  + '"folder":{{json (.Label "com.docker.compose.project.working_dir")}}}';
 
 const HEALTH = ["healthy", "unhealthy", "starting"] as const;
 
 type Json = Record<string, unknown>;
 
 export function parseContainers(text: string): DockerContainer[] {
-  return readLines(text, ({ id, name, image, state, status, ports, project, service }) => {
+  return readLines(text, ({ id, name, image, state, status, ports, project, service, folder }) => {
     if (typeof id !== "string" || !/^[0-9a-f]{64}$/.test(id)) return undefined;
     return {
       id,
@@ -24,9 +25,15 @@ export function parseContainers(text: string): DockerContainer[] {
       health: healthIn(String(status)),
       project: plainText(project) || undefined,
       service: plainText(service) || undefined,
+      ...(isLocalFolder(folder) && { folder }),
       ports: parsePorts(String(ports))
     };
   });
+}
+
+/** An image can bring labels of its own, so none may have this computer look for a folder on another one. */
+function isLocalFolder(folder: unknown): folder is string {
+  return typeof folder === "string" && folder.length <= 1000 && /^(?:\/(?!\/|net\/)|[A-Z]:[\\/](?![\\/]))\P{Cc}*$/iu.test(folder);
 }
 
 /**

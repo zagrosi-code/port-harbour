@@ -1,7 +1,7 @@
 import * as os from "node:os";
 import * as vscode from "vscode";
 import { groupRows, isListener, type Snapshot, type SocketRow } from "./listeners";
-import { Projects } from "./projects";
+import type { Projects } from "./projects";
 import { rowActions } from "./rows";
 import { isDevelopmentServer } from "./servers";
 
@@ -19,13 +19,14 @@ export function leftoverHours() {
  * one, so whatever cannot be told is never left over.
  */
 export class Leftovers {
-  private readonly projects = new Projects();
   private readonly user = told(() => os.userInfo().username.toLowerCase());
   /**
    * The processes that may have had a client in this run, or whose clients another one has. A number that the system
    * gives out again only spares one more.
    */
   private readonly served = new Set<SocketRow["pid"]>();
+
+  constructor(private readonly projects: Projects) {}
 
   /** Whether this window knows which projects it works on. Without that nothing is left over. */
   get canTell(): boolean {

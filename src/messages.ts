@@ -1,4 +1,5 @@
 import { runRowAction } from "./actions";
+import { openSetting } from "./expectedSetting";
 import type { Harbour } from "./harbour";
 import { resolveAction } from "./rows";
 import { tidyUp } from "./tidy";
@@ -56,6 +57,12 @@ export function handleWebviewMessage(harbour: Harbour, view: HarbourView, receiv
       break;
     case "endWatch":
       if (typeof message.port === "number") harbour.lookout.end([message.port]);
+      break;
+    case "copyFree":
+      void harbour.expectations.copyFree(message.port);
+      break;
+    case "openExpected":
+      void openSetting();
       break;
   }
 }

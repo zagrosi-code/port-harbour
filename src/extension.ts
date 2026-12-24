@@ -1,4 +1,5 @@
 import * as vscode from "vscode";
+import { SETTING } from "./expectedSetting";
 import { Harbour } from "./harbour";
 import { endWatches, watchPort } from "./lookout";
 import { handleWebviewMessage } from "./messages";
@@ -32,7 +33,9 @@ export function activate(context: vscode.ExtensionContext) {
     vscode.commands.registerCommand("harbour.exportLog", () => active.log.export()),
     vscode.workspace.onDidChangeConfiguration((change) => {
       if (change.affectsConfiguration("harbour.docker")) active.applyDockerSetting();
+      if (change.affectsConfiguration(SETTING)) active.expectations.read();
     }),
+    vscode.workspace.onDidChangeWorkspaceFolders(() => active.expectations.read()),
     vscode.window.registerWebviewViewProvider(SIDEBAR_VIEW_ID, active.views, {
       webviewOptions: { retainContextWhenHidden: true }
     }),

@@ -12,28 +12,39 @@ interface Place {
   repository?: string;
 }
 
+interface Project extends Place {
+  /** Whether a program keeps its own servers there, and nobody works on it. */
+  isInstalled: boolean;
+}
+
 /** What was found out at one time. */
 interface Survey {
   at: number;
-  /** Which folders were open, and where they are. It has no places if that cannot be told of each. */
+  /** Which folders were open. */
   folders: string;
-  open?: Place[];
-  /** A project that cannot be looked up, or that belongs to a program, has no place. */
-  projects: Map<string, Place | undefined>;
+  /** Where each of them is, by its address. One that cannot be looked up has no places. */
+  open: Map<string, Place[] | undefined>;
+  /** A project that cannot be looked up has no place. */
+  projects: Map<string, Project | undefined>;
 }
 
 const MINUTE = 60_000;
 
-/** Tells the projects that surely nobody works on from the others. */
+/** Tells which projects are open in this window, and which ones surely nobody works on. */
 export class Projects {
   /** Every project that was seen in this run, and whether one of its servers may have had a client. */
   private readonly seen = new Map<string, boolean>();
   private survey: Survey | undefined;
   private looking: Promise<void> | undefined;
 
-  /** Where the folders of this window are, as long as that can be told. */
+  /** `onLook` runs whenever something new may be known. */
+  constructor(private readonly onLook: () => void) {}
+
+  /** Where the folders of this window are, as long as that can be told of each. */
   get open(): Place[] | undefined {
-    return this.survey?.folders === openFolders() ? this.survey.open : undefined;
+    const places = this.survey?.folders === openFolders() ? [...this.survey.open.values()] : [];
+    const known = places.flatMap((each) => each ?? []);
+    return known.length && !places.includes(undefined) ? known : undefined;
   }
 
   /** Remembers a project, and for the rest of this run also that somebody uses it. */
@@ -41,21 +52,36 @@ export class Projects {
     this.seen.set(root, isUsed || this.seen.get(root) === true);
   }
 
-  /**
-   * Whether a project is neither open in this window nor in use. What is not known is looked up beside, for the next
-   * time, and until then speaks against it.
-   */
-  isForgotten(root: string): boolean {
-    const { seen, survey, open } = this;
-    const isFresh = survey?.folders === openFolders() && performance.now() - survey.at < MINUTE
-      && [...seen.keys()].every((each) => survey.projects.has(each));
-    if (!isFresh) void this.lookUp();
+  /** Whether a project is open in one of these folders. Nothing if nobody can tell, or not yet. */
+  isOpenIn(folders: readonly vscode.WorkspaceFolder[], root: string): boolean | undefined {
+    this.note(root, false);
+    const survey = this.current();
     const project = survey?.projects.get(root);
+    if (!survey || !project) return undefined;
+    const places = folders.map(({ uri }) => survey.open.get(uri.toString()));
+    if (places.some((known) => known?.some((place) => belongTogether(place, project)))) return true;
+    return places.every((known) => known?.length) ? false : undefined;
+  }
+
+  /** Whether a project is neither open in this window nor in use. What is not known speaks against it. */
+  isForgotten(root: string): boolean {
+    const survey = this.current();
+    const { seen, open } = this;
+    const project = survey && workIn(survey, root);
     if (!survey || !open || !project || open.some((folder) => belongTogether(folder, project))) return false;
     return [...seen].every(([each, isUsed]) => {
-      const other = survey.projects.get(each);
+      const other = workIn(survey, each);
       return !isUsed || (survey.projects.has(each) && !(other && areServedTogether(other, project)));
     });
+  }
+
+  /** What is known about the folders that are open now. What is old or missing is looked up beside, for the next time. */
+  private current(): Survey | undefined {
+    const survey = this.survey?.folders === openFolders() ? this.survey : undefined;
+    const isFresh = survey && performance.now() - survey.at < MINUTE
+      && [...this.seen.keys()].every((each) => survey.projects.has(each));
+    if (!isFresh) void this.lookUp();
+    return survey;
   }
 
   /** Looks everything up anew, or waits for a look that is under way. */
@@ -72,15 +98,23 @@ export class Projects {
   private async look() {
     const at = performance.now();
     const folders = openFolders();
-    const open = await attempt(() => placesOf(vscode.workspace.workspaceFolders ?? []));
+    const open = new Map<string, Place[] | undefined>();
+    for (const { uri } of vscode.workspace.workspaceFolders ?? []) open.set(uri.toString(), await attempt(() => placesOf(uri)));
     const home = await attempt(async () => realpath(os.homedir()).catch(() => os.homedir()));
-    const projects = new Map<string, Place | undefined>();
+    const projects = new Map<string, Project | undefined>();
     for (const root of [...this.seen.keys()]) {
       const place = await attempt(() => placeOf(root));
-      projects.set(root, place && home !== undefined && !isInstalled(place, home) ? place : undefined);
+      projects.set(root, place && { ...place, isInstalled: home === undefined || isInstalled(place, home) });
     }
     this.survey = { at, folders, open, projects };
+    this.onLook();
   }
+}
+
+/** Where somebody may work. Nobody does on a project that belongs to a program. */
+function workIn({ projects }: Survey, root: string): Place | undefined {
+  const project = projects.get(root);
+  return project?.isInstalled ? undefined : project;
 }
 
 /** Tells one set of open folders from another. */
@@ -102,20 +136,17 @@ function unlessMissing(err: NodeJS.ErrnoException): undefined {
   if (err.code !== "ENOENT" && err.code !== "ENOTDIR") throw err;
 }
 
-async function placesOf(folders: readonly vscode.WorkspaceFolder[]) {
-  const places: Place[] = [];
-  for (const { uri } of folders) {
-    if (uri.scheme !== "file") return undefined;
-    // A folder that is gone holds no server.
-    if (!(await stat(uri.fsPath).catch(unlessMissing))) continue;
-    places.push(await placeOf(uri.fsPath));
-    // Some gather their projects in one folder by links. A link that leads nowhere opens none.
-    for (const entry of await readdir(uri.fsPath, { withFileTypes: true })) {
-      const linked = entry.isSymbolicLink() && await attempt(() => placeOf(path.join(uri.fsPath, entry.name)));
-      if (linked) places.push(linked);
-    }
+async function placesOf({ scheme, fsPath }: vscode.Uri) {
+  if (scheme !== "file") return undefined;
+  // A folder that is gone holds no server.
+  if (!(await stat(fsPath).catch(unlessMissing))) return [];
+  const places = [await placeOf(fsPath)];
+  // Some gather their projects in one folder by links. A link that leads nowhere opens none.
+  for (const entry of await readdir(fsPath, { withFileTypes: true })) {
+    const linked = entry.isSymbolicLink() && await attempt(() => placeOf(path.join(fsPath, entry.name)));
+    if (linked) places.push(linked);
   }
-  return places.length ? places : undefined;
+  return places;
 }
 
 async function placeOf(folder: string): Promise<Place> {

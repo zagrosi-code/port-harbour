@@ -62,6 +62,11 @@ export class Changes {
   /** When Docker was last to be asked, by the computer's uptime. */
   private asked = 0;
 
+  /** Until the first look nobody knows who listens. */
+  get hasLooked() {
+    return this.looks > 0;
+  }
+
   /**
    * What is new since the last frame, or nothing if this is the same one: it is published again when somebody marks a
    * row of it. `listing` is missing if Docker has not answered lately. `uptime` is that of the computer, in milliseconds.
