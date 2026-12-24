@@ -147,7 +147,7 @@ mod successors {
         for (name, key, value) in [
             ("memcached", "framework", json!("Memcached")),
             ("ssh", "forward", json!({"kind": "ssh"})),
-            ("gvproxy", "container_engine", json!("podman")),
+            ("conmon", "container_engine", json!("podman")),
         ] {
             let program = Program::named(name);
             let mut script = Command::new("sh");
