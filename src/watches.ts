@@ -1,6 +1,6 @@
 // The ports that this window watches: what it keeps of them, and which changes are worth a message. Nothing here
 // touches VS Code or the page.
-import { isNameless, nameOf, serverName, type Changes, type News, type ServerName, type Sight } from "./changes";
+import { isNameless, nameOf, serverName, type Changes, type News, type Renamed, type ServerName, type Sight } from "./changes";
 import { clockLabel, isUnseen, otherLabel } from "./log";
 
 declare module "./listeners" {
@@ -18,6 +18,8 @@ const PATIENCE = 10_000;
 const SETTLING = 60_000;
 /** Once it has been steady for this long, a port has settled for good. */
 const STEADY = 600_000;
+/** Of a server that keeps changing its name, only so many are kept. */
+const MOST_OWNERS = 8;
 
 const UNSEEN = " while Port Harbour was not looking";
 
@@ -37,8 +39,8 @@ interface Owner {
 export interface Watch {
   port: number;
   name: ServerName;
-  /** Missing if the system does not tell whose server it is. Then any will do. */
-  owner?: Owner;
+  /** Several if the server got another name while it ran. None if the system does not tell whose it is: then any will do. */
+  owners: readonly Owner[];
   /** What the user knows, because a message said so or because it was so when the watch began. */
   told: WatchState;
 }
@@ -57,12 +59,15 @@ export interface Report extends Moment {
   now: WatchState;
 }
 
-/** What the views know of a watch. While nobody looks, nobody knows who listens there now. */
+/** What the views know of a watch. While nobody looks, or only Docker could tell, nobody knows who listens there now. */
 export type WatchedPort = Pick<Watch, "port" | "name"> & { now?: WatchState };
 
 interface Watched {
   watch: Watch;
+  /** Who listens there or, as long as only Docker could tell, who did before. */
   now: WatchState;
+  /** When somebody came of whom only Docker can tell who it is. */
+  unclear?: Moment;
   /** When this began, by the computer's uptime. */
   since: number;
   began: Moment;
@@ -74,6 +79,8 @@ interface Watched {
 
 export class Watches {
   private readonly ports = new Map<number, Watched>();
+  /** When somebody looked again after a time in which nobody did, by the computer's uptime. */
+  private woke = -Infinity;
 
   constructor(kept: readonly Watch[]) {
     for (const watch of kept) this.keep(watch);
@@ -96,12 +103,13 @@ export class Watches {
   /** Who listens at a watched port: the one that is meant, if it is there. */
   serverAt(port: number, changes: Changes): Sight | undefined {
     const servers = changes.serversAt(port);
-    return servers.find((server) => isMeant(server, this.ports.get(port)?.watch.owner)) ?? servers[0];
+    return servers.find((server) => isMeant(server, this.ports.get(port)?.watch.owners ?? [])) ?? servers[0];
   }
 
   /** Watches the port of a server that listens now. */
   begin(server: Sight) {
-    this.keep({ port: server.row.port, name: nameOf(server), owner: ownerOf(server), told: { is: "up" } });
+    const owner = ownerOf(server);
+    this.keep({ port: server.row.port, name: nameOf(server), owners: owner ? [owner] : [], told: { is: "up" } });
   }
 
   end(port: number) {
@@ -113,16 +121,21 @@ export class Watches {
     const { ts, uptime } = news.look;
     for (const watched of this.ports.values()) {
       const { watch } = watched;
+      for (const renamed of news.renamed) if (renamed.now.row.port === watch.port) follow(watched, renamed);
       const now = stateOf(watch, changes.serversAt(watch.port));
-      if (isSame(now, watched.now)) continue;
       // The newest entry has the time of the first frame that showed it. Without one it was so before anybody looked.
       const entry = news.changes.filter(({ port }) => port === watch.port).at(-1);
-      const began = { at: entry?.at ?? ts, unseen: !entry || isUnseen(entry) };
+      const began = entry ? { at: entry.at, unseen: isUnseen(entry) } : watched.unclear ?? { at: ts, unseen: true };
+      watched.unclear = now ? undefined : began;
+      if (!now || isSame(now, watched.now)) continue;
       if (uptime - watched.since >= STEADY) watched.messages = 0;
       if (isSame(watched.now, watch.told)) watched.ended = began;
       Object.assign(watched, { now, since: uptime, began });
     }
-    const untold = [...this.ports.values()].filter(({ watch, now }) => !isSame(now, watch.told));
+    // The first looks after a sleep can miss a server, or not know yet whose it is.
+    if (news.look.from !== undefined) this.woke = uptime;
+    if (uptime - this.woke <= LASTING) return [];
+    const untold = [...this.ports.values()].filter(({ watch, now, unclear }) => !unclear && !isSame(now, watch.told));
     const lasting = untold.filter(({ since }) => uptime - since >= LASTING);
     const isReady = (delay: number) => untold.some((watched) => uptime - watched.since >= patienceFor(watched) + delay);
     // One message speaks of all that has lasted, for one event can hit several ports.
@@ -149,18 +162,32 @@ function patienceFor({ messages }: Watched) {
   return messages ? Math.min(SETTLING * 2 ** (messages - 1), STEADY) : LASTING;
 }
 
-function stateOf({ owner }: Watch, servers: readonly Sight[]): WatchState {
-  if (servers.some((server) => isMeant(server, owner))) return { is: "up" };
+/** A server that runs on under another name is still the one that it was, whether it is meant or has taken the place. */
+function follow(watched: Watched, { before, now }: Renamed) {
+  const { watch } = watched;
+  const owner = ownerOf(now);
+  if (owner && isMeant(before, watch.owners) && !isMeant(now, watch.owners)) {
+    watch.owners = [...watch.owners, owner].slice(-MOST_OWNERS);
+  }
+  const renamed = (state: WatchState): WatchState => {
+    return isSame(state, { is: "taken", by: nameOf(before) }) ? { is: "taken", by: nameOf(now) } : state;
+  };
+  watch.told = renamed(watch.told);
+  watched.now = renamed(watched.now);
+}
+
+/** Nothing if somebody listens who may be the container that is meant, but Docker has not said so yet. */
+function stateOf({ owners }: Watch, servers: readonly Sight[]): WatchState | undefined {
+  if (servers.some((server) => isMeant(server, owners))) return { is: "up" };
+  const isContainer = owners.some(({ kind }) => kind === "compose" || kind === "container");
+  if (isContainer && servers.some((server) => isNameless(server) && server.container === undefined)) return undefined;
   return servers.length ? { is: "taken", by: nameOf(servers[0]) } : { is: "down" };
 }
 
 /** A project's server can be another process, or another framework, than the one that was watched first. */
-function isMeant(server: Sight, owner?: Owner) {
-  if (!owner) return true;
-  // As long as Docker has not answered, any container is taken for the one that is meant.
-  if (isNameless(server)) return server.container === undefined && (owner.kind === "compose" || owner.kind === "container");
+function isMeant(server: Sight, owners: readonly Owner[]) {
   const its = ownerOf(server);
-  return its?.kind === owner.kind && its.name === owner.name && its.project === owner.project;
+  return !owners.length || owners.some(({ kind, name, project }) => its?.kind === kind && its.name === name && its.project === project);
 }
 
 function ownerOf(server: Sight): Owner | undefined {
@@ -227,11 +254,12 @@ function listed(names: readonly string[]) {
 export function readWatches(kept: unknown): Watch[] {
   if (!Array.isArray(kept)) return [];
   return kept.flatMap((entry: unknown) => {
-    const { port, name, owner, told } = partsOf(entry);
+    const { port, name, owners, told } = partsOf(entry);
     const isPort = typeof port === "number" && Number.isInteger(port) && port > 0 && port <= 65535;
-    const its = readOwner(owner);
     const state = readState(told);
-    return isPort && state && (its || owner === undefined) ? [{ port, name: readName(name), owner: its, told: state }] : [];
+    if (!isPort || !state || !Array.isArray(owners)) return [];
+    const known = owners.flatMap((owner: unknown) => readOwner(owner) ?? []);
+    return known.length === owners.length ? [{ port, name: readName(name), owners: known, told: state }] : [];
   });
 }
 

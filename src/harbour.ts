@@ -176,7 +176,7 @@ export class Harbour {
     if (news.chimes.length) this.views.broadcast({ type: "chimes", chimes: news.chimes });
     this.lookout.look(news);
     // Docker is polled only for a view. Without one, this look finds the names for the next frame.
-    if (news.mayHaveContainer && !this.isSeen) void this.quay.current();
+    if (news.asksDocker && !this.isSeen) void this.quay.current();
   }
 
   /** A view offers to start the scanner again, but a watch may have nobody who sees that. */

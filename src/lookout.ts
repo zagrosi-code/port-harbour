@@ -26,10 +26,10 @@ export class Lookout {
     this.resting = kept?.resting === true;
   }
 
-  /** In the order of their ports, with who listens there while somebody looks. */
+  /** In the order of their ports, with who listens there if anybody can tell. */
   get all(): WatchedPort[] {
     const isKnown = this.hasLooked && this.harbour.scanner.running;
-    return this.watches.all.map(({ watch: { port, name }, now }) => ({ port, name, ...(isKnown && { now }) }));
+    return this.watches.all.map(({ watch: { port, name }, now, unclear }) => ({ port, name, ...(isKnown && !unclear && { now }) }));
   }
 
   get isResting() {
@@ -89,9 +89,8 @@ export class Lookout {
   look(news: News) {
     this.hasLooked = true;
     const reports = this.watches.look(this.harbour.changes, news);
-    if (!reports.length) return;
-    this.keep();
-    void this.tell(reports);
+    if (reports.length || news.renamed.length) this.keep();
+    if (reports.length) void this.tell(reports);
   }
 
   /** Tells the views what has changed since the last time. */

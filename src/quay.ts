@@ -67,7 +67,7 @@ export class Quay {
       }
       this.latest = message.data;
       const { available, containers, scan_ms } = message.data;
-      this.learn(uptime() - scan_ms, available ? containers : undefined);
+      this.learn(uptime() - scan_ms, available ? { containers, engine: message.engine } : undefined);
       this.broadcast(this.message);
     }, interval);
     this.watcher.start();
@@ -88,9 +88,9 @@ export class Quay {
   }
 
   /** Takes over what Docker has answered, if it has. */
-  private learn(asked: number, containers?: readonly DockerContainer[]) {
-    this.known = containers ?? [];
-    this.listing = containers && { containers, asked };
+  private learn(asked: number, found?: Omit<Listing, "asked">) {
+    this.known = found?.containers ?? [];
+    this.listing = found && { ...found, asked };
   }
 
   /** Does what a view asks. The message is untrusted: it points at a container of the latest snapshot, no more. */
