@@ -423,7 +423,7 @@ test("a press on the picture that brings the page back finds it where it was", a
   assert.notDeepEqual(offset(), before, "without a press, what has the keyboard comes into view");
 });
 
-test("a view that moves while a scan still settles leaves one harbour behind, not two", async () => {
+test("a view that moves while a scan still settles leaves one harbour behind, and that is the new one", async () => {
   const conns = town(40);
   const { clock, enter, key, draw, update, frame } = await open(conns);
   await enter();
@@ -432,12 +432,21 @@ test("a view that moves while a scan still settles leaves one harbour behind, no
   await draw();
   await key("Home");
   // On a busy computer React takes so long over a scan that a picture is due before it is done.
-  const slow = { ts: TS + 1000, get conns() { clock.now += 6; return conns; } };
+  let isRead = false;
+  const slow = {
+    ts: TS + 1000,
+    get conns() {
+      isRead = true;
+      clock.now += 6;
+      return [...conns, listener(9999, "node")];
+    }
+  };
   const scanned = update({ snapshot: slow });
   await new Promise(setImmediate);
-  frame();
+  assert.ok(isRead);
+  assert.match(frame(), /listen=40 /);
   await scanned;
-  await draw(3);
+  assert.match(await draw(), /listen=41 /);
 });
 
 test("a harbour without any room, beside a sidebar as wide as the view, offers nothing to the keyboard", async () => {
