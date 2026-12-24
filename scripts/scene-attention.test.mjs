@@ -83,6 +83,16 @@ test("a resize to the same size leaves the picture alone", async () => {
   assert.deepEqual(takeCalls("scenery"), [], "a canvas forgets its picture when it is given a size");
 });
 
+test("a harbour without any height draws nothing until it has some again", async () => {
+  const { watch, resize, settle } = await open();
+  resize(640, 0);
+  await settle();
+  assert.deepEqual(watch(1000), [], "browsers throw an error at whoever paints with an empty canvas");
+  resize(640, 360);
+  await settle();
+  assert.notDeepEqual(watch(40), []);
+});
+
 test("a hidden harbour draws nothing, with or without the keyboard", async () => {
   const { watch, document, leavePage } = await open();
   document.hidden = true;

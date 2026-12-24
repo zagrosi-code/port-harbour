@@ -9,8 +9,8 @@ const UNATTENDED = 4;
 type Draw = (ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement, steps: number) => void;
 
 /**
- * Draws at most 30 times a second, less often without the keyboard or a mouse that moves, and never while hidden, to save
- * battery. A new `draw` starts at once, and so does a canvas that has lost its picture to a new size.
+ * Draws at most 30 times a second, less often without the keyboard or a mouse that moves, and never while hidden or without
+ * any height, to save battery. A new `draw` starts at once, and so does a canvas that has lost its picture to a new size.
  */
 export function useRenderLoop(canvasRef: RefObject<HTMLCanvasElement>, draw: Draw, isPointedAt: () => boolean) {
   const progress = useRef({ countedAt: 0, steps: 0, width: 0, height: 0 });
@@ -39,7 +39,7 @@ export function useRenderLoop(canvasRef: RefObject<HTMLCanvasElement>, draw: Dra
     const loop = () => {
       // Asked for first: drawing can move the view, and so let React end this loop for a new one.
       request = requestAnimationFrame(loop);
-      if (!document.hidden) drawIfDue();
+      if (!document.hidden && canvas.height) drawIfDue();
     };
     request = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(request);
