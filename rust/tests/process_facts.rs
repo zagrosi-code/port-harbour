@@ -126,7 +126,8 @@ mod successors {
                 self.output.read_until(b'\n', &mut line).unwrap();
                 let frame: Value = serde_json::from_slice(&line).expect("one JSON frame");
                 let [ended, took] = ["ts", "scan_ms"].map(|key| frame[key].as_u64().unwrap());
-                if u128::from(ended - took) > now.as_millis() {
+                // Both are rounded down, so the start can seem a millisecond later.
+                if u128::from(ended - took) > now.as_millis() + 1 {
                     return line;
                 }
             }

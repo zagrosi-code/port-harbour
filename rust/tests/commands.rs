@@ -102,7 +102,7 @@ fn list_and_find_print_listeners_without_their_arguments() {
         let found = scanner(&["find", query, "--json"]);
         assert_eq!(code(&found), Some(0), "{query}");
         let rows = rows_on(server.port, &found.stdout);
-        assert_eq!(rows.len(), 1, "{query}");
+        assert_eq!(rows.len(), 1, "{query}: {rows:?}");
         assert_eq!(rows[0]["pid"], server.pid());
 
         let table = scanner(&["find", query]);
@@ -241,7 +241,8 @@ fn kill_stops_a_single_owner_once_it_may() {
     );
     assert!(ends(&mut server));
 
-    let (code, answer) = killed(port, &["--yes"]);
+    // Without a yes, in case someone else has the port by now.
+    let (code, answer) = killed(port, &[]);
     assert_eq!(
         (code, &answer["reason"]),
         (Some(1), &json!("nothing_found"))
