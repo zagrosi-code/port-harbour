@@ -5,11 +5,12 @@ import { loadWebview } from "./webview.mjs";
 
 const {
   createElement, posted, text, find, buttons, labels,
-  SelectedSocket, SocketsTab, SettingsTab, readAudioSettings, readSceneSettings
+  SelectedSocket, SocketsTab, SettingsTab, ZoomControls, readAudioSettings, readSceneSettings
 } = loadWebview(`
   export { SelectedSocket } from "./inspector/SelectedSocket";
   export { SocketsTab } from "./inspector/SocketsTab";
   export { SettingsTab } from "./inspector/SettingsTab";
+  export { ZoomControls } from "./harbor/ZoomControls";
   export { readAudioSettings, readSceneSettings } from "./settings";
 `);
 
@@ -118,4 +119,12 @@ test("a theme or weather applies at once, changes nothing else and survives bein
       assert.deepEqual(readSceneSettings(JSON.parse(JSON.stringify(changes[0]))), changes[0]);
     }
   }
+});
+
+test("the zoom buttons say what they do, and do it", () => {
+  const done = [];
+  const controls = ZoomControls({ zoomBy: (step) => done.push(Math.sign(step)), reset: () => done.push("reset") });
+  assert.deepEqual(buttons(controls).map(({ props }) => props["aria-label"]), ["Zoom out", "Reset zoom", "Zoom in"]);
+  for (const { props } of buttons(controls)) props.onClick();
+  assert.deepEqual(done, [-1, "reset", 1]);
 });

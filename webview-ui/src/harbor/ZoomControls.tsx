@@ -19,13 +19,13 @@ export function ZoomControls({ zoomBy, reset }: Props) {
         zIndex: 5
       }}
     >
-      <button onClick={() => zoomBy(-0.25)} style={buttonStyle}>
+      <button aria-label="Zoom out" title="Zoom out" onClick={() => zoomBy(-0.25)} style={buttonStyle}>
         −
       </button>
-      <button onClick={reset} style={buttonStyle}>
+      <button aria-label="Reset zoom" title="Reset zoom" onClick={reset} style={buttonStyle}>
         ⟲
       </button>
-      <button onClick={() => zoomBy(0.25)} style={buttonStyle}>
+      <button aria-label="Zoom in" title="Zoom in" onClick={() => zoomBy(0.25)} style={buttonStyle}>
         +
       </button>
     </div>
