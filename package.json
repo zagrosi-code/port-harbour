@@ -46,6 +46,7 @@
       {
         "command": "harbour.show",
         "title": "Open",
+        "shortTitle": "Open Harbour in Editor",
         "category": "Port Harbour",
         "icon": "$(open-preview)"
       },
