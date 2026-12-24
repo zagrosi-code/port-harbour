@@ -197,6 +197,7 @@ test("a message about several watches lists them, with those ticked that it was 
     ["3000", "Next.js · shop · Nothing listens", true], ["3001", "Next.js · shop · Nothing listens", true],
     ["3002", "Next.js · shop · Listening", false]
   ]);
+  assert.deepEqual(host.notices.at(-1), ["status", "No longer watching ports 3000, 3001, 3002"]);
 });
 
 test("a watch survives a reload, and what has changed since is told once", async (t) => {

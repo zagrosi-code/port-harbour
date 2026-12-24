@@ -5,6 +5,7 @@ import type { Harbour } from "./harbour";
 import { isListener, type Snapshot, type SocketRow } from "./listeners";
 import { serverLabel } from "./log";
 import { scanning } from "./palette";
+import { portsLabel } from "./text";
 import { Watches, readWatches, reportText, stateLabel, type Report, type WatchedPort } from "./watches";
 
 const KEPT = "harbour.watches";
@@ -72,7 +73,7 @@ export class Lookout {
   end(ports: readonly number[]) {
     for (const port of ports) this.watches.end(port);
     this.changed();
-    vscode.window.setStatusBarMessage(`No longer watching port ${ports.join(", ")}`, 3000);
+    vscode.window.setStatusBarMessage(`No longer watching ${portsLabel(ports)}`, 3000);
   }
 
   /** Closing the harbour gives the watches a rest, and opening it ends that. */

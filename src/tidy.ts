@@ -6,7 +6,7 @@ import { scanning } from "./palette";
 import { ageLabel, projectName } from "./rows";
 import { leftoverRule } from "./servers";
 import { PATIENCE_SECONDS, type Outcome, type Result } from "./stop";
-import { plainText } from "./text";
+import { plainText, portsLabel } from "./text";
 
 /** How many lists were opened. Each closes the one before, which must then leave the keyboard to it. */
 let lists = 0;
@@ -58,7 +58,7 @@ function serversOf({ ts, conns }: Snapshot) {
   return [...processes.values()].map((rows) => {
     const [{ framework, project_root, started_at }] = rows;
     const { name, ports } = nameOf(rows);
-    const port = `port${ports.length > 1 ? "s" : ""} ${ports.join(", ")}`;
+    const port = portsLabel(ports);
     const started = `started ${ageLabel(started_at, ts)} ago`;
     return {
       rows, label: name, description: [port, framework, started].join(" · "), detail: plainText(project_root),
