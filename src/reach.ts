@@ -21,8 +21,8 @@ function isOpen(row: SocketRow, published?: Published) {
 
 /**
  * On macOS, Lima has to listen for everyone to get a port below 1024, and then takes only the connections that Docker
- * lets in. A rule of the user's own that opens such a port looks the same. Everywhere else the listener decides: Docker
- * may list an address inside a virtual machine.
+ * lets in. A rule of the user's own that opens such a port looks the same, and does so on Linux too. Everywhere else the
+ * listener decides: Docker may list an address inside a virtual machine.
  */
 function turnsOthersAway({ port, process }: SocketRow, published?: Published) {
   return Boolean(published?.isLocal) && port < 1024 && process === "limactl";

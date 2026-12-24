@@ -20,15 +20,15 @@ const POLL: Duration = Duration::from_millis(200);
 
 pub fn run(port: u16, free: bool, timeout: Duration, json: bool) -> Result<Outcome> {
     let started = Instant::now();
-    let is_there = || is_open(port).map(|open| open == Some(!free));
-    let mut timed_out = !is_there()?;
+    let has_come = || is_open(port).map(|open| open == Some(!free));
+    let mut timed_out = !has_come()?;
     while timed_out {
         let left = timeout.saturating_sub(started.elapsed());
         if left.is_zero() {
             break;
         }
         sleep(left.min(POLL));
-        timed_out = !is_there()?;
+        timed_out = !has_come()?;
     }
     // Without a clear answer, the port counts as what nobody waits for.
     let open = timed_out == free;
