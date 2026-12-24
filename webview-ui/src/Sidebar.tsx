@@ -58,6 +58,8 @@ export function Sidebar({
   /** How often VS Code has led here to the log, which then has to show its newest entries. */
   const [visits, setVisits] = useState(0);
   const content = useRef<HTMLDivElement>(null);
+  /** Set while VS Code has led here to a listener that is not in sight yet. */
+  const isAwaited = useRef(false);
   const { log, watches, visible } = useLog((row) => {
     flushSync(() => {
       if (!open) onToggleOpen();
@@ -68,8 +70,16 @@ export function Sidebar({
         setVisits(visits + 1);
       }
     });
-    content.current?.querySelector<HTMLElement>(row ? ".selected-socket" : ".log")?.focus();
+    const target = content.current?.querySelector<HTMLElement>(row ? ".selected-socket" : ".log");
+    target?.focus();
+    isAwaited.current = !target;
   });
+  // A page that has only just opened shows no listener before the first scan. By then somebody can be elsewhere.
+  useEffect(() => {
+    if (!snapshot || !isAwaited.current) return;
+    isAwaited.current = false;
+    if (document.activeElement === document.body) content.current?.querySelector<HTMLElement>(".selected-socket")?.focus();
+  }, [snapshot]);
   const selection = selected && connKey(selected);
   useEffect(() => {
     if (content.current) content.current.scrollTop = 0;
