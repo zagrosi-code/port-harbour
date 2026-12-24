@@ -365,16 +365,31 @@ test("a Docker that does not answer says why, in its own words when it has any",
   for (const [failure, said] of [
     [{ stderr: "Cannot connect to the Docker daemon at unix:///run/docker.sock.\nIs the docker daemon running?\n" },
       "Cannot connect to the Docker daemon at unix:///run/docker.sock. Is the docker daemon running?"],
-    [{ code: "ENOENT", stderr: "" }, "The docker command was not found."],
-    [{ killed: true, stderr: "" }, "Docker did not answer within 20 seconds."]
+    [{ code: "ENOENT", stderr: "" }, "The docker command was not found."]
   ]) {
     const { scanner, messages, jobs } = startDocker();
-    assert.ok(jobs.every(({ options }) => options.timeout === 20_000), "a Docker that hangs must not leave old data on show");
     jobs[1].reject(Object.assign(new Error("Command failed: docker images"), failure));
     await flush();
     assert.equal(messages[0].data.error, said);
     scanner.dispose();
   }
+});
+
+test("a Docker command that hangs is given up, even if it never ends, and the next poll asks again", async (t) => {
+  const limit = new AbortController();
+  const timeout = t.mock.method(AbortSignal, "timeout", () => limit.signal);
+  const { scanner, messages, jobs, tick } = startDocker();
+  assert.deepEqual(timeout.mock.calls.map((call) => call.arguments), [[20_000]]);
+  assert.ok(jobs.every(({ options }) => options.timeout === undefined), "`timeout` would wait until the command really ends");
+  limit.abort();
+  assert.ok(jobs.every(({ options }) => options.signal.aborted));
+  jobs.forEach((job) => job.reject(Object.assign(new Error("The operation was aborted"), { name: "AbortError" })));
+  await flush();
+  assert.deepEqual([messages[0].data.available, messages[0].data.error], [false, "Docker did not answer in time."]);
+  timeout.mock.restore();
+  tick();
+  assert.equal(jobs.length, 4);
+  scanner.dispose();
 });
 
 test("slow Docker scans stay single-flight and disposal cancels pending work", async () => {

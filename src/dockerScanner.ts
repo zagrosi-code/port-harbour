@@ -5,6 +5,8 @@ import type { DockerEvent, DockerSnapshot } from "./docker";
 import { listContainers, listImages } from "./dockerCli";
 import { parseEvent } from "./dockerOutput";
 
+const POLL_SECONDS = 20;
+
 type DockerMessage =
   | { type: "snapshot"; data: DockerSnapshot }
   | { type: "event"; data: DockerEvent };
@@ -46,6 +48,8 @@ export class DockerScanner {
     if (this.disposed || this.poll) return;
     const poll = new AbortController();
     this.poll = poll;
+    // While one poll hangs, no other starts and the views show old data.
+    AbortSignal.timeout(POLL_SECONDS * 1000).addEventListener("abort", () => poll.abort());
     const started = Date.now();
     let found: Omit<DockerSnapshot, "scan_ms">;
     try {
