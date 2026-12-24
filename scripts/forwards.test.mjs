@@ -92,3 +92,38 @@ test("a tool of a later scanner is shown, and a frame that makes no sense is not
     assert.deepEqual(host.shown().map(({ port }) => port), [9002], JSON.stringify(broken));
   }
 });
+
+test("the process of a tunnel cannot be stopped, on any of its rows", async () => {
+  // Its listener is only a page about itself, but the tunnel ends with the process.
+  const page = listenerAt(20241, { pid: 700, process: "cloudflared", tunnel: "cloudflared" });
+  const datagrams = listenerAt(50000, { pid: 700, process: "cloudflared", tunnel: "cloudflared", proto: "UDP", clients: undefined });
+  const host = open([page, datagrams, listenerAt(3000)], { confirm: () => "Kill", pick: (items) => items[0] });
+  for (const row of [page, datagrams]) {
+    assert.ok(!labels(details([row, ...host.shown()])).includes("Stop process"));
+    await host.send({ ...row, type: "rowAction", action: "stop" });
+  }
+  assert.match(text(details(host.shown())), /keeps a tunnel open/);
+  assert.deepEqual([host.prompts, host.kills], [[], []]);
+  await host.command("harbour.stopProcess");
+  assert.deepEqual(host.picks[0].items.map(({ label }) => label), ["3000"]);
+  assert.match(host.picks[0].options.placeHolder, /a forward or a tunnel/);
+});
+
+test("a yes no longer counts once the process keeps a tunnel or a forward open", async () => {
+  const row = listenerAt(3000);
+  for (const extra of [{ tunnel: "ngrok" }, { relay: { kind: "socat", target_port: 80 } }]) {
+    const host = open([row], {
+      confirm: () => "Kill", scan: () => ({ ts: 43, scan_ms: 1, listening_only: false, conns: [row, listenerAt(4040, extra)] })
+    });
+    await host.send({ ...row, type: "rowAction", action: "stop" });
+    assert.deepEqual([host.prompts.length, host.kills], [1, []], JSON.stringify(extra));
+  }
+});
+
+test("only text names a tunnel", () => {
+  for (const extra of [{ tunnel: 7 }, { tunnel: true }, { internet: {} }, { internet: ["ngrok"] }]) {
+    const host = open([listenerAt(9002)]);
+    host.publish(listenerAt(3000, extra));
+    assert.deepEqual(host.shown().map(({ port }) => port), [9002], JSON.stringify(extra));
+  }
+});

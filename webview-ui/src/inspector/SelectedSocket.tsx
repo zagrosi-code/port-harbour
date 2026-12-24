@@ -68,6 +68,7 @@ export function SelectedSocket({ conn, conns, now, published, onClear }: {
         </button>
       )}
       {guard === "forward" && <p style={{ color: NEON.dim }}>Stop forwarding in the original tool or VS Code’s Ports view.</p>}
+      {guard === "tunnel" && <p style={{ color: NEON.dim }}>This process keeps a tunnel open. Stop it in the tool that started it.</p>}
       {guard === "engine" && !container && (
         <p style={{ color: NEON.dim }}>This process runs every container, so it cannot be stopped here.</p>
       )}

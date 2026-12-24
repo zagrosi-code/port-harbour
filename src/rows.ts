@@ -62,12 +62,13 @@ function answeringPort(row: SocketRow, published?: Published) {
   return row.forward?.target_port ?? published?.port ?? row.port;
 }
 
-/** Why its process must not be stopped. One may run every container, or own many forwards of a shared editor session. */
+/** Why its process must not be stopped. One may run every container, or keep a tunnel or many forwards open. */
 export function protectedBy(row: SocketRow, rows: readonly SocketRow[]) {
   // Rows without a known owner need not share one.
   const own = row.pid === null ? [row] : rows.filter(({ pid }) => pid === row.pid);
   if (own.some((row) => row.container_engine)) return "engine";
-  return own.some((row) => row.forward) ? "forward" : undefined;
+  if (own.some((row) => row.forward)) return "forward";
+  return own.some((row) => row.tunnel) ? "tunnel" : undefined;
 }
 
 export function rowAddress(row: SocketRow) {

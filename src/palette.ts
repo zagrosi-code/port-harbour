@@ -38,7 +38,7 @@ export async function findPort(harbour: Harbour) {
 export async function stopProcess(harbour: Harbour) {
   const entries = await scan(harbour);
   const entry = entries && (await pickEntry(entries.filter(stopOf), {
-    placeHolder: "Stop the process or container on a port. Docker itself and processes that own a forward are left out.",
+    placeHolder: "Stop the process or container on a port. Docker itself and processes that keep a forward or a tunnel open are left out.",
     none: "No listening process can be stopped from here."
   }));
   const stop = entry && stopOf(entry);

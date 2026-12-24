@@ -22,6 +22,10 @@ export interface SocketRow {
   forward?: { kind: "ssh" | "socks" | "kubectl" | "marked"; tool?: string; target_port?: number };
   /** On the wire only, because extensions up to 0.3.0 drop a frame with another kind of `forward` than theirs. */
   relay?: { kind: string; target_port?: number };
+  /** The tool whose tunnel opens this listener to the internet, as far as its arguments say so. */
+  internet?: string;
+  /** Set on every row of a process that keeps a tunnel open: the tool. The tunnel ends with the process. */
+  tunnel?: string;
   /** When its process started, in Unix milliseconds, exact to the second. */
   started_at?: number;
   /** What its process holds in memory. It can be some seconds old. */
@@ -71,7 +75,7 @@ export function validSnapshot(value: unknown): value is Snapshot {
       && (row.pid === null || (Number.isInteger(row.pid) && row.pid >= 0 && row.pid <= 0xffffffff))
       && typeof row.ipv6 === "boolean"
       && ["proto", "state", "process", "user", "local", "remote", "service"].every((k) => typeof row[k] === "string")
-      && ["project", "project_root", "framework", "container_engine"].every((k) => row[k] == null || typeof row[k] === "string")
+      && ["project", "project_root", "framework", "container_engine", "internet", "tunnel"].every((k) => row[k] == null || typeof row[k] === "string")
       && ["started_at", "memory_bytes", "inode"].every((k) => row[k] === undefined || (Number.isSafeInteger(row[k]) && row[k] > 0))
       && ["lastConnected", "marked", "leftover"].every((k) => row[k] === undefined)
       && (row.clients === undefined || (isListener(row) && Number.isSafeInteger(row.clients) && row.clients >= 0))
