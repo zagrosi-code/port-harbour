@@ -38,16 +38,23 @@ pub fn draw(f: &mut Frame, area: Rect, app: &mut App, is_alone: bool) {
     }
     let inner = block.inner(area);
     f.render_widget(block, area);
-    let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Fill(1)]).areas(inner);
+    // If there is only one line, it is for the selected row.
+    let titles = Constraint::Length(u16::from(inner.height > 1));
+    let [head, body] = Layout::vertical([titles, Constraint::Fill(1)]).areas(inner);
     if app.lines.is_empty() {
         f.render_widget(Span::styled(nothing(app), p::TEXT_DIM), body);
         return;
     }
 
-    let columns = columns(head, app.listening_only);
-    for (title, area) in TITLES.into_iter().zip(&columns) {
+    let columns = columns(inner, app.listening_only);
+    let cell_of = |line: Rect, column: &Rect| Rect {
+        x: column.x,
+        width: column.width,
+        ..line
+    };
+    for (title, column) in TITLES.into_iter().zip(&columns) {
         let title = Span::styled(title, Style::default().fg(p::NEON_PINK).bold());
-        f.render_widget(title, *area);
+        f.render_widget(title, cell_of(head, column));
     }
 
     let height = usize::from(body.height);
@@ -68,13 +75,7 @@ pub fn draw(f: &mut Frame, area: Rect, app: &mut App, is_alone: bool) {
                     f.render_widget("▶", area);
                 }
                 for (cell, column) in cells(app, *entry, &columns).into_iter().zip(&columns) {
-                    f.render_widget(
-                        cell,
-                        Rect {
-                            y: area.y,
-                            ..*column
-                        },
-                    );
+                    f.render_widget(cell, cell_of(area, column));
                 }
             }
         }
@@ -94,18 +95,18 @@ fn nothing(app: &App) -> &'static str {
     } else if app.failure.is_some() {
         "Nothing is known yet. r scans again."
     } else {
-        "Nothing listens on this computer."
+        "Nothing that this user can see listens here."
     }
 }
 
-/// The columns that fit into `head`, those of the owner first.
-fn columns(head: Rect, listening_only: bool) -> Vec<Rect> {
-    let count = match head.width {
+/// The columns that fit into `list`, those of the owner first.
+fn columns(list: Rect, listening_only: bool) -> Vec<Rect> {
+    let count = match list.width {
         0..=64 => 3,
         65..=108 => 6,
         _ => 9,
     };
-    let (rest, wide) = (Constraint::Fill(1), head.width > 38);
+    let (rest, wide) = (Constraint::Fill(1), list.width > 38);
     let widths = [
         Constraint::Length(7),
         if wide { Constraint::Length(14) } else { rest },
@@ -123,9 +124,9 @@ fn columns(head: Rect, listening_only: bool) -> Vec<Rect> {
         },
     ];
     let cells = Rect {
-        x: head.x + 2.min(head.width),
-        width: head.width.saturating_sub(2),
-        ..head
+        x: list.x + 2.min(list.width),
+        width: list.width.saturating_sub(2),
+        ..list
     };
     let areas = Layout::horizontal(&widths[..count]).spacing(1).split(cells);
     areas.to_vec()

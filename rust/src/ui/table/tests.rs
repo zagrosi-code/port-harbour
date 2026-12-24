@@ -64,13 +64,28 @@ fn an_order_without_headers_uses_every_line() {
 }
 
 #[test]
+fn a_list_of_one_line_shows_the_selected_row() {
+    let mut app = list(vec![
+        listener(3000, None, "", ""),
+        listener(3001, None, "", ""),
+    ]);
+    app.move_cursor(1);
+    let drawn = text(&screen(&mut app, 80, 5));
+    assert!(drawn[2].starts_with("║▶ ● 3001 "), "{drawn:#?}");
+    app.filter = "300".into();
+    app.apply_filter_and_sort();
+    let drawn = text(&screen(&mut app, 80, 8));
+    assert!(drawn[5].starts_with("║▶ ● 3001 "), "{drawn:#?}");
+}
+
+#[test]
 fn an_empty_list_says_why() {
     let mut app = list(Vec::new());
     let says = |app: &mut App, words: &str| {
         let drawn = text(&screen(app, 80, 12)).join("\n");
         assert!(drawn.contains(words), "{words} in\n{drawn}");
     };
-    says(&mut app, "Nothing listens on this computer.");
+    says(&mut app, "Nothing that this user can see listens here.");
     app.failure = Some("no more files".into());
     says(&mut app, "Nothing is known yet. r scans again.");
     app.tick = 0;

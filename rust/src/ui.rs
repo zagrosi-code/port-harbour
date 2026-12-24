@@ -18,7 +18,7 @@ use ratatui::widgets::{Block, BorderType, Borders};
 use ratatui::Frame;
 
 use crate::app::App;
-pub use layout::is_drawn;
+pub use layout::{is_drawn, shows_rows};
 use palette as p;
 
 pub fn draw(f: &mut Frame, app: &mut App) {

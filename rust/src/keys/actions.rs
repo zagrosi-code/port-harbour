@@ -8,6 +8,7 @@ use crate::app::{App, Project, SortKey};
 use crate::desktop::Sight;
 use crate::pages;
 use crate::terminate::KillTarget;
+use crate::ui;
 
 /// An action that can work, with all that it needs.
 enum Deed {
@@ -50,6 +51,9 @@ pub fn is_offered(app: &App, action: Action) -> bool {
 fn prepare(app: &App, action: LineAction) -> Result<Deed, String> {
     if app.lines.is_empty() {
         return Err("Nothing is selected".into());
+    }
+    if !ui::shows_rows(app) {
+        return Err("This window is too small to show what is selected".into());
     }
     let row = || {
         app.selected_conn()

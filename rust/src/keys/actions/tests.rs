@@ -134,6 +134,28 @@ fn a_folded_project_has_only_its_folder() {
     assert_eq!(describe(prepare(&app, LineAction::Fold)), reason);
 }
 
+#[test]
+fn nothing_happens_to_a_row_that_the_window_does_not_show() {
+    let mut app = App::new();
+    app.conns = vec![web()];
+    app.apply_filter_and_sort();
+    for (height, filter, expected) in [
+        (5, "", "open http://localhost:3000"),
+        (4, "", "This window is too small to show what is selected"),
+        (8, "shop", "open http://localhost:3000"),
+        (
+            7,
+            "shop",
+            "This window is too small to show what is selected",
+        ),
+    ] {
+        app.window.height = height;
+        app.filter = filter.into();
+        app.apply_filter_and_sort();
+        assert_eq!(describe(prepare(&app, LineAction::OpenPage)), expected);
+    }
+}
+
 /// The keys start the program of the desktop, and the notice tells it.
 #[test]
 fn keys_open_the_page_and_the_folder() {

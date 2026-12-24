@@ -72,6 +72,12 @@ pub fn areas(window: Rect, app: &App) -> Areas {
     }
 }
 
+/// Whether the selected row was drawn. It is, as soon as the list has a line between its
+/// edges.
+pub fn shows_rows(app: &App) -> bool {
+    areas(app.window, app).list.height > 2
+}
+
 /// Whether `part` was drawn, and will be if nothing changes.
 pub fn is_drawn(app: &App, part: Part) -> bool {
     let areas = areas(app.window, app);

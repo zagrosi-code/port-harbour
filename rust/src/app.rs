@@ -88,7 +88,8 @@ pub struct App {
     pub estab_count: usize,
     pub ipv6_count: usize,
 
-    /// The whole window, as it was at the last drawing.
+    /// The whole window, as it was at the last drawing. Before the first one, this is what
+    /// most of them have.
     pub window: Rect,
     /// Without them, signs and words have to do.
     pub has_colors: bool,
@@ -134,7 +135,7 @@ impl App {
             listen_count: 0,
             estab_count: 0,
             ipv6_count: 0,
-            window: Rect::default(),
+            window: Rect::new(0, 0, 80, 24),
             has_colors: true,
             desktop: Desktop::new(),
             confirm_kill: None,
