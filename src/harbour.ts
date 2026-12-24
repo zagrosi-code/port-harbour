@@ -1,5 +1,6 @@
 import * as vscode from "vscode";
-import { DockerScanner, type DockerSnapshot } from "./dockerScanner";
+import type { DockerSnapshot } from "./docker";
+import { DockerScanner } from "./dockerScanner";
 import { Scanner } from "./scanner";
 import { ProcessStopper } from "./stop";
 import { Views, type HarbourView } from "./views";
