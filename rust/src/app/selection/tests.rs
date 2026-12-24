@@ -139,6 +139,14 @@ fn a_scan_keeps_the_row_while_others_come_and_go() {
     }
     app.replace_connections(vec![]);
     assert!(app.selected_conn().is_none());
+
+    // The first row of all counts as chosen, although nobody went there.
+    let mut app = App::new();
+    for (there, expected) in [(2, "1"), (1, "2"), (2, "1")] {
+        let rows = [2, 1].map(|port| listener(port, None, "", ""));
+        app.replace_connections(rows[..there].to_vec());
+        assert_eq!(selected(&app), expected);
+    }
 }
 
 #[test]
