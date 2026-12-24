@@ -80,6 +80,7 @@ pub struct App {
     pub hist_total: VecDeque<u64>,
     pub peak_total: u64,
 
+    pub proc_count: usize,
     pub top_procs: Vec<ProcAgg>,
     pub tcp_count: usize,
     pub udp_count: usize,
@@ -126,6 +127,7 @@ impl App {
             failure: None,
             hist_total: VecDeque::with_capacity(HISTORY_LEN),
             peak_total: 0,
+            proc_count: 0,
             top_procs: Vec::new(),
             tcp_count: 0,
             udp_count: 0,

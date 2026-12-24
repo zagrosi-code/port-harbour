@@ -73,7 +73,7 @@ fn counts(f: &mut Frame, area: Rect, app: &App) {
         Line::from(vec![
             Span::styled("PROCS  ", Style::default().fg(p::TEXT_DIM)),
             Span::styled(
-                format!("{:>4}", app.top_procs.len()),
+                format!("{:>4}", app.proc_count),
                 Style::default().fg(p::NEON_PURPLE).bold(),
             ),
             Span::styled("   IPv6 ", Style::default().fg(p::TEXT_DIM)),

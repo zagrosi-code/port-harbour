@@ -42,6 +42,7 @@ fn harbour() -> App {
     app.apply_filter_and_sort();
     (app.tcp_count, app.udp_count, app.listen_count) = (6, 1, 6);
     (app.estab_count, app.ipv6_count, app.peak_total) = (1, 1, 9);
+    app.proc_count = 4;
     app.hist_total.extend([1, 4, 9, 7]);
     (app.last_scan_ms, app.scan_at) = (42, None);
     // This computer may have no desktop.
@@ -96,7 +97,7 @@ fn wide_screen_shows_every_panel_and_column() {
 ║TOTAL     7   PEAK 9          ║║now 7  max 9  span 4s                             ║║node       ██████████████████   4     ║
 ║TCP       6   UDP  1          ║║  █                                               ║║a-long-pr… █████                1     ║
 ║LISTEN    6   EST  1          ║║  █▅                                              ║║                                      ║
-║PROCS     2   IPv6 1          ║║  ██                                              ║║                                      ║
+║PROCS     4   IPv6 1          ║║  ██                                              ║║                                      ║
 ║                              ║║ ▅██                                              ║║                                      ║
 ║                              ║║ ███                                              ║║                                      ║
 ║                              ║║▅███                                              ║║                                      ║
