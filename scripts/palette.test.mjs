@@ -223,6 +223,17 @@ test("a mark protects its process until the listener goes, whether the harbour i
   assert.deepEqual(await offered(3), ["3000", "8000"]);
 });
 
+test("a mark stays with its process when the next scanner reads another name for it", async () => {
+  const host = openHost({ scan: () => frame({ ...shop, process: "next-server", user: "shop" }, idle) });
+  const view = makeView();
+  host.sidebar.provider.resolveWebviewView(view);
+  host.publish(shop, idle);
+  view.webview.send({ ...shop, type: "markForward", marked: true });
+  host.command("harbour.close");
+  await host.command("harbour.stopProcess");
+  assert.deepEqual(shown(host.picks[0]).map(([label]) => label), ["8000"]);
+});
+
 test("a list that went stale acts on nothing", async () => {
   for (const command of ["harbour.findPort", "harbour.stopProcess"]) {
     for (const [rows, action] of [[[{ ...shop, pid: 124 }], "Copy address"], [[], "Copy address"], [[shop, { ...forward, pid: 123 }], "Stop process"]]) {
