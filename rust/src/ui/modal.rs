@@ -7,7 +7,7 @@ use ratatui::widgets::{Block, BorderType, Borders, Clear, Paragraph};
 use ratatui::Frame;
 
 use super::palette as p;
-use crate::app::KillTarget;
+use crate::terminate::{KillTarget, TERMINATION_LABEL};
 
 pub fn kill(f: &mut Frame, target: &KillTarget) {
     let area = centered_rect(60, 30, f.area());
@@ -29,9 +29,7 @@ pub fn kill(f: &mut Frame, target: &KillTarget) {
         Line::from(Span::styled(
             format!(
                 "{} → PID {} ({})",
-                crate::TERMINATION_LABEL,
-                target.pid,
-                target.name
+                TERMINATION_LABEL, target.pid, target.name
             ),
             Style::default().fg(p::NEON_YELLOW).bold(),
         ))

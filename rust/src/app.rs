@@ -10,6 +10,7 @@ use std::time::Instant;
 use ratatui::widgets::TableState;
 
 use crate::scan::{Conn, Scanner};
+use crate::terminate::KillTarget;
 
 pub use rows::SortKey;
 pub use stats::ProcAgg;
@@ -49,14 +50,6 @@ pub struct App {
     pub toast: Option<(String, Instant)>,
     pub should_quit: bool,
     pub tick: u64,
-}
-
-#[derive(Clone, Debug)]
-pub struct KillTarget {
-    pub start_time: u64,
-    pub pid: u32,
-    pub name: String,
-    pub port: u16,
 }
 
 impl App {

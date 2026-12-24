@@ -1,0 +1,91 @@
+//! Stopping a listener's process.
+
+use anyhow::{ensure, Context, Result};
+use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, Signal, System};
+
+#[derive(Clone, Debug)]
+pub struct KillTarget {
+    pub start_time: u64,
+    pub pid: u32,
+    pub name: String,
+    pub port: u16,
+}
+
+pub const FORWARD_NOTICE: &str = "Stop this forward in the tool that started it";
+
+#[cfg(windows)]
+pub const TERMINATION_LABEL: &str = "Force terminate";
+#[cfg(not(windows))]
+pub const TERMINATION_LABEL: &str = "SIGTERM";
+
+fn verify_target<'a>(target: &KillTarget, system: &'a System) -> Result<&'a sysinfo::Process> {
+    ensure!(
+        target.pid != 0 && (!cfg!(unix) || target.pid <= i32::MAX as u32) && target.start_time != 0,
+        "invalid process identity"
+    );
+    let process = system
+        .process(Pid::from_u32(target.pid))
+        .context("process has exited")?;
+    ensure!(
+        process.start_time() == target.start_time
+            && process.name().to_string_lossy() == target.name,
+        "process identity changed"
+    );
+    Ok(process)
+}
+
+pub fn terminate(target: &KillTarget) -> Result<()> {
+    // A confirmation can stay open across many scans. Verify against a fresh
+    // process observation immediately before signalling the selected PID.
+    let mut current = System::new();
+    current.refresh_processes_specifics(
+        ProcessesToUpdate::Some(&[Pid::from_u32(target.pid)]),
+        true,
+        ProcessRefreshKind::new(),
+    );
+    let process = verify_target(target, &current)?;
+    let signal = if cfg!(windows) {
+        Signal::Kill
+    } else {
+        Signal::Term
+    };
+    ensure!(
+        process.kill_with(signal) == Some(true),
+        "could not terminate PID {}",
+        target.pid
+    );
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn confirmation_requires_the_original_process_identity() {
+        let pid = std::process::id();
+        let mut system = System::new();
+        system.refresh_processes_specifics(
+            ProcessesToUpdate::Some(&[Pid::from_u32(pid)]),
+            true,
+            ProcessRefreshKind::new(),
+        );
+        let current = system.process(Pid::from_u32(pid)).unwrap();
+        let mut target = KillTarget {
+            pid,
+            start_time: current.start_time(),
+            name: current.name().to_string_lossy().into_owned(),
+            port: 80,
+        };
+        assert!(verify_target(&target, &system).is_ok());
+        target.start_time += 1;
+        assert!(verify_target(&target, &system).is_err());
+        target.start_time = current.start_time();
+        target.name.push('!');
+        assert!(verify_target(&target, &system).is_err());
+        target.pid = 0;
+        assert!(verify_target(&target, &system).is_err());
+        target.pid = pid;
+        assert!(verify_target(&target, &System::new()).is_err());
+    }
+}
