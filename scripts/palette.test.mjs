@@ -111,7 +111,7 @@ test("closed, Find Port scans once and leaves nothing running", async () => {
   const host = openHost({ scan: () => frame(idle), pick: choose("8000", "Open in browser") });
   await host.command("harbour.findPort");
   assert.deepEqual(host.scans.map(({ binary, args }) => [binary, args]), [["portharbour", ["--once"]]]);
-  assert.ok(host.scans[0].options.timeout > 0, "a scanner that hangs must end");
+  assert.ok(host.scans[0].options.signal instanceof AbortSignal, "a scanner that hangs must be given up");
   assert.equal(host.children.length, 0);
   assert.deepEqual(host.executed.map(([command, uri]) => [command, String(uri)]), [["vscode.open", "http://localhost:8000"]]);
 
@@ -265,7 +265,7 @@ test("an empty list and a failed scan are explained", async () => {
     [{}, "harbour.findPort", ["info", "No TCP port is listening."]],
     [{ scan: () => frame(forward) }, "harbour.stopProcess", ["info", "No listening process can be stopped from here."]],
     [{ scan: () => { throw new Error("scanner crashed"); } }, "harbour.findPort", ["error", "Scan failed: scanner crashed"]],
-    [{ scan: () => { throw Object.assign(new Error("Command failed"), { killed: true }); } }, "harbour.stopProcess",
+    [{ scan: () => { throw Object.assign(new Error("The operation was aborted"), { name: "AbortError" }); } }, "harbour.stopProcess",
       ["error", "Scan failed: the scanner did not answer within 10 seconds"]]
   ]) {
     const host = openHost(options);
