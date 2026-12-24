@@ -19,6 +19,8 @@ const LAYOUTS = [
 ];
 // How much of a row its berths may take, so that there is water left to drift on.
 const FULL = 0.8;
+// Up to this many berths, a number of five digits fits between the left ends of any two neighbours.
+const LEGIBLE = 94;
 
 /** Who lies where, counted from the left. */
 let berths: { key: string; width: number }[] = [];
@@ -83,8 +85,8 @@ export function placeVessels(
 
 /** A listener keeps its berth for as long as it is there. Arrivals take the first one that is free. */
 function moor(fleet: Map<string, Conn>) {
-  // A harbour that is more than half empty is laid out again.
-  if (fleet.size < berths.length / 2) berths = [];
+  // A harbour that is more than half empty is laid out again, and so is one that has room for every number again.
+  if (fleet.size < berths.length / 2 || (fleet.size <= LEGIBLE && berths.length > LEGIBLE)) berths = [];
   const arrivals = new Set(fleet.keys());
   const free = [];
   for (const berth of berths) {

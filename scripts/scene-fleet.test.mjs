@@ -37,8 +37,8 @@ function town(count) {
 
 /** Forwards have the longest vessels. The boats among them lie where the last forward leaves the least room. */
 function forwards(count) {
-  return Array.from({ length: count }, (_, i) =>
-    listener(20_000 + i, "ssh", i === count - 1 || i < count - 5 ? SAMPLES.forward : SAMPLES.plain));
+  const kindOf = (i) => i === count - 1 || i < count - 5 ? SAMPLES.forward : SAMPLES.plain;
+  return Array.from({ length: count }, (_, i) => listener(20_000 + i, "ssh", { ...kindOf(i), clients: i % 3 }));
 }
 
 /** Draws the vessels of these listeners, and nothing else. */
@@ -64,26 +64,36 @@ function contrast(one, other) {
   return (lighter + 0.05) / (darker + 0.05);
 }
 
+function assertEachIsClear(scene, conns) {
+  for (let frame = 0; frame < 12_000; frame += 397) {
+    const { paper, hits } = sail(scene, conns, { frame, selected: conns[frame % conns.length] });
+    assert.deepEqual(hits.map(({ conn }) => conn.port).sort(), conns.map(({ port }) => port).sort());
+    for (const hit of hits) {
+      const what = `${hit.conn.port} in frame ${frame}`;
+      assert.ok(hit.x >= 0 && hit.x + hit.w <= 640 && hit.y >= 230 && hit.y + hit.h <= 352, `${what} is in the harbour`);
+      const number = paper.read(hit.conn.port, hit);
+      assert.ok(number, `${what} can be read`);
+      for (const ground of number.ground) assert.ok(contrast(number.ink, ground) >= 4.5, `${what} stands out from ${ground}`);
+      for (const [x, y] of number.strokes) assert.equal(scene.hitAt(hits, x + 0.5, y + 0.5).shipHit, hit, `${what} answers`);
+    }
+  }
+}
+
 for (const [who, conns] of [
   ...[1, 2, 6, 12, 23, 40, 70, 90].map((count) => [`${count} listeners`, town(count)]),
   ...[40, 48, 60, 90].map((count) => [`${count} listeners, mostly forwards,`, forwards(count)])
 ]) {
   test(`each of ${who} has a vessel with a number to read and to point at`, () => {
-    const { scene } = openHarbour();
-    for (let frame = 0; frame < 12_000; frame += 397) {
-      const { paper, hits } = sail(scene, conns, { frame, selected: conns[frame % conns.length] });
-      assert.deepEqual(hits.map(({ conn }) => conn.port).sort(), conns.map(({ port }) => port).sort());
-      for (const hit of hits) {
-        const what = `${hit.conn.port} in frame ${frame}`;
-        assert.ok(hit.x >= 0 && hit.x + hit.w <= 640 && hit.y >= 230 && hit.y + hit.h <= 352, `${what} is in the harbour`);
-        const number = paper.read(hit.conn.port, hit);
-        assert.ok(number, `${what} can be read`);
-        for (const ground of number.ground) assert.ok(contrast(number.ink, ground) >= 4.5, `${what} stands out from ${ground}`);
-        for (const [x, y] of number.strokes) assert.equal(scene.hitAt(hits, x + 0.5, y + 0.5).shipHit, hit, `${what} answers`);
-      }
-    }
+    assertEachIsClear(openHarbour().scene, conns);
   });
 }
+
+test("numbers have room again when a crowd thins out", () => {
+  const { scene } = openHarbour();
+  const conns = town(120);
+  sail(scene, conns);
+  assertEachIsClear(scene, conns.slice(30));
+});
 
 test("the framework, a forward or a container engine decides the vessel", () => {
   const { scene } = openHarbour();
