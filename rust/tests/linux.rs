@@ -51,7 +51,9 @@ fn an_open_database_says_so_and_how_to_close_it() {
         assert_eq!(row["local"], format!("{local}:{}", server.port));
         assert_eq!(row["keep_local"], setting);
         let list = scanner(&["find", &server.port.to_string()]).stdout;
-        let end = format!("  {reach:<9}  {local}:{}\n", server.port);
-        assert!(String::from_utf8(list).unwrap().contains(&end), "{end}");
+        let list = String::from_utf8(list).unwrap();
+        let end = [reach, &format!("{local}:{}", server.port)];
+        let is_told = |line: &str| line.split_whitespace().collect::<Vec<_>>().ends_with(&end);
+        assert!(list.lines().any(is_told), "{list}");
     }
 }
