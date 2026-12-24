@@ -49,6 +49,8 @@ function servesPages(row: SocketRow, published?: Published) {
   const port = answeringPort(row, published);
   // RabbitMQ serves its management page from the broker's own process.
   if (port === 15672) return true;
+  // From 9300 on, the nodes of Elasticsearch talk to each other.
+  if (row.framework === "Elasticsearch" && port >= 9300 && port < 9400) return false;
   return row.framework ? !NOT_WEB.has(row.framework) : mayServePages(port);
 }
 

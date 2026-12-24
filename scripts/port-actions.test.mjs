@@ -108,6 +108,8 @@ test("the host refuses what a row cannot do, even when asked by name", async () 
     [["open"], listenerAt(15432, { forward: { kind: "ssh", target_port: 5432 } })],
     [["open"], listener({ framework: "Redis" })],
     [["open"], listenerAt(5672, { framework: "RabbitMQ" })],
+    [["open"], listenerAt(9300, { framework: "Elasticsearch" })],
+    [["open"], listenerAt(9301, { framework: "Elasticsearch" })],
     [["open"], listener({ local: "[fe80::1]:3000", ipv6: true })],
     [["open", "stop"], socks],
     [["folder", "terminal"], listener()],
@@ -127,6 +129,7 @@ test("a detected web server opens on any port, and so do a broker's own page and
   for (const row of [
     listenerAt(5432, { framework: "Vite" }),
     listenerAt(15672, { framework: "RabbitMQ" }),
+    listenerAt(9200, { framework: "Elasticsearch" }),
     listenerAt(5432, { forward: { kind: "ssh", target_port: 80 } })
   ]) {
     const host = open([row]);
