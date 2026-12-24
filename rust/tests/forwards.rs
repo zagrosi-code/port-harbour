@@ -4,6 +4,8 @@ mod support;
 #[path = "support/tool.rs"]
 mod tool;
 
+use std::net::TcpListener;
+
 use serde_json::{json, Value};
 use support::server::{turn, Server, SERVE};
 use support::{rows_on, scanner};
@@ -119,7 +121,7 @@ fn the_forward_of_every_tool_is_told_and_left_alone() {
     let frame = scanner(&["--once"]).stdout;
     for (mut server, relay) in forwards {
         let row = &rows_on(server.port, &frame)[0];
-        assert_eq!(row["relay"], relay, "{row}");
+        assert_eq!((&row["relay"], row.get("tunnel")), (&relay, None), "{row}");
         // Extensions up to 0.3.0 drop a frame with a forward that they do not know.
         assert_eq!(row.get("forward"), None, "{relay}");
         let answer = kill(server.port);
@@ -133,6 +135,41 @@ fn the_forward_of_every_tool_is_told_and_left_alone() {
     let ssh = row(&Server::start("ssh", 0, &[SERVE]));
     assert_eq!(ssh["forward"], json!({"kind": "ssh"}));
     assert_eq!(ssh.get("relay"), None);
+}
+
+#[test]
+fn a_process_that_forwards_is_left_alone_where_no_listener_shows_it() {
+    let _turn = turn();
+    // For every client, socat starts a process that has the connection only.
+    let open = Server::start("node", 0, &[SERVE]);
+    let (program, mut command) = tool("socat", &["TCP-LISTEN:15432,fork", "TCP:127.0.0.1:80"]);
+    command.env("PORTHARBOUR_TEST_CLIENT", "1");
+    let mut child = Server::launch(program, command, open.port);
+    child.wait_for_port();
+    let all = scanner(&["--once", "--all"]).stdout;
+    let connection = &rows_on(child.port, &all)[0];
+    assert_eq!(
+        (&connection["pid"], &connection["tunnel"]),
+        (&json!(child.pid()), &json!("socat"))
+    );
+
+    // This proxy offers files, and only its own page is at a port.
+    let free = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let port = free.local_addr().unwrap().port();
+    drop(free);
+    let page = ["--health-check", "--http-port", &port.to_string()].map(str::to_owned);
+    let args = ["--unix-socket", "/cloudsql", "a:b:c"].into_iter();
+    let args: Vec<_> = args.chain(page.iter().map(String::as_str)).collect();
+    let (program, command) = tool("cloud-sql-proxy", &args);
+    let mut proxy = Server::launch(program, command, port);
+    proxy.wait_for_port();
+    let page = row(&proxy);
+    assert_eq!(
+        (page.get("relay"), &page["tunnel"]),
+        (None, &json!("Cloud SQL"))
+    );
+    assert_eq!(kill(port)["reason"], "forward");
+    assert!(proxy.is_running());
 }
 
 #[test]

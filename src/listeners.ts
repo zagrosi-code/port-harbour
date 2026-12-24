@@ -24,7 +24,7 @@ export interface SocketRow {
   relay?: { kind: string; target_port?: number };
   /** The tool whose tunnel opens this listener to the internet, as far as its arguments say so. */
   internet?: string;
-  /** Set on every row of a process that keeps a tunnel open: the tool. The tunnel ends with the process. */
+  /** Set where a process keeps a tunnel open, or a forward that the row does not show: the tool. Both end with it. */
   tunnel?: string;
   /** The setting that closes this database or queue to the network. It is only there if the network can reach it. */
   keep_local?: string;

@@ -24,7 +24,8 @@ pub struct Conn {
     /// The tool whose tunnel opens this listener to the internet.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub internet: Option<&'static str>,
-    /// What the process is if it keeps a tunnel open, which ends with it.
+    /// What the process is if it keeps a tunnel open, or a forward that this row does not show.
+    /// Both end with it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tunnel: Option<&'static str>,
     /// The setting that closes a database or a queue to the network.

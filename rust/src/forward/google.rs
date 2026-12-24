@@ -60,12 +60,14 @@ fn option<'a>(args: &[&'a str], name: &str) -> Option<&'a str> {
 fn machine(args: &[&str]) -> Option<Forwards> {
     let is_gcloud = |arg: &&str| arg.replace('\\', "/").ends_with("/lib/gcloud.py");
     let args = &args[args.iter().position(is_gcloud)?..];
-    let mut words = args.windows(2);
-    let command = words.position(|words| words == ["compute", "start-iap-tunnel"])?;
-    let args = &args[command + 2..];
-    if args.contains(&"--listen-on-stdin") {
+    let command = args.iter().position(|arg| *arg == "start-iap-tunnel")?;
+    let group = args[..command].iter().rposition(|arg| *arg == "compute")?;
+    // Only options, each with its value, can stand between the two.
+    let is_option = |at: usize| args[at].starts_with('-') || args[at - 1].starts_with('-');
+    if !(group + 1..command).all(is_option) || args.contains(&"--listen-on-stdin") {
         return None;
     }
+    let args = &args[command + 1..];
     let mut before = "";
     let target = args.iter().find_map(|arg| {
         // The word behind an option can be its value.
@@ -161,6 +163,10 @@ mod tests {
                 Some(22),
             ),
             (
+                "compute --project b --quiet start-iap-tunnel vm 22",
+                Some(22),
+            ),
+            (
                 "compute start-iap-tunnel vm --iap-tunnel-disable-connection-check 22",
                 None,
             ),
@@ -179,6 +185,7 @@ mod tests {
             &*format!("{gcloud} auth login"),
             &format!("{gcloud} compute start-iap-tunnel vm 22 --listen-on-stdin"),
             &format!("{gcloud} compute ssh vm --tunnel-through-iap"),
+            &format!("{gcloud} compute ssh vm --command start-iap-tunnel"),
             &format!("{gcloud} config set compute start-iap-tunnel=1"),
             "python3 gcloud.py compute start-iap-tunnel vm 22",
             "python3 -m http.server compute start-iap-tunnel",

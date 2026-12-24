@@ -106,6 +106,15 @@ impl Forwards {
         self.named(ip, port).filter(|_| !is_shared).or_else(rest)
     }
 
+    /// The tool, if to forward is all that its process does, also where no listener shows it:
+    /// a child of socat has a connection only, and a proxy can offer files instead of ports.
+    pub fn keeper(&self) -> Option<&'static str> {
+        let kind = self.rest?.kind;
+        ["socat", "Cloud SQL", "AlloyDB"]
+            .contains(&kind)
+            .then_some(kind)
+    }
+
     fn named(&self, ip: IpAddr, port: u16) -> Option<Forward> {
         let mut matches = self
             .rules
@@ -198,6 +207,34 @@ mod tests {
         long.extend(["-v"; 256]);
         let forwards = forwards("ssh", &long);
         assert!(forwards.rest.is_some() && forwards.rules.is_empty());
+    }
+
+    #[test]
+    fn some_tools_do_nothing_but_forward() {
+        for (command, keeper) in [
+            (
+                "socat TCP-LISTEN:8080,fork TCP:db.invalid:5432",
+                Some("socat"),
+            ),
+            ("socat UDP-LISTEN:5353,fork UDP:192.0.2.7:53", Some("socat")),
+            ("socat TCP-LISTEN:8080 EXEC:/bin/cat", None),
+            (
+                "cloud-sql-proxy --unix-socket /cloudsql a:b:c",
+                Some("Cloud SQL"),
+            ),
+            ("alloydb-auth-proxy projects/a", Some("AlloyDB")),
+            // It may be somebody's shell.
+            ("ssh -L 8080:localhost:80 host.example", None),
+            ("session-manager-plugin", None),
+            ("node server.js", None),
+        ] {
+            let words: Vec<_> = command.split(' ').collect();
+            assert_eq!(
+                forwards(words[0], &words[1..]).keeper(),
+                keeper,
+                "{command}"
+            );
+        }
     }
 
     #[test]

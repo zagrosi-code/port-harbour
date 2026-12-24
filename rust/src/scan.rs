@@ -139,8 +139,10 @@ impl Scanner {
                 clients,
                 forward,
                 internet,
+                // A forward says already what its process does.
                 tunnel: known
                     .and_then(|known| known.tunnel)
+                    .filter(|_| forward.is_none())
                     .map(|tunnel| tunnel.tool),
                 keep_local: None,
                 // The system reports 0 for what it does not know.

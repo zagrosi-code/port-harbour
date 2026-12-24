@@ -31,7 +31,9 @@ fn address(word: &str) -> Option<Address> {
     let (family, role) = kind.split_once('-').unwrap_or((&kind, "connect"));
     // Many families exist for each version of IP as well.
     match (family.trim_end_matches(['4', '6']), role) {
-        ("tcp" | "inet" | "openssl" | "ssl", "l" | "listen") => Some(Address::Listener),
+        ("tcp" | "inet" | "openssl" | "ssl" | "udp", "l" | "listen") | ("udp", "recvfrom") => {
+            Some(Address::Listener)
+        }
         (
             "tcp" | "inet" | "openssl" | "ssl" | "proxy" | "socks" | "socks4a" | "socks5" | "udp"
             | "sctp" | "dccp" | "vsock",
@@ -78,6 +80,10 @@ mod tests {
                 Some(80),
             ),
             ("socat TCP-L:8080 UDP4-SENDTO:192.0.2.7:53", Some(53)),
+            (
+                "socat UDP4-RECVFROM:8080,fork UDP4-SENDTO:192.0.2.7:53",
+                Some(53),
+            ),
             ("socat TCP-L:8080 TCP:db.invalid:postgresql", None),
             (
                 "socat TCP-LISTEN:2375 UNIX-CONNECT:/var/run/docker.sock",
