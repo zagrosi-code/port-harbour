@@ -7,6 +7,7 @@ mod stats;
 mod table;
 #[cfg(test)]
 pub mod tests;
+mod text;
 
 use ratatui::layout::{Constraint, Direction, Layout};
 use ratatui::style::{Style, Stylize};
@@ -49,7 +50,7 @@ pub fn draw(f: &mut Frame, app: &mut App) {
         stats::draw(f, chunks[2], app);
     }
     if filter_h > 0 {
-        table::filter(f, chunks[3], app);
+        bars::filter(f, chunks[3], app);
     }
     table::draw(f, chunks[4], app);
     bars::legend(f, chunks[5]);
@@ -75,14 +76,4 @@ fn neon_block(title: &str, color: ratatui::style::Color) -> Block<'_> {
             format!(" {title} "),
             Style::default().fg(color).bold(),
         ))
-}
-
-fn truncate(s: &str, max: usize) -> String {
-    if s.chars().count() <= max {
-        s.to_string()
-    } else {
-        let mut out: String = s.chars().take(max.saturating_sub(1)).collect();
-        out.push('…');
-        out
-    }
 }

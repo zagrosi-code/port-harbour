@@ -1,4 +1,4 @@
-//! The banner, the state bar and the key legend.
+//! The banner, the state bar, the filter box and the key legend.
 
 use ratatui::layout::{Alignment, Rect};
 use ratatui::style::{Modifier, Style, Stylize};
@@ -6,7 +6,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 use ratatui::Frame;
 
-use super::palette as p;
+use super::{neon_block, palette as p, text};
 use crate::app::App;
 
 const BANNER: [&str; 5] = [
@@ -49,7 +49,7 @@ pub fn state(f: &mut Frame, area: Rect, app: &App) {
     let sort_arrow = if app.sort_reverse { "▼" } else { "▲" };
     // Why the list is old comes first, because a narrow window cuts the end.
     let failure = match &app.failure {
-        Some(reason) => format!("scan failed: {reason}  "),
+        Some(reason) => format!("scan failed: {}  ", text::clean(reason)),
         None => String::new(),
     };
     let bar = Line::from(vec![
@@ -68,7 +68,7 @@ pub fn state(f: &mut Frame, area: Rect, app: &App) {
         Span::raw("  "),
         Span::styled("rows=", Style::default().fg(p::TEXT_DIM)),
         Span::styled(
-            format!("{}", app.filtered.len()),
+            app.matches.to_string(),
             Style::default().fg(p::NEON_PINK).bold(),
         ),
         Span::raw("  "),
@@ -78,7 +78,7 @@ pub fn state(f: &mut Frame, area: Rect, app: &App) {
             if app.filter.is_empty() {
                 String::new()
             } else {
-                format!("filter='{}'", app.filter)
+                format!("filter='{}'", text::clean(&app.filter))
             },
             Style::default().fg(p::NEON_PURPLE).italic(),
         ),
@@ -102,14 +102,44 @@ fn scan(app: &App) -> Span<'static> {
     Span::styled(text, Style::default().fg(color))
 }
 
+pub fn filter(f: &mut Frame, area: Rect, app: &App) {
+    let title = if app.filter_mode {
+        " FILTER (Esc to clear, Enter to apply) "
+    } else {
+        " FILTER "
+    };
+    let color = if app.filter_mode {
+        p::NEON_YELLOW
+    } else {
+        p::FRAME_DIM
+    };
+    let block = neon_block(title, color);
+    let inner = block.inner(area);
+    f.render_widget(block, area);
+    // The end stays in view, because that is where the user types.
+    let room = usize::from(inner.width).saturating_sub(3);
+    let text = Line::from(vec![
+        Span::styled("▶ ", Style::default().fg(p::NEON_PINK).bold()),
+        Span::styled(
+            text::cut_start(&app.filter, room),
+            Style::default().fg(p::NEON_CYAN).bold(),
+        ),
+        Span::styled(
+            if app.filter_mode { "▌" } else { "" },
+            Style::default().fg(p::NEON_PINK),
+        ),
+    ]);
+    f.render_widget(Paragraph::new(text), inner);
+}
+
 pub fn legend(f: &mut Frame, area: Rect) {
-    let line = Line::from(vec![
-        Span::styled("●", Style::default().fg(p::NEON_RED)),
-        Span::raw(" sys<1024  "),
-        Span::styled("●", Style::default().fg(p::NEON_YELLOW)),
-        Span::raw(" reg<49152  "),
-        Span::styled("●", Style::default().fg(p::NEON_GREEN)),
-        Span::raw(" dyn≥49152  │  "),
+    let mut line = Line::default();
+    for (sign, color, meaning) in p::PORT_KINDS {
+        line.push_span(Span::styled(sign, Style::default().fg(color)));
+        line.push_span(format!(" {meaning}  "));
+    }
+    line.extend([
+        Span::raw("│  "),
         Span::styled("?", Style::default().fg(p::NEON_CYAN).bold()),
         Span::raw(" help  "),
         Span::styled("k", Style::default().fg(p::NEON_PINK).bold()),

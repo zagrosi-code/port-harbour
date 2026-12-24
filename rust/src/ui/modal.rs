@@ -6,12 +6,11 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, BorderType, Borders, Clear, Paragraph};
 use ratatui::Frame;
 
-use super::palette as p;
+use super::{palette as p, text};
 use crate::terminate::{KillTarget, TERMINATION_LABEL};
 
 pub fn kill(f: &mut Frame, target: &KillTarget) {
-    let area = centered_rect(60, 30, f.area());
-    f.render_widget(Clear, area);
+    let area = clear(f, centered_rect(60, 30, f.area()));
     let block = Block::default()
         .borders(Borders::ALL)
         .border_type(BorderType::Double)
@@ -29,7 +28,9 @@ pub fn kill(f: &mut Frame, target: &KillTarget) {
         Line::from(Span::styled(
             format!(
                 "{} → PID {} ({})",
-                TERMINATION_LABEL, target.pid, target.name
+                TERMINATION_LABEL,
+                target.pid,
+                text::clean(&target.name)
             ),
             Style::default().fg(p::NEON_YELLOW).bold(),
         ))
@@ -52,8 +53,7 @@ pub fn kill(f: &mut Frame, target: &KillTarget) {
 }
 
 pub fn help(f: &mut Frame) {
-    let area = centered_rect(60, 70, f.area());
-    f.render_widget(Clear, area);
+    let area = clear(f, centered_rect(60, 70, f.area()));
     let block = Block::default()
         .borders(Borders::ALL)
         .border_type(BorderType::Double)
@@ -116,14 +116,15 @@ pub fn help(f: &mut Frame) {
 
 pub fn toast(f: &mut Frame, msg: &str) {
     let area = f.area();
-    let width = (msg.len() as u16 + 4).min(area.width.saturating_sub(4));
+    let msg = text::clean(msg);
+    let width = (text::width(&msg) as u16 + 4).min(area.width.saturating_sub(4));
     let rect = Rect {
         x: area.x + area.width.saturating_sub(width + 2),
         y: area.y + area.height.saturating_sub(4),
         width,
         height: 3,
     };
-    f.render_widget(Clear, rect);
+    let rect = clear(f, rect);
     let block = Block::default()
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
@@ -133,12 +134,29 @@ pub fn toast(f: &mut Frame, msg: &str) {
     f.render_widget(block, rect);
     f.render_widget(
         Paragraph::new(Span::styled(
-            msg.to_string(),
+            msg,
             Style::default().fg(p::NEON_YELLOW).bold(),
         ))
         .alignment(Alignment::Center),
         inner,
     );
+}
+
+/// Empties the part of `area` that is on the screen, and returns it.
+fn clear(f: &mut Frame, area: Rect) -> Rect {
+    let area = area.intersection(f.area());
+    // A wide character that ends in `area` would cover the left edge of the box.
+    let left = area.x.saturating_sub(1);
+    let width = area.right() - left;
+    f.render_widget(
+        Clear,
+        Rect {
+            x: left,
+            width,
+            ..area
+        },
+    );
+    area
 }
 
 fn centered_rect(pct_x: u16, pct_y: u16, r: Rect) -> Rect {

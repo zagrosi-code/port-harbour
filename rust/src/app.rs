@@ -1,20 +1,24 @@
 //! Application state.
 
+mod entries;
+mod groups;
 mod rows;
 mod selection;
 mod stats;
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::time::{Duration, Instant};
 
 use anyhow::Result;
-use ratatui::widgets::TableState;
 
 use crate::scan::Conn;
 use crate::scans::{Running, Scan};
 use crate::terminate::KillTarget;
 
+pub use entries::Entry;
+pub use groups::{plain_path, Group, Line, Project};
 pub use rows::SortKey;
+use selection::Target;
 pub use stats::ProcAgg;
 use stats::HISTORY_LEN;
 
@@ -22,7 +26,14 @@ pub struct App {
     pub conns: Vec<Conn>,
     /// When the processes in `conns` started.
     pub starts: HashMap<u32, u64>,
-    pub filtered: Vec<usize>,
+    /// The list as it is shown, and how many of its rows match the filter.
+    pub lines: Vec<Line>,
+    pub matches: usize,
+    /// The selected line, and the first one in view.
+    pub cursor: usize,
+    pub offset: usize,
+    folded: HashSet<Project>,
+    chosen: Option<Target>,
 
     pub paused: bool,
     pub listening_only: bool,
@@ -42,8 +53,6 @@ pub struct App {
     /// Why the last scan failed.
     pub failure: Option<String>,
 
-    pub table_state: TableState,
-
     pub hist_total: VecDeque<u64>,
     pub peak_total: u64,
 
@@ -62,12 +71,15 @@ pub struct App {
 
 impl App {
     pub fn new() -> Self {
-        let mut table_state = TableState::default();
-        table_state.select(Some(0));
         Self {
             conns: Vec::new(),
             starts: HashMap::new(),
-            filtered: Vec::new(),
+            lines: Vec::new(),
+            matches: 0,
+            cursor: 0,
+            offset: 0,
+            folded: HashSet::new(),
+            chosen: None,
             paused: false,
             listening_only: true,
             show_stats: true,
@@ -82,7 +94,6 @@ impl App {
             scan_at: Some(Instant::now()),
             running: None,
             failure: None,
-            table_state,
             hist_total: VecDeque::with_capacity(HISTORY_LEN),
             peak_total: 0,
             top_procs: Vec::new(),
@@ -165,7 +176,7 @@ mod tests {
         app.replace_connections(vec![c]);
         app.filter = "other".into();
         app.apply_filter_and_sort();
-        assert!(app.filtered.is_empty());
+        assert!(app.lines.is_empty());
         assert!(owns_forward(&app.conns, 71));
         assert!(!owns_forward(&app.conns, 70));
     }

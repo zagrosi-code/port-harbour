@@ -63,12 +63,13 @@ pub fn handle_key(app: &mut App, k: KeyEvent) -> Result<()> {
         (KeyCode::Char('y'), _) => copy_pid(app),
         (KeyCode::Char('+'), _) | (KeyCode::Char('='), _) => app.faster(),
         (KeyCode::Char('-'), _) | (KeyCode::Char('_'), _) => app.slower(),
-        (KeyCode::Down, _) | (KeyCode::Char('j'), _) => app.cursor_down(),
-        (KeyCode::Up, _) | (KeyCode::Char('K' | 'k'), KeyModifiers::SHIFT) => app.cursor_up(),
-        (KeyCode::PageDown, _) => app.cursor_page(1, 10),
-        (KeyCode::PageUp, _) => app.cursor_page(-1, 10),
-        (KeyCode::Home, _) => app.cursor_home(),
-        (KeyCode::End, _) => app.cursor_end(),
+        (KeyCode::Down, _) | (KeyCode::Char('j'), _) => app.move_cursor(1),
+        (KeyCode::Up, _) | (KeyCode::Char('K' | 'k'), KeyModifiers::SHIFT) => app.move_cursor(-1),
+        (KeyCode::PageDown, _) => app.move_cursor(10),
+        (KeyCode::PageUp, _) => app.move_cursor(-10),
+        (KeyCode::Home, _) => app.move_cursor(isize::MIN),
+        (KeyCode::End, _) => app.move_cursor(isize::MAX),
+        (KeyCode::Char(' '), _) => app.toggle_fold(),
         _ => {}
     }
     Ok(())
@@ -83,6 +84,7 @@ fn handle_filter_key(app: &mut App, k: KeyEvent, ctrl: bool) -> Result<()> {
         }
         KeyCode::Enter => {
             app.filter_mode = false;
+            app.choose();
         }
         KeyCode::Backspace => {
             app.filter.pop();
@@ -117,19 +119,22 @@ fn copy_pid(app: &mut App) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::scan::sample::listener;
     use crate::terminate::KillTarget;
 
     #[test]
     fn shifted_k_navigates_up_without_prompting() {
         let mut app = App::new();
-        app.filtered = vec![0, 1];
-        app.table_state.select(Some(1));
+        app.conns = [3000, 8000].map(|port| listener(port, None, "", "")).into();
+        app.apply_filter_and_sort();
+        app.move_cursor(1);
+        assert_eq!(app.selected_conn().unwrap().port, 8000);
         handle_key(
             &mut app,
             KeyEvent::new(KeyCode::Char('K'), KeyModifiers::SHIFT),
         )
         .unwrap();
-        assert_eq!(app.table_state.selected(), Some(0));
+        assert_eq!(app.selected_conn().unwrap().port, 3000);
         assert!(app.confirm_kill.is_none() && app.toast.is_none());
     }
 

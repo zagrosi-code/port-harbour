@@ -7,7 +7,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Paragraph, Sparkline, Wrap};
 use ratatui::Frame;
 
-use super::{neon_block, palette as p, truncate};
+use super::{neon_block, palette as p, text};
 use crate::app::App;
 
 pub fn draw(f: &mut Frame, area: Rect, app: &App) {
@@ -143,9 +143,11 @@ fn top(f: &mut Frame, area: Rect, app: &App) {
         let bar = "█".repeat(cells);
         let pad = " ".repeat(bar_width.saturating_sub(cells));
         let color = p::rotating_neon(i);
-        let name = truncate(&t.name, 10);
         lines.push(Line::from(vec![
-            Span::styled(format!("{name:<10} "), Style::default().fg(p::TEXT).bold()),
+            Span::styled(
+                text::cell(&t.name, 10) + " ",
+                Style::default().fg(p::TEXT).bold(),
+            ),
             Span::styled(bar, Style::default().fg(color)),
             Span::raw(pad),
             Span::styled(

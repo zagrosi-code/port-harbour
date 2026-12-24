@@ -19,15 +19,19 @@ pub const NEON_ORANGE: Color = Color::Rgb(255, 140, 40);
 pub const TEXT: Color = Color::Rgb(220, 220, 240);
 pub const TEXT_DIM: Color = Color::Rgb(140, 130, 170);
 
-/// Color for a row by port category.
-pub fn port_color(port: u16) -> Color {
-    if port < 1024 {
-        NEON_RED
-    } else if port < 49152 {
-        NEON_YELLOW
-    } else {
-        NEON_GREEN
-    }
+/// Kinds of ports: the system's own, registered and temporary ones. Each has a sign of
+/// its own, because not every terminal shows colors.
+pub const PORT_KINDS: [(&str, Color, &str); 3] = [
+    ("◆", NEON_RED, "sys<1024"),
+    ("●", NEON_YELLOW, "reg<49152"),
+    ("○", NEON_GREEN, "dyn≥49152"),
+];
+
+/// The sign and the color of a port's kind.
+pub fn port_kind(port: u16) -> (&'static str, Color) {
+    let kind = usize::from(port >= 1024) + usize::from(port >= 49152);
+    let (sign, color, _) = PORT_KINDS[kind];
+    (sign, color)
 }
 
 /// Color for connection state.

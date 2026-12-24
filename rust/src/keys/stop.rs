@@ -57,6 +57,7 @@ pub fn prompt_kill(app: &mut App) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::app::{Entry, Line};
     use crate::forward::undeclared;
     use crate::keys::handle_key;
     use crate::scan::{sample::listener, Scanner};
@@ -66,9 +67,9 @@ mod tests {
 
     /// Shows only this row of `app` and selects it. Another program's new row can
     /// have moved the selection.
-    fn select_only(app: &mut App, row: usize) {
-        app.filtered = vec![row];
-        app.table_state.select(Some(0));
+    fn select_only(app: &mut App, first: usize) {
+        app.lines = vec![Line::Entry(Entry { first, twin: None })];
+        app.cursor = 0;
     }
 
     /// The first row of `app` belongs to `pid`, which only gets `notice`.
