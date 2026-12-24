@@ -8,7 +8,7 @@ pub fn match_filter(c: &Conn, f: &str) -> bool {
         || c.port.to_string().contains(f)
         || c.forward.is_some_and(|route| {
             "forward".contains(f)
-                || route.kind.contains(f)
+                || route.kind.to_lowercase().contains(f)
                 || route
                     .target_port
                     .is_some_and(|port| port.to_string().contains(f))

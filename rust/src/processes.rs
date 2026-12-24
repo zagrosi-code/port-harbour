@@ -8,7 +8,7 @@ use netstat2::SocketInfo;
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind, Users};
 
 use crate::detect::{container, detect, Identity};
-use crate::forward::{self, Forward};
+use crate::forward::{self, Forwards};
 use crate::program::Program;
 
 // Re-read project files periodically so a rename or a changed manifest appears
@@ -23,8 +23,7 @@ pub struct CachedIdentity {
     checked_at: Instant,
     pub memory: u64,
     pub identity: Identity,
-    pub forwards: Vec<forward::Rule>,
-    pub undeclared: Option<Forward>,
+    pub forwards: Forwards,
     pub container_engine: Option<&'static str>,
 }
 
@@ -135,7 +134,6 @@ impl Processes {
                 .refresh_processes_specifics(ProcessesToUpdate::Some(&missing), true, kind);
             for &pid in &missing {
                 if let Some(process) = self.sys.process(pid) {
-                    let name = process.name().to_string_lossy();
                     let program = Program::of(process);
                     self.identities.insert(
                         pid,
@@ -145,8 +143,7 @@ impl Processes {
                             checked_at: now,
                             memory: process.memory(),
                             identity: detect(&program),
-                            forwards: forward::parse(&name, process.cmd()),
-                            undeclared: forward::undeclared(&name, process.cmd()),
+                            forwards: forward::read(&program, || environment(pid)),
                             container_engine: container::engine(&program),
                         },
                     );
@@ -180,4 +177,13 @@ impl Processes {
             }
         }
     }
+}
+
+/// The environment of a process. It can hold secrets, so nothing here keeps it.
+fn environment(pid: Pid) -> Vec<OsString> {
+    let mut system = System::new();
+    let kind = ProcessRefreshKind::new().with_environ(UpdateKind::Always);
+    system.refresh_processes_specifics(ProcessesToUpdate::Some(&[pid]), true, kind);
+    let process = system.process(pid);
+    process.map_or_else(Vec::new, |process| process.environ().to_vec())
 }

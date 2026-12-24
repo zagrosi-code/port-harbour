@@ -7,8 +7,9 @@ use std::net::Ipv4Addr;
 use crate::conn::Conn;
 use crate::services::well_known;
 
-/// A browser cannot talk to these detected servers.
-const NOT_WEB: [&str; 8] = [
+/// A browser cannot talk to these detected servers, nor through the two proxies for
+/// databases.
+const NOT_WEB: [&str; 10] = [
     "PostgreSQL",
     "MySQL",
     "MariaDB",
@@ -17,6 +18,8 @@ const NOT_WEB: [&str; 8] = [
     "Memcached",
     "Kafka",
     "RabbitMQ",
+    "Cloud SQL",
+    "AlloyDB",
 ];
 
 /// A browser cannot talk to what usually answers at these ports: files, shells and
@@ -30,8 +33,10 @@ const TLS_PORTS: [u16; 3] = [443, 6443, 8443];
 
 /// Why a browser cannot show the listener `c`, if that is so.
 pub fn no_page(c: &Conn) -> Option<String> {
-    if c.forward.is_some_and(|forward| forward.kind == "socks") {
-        return Some("A SOCKS forward serves no page".into());
+    match c.forward.map(|forward| forward.kind) {
+        Some("socks") => return Some("A SOCKS forward serves no page".into()),
+        Some(kind) if NOT_WEB.contains(&kind) => return Some(format!("{kind} serves no page")),
+        _ => {}
     }
     // A URL cannot name the network interface that such an address needs.
     if c.local.starts_with("[fe80:") {
@@ -129,6 +134,13 @@ mod tests {
                 "",
                 forward("socks", None),
                 Some("A SOCKS forward serves no page"),
+            ),
+            (8080, "", forward("Cloud Run", None), None),
+            (
+                8080,
+                "",
+                forward("Cloud SQL", None),
+                Some("Cloud SQL serves no page"),
             ),
         ] {
             let mut c = listener(port, None, "", framework);

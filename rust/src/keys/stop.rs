@@ -79,7 +79,7 @@ pub mod tests {
     use super::*;
     use crate::app::{Entry, Line};
     use crate::conn::sample::listener;
-    use crate::forward::undeclared;
+    use crate::forward::Forward;
     use crate::keys::handle_key;
     use crate::scan::Scanner;
     use crate::scans::Scan;
@@ -147,7 +147,10 @@ pub mod tests {
         let mut connection = listener(9000, None, "", "");
         connection.pid = Some(pid);
         let mut forward = connection.clone();
-        forward.forward = undeclared("ssh", &[]);
+        forward.forward = Some(Forward {
+            kind: "ssh",
+            target_port: None,
+        });
         let mut app = App::new();
         app.conns = vec![connection, forward];
         assert_left_alone(app, pid, FORWARD_NOTICE);

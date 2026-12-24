@@ -6,6 +6,7 @@ use super::*;
 use crate::conn::sample::listener;
 use crate::conn::Conn;
 use crate::desktop::tests::with_opener;
+use crate::forward::Forward;
 use crate::keys::handle_key;
 use crossterm::event::KeyCode;
 
@@ -63,7 +64,10 @@ fn what_cannot_work_says_why() {
     let mut connection = web();
     connection.state = "ESTABLISHED".into();
     let mut forward = web();
-    forward.forward = crate::forward::undeclared("ssh", &[]);
+    forward.forward = Some(Forward {
+        kind: "ssh",
+        target_port: None,
+    });
     let mut engine = web();
     engine.container_engine = Some("docker");
     let mut database = web();

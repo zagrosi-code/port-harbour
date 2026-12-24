@@ -3,7 +3,7 @@
 use serde::Serialize;
 
 use crate::detect::Identity;
-use crate::forward::Forward;
+use crate::forward::{on_the_wire, Forward};
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Conn {
@@ -19,7 +19,7 @@ pub struct Conn {
     pub ipv6: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub clients: Option<usize>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(flatten, serialize_with = "on_the_wire")]
     pub forward: Option<Forward>,
     /// When a listener's process started, in Unix milliseconds.
     #[serde(skip_serializing_if = "Option::is_none")]

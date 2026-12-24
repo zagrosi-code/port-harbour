@@ -1,9 +1,12 @@
 //! Servers for the unit tests and for the tests of the built program: the test
 //! program that is running, started again in its own process.
 
-use std::io::{self, BufRead, BufReader, ErrorKind, Read, Write};
-use std::net::{SocketAddr, TcpListener, TcpStream, UdpSocket};
-use std::path::PathBuf;
+#[path = "port.rs"]
+mod port;
+
+use std::io::{self, BufRead, BufReader, Read};
+use std::net::{TcpStream, UdpSocket};
+use std::path::{Path, PathBuf};
 use std::process::{self, Child, Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -11,11 +14,12 @@ use std::{env, fs};
 #[cfg(unix)]
 use std::{
     ffi::OsStr,
+    net::TcpListener,
     os::{fd::OwnedFd, unix::process::CommandExt},
-    path::Path,
 };
 
-const PORT: &str = "PORTHARBOUR_TEST_PORT";
+use port::{announce, listen, PORT};
+
 /// The one test that a server process runs. It belongs in its arguments.
 pub const SERVE: &str = "serve_until_stopped";
 /// Among its arguments, this gives a server datagrams and a connection as well.
@@ -30,19 +34,24 @@ pub fn turn() -> MutexGuard<'static, ()> {
     TURN.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// This program under the name of another one, in a folder of its own.
+/// A program under the name of another one, in a folder of its own.
 pub struct Program {
     folder: PathBuf,
     pub path: PathBuf,
 }
 
 impl Program {
+    /// This program as `name`.
     pub fn named(name: &str) -> Self {
+        Self::copy(&env::current_exe().unwrap(), name)
+    }
+
+    /// The program `source` as `name`.
+    pub fn copy(source: &Path, name: &str) -> Self {
         static NEXT: AtomicUsize = AtomicUsize::new(0);
         let number = NEXT.fetch_add(1, Ordering::Relaxed);
-        let this = env::current_exe().unwrap();
         // A link has to stay on the same file system.
-        let folder = this.with_file_name(format!("{name}-{}-{number}", process::id()));
+        let folder = source.with_file_name(format!("{name}-{}-{number}", process::id()));
         // A run that was interrupted under the same process number left its own.
         let _ = fs::remove_dir_all(&folder);
         fs::create_dir(&folder).unwrap();
@@ -50,10 +59,10 @@ impl Program {
         if cfg!(target_os = "linux") {
             // Linux refuses to start a copy that another test's new process still
             // holds open.
-            fs::hard_link(this, &path).unwrap();
+            fs::hard_link(source, &path).unwrap();
         } else {
             // macOS can report any name of a file that has several.
-            fs::copy(this, &path).unwrap();
+            fs::copy(source, &path).unwrap();
         }
         Self { folder, path }
     }
@@ -172,28 +181,6 @@ fn serve_until_stopped() {
         // Waiting ends it too.
         worker.wait().unwrap();
     }
-}
-
-/// Listens on `port` or, for 0, on a free one that no other program uses for
-/// datagrams either. Browsers take many of those.
-fn listen(port: u16) -> TcpListener {
-    loop {
-        let listener = TcpListener::bind(("127.0.0.1", port)).unwrap();
-        let number = listener.local_addr().unwrap().port();
-        let taken = ["0.0.0.0", "::"].iter().any(|host| {
-            UdpSocket::bind((*host, number)).is_err_and(|e| e.kind() == ErrorKind::AddrInUse)
-        });
-        if port != 0 || !taken {
-            return listener;
-        }
-    }
-}
-
-/// Tells the test which port a server has.
-fn announce(address: SocketAddr) {
-    let mut out = io::stdout();
-    writeln!(out, "\nserving {}", address.port()).unwrap();
-    out.flush().unwrap();
 }
 
 /// This program as `program`, with the socket in place of its error output.

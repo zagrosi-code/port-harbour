@@ -1,8 +1,16 @@
-//! The local forwards on a command line of `ssh`.
+//! The local forwards of `ssh`, which also reads them from its configuration.
 
-use super::{port, Bind, Forward, Rule};
+use super::{port, Bind, Forward, Forwards, Rule};
+use crate::program::Program;
 
-pub fn rules(words: &[&str]) -> Option<Vec<Rule>> {
+pub fn read(program: &Program) -> Option<Forwards> {
+    program.runs("ssh").then(|| Forwards {
+        rules: program.whole_args().and_then(rules).unwrap_or_default(),
+        ..Forwards::all("ssh", None)
+    })
+}
+
+fn rules(words: &[&str]) -> Option<Vec<Rule>> {
     let mut args = words.iter().copied();
     let mut rules = Vec::new();
     let mut saw_host = false;

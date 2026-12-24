@@ -7,7 +7,6 @@ use std::net::{IpAddr, SocketAddr};
 use crate::activity::Clients;
 use crate::conn::Conn;
 use crate::detect::container;
-use crate::forward;
 use crate::processes::Processes;
 use crate::program::Program;
 use crate::services::well_known;
@@ -104,12 +103,10 @@ impl Scanner {
             } else {
                 None
             };
-            let forward = owner.filter(|_| tcp_listener).and_then(|o| {
-                let declared = forward::for_listener(&o.forwards, ip, port);
-                declared
-                    .filter(|_| si.associated_pids.len() == 1)
-                    .or(o.undeclared)
-            });
+            let is_shared = si.associated_pids.len() > 1;
+            let forward = owner
+                .filter(|_| tcp_listener)
+                .and_then(|o| o.forwards.at(ip, port, is_shared));
             // Connections on a listener's port have its owner too.
             let listener = owner.filter(|_| state == "LISTEN");
             // Of a process that was not looked at, the name says enough.

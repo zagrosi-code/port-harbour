@@ -1,9 +1,20 @@
-//! The ports on a command line of `kubectl port-forward`.
+//! The ports of `kubectl port-forward`.
 
-use super::{port, Bind, Forward, Rule};
+use super::{port, Bind, Forward, Forwards, Rule};
+use crate::program::Program;
+
+pub fn read(program: &Program) -> Option<Forwards> {
+    let args = program.args();
+    let is_command =
+        |at: usize| args[at] == "port-forward" && !(at > 0 && takes_value(args[at - 1]));
+    (program.runs("kubectl") && (0..args.len()).any(is_command)).then(|| Forwards {
+        rules: program.whole_args().and_then(rules).unwrap_or_default(),
+        ..Forwards::all("kubectl", None)
+    })
+}
 
 /// A global option of `kubectl` whose operand can look like a subcommand or a port.
-pub fn takes_value(option: &str) -> bool {
+fn takes_value(option: &str) -> bool {
     matches!(
         option,
         "-n" | "--namespace"
@@ -27,7 +38,7 @@ pub fn takes_value(option: &str) -> bool {
     )
 }
 
-pub fn rules(words: &[&str]) -> Option<Vec<Rule>> {
+fn rules(words: &[&str]) -> Option<Vec<Rule>> {
     let mut args = words.iter().copied();
     let mut positional = Vec::new();
     let mut binds = Vec::new();
