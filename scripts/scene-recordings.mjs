@@ -9,10 +9,12 @@ const hours = { dawn: at(6, 16, 5), day: at(6, 16, 12), goldenHour: at(6, 16, 17
 const forward = (kind, clients) => ({ forward: { kind, target_port: 80 }, clients });
 // The busiest process gets the cathedral. The others bring every kind of vessel.
 const town = [
-  listener(3000, "node", { clients: 2 }), listener(3001, "node", { clients: 1 }), listener(3002, "node"),
+  listener(3000, "node", { clients: 2, framework: "Next.js" }), listener(3001, "node", { clients: 1 }), listener(3002, "node"),
   listener(9000, "ssh", forward("ssh", 2)), listener(8001, "kubectl", forward("kubectl", 0)),
-  listener(5432, "postgres", { clients: 4 }), listener(5433, "postgres", { clients: 0 }),
-  listener(80, "nginx", { clients: 12 }), listener(52000, "rapportd"), listener(8080, "java", { clients: 0 }),
+  listener(5432, "postgres", { clients: 4, framework: "PostgreSQL" }),
+  listener(5433, "postgres", { clients: 0, container_engine: "docker" }),
+  listener(80, "nginx", { clients: 12, framework: "nginx" }), listener(52000, "rapportd"),
+  listener(8080, "java", { clients: 0, framework: "Spring Boot" }),
   listener(6379, "redis-server", { clients: 1 }), listener(4000, "my_app"), listener(27017, "mongod")
 ];
 const village = [listener(631, "cupsd"), listener(3000, "node", { clients: 0 }), listener(5432, "postgres", { clients: 3 })];
