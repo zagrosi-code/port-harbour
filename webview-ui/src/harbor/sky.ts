@@ -401,8 +401,6 @@ export function drawWeather(
     ctx.fillStyle = `rgba(${fr},${fg},${fb},0.08)`;
     ctx.fillRect(0, 70, PIXEL_W, PIXEL_H - 70);
   }
-  // Suppress unused warning
-  void sky;
 }
 
 export function drawNightSky(ctx: CanvasRenderingContext2D, frame: number, tod: TimeOfDay) {
