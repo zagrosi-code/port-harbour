@@ -119,9 +119,9 @@ export function logFile(log: readonly Change[], format: "csv" | "json") {
 
 /**
  * Where a spreadsheet would run text as a formula, also in full-width characters. Many countries separate lists by
- * semicolons, and there the rest of a cell after one is a cell of its own, whatever the quotes say.
+ * semicolons, and there the rest of a cell after one is a cell of its own, whose quotes may only wrap what follows.
  */
-const FORMULA = /(?<=^|[;\r\n])(?=\s*[=+\-@\uFF1D\uFF0B\uFF0D\uFF20])|^(?=[\t\r\n])/g;
+const FORMULA = /(?<=^|[;\r\n])(?=[\s"]*[=+\-@\uFF1D\uFF0B\uFF0D\uFF20])|^(?=[\t\r\n])/g;
 
 /** The apostrophe makes a formula plain text. */
 export function csvCell(value?: string | number | boolean) {

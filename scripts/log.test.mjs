@@ -120,7 +120,9 @@ test("no name in a CSV file can run as a formula, end its cell or begin a line",
     ["\uff0d1", `"'\uff0d1"`], ["\uff201", `"'\uff201"`], ['=HYPERLINK("http://x.invalid")', `"'=HYPERLINK(""http://x.invalid"")"`],
     ["a=b", '"a=b"'], ["shop-web", '"shop-web"'], ["a;b", '"a;b"'],
     // Where lists are separated by semicolons, each of them begins a new cell, also within quotes.
-    ["x;=1+1;", `"x;'=1+1;"`], ["x; -1;\uff1d2", `"x;' -1;'\uff1d2"`], ["x\n=1", `"x\n'=1"`]
+    ["x;=1+1;", `"x;'=1+1;"`], ["x; -1;\uff1d2", `"x;' -1;'\uff1d2"`], ["x\n=1", `"x\n'=1"`],
+    // A quote begins one there, too, and disappears.
+    ['"=1+1', `"'""=1+1"`], ['x;"=1+1;', `"x;'""=1+1;"`], ['x;" "@y', `"x;'"" ""@y"`], ['x;"y";z', '"x;""y"";z"']
   ]) assert.equal(csvCell(name), expected);
 });
 
