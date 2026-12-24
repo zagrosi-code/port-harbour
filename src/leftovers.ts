@@ -1,6 +1,6 @@
 import * as os from "node:os";
 import * as vscode from "vscode";
-import { groupRows, type Snapshot } from "./listeners";
+import { groupRows, isListener, type Snapshot, type SocketRow } from "./listeners";
 import { OpenProjects } from "./openProjects";
 import { rowActions } from "./rows";
 import { isDevelopmentServer } from "./servers";
@@ -21,8 +21,11 @@ export function leftoverHours() {
 export class Leftovers {
   private readonly projects = new OpenProjects();
   private readonly user = told(() => os.userInfo().username.toLowerCase());
-  /** The processes that had a client in this run. A number that the system gives out again only spares one more. */
-  private readonly served = new Set<number | null>();
+  /**
+   * What had a client in this run: the whole project, for another of its servers can be idle meanwhile, and each process
+   * that may have had one. A number that the system gives out again only spares one more.
+   */
+  private readonly served = new Set<SocketRow["project_root"] | SocketRow["pid"]>();
 
   /** Whether this window knows which projects it works on. Without that nothing is left over. */
   get canTell(): boolean {
@@ -31,17 +34,25 @@ export class Leftovers {
 
   /** Marks the listeners of every such server in a frame, by what is known so far about the folders. */
   judge({ ts, conns }: Snapshot) {
-    for (const { pid, clients } of conns) if (clients) this.served.add(pid);
+    const sockets = conns.filter(({ state }) => state === "LISTEN");
+    // macOS lists every process on a socket, but only the one that answers has the clients. Linux gives such no count.
+    for (const rows of groupRows(sockets.filter(isListener), ({ ipv6, local }) => `${ipv6} ${local}`).values()) {
+      for (const { pid, project_root, clients } of rows) {
+        if (clients) this.served.add(project_root);
+        if (clients !== 0 || rows.length > 1) this.served.add(pid);
+      }
+    }
     const latest = ts - leftoverHours() * 60 * MINUTE;
     // Nothing runs for longer than its computer. An older start is from before the clock was changed.
     const earliest = ts - (told(() => os.uptime()) ?? 0) * 1000 - MINUTE;
     // A signal ends a whole process, so one of its sockets is enough to speak against it.
-    for (const rows of groupRows(conns.filter(({ state }) => state === "LISTEN"), ({ pid }) => String(pid)).values()) {
+    for (const rows of groupRows(sockets, ({ pid }) => String(pid)).values()) {
       const [first] = rows;
       const { pid, user, framework, project_root, started_at = Infinity } = first;
       const isLeft = started_at >= earliest && started_at <= latest && user.toLowerCase() === this.user
-        && isDevelopmentServer(framework) && !this.served.has(pid) && rows.every(({ clients }) => clients === 0)
-        && rowActions(first, conns).includes("stop") && Boolean(project_root && this.projects.isElsewhere(project_root));
+        && isDevelopmentServer(framework) && !this.served.has(pid) && !this.served.has(project_root)
+        && rows.every(({ clients }) => clients === 0) && rowActions(first, conns).includes("stop")
+        && Boolean(project_root && this.projects.isElsewhere(project_root));
       for (const row of rows) {
         if (isLeft) row.leftover = true;
         else delete row.leftover;

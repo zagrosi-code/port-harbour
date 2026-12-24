@@ -62,9 +62,9 @@ function scan(harbour: Harbour): Promise<Entry[] | undefined> {
 }
 
 /** Runs a scan that somebody waits for, and tells if it fails. */
-export async function scanning<T>(scan: () => Promise<T>): Promise<T | undefined> {
+export async function scanning<T>(task: () => Promise<T>): Promise<T | undefined> {
   try {
-    return await vscode.window.withProgress({ location: vscode.ProgressLocation.Window, title: "Scanning ports" }, scan);
+    return await vscode.window.withProgress({ location: vscode.ProgressLocation.Window, title: "Scanning ports" }, task);
   } catch (err) {
     vscode.window.showErrorMessage(`Scan failed: ${(err as Error).message}`);
     return undefined;

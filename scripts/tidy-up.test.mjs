@@ -56,7 +56,8 @@ test("Tidy up lists the leftovers with nothing ticked, and asks once for all tha
     ["old-api", "port 5191 · Vite · started 37 h ago", roots[1], undefined],
     ["old-docs", "port 5192 · Vite · started 2 days ago", roots[2], undefined]
   ]);
-  assert.equal(options.canPickMany, true);
+  // It stays open while the user looks at one of the servers elsewhere.
+  assert.deepEqual([options.canPickMany, options.ignoreFocusOut], [true, true]);
   assert.match(options.placeHolder, /None has a client right now/);
   assert.deepEqual(host.prompts, [["Stop 2 leftover servers?", {
     modal: true,
@@ -80,9 +81,14 @@ test("nothing is signalled without a choice and a yes", async () => {
 test("with nothing left over it says what would be", async () => {
   assert.match((await tidyUp(open([ours])))[0].join(" "), /^info No leftover servers\. .*more than 12 h ago/);
   assert.match((await tidyUp(open([admin], { settings: { leftoverHours: 100 } })))[0][1], /more than 100 h ago/);
-  const homeless = open([admin], { folders: undefined });
-  assert.match((await tidyUp(homeless))[0].join(" "), /^info Open a folder first\. .*cannot tell/);
-  assert.deepEqual([homeless.picks, homeless.prompts], [[], []]);
+  const remote = { scheme: "vscode-vfs", fsPath: here, toString: () => "vscode-vfs://github/shop" };
+  for (const [folders, said] of [
+    [undefined, /^info Open a folder first\. .*cannot tell/], [[here, remote], /^info .*cannot look up the folders of this window/]
+  ]) {
+    const host = open([admin], { folders });
+    assert.match((await tidyUp(host))[0].join(" "), said);
+    assert.deepEqual([host.picks, host.prompts], [[], []]);
+  }
 });
 
 test("a server with several ports is one entry and gets one signal", async () => {
@@ -131,11 +137,13 @@ test("a start that two scans read a second apart is the same start", async () =>
 
 test("what was seen while the list or the question was open counts, however briefly", async () => {
   const connected = [server(0, { clients: 1 }), api];
+  const hidden = [server(0, { clients: undefined }), api];
   const gone = [api];
   const other = [server(0, { pid: 999 }), api];
   for (const [when, meanwhile, said] of [
     ["list", connected, "Left alone, may be in use again: old-admin (5190)."],
     ["question", connected, "Left alone, may be in use again: old-admin (5190)."],
+    ["question", hidden, "Left alone, may be in use again: old-admin (5190)."],
     ["question", gone, "Left alone, changed since you chose: old-admin (5190)."],
     ["question", other, "Left alone, changed since you chose: old-admin (5190)."]
   ]) {
@@ -161,6 +169,12 @@ test("what was seen while the list or the question was open counts, however brie
 test("a folder opened after the choice protects its servers", async () => {
   const host = open([admin, api], { confirm: () => { host.folders = [here, roots[0]]; return "Stop"; } });
   assert.deepEqual(await tidyUp(host), [["warning", "Left alone, may be in use again: old-admin (5190). Stopped: old-api (5191)."]]);
+});
+
+test("a harbour that is opened while the servers are stopped changes nothing for them", async () => {
+  const host = open([admin, api], { kill: () => { host.sidebar.provider.resolveWebviewView(makeView()); return true; } });
+  assert.deepEqual(await tidyUp(host), [["info", "Stopped: old-admin (5190), old-api (5191)."]]);
+  assert.equal(host.children.length, 1);
 });
 
 test("one that cannot be looked at or signalled does not hold up the rest", async () => {

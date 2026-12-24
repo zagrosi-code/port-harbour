@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test, { after } from "node:test";
-import { frame, listener, listenerAt, makeView, openHost } from "./extension-host.mjs";
+import { flush, frame, listener, listenerAt, makeView, openHost } from "./extension-host.mjs";
 
 const HOUR = 3_600_000;
 const NOW = Date.UTC(2026, 5, 16, 12);
@@ -80,19 +80,37 @@ test("a process is judged as a whole, because a signal ends all of it", async ()
   for (const extra of [{ clients: 2 }, { clients: undefined }, { forward: { kind: "ssh" } }, { proto: "UDP", clients: undefined }]) {
     assert.deepEqual(await open().see(forgotten(), second(extra)), [false, false], JSON.stringify(extra));
   }
-  assert.deepEqual(await open().see(forgotten(), second({ pid: 124, clients: 2 })), [true, false], "another process");
 });
 
-test("one client rules a process out for as long as the window is open", async () => {
+test("one client speaks for its whole project, and for as long as the window is open", async () => {
+  const other = { pid: 125, port: 5191, local: "127.0.0.1:5191" };
   const host = open();
-  assert.deepEqual(await host.see(forgotten()), [true]);
-  assert.deepEqual(await host.see(forgotten({ clients: 1 })), [false]);
-  assert.deepEqual(await host.see(forgotten()), [false]);
+  assert.deepEqual(await host.see(forgotten(), forgotten(other)), [true, true]);
+  assert.deepEqual(await host.see(forgotten({ clients: 1 }), forgotten(other)), [false, false]);
+  assert.deepEqual(await host.see(forgotten(), forgotten(other)), [false, false]);
   await host.see();
-  assert.deepEqual(await host.see(forgotten({ port: 5191, local: "127.0.0.1:5191" })), [false], "at another port");
+  assert.deepEqual(await host.see(forgotten({ port: 5192, local: "127.0.0.1:5192" })), [false], "at another port");
   host.view.webview.send({ type: "restartScanner" });
   assert.deepEqual(await host.see(forgotten()), [false], "after a new start of the scanner");
-  assert.deepEqual(await host.see(forgotten({ pid: 124 })), [true], "another process");
+  const project_root = folder("home", "work", "older-shop");
+  assert.deepEqual(await host.see(forgotten({ pid: 126, project_root })), [true], "another project");
+});
+
+test("a count that was unknown once may have hidden a client of that process", async () => {
+  const other = forgotten({ pid: 125, port: 5191, local: "127.0.0.1:5191" });
+  const host = open();
+  assert.deepEqual(await host.see(forgotten({ clients: undefined }), other), [false, true]);
+  assert.deepEqual(await host.see(forgotten(), other), [false, true]);
+});
+
+test("processes that share a socket are not left over, for only the one that answers has the clients", async () => {
+  // A server that reloads itself keeps its socket open and lets a worker answer. macOS lists both, others one of them.
+  const worker = { pid: 125, started_at: NOW - HOUR };
+  const host = open();
+  assert.deepEqual(await host.see(forgotten(), forgotten(worker)), [false, false]);
+  assert.deepEqual(await host.see(forgotten()), [false], "between two workers");
+  const v6 = forgotten({ pid: 126, local: "[::1]:5190", ipv6: true });
+  assert.deepEqual(await open().see(forgotten(), v6), [true, true], "at two addresses");
 });
 
 test("a project that this window works on is not left over, whichever way it was reached", async () => {
@@ -111,6 +129,15 @@ test("a project that this window works on is not left over, whichever way it was
     assert.equal(await isLeft([here], here.toUpperCase()), false, "started in capitals");
   }
   assert.equal(await isLeft([here], folder("home", "work", "shop-2")), true, "a name that only begins the same");
+});
+
+test("a project that is linked into an open folder is worked on there", async () => {
+  const all = folder("home", "work", "all");
+  assert.equal(await isLeft([all], elsewhere), true);
+  fs.symlinkSync(path.join(place, "gone"), path.join(all, "broken"));
+  fs.symlinkSync(elsewhere, path.join(all, "linked"));
+  assert.equal(await isLeft([all], elsewhere), false);
+  assert.equal(await isLeft([all], here), true, "a link that leads nowhere does no harm");
 });
 
 test("the worktrees of one repository belong together", async () => {
@@ -142,6 +169,57 @@ test("nothing is left over where the window cannot tell what it works on", async
     [[here, remote], "one of two that is not on this computer"], [[gone], "a folder that is gone"]
   ]) assert.equal(await isLeft(folders, elsewhere), false, why);
   assert.equal(await isLeft([gone, here], elsewhere), true, "a folder that is gone next to one that is not");
+});
+
+test("the harbour finds them by itself, and looks at the folders again after a while", async (t) => {
+  const root = folder("home", "work", "moving");
+  const host = open();
+  /** Publishes frames as a scanner does, until the server is marked or no longer is. */
+  const becomes = async (left) => {
+    for (let i = 0; i < 1000; i++) {
+      host.publish(forgotten({ project_root: root }));
+      if (host.marks()[0] === left) return true;
+      await flush();
+    }
+    return false;
+  };
+  assert.ok(await becomes(true));
+  fs.writeFileSync(path.join(root, ".git"), "gitdir: nowhere\n");
+  assert.ok(!(await becomes(false)), "not at every frame");
+  const start = performance.now();
+  t.mock.method(performance, "now", () => start + 61_000);
+  assert.ok(await becomes(false));
+});
+
+test("a drive that stops answering is asked once, and until it answers nothing is known", async (t) => {
+  const slow = forgotten({ project_root: folder("home", "work", "slow") });
+  const host = open();
+  assert.deepEqual(await host.see(slow), [true]);
+
+  const answer = Promise.withResolvers();
+  const { realpath } = fs.promises;
+  let asked = 0;
+  t.mock.method(fs.promises, "realpath", async (at) => {
+    if (at === slow.project_root) {
+      asked++;
+      await answer.promise;
+    }
+    return realpath(at);
+  });
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  for (const time of ["first", "second", "third"]) {
+    let told = false;
+    void host.command("harbour.tidyUp").then(() => { told = true; });
+    for (let i = 0; i < 1000 && !told; i++) {
+      await flush();
+      t.mock.timers.tick(100);
+    }
+    assert.match(host.notices.at(-1)[1], /cannot look up the folders of this window/, time);
+    host.publish(slow);
+    assert.deepEqual([asked, host.marks()], [1, [false]], time);
+  }
+  answer.resolve();
+  assert.deepEqual(await host.see(slow), [true]);
 });
 
 test("a folder that is opened meanwhile counts at once", async () => {

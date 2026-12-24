@@ -1,4 +1,4 @@
-import { readFile, realpath, stat } from "node:fs/promises";
+import { readdir, readFile, realpath, stat } from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
 import * as vscode from "vscode";
@@ -26,7 +26,7 @@ export class OpenProjects {
   /** Every project that was asked about in this run. */
   private readonly roots = new Set<string>();
   private survey: Survey | undefined;
-  private looking = false;
+  private looking: Promise<void> | undefined;
 
   /** Where the folders of this window are, as long as that can be told. */
   get open(): Place[] | undefined {
@@ -38,32 +38,33 @@ export class OpenProjects {
     this.roots.add(root);
     const { survey, open } = this;
     const isFresh = survey?.folders === openFolders() && survey.projects.has(root) && performance.now() - survey.at < MINUTE;
-    if (!isFresh && !this.looking) {
-      this.looking = true;
-      void this.lookUp().finally(() => { this.looking = false; });
-    }
+    if (!isFresh) void this.lookUp();
     const project = survey?.projects.get(root);
     return Boolean(open && project && !open.some((folder) => belongTogether(folder, project)));
   }
 
-  /** Looks everything up anew. */
-  async lookUp() {
-    const at = performance.now();
-    const folders = openFolders();
-    const open = await attempt(() => placesOf(vscode.workspace.workspaceFolders ?? []));
-    const home = await attempt(async () => realpath(os.homedir()).catch(() => os.homedir()));
-    const projects = new Map<string, Place | undefined>();
-    // One after the other, so that a drive that does not answer blocks one thread of VS Code's and not all.
-    for (const root of [...this.roots]) {
-      const place = await attempt(() => placeOf(root));
-      projects.set(root, place && home !== undefined && !isInstalled(place, home) ? place : undefined);
-    }
-    this.survey = { at, folders, open, projects };
+  /** Looks everything up anew, or waits for a look that is under way. */
+  lookUp(): Promise<void> {
+    return this.looking ??= this.look().finally(() => { this.looking = undefined; });
   }
 
   /** Until the next look nothing is known. */
   forget() {
     this.survey = undefined;
+  }
+
+  /** One at a time and one after the other, so that a drive that does not answer blocks one thread of VS Code's, not all. */
+  private async look() {
+    const at = performance.now();
+    const folders = openFolders();
+    const open = await attempt(() => placesOf(vscode.workspace.workspaceFolders ?? []));
+    const home = await attempt(async () => realpath(os.homedir()).catch(() => os.homedir()));
+    const projects = new Map<string, Place | undefined>();
+    for (const root of [...this.roots]) {
+      const place = await attempt(() => placeOf(root));
+      projects.set(root, place && home !== undefined && !isInstalled(place, home) ? place : undefined);
+    }
+    this.survey = { at, folders, open, projects };
   }
 }
 
@@ -91,7 +92,13 @@ async function placesOf(folders: readonly vscode.WorkspaceFolder[]) {
   for (const { uri } of folders) {
     if (uri.scheme !== "file") return undefined;
     // A folder that is gone holds no server.
-    if (await stat(uri.fsPath).catch(unlessMissing)) places.push(await placeOf(uri.fsPath));
+    if (!(await stat(uri.fsPath).catch(unlessMissing))) continue;
+    places.push(await placeOf(uri.fsPath));
+    // Some gather their projects in one folder by links. A link that leads nowhere opens none.
+    for (const entry of await readdir(uri.fsPath, { withFileTypes: true })) {
+      const linked = entry.isSymbolicLink() && await attempt(() => placeOf(path.join(uri.fsPath, entry.name)));
+      if (linked) places.push(linked);
+    }
   }
   return places.length ? places : undefined;
 }
@@ -118,7 +125,7 @@ async function repositoryAround(folder: string): Promise<string | undefined> {
 
 /**
  * The path that a small file of Git's holds after its label. A project can come from anywhere, so nothing but a file is
- * opened, and no path is followed to another drive or computer.
+ * opened, and on Windows, which would sign in there, no path is followed to another drive or computer.
  */
 async function readPath(file: string, label = "") {
   const found = await stat(file);

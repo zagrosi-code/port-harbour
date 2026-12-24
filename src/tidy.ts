@@ -19,7 +19,7 @@ export async function tidyUp(harbour: Harbour, answered?: () => void) {
   if (!found) return;
   const servers = serversOf(found);
   if (!servers.length) {
-    vscode.window.showInformationMessage(leftovers.canTell ? nothingLeft() : CANNOT_TELL);
+    vscode.window.showInformationMessage(leftovers.canTell ? nothingLeft() : cannotTell());
     return;
   }
   const watched = ageLabel(scanner.since, found.ts);
@@ -27,7 +27,7 @@ export async function tidyUp(harbour: Harbour, answered?: () => void) {
     title: "Tidy up leftover servers",
     placeHolder: "Choose which to stop. "
       + (watched ? `No client seen since Port Harbour began to watch, ${watched} ago.` : "None has a client right now."),
-    canPickMany: true, matchOnDescription: true, matchOnDetail: true
+    canPickMany: true, ignoreFocusOut: true, matchOnDescription: true, matchOnDetail: true
   });
   if (!picked?.length) {
     answered?.();
@@ -38,12 +38,16 @@ export async function tidyUp(harbour: Harbour, answered?: () => void) {
   tell(await stopper.stopLeftovers(picked.map(({ rows }) => rows), title, { detail, answered }));
 }
 
-const CANNOT_TELL = "Open a folder first. Without one, Port Harbour cannot tell which projects you work on in this window, "
-  + "and calls no server left over.";
-
 function nothingLeft() {
   return "No leftover servers. A development server counts as one if its project is not open in this window, it started more "
     + `than ${leftoverHours()} h ago, and no client was seen.`;
+}
+
+function cannotTell() {
+  return vscode.workspace.workspaceFolders?.length
+    ? "Port Harbour cannot look up the folders of this window, and so it calls no server left over."
+    : "Open a folder first. Without one, Port Harbour cannot tell which projects you work on in this window, and calls no "
+      + "server left over.";
 }
 
 /** One entry for each process, because a signal ends all that it listens on. */

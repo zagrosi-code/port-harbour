@@ -25,7 +25,7 @@ export class Scanner {
   since: number | undefined;
   private child: ChildProcess | undefined;
 
-  /** `onChange` also runs without a message, when a stop or restart leaves nothing known. */
+  /** `onChange` also runs without a message, when a stop or restart leaves nothing of what was known. */
   constructor(
     private readonly context: vscode.ExtensionContext,
     private readonly leftovers: Leftovers,
@@ -123,11 +123,11 @@ export class Scanner {
   }
 
   stop() {
-    const previous = this.child;
+    const { child: previous, latest } = this;
     this.child = undefined;
     this.latest = undefined;
     this.since = undefined;
-    this.onChange();
+    if (latest) this.onChange();
     try {
       previous?.kill("SIGTERM");
     } catch {
