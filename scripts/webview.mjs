@@ -15,6 +15,7 @@ export function loadWebview(exports) {
       `,
       resolveDir: fileURLToPath(new URL("../webview-ui/src/", import.meta.url))
     },
+    // A style sheet would need a file to go to, and nothing here draws.
     bundle: true, write: false, platform: "node", format: "cjs", loader: { ".css": "empty" }
   });
   const module = { exports: {} };
