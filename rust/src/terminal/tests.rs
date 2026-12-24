@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use anyhow::bail;
-use crossterm::event::KeyCode;
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::backend::TestBackend;
 
 use super::*;
@@ -16,7 +16,7 @@ use crate::scan::sample::listener;
 use crate::ui::tests::text;
 
 /// Runs the view with `scan`, which gets the number of the scan, until it quits. After
-/// every picture, `hand` presses a key or waits.
+/// every picture, `hand` presses a key or waits. `\u{3}` is Ctrl+C.
 fn view(
     mut app: App,
     scan: impl Fn(usize) -> Result<Scan> + Clone + Send + 'static,
@@ -33,6 +33,11 @@ fn view(
     let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
     let started = Instant::now();
     event_loop(&mut terminal, &mut app, &mut scans, |screen, wait| {
+        // On Windows, crossterm finds a Shift key first, which is none for the view. It
+        // looks further only for as long as it may wait.
+        if wait.is_zero() {
+            return Ok(None);
+        }
         let picture = text(screen.buffer()).join("\n");
         assert!(started.elapsed().as_secs() < 30, "stuck at\n{picture}");
         let key = hand(&picture);
@@ -40,7 +45,12 @@ fn view(
             assert!(wait.as_secs() < 30, "nothing will change\n{picture}");
             thread::sleep(wait);
         }
-        Ok(key.map(|key| Event::Key(KeyCode::Char(key).into())))
+        Ok(key.map(|key| {
+            Event::Key(match key {
+                '\u{3}' => KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL),
+                _ => KeyCode::Char(key).into(),
+            })
+        }))
     })
     .unwrap();
     app
@@ -160,9 +170,8 @@ fn a_page_that_does_not_open_is_told_even_while_paused() {
     assert!(started.elapsed() < Duration::from_secs(3));
 }
 
-/// Without a sign for pasted text, all of it is waiting when the question opens.
-#[test]
-fn a_key_from_before_the_question_is_no_answer() {
+/// Presses `keys` in a view where `k` asks. Returns what was seen, and the view.
+fn ask(keys: &[Option<char>]) -> (String, App) {
     let mut app = App::new();
     let mut c = listener(3000, None, "", "");
     // No system gives a process this number, so a failure of this test stops nothing.
@@ -172,16 +181,29 @@ fn a_key_from_before_the_question_is_no_answer() {
     app.conns = vec![c];
     app.apply_filter_and_sort();
     (app.paused, app.scan_at) = (true, None);
-    let mut keys = [Some('k'), Some('y'), None, Some('n'), Some('q')].into_iter();
+    let mut keys = keys.iter();
     let mut pictures = String::new();
     let app = view(
         app,
         |_| Ok(found(3000)),
         |picture| {
             pictures += picture;
-            keys.next().flatten()
+            *keys.next()?
         },
     );
+    (pictures, app)
+}
+
+/// Without a sign for pasted text, all of it comes right behind the key that asks.
+#[test]
+fn a_key_from_before_the_question_is_no_answer() {
+    let (pictures, _) = ask(&[Some('k'), Some('y'), None, Some('n'), Some('q')]);
     assert!(pictures.contains("KILL PROCESS"));
-    assert!(app.toast.is_none(), "{:?}", app.toast);
+    assert!(!pictures.contains("kill failed"), "{pictures}");
+}
+
+#[test]
+fn ctrl_c_quits_also_right_behind_the_key_that_asks() {
+    let (_, app) = ask(&[Some('k'), Some('\u{3}')]);
+    assert!(app.confirm_kill.is_none() && app.toast.is_none());
 }

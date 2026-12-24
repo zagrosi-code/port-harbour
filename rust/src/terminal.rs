@@ -14,10 +14,13 @@ use ratatui::Terminal;
 
 use crate::app::{App, Part, Show};
 use crate::cli::Cli;
-use crate::keys::{handle_key, paste};
+use crate::keys::{handle_key, is_ctrl_c, paste};
 use crate::scan::Scanner;
 use crate::scans::{Scan, Scans};
 use crate::ui;
+
+/// Who reads a question needs longer than this to answer it.
+const BREATH: Duration = Duration::from_millis(50);
 
 pub fn run(cli: Cli) -> Result<()> {
     let mut app = App::new();
@@ -108,7 +111,13 @@ fn event_loop<B: Backend>(
                 handle_key(app, k);
                 if app.confirm_kill.is_some() && !was_asked {
                     // What came before the question is in view does not answer it.
-                    while next(terminal.backend(), Duration::ZERO)?.is_some() {}
+                    loop {
+                        match next(terminal.backend(), BREATH)? {
+                            Some(Event::Key(k)) if is_ctrl_c(k) => break handle_key(app, k),
+                            Some(_) => {}
+                            None => break,
+                        }
+                    }
                 }
             }
             Some(Event::Paste(text)) => paste(app, &text),

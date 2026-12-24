@@ -17,23 +17,29 @@ pub use table::{Action, LineAction, KEYS};
 pub fn handle_key(app: &mut App, k: KeyEvent) {
     // Who goes on has read the notice, and it may cover what is needed now.
     app.toast = None;
-    // AltGr, which types a character, comes as Ctrl and Alt on Windows.
-    let ctrl =
-        k.modifiers.contains(KeyModifiers::CONTROL) && !k.modifiers.contains(KeyModifiers::ALT);
-    if ctrl && matches!(k.code, KeyCode::Char('c' | 'C')) {
+    if is_ctrl_c(k) {
         app.confirm_kill = None;
         app.should_quit = true;
-        return;
-    }
-    if app.confirm_kill.is_some() {
+    } else if app.confirm_kill.is_some() {
         stop::answer(app, k);
     } else if app.show_help {
         read_help(app, action(k));
     } else if app.filter_mode {
-        type_filter(app, k, ctrl);
+        type_filter(app, k);
     } else if let Some(action) = action(k) {
         perform(app, action);
     }
+}
+
+/// The key that quits from every mode.
+pub fn is_ctrl_c(k: KeyEvent) -> bool {
+    // With the capitals locked, the letter comes as a capital.
+    has_ctrl(k) && matches!(k.code, KeyCode::Char('c' | 'C'))
+}
+
+fn has_ctrl(k: KeyEvent) -> bool {
+    // AltGr, which types a character, comes as Ctrl and Alt on Windows.
+    k.modifiers.contains(KeyModifiers::CONTROL) && !k.modifiers.contains(KeyModifiers::ALT)
 }
 
 /// Takes text that was pasted. Only the filter has a use for it.
@@ -112,7 +118,7 @@ fn read_help(app: &mut App, action: Option<Action>) {
     };
 }
 
-fn type_filter(app: &mut App, k: KeyEvent, ctrl: bool) {
+fn type_filter(app: &mut App, k: KeyEvent) {
     match k.code {
         KeyCode::Esc => {
             app.filter_mode = false;
@@ -124,7 +130,7 @@ fn type_filter(app: &mut App, k: KeyEvent, ctrl: bool) {
             return;
         }
         KeyCode::Backspace => _ = app.filter.pop(),
-        KeyCode::Char(c) if !ctrl => app.filter.push(c),
+        KeyCode::Char(c) if !has_ctrl(k) => app.filter.push(c),
         _ => return,
     }
     app.apply_filter_and_sort();
