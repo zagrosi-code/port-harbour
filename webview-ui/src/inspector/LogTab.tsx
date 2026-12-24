@@ -35,7 +35,8 @@ export const LogTab = memo(function LogTab({ log, watches, query, setQuery }: {
   }, []);
   const showNew = () => {
     flushSync(() => setSeen(NOTHING));
-    list.current?.focus();
+    // The button above the list was in view, and so is the start of the list.
+    list.current?.focus({ preventScroll: true });
   };
 
   return (
