@@ -12,7 +12,7 @@ import { SCOPES, filterSockets, groupSockets, noteLabel, type Scope } from "./so
 /** What a filter says when nothing at all is behind it. */
 const EMPTY: Partial<Record<Scope, string>> = {
   Forwards: "No forwards detected. In All, select a TCP listener and choose Mark as forward for a port you recognise from VS Code’s Ports view.",
-  Leftover: `No leftover servers. ${leftoverRule("longer ago than harbour.leftoverHours says")} Nor can Port Harbour tell without an open folder on this computer, or while a drive does not answer.`
+  Leftover: `No leftover servers. ${leftoverRule("longer ago than harbour.leftoverHours says")} Nor can it without an open folder on this computer, or while a drive does not answer.`
 };
 
 export function SocketsTab({
