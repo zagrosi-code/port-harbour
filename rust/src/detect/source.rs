@@ -1,66 +1,108 @@
-//! Frameworks imported by the launched source file.
+//! Frameworks that a launched source file imports.
 
 use std::fs;
 use std::io::Read;
 use std::path::Path;
 
+use super::node::without_version;
 use super::Runtime;
+
+// The first match counts. A framework that builds on another one, or that
+// brings its own server, stands before it.
+const JAVASCRIPT: &[(&str, &str)] = &[
+    ("@nestjs/core", "NestJS"),
+    ("fastify", "Fastify"),
+    ("express", "Express"),
+];
+const PYTHON: &[(&str, &str)] = &[
+    ("fastapi", "FastAPI"),
+    ("django.core.asgi", "Django"),
+    ("django.core.wsgi", "Django"),
+    ("flask", "Flask"),
+    ("uvicorn", "Uvicorn"),
+];
 
 // Inspect just the launched source file. Sibling programs often share a
 // manifest while serving different protocols.
 pub fn framework(runtime: Runtime, file: &Path) -> Option<&'static str> {
-    if runtime == Runtime::Java {
-        return None;
-    }
+    // A module of the package counts too, after the language's own separator.
+    let (frameworks, separator, imported): (_, _, fn(&str) -> Option<&str>) = match runtime {
+        Runtime::Node | Runtime::Deno | Runtime::Bun => (JAVASCRIPT, '/', javascript_import),
+        Runtime::Python => (PYTHON, '.', python_import),
+        _ => return None,
+    };
     let mut prefix = Vec::new();
     fs::File::open(file)
         .ok()?
         .take(16 * 1024)
         .read_to_end(&mut prefix)
         .ok()?;
-    for line in String::from_utf8_lossy(&prefix).lines().map(str::trim) {
-        match runtime {
-            Runtime::Node if imports_express(line) => return Some("Express"),
-            Runtime::Python => {
-                let mut words = line.split_whitespace();
-                match (words.next(), words.next(), words.next()) {
-                    (Some("from"), Some("flask"), Some("import"))
-                    | (Some("import"), Some("flask"), _) => return Some("Flask"),
-                    _ => {}
-                }
-            }
-            _ => {}
-        }
-    }
-    None
-}
-
-fn imports_express(line: &str) -> bool {
-    if line.starts_with("import ") {
-        if let Some((_, from)) = line.split_once(" from ") {
-            return quoted_express(from.trim_start()).is_some();
-        }
-    }
-    // Recognize a direct require(...) or an initialized binding, without
-    // treating quoted descriptions of require(...) as executable imports.
-    let expr = if line.starts_with("const ") || line.starts_with("let ") || line.starts_with("var ")
-    {
-        let Some((_, rhs)) = line.split_once('=') else {
-            return false;
-        };
-        rhs.trim_start()
-    } else {
-        line
+    let source = String::from_utf8_lossy(&prefix);
+    let imports: Vec<&str> = source
+        .lines()
+        .filter_map(|line| imported(line.trim()))
+        .collect();
+    let is_imported = |package: &str| {
+        imports.iter().any(|import| {
+            import
+                .strip_prefix(package)
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with(separator))
+        })
     };
-    expr.strip_prefix("require")
-        .and_then(|s| s.trim_start().strip_prefix('('))
-        .and_then(|s| quoted_express(s.trim_start()))
-        .is_some_and(|s| s.trim_start().starts_with(')'))
+    frameworks
+        .iter()
+        .find(|(package, _)| is_imported(package))
+        .map(|&(_, label)| label)
 }
 
-fn quoted_express(text: &str) -> Option<&str> {
-    text.strip_prefix("'express'")
-        .or_else(|| text.strip_prefix("\"express\""))
+/// The module in `import a.b` and `from a.b import c`.
+fn python_import(line: &str) -> Option<&str> {
+    let mut words = line.split_whitespace();
+    match (words.next(), words.next(), words.next()) {
+        (Some("from"), module, Some("import")) | (Some("import"), module, _) => module,
+        _ => None,
+    }
+}
+
+/// The package that a line of JavaScript or TypeScript imports.
+fn javascript_import(line: &str) -> Option<&str> {
+    // The closing line of an import can stand alone.
+    let module = if line.starts_with("import ") || line.starts_with('}') {
+        let (_, from) = line.split_once(" from ")?;
+        quoted(from.trim_start())?.0
+    } else {
+        required(line)?
+    };
+    Some(match module.strip_prefix("npm:") {
+        Some(package) => without_version(package),
+        None => module,
+    })
+}
+
+/// The package in a direct `require(...)` or an initialized binding. Quoted
+/// descriptions of `require(...)` are not executable imports.
+fn required(line: &str) -> Option<&str> {
+    let bound = ["const ", "let ", "var ", "module.exports "]
+        .iter()
+        .any(|start| line.starts_with(start));
+    let call = if bound {
+        let value = line.split_once('=')?.1.trim_start();
+        // Compilers wrap the call, as in `__importDefault(require("express"))`.
+        match value.split_once("(require") {
+            Some((wrapper, call)) if !wrapper.contains(['\'', '"', '`']) => call,
+            _ => value.strip_prefix("require")?,
+        }
+    } else {
+        line.strip_prefix("require")?
+    };
+    let (package, rest) = quoted(call.trim_start().strip_prefix('(')?.trim_start())?;
+    rest.trim_start().starts_with(')').then_some(package)
+}
+
+/// The text between quotes and what follows it.
+fn quoted(text: &str) -> Option<(&str, &str)> {
+    let quote = text.chars().next().filter(|c| matches!(c, '\'' | '"'))?;
+    text[1..].split_once(quote)
 }
 
 #[cfg(test)]
@@ -129,5 +171,70 @@ mod tests {
             assert_eq!(service.framework, Some("Flask"));
             assert_eq!(service.project.as_deref(), Some("site"));
         }
+    }
+
+    #[test]
+    fn compiled_and_typed_entries_show_their_framework() {
+        let root = Fixture::new();
+        for (script, contents, label) in [
+            (
+                "dist/main.js",
+                "\"use strict\";\nconst core_1 = require(\"@nestjs/core\");",
+                Some("NestJS"),
+            ),
+            (
+                "dist/apps/api/main.js",
+                "/***/ ((module) => {\nmodule.exports = require(\"@nestjs/core\");",
+                Some("NestJS"),
+            ),
+            (
+                "src/main.ts",
+                "import express from 'express';\nimport {\n  NestFactory,\n} from '@nestjs/core';",
+                Some("NestJS"),
+            ),
+            (
+                "worker.js",
+                "const { Injectable } = require('@nestjs/common');",
+                None,
+            ),
+            (
+                "fast.js",
+                "const app = require('fastify')({ logger: true });",
+                Some("Fastify"),
+            ),
+            (
+                "fast.cjs",
+                "const fastify_1 = __importDefault(require(\"fastify\"));",
+                Some("Fastify"),
+            ),
+            ("plugin.js", "const fp = require('fastify-plugin');", None),
+            (
+                "bundled.js",
+                "var import_fastify = __toESM(require(\"fastify\"));",
+                Some("Fastify"),
+            ),
+            (
+                "helped.js",
+                "const express_1 = (0, tslib_1.__importDefault)(require(\"express\"));",
+                Some("Express"),
+            ),
+            (
+                "quoted.js",
+                "const docs = \"wrap(require('express'))\";\n// wrap(require('express'))",
+                None,
+            ),
+            ("legacy.js", "const app = require('express.io')();", None),
+            (
+                "typed.js",
+                "const express_1 = __importDefault(require(\"express\"));",
+                Some("Express"),
+            ),
+        ] {
+            root.file(script, contents);
+            let command = format!("node --enable-source-maps {script}");
+            assert_eq!(root.label(&command), label, "{script}");
+        }
+        // Nest starts its build without the extension.
+        assert_eq!(root.label("node dist/main"), Some("NestJS"));
     }
 }

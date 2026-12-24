@@ -27,6 +27,12 @@ impl Fixture {
         fs::create_dir_all(file.parent().unwrap()).unwrap();
         fs::write(file, contents).unwrap();
     }
+
+    /// The label of a command line started in this folder.
+    pub fn label(&self, command: &str) -> Option<&'static str> {
+        let args: Vec<_> = command.split(' ').collect();
+        probe(args[0], &args, Some(&self.0)).framework
+    }
 }
 
 impl Drop for Fixture {
@@ -36,6 +42,15 @@ impl Drop for Fixture {
 }
 
 pub fn probe(name: &str, args: &[&str], cwd: Option<&Path>) -> Identity {
+    probe_program(name, None, args, cwd)
+}
+
+pub fn probe_program(
+    name: &str,
+    exe: Option<&Path>,
+    args: &[&str],
+    cwd: Option<&Path>,
+) -> Identity {
     let args = args.iter().map(OsString::from).collect::<Vec<_>>();
-    detect(name, &args, cwd)
+    detect(name, exe, &args, cwd)
 }

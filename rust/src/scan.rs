@@ -131,7 +131,7 @@ impl Scanner {
             for pid in missing {
                 if let Some(process) = self.sys.process(pid) {
                     let name = process.name().to_string_lossy();
-                    let identity = detect(&name, process.cmd(), process.cwd());
+                    let identity = detect(&name, process.exe(), process.cmd(), process.cwd());
                     self.identities.insert(
                         pid,
                         CachedIdentity {

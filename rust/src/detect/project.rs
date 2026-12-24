@@ -4,11 +4,13 @@ use std::fs;
 use std::io::Read;
 use std::path::Path;
 
+use serde_json::Value;
+
 use super::{Identity, Runtime};
 
 // Project files are untrusted. Skip symlinks, pipes and oversized manifests and
 // cap reads even if a regular file grows between inspection and reading.
-fn read_manifest(path: &Path) -> Option<String> {
+pub fn read_text(path: &Path) -> Option<String> {
     const LIMIT: u64 = 128 * 1024;
     let metadata = path.symlink_metadata().ok()?;
     if !metadata.is_file() || metadata.len() > LIMIT {
@@ -23,6 +25,10 @@ fn read_manifest(path: &Path) -> Option<String> {
     (text.len() as u64 <= LIMIT).then_some(text)
 }
 
+pub fn read_json(path: &Path) -> Option<Value> {
+    serde_json::from_str(&read_text(path)?).ok()
+}
+
 pub fn identify(id: &mut Identity, start: &Path, runtime: Runtime) {
     let mut package_dir = None;
     let mut group_dir = None;
@@ -31,45 +37,9 @@ pub fn identify(id: &mut Identity, start: &Path, runtime: Runtime) {
         .take(12)
         .take_while(|d| d.parent().is_some())
     {
-        let package = read_manifest(&dir.join("package.json"))
-            .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
-            .filter(|value| value.is_object());
-        if package_dir.is_none() {
-            if runtime == Runtime::Node {
-                if let Some(p) = &package {
-                    package_dir = Some(dir);
-                    id.project = p["name"]
-                        .as_str()
-                        .filter(|s| valid_name(s))
-                        .map(str::to_owned);
-                    let deps = &p["dependencies"];
-                    if id.framework == Some("Vite")
-                        && (deps["react"].is_string() || p["devDependencies"]["react"].is_string())
-                    {
-                        id.framework = Some("React (Vite)");
-                    }
-                }
-            } else if runtime == Runtime::Java {
-                for build in ["pom.xml", "build.gradle", "build.gradle.kts"] {
-                    if let Some(text) = read_manifest(&dir.join(build)) {
-                        package_dir = Some(dir);
-                        if text.contains("org.springframework.boot") {
-                            id.framework = Some("Spring Boot");
-                        }
-                        break;
-                    }
-                }
-            } else if [
-                "pyproject.toml",
-                "manage.py",
-                "requirements.txt",
-                "setup.py",
-            ]
-            .iter()
-            .any(|name| dir.join(name).is_file())
-            {
-                package_dir = Some(dir);
-            }
+        let package = read_json(&dir.join("package.json")).filter(Value::is_object);
+        if package_dir.is_none() && has_manifest(id, dir, runtime, package.as_ref()) {
+            package_dir = Some(dir);
         }
         if dir.join(".git").exists()
             || dir.join("pnpm-workspace.yaml").is_file()
@@ -96,6 +66,64 @@ pub fn identify(id: &mut Identity, start: &Path, runtime: Runtime) {
             .canonicalize()
             .ok()
             .filter(|p| p.to_str().is_some_and(|s| !s.chars().any(char::is_control)));
+    }
+}
+
+/// Whether `dir` holds the program's own manifest. A manifest that says more
+/// about the program completes `id`.
+fn has_manifest(id: &mut Identity, dir: &Path, runtime: Runtime, package: Option<&Value>) -> bool {
+    let has = |names: &[&str]| names.iter().any(|name| dir.join(name).is_file());
+    match runtime {
+        Runtime::Node | Runtime::Bun | Runtime::Deno => {
+            if let Some(package) = package {
+                read_package(id, package);
+            }
+            package.is_some() || runtime == Runtime::Deno && has(&["deno.json", "deno.jsonc"])
+        }
+        Runtime::Java => ["pom.xml", "build.gradle", "build.gradle.kts"]
+            .iter()
+            .find_map(|build| read_text(&dir.join(build)))
+            .is_some_and(|build| {
+                if build.contains("org.springframework.boot") {
+                    id.framework = Some("Spring Boot");
+                }
+                true
+            }),
+        Runtime::Python => has(&[
+            "pyproject.toml",
+            "manage.py",
+            "requirements.txt",
+            "setup.py",
+        ]),
+        Runtime::Ruby => has(&["Gemfile", "config.ru"]),
+        Runtime::Php => has(&["composer.json"]),
+        Runtime::Dotnet => fs::read_dir(dir).is_ok_and(|files| {
+            files.flatten().any(|file| {
+                let path = file.path();
+                let kind = path.extension().and_then(|kind| kind.to_str());
+                matches!(kind, Some("csproj" | "fsproj" | "vbproj"))
+            })
+        }),
+        Runtime::Beam => has(&["mix.exs"]),
+        Runtime::Go => has(&["go.mod"]),
+        Runtime::Rust => has(&["Cargo.toml"]),
+    }
+}
+
+fn read_package(id: &mut Identity, package: &Value) {
+    id.project = package["name"]
+        .as_str()
+        .filter(|s| valid_name(s))
+        .map(str::to_owned);
+    let depends_on = |name: &str| {
+        package["dependencies"][name].is_string() || package["devDependencies"][name].is_string()
+    };
+    if id.framework == Some("Vite") {
+        if depends_on("@sveltejs/kit") {
+            id.framework = Some("SvelteKit");
+        } else if depends_on("react") {
+            id.framework = Some("React (Vite)");
+        }
     }
 }
 
@@ -172,5 +200,28 @@ mod tests {
             serde_json::to_value(service).unwrap(),
             serde_json::json!({"framework":"Vite"})
         );
+    }
+
+    #[test]
+    fn a_vite_project_with_sveltekit_is_named_for_it() {
+        let root = Fixture::new();
+        for (dependencies, label) in [
+            (r#""@sveltejs/kit":"2","svelte":"5""#, "SvelteKit"),
+            (r#""svelte":"5""#, "Vite"),
+        ] {
+            root.file(
+                "package.json",
+                &format!(r#"{{"name":"site","devDependencies":{{{dependencies}}}}}"#),
+            );
+            assert_eq!(
+                root.label("node node_modules/vite/bin/vite.js dev"),
+                Some(label)
+            );
+        }
+        root.file(
+            "package.json",
+            r#"{"name":"site","devDependencies":{"@sveltejs/kit":"2"}}"#,
+        );
+        assert_eq!(root.label("node tools/check.js"), None);
     }
 }

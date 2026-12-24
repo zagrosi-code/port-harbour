@@ -1,11 +1,17 @@
 //! Local process and project evidence for socket ownership.
 
+mod beam;
+mod daemon;
+mod dotnet;
 #[cfg(test)]
 mod fixture;
 mod java;
+mod native;
 mod node;
+mod php;
 mod project;
 mod python;
+mod ruby;
 mod source;
 
 use std::ffi::OsString;
@@ -26,90 +32,160 @@ pub struct Identity {
 #[derive(Clone, Copy, PartialEq)]
 enum Runtime {
     Node,
+    Deno,
+    Bun,
     Python,
     Java,
+    Ruby,
+    Php,
+    Dotnet,
+    Beam,
+    Go,
+    Rust,
 }
 
-enum Launch<'a> {
+/// What a command line starts.
+enum Launch {
+    /// A service of its own, whatever folder it was started in.
+    Service(&'static str),
+    /// A framework that serves the working directory.
     Framework(&'static str),
-    Directory(&'static str, &'a str),
-    Entry(Option<&'static str>, &'a str),
+    /// A framework that serves another directory.
+    Directory(&'static str, PathBuf),
+    /// A program file, which names the framework when its launcher does not.
+    Entry(Option<&'static str>, PathBuf),
+    /// A server or runtime with a program file, whose own framework says more.
+    Application(&'static str, PathBuf),
 }
 
-pub fn detect(name: &str, args: &[OsString], cwd: Option<&Path>) -> Identity {
-    let name = basename(name).to_ascii_lowercase();
-    let name = name.strip_suffix(".exe").unwrap_or(&name);
-    let database = match name {
-        "postgres" | "postmaster" => Some("PostgreSQL"),
-        "mongod" | "mongos" => Some("MongoDB"),
-        "redis-server" => Some("Redis"),
-        _ => None,
-    };
-    if database.is_some() {
+/// A process as the operating system describes it.
+struct Program<'a> {
+    /// In lower case, without a path or `.exe`: the executable, then the process
+    /// name, which a link or the program itself can change.
+    names: Vec<String>,
+    exe: Option<PathBuf>,
+    words: Vec<&'a str>,
+    cwd: Option<&'a Path>,
+}
+
+impl<'a> Program<'a> {
+    fn new(name: &str, exe: Option<&Path>, args: &'a [OsString], cwd: Option<&'a Path>) -> Self {
+        let words: Vec<&str> = args
+            .iter()
+            .take(256)
+            .map(|arg| arg.to_str().filter(|s| s.len() <= 32768).unwrap_or(""))
+            .collect();
+        let exe = exe
+            .and_then(Path::to_str)
+            // Linux marks an executable that was replaced while it runs.
+            .map(|path| path.strip_suffix(" (deleted)").unwrap_or(path))
+            .filter(|path| !path.is_empty());
+        let mut names = vec![plain(name)];
+        match exe {
+            Some(path) => names.insert(0, plain(path)),
+            // The system hides another user's executable, but not its arguments.
+            None => names.extend(words.first().map(|word| plain(word))),
+        }
+        Self {
+            names,
+            exe: exe.map(|path| resolve(cwd, path).unwrap_or_else(|| path.into())),
+            words,
+            cwd,
+        }
+    }
+
+    /// Whether this is `program`, also under a versioned name such as `python3.12`.
+    fn runs(&self, program: &str) -> bool {
+        let version = |c: char| c.is_ascii_digit() || matches!(c, '.' | '-');
+        self.names
+            .iter()
+            .any(|name| name.trim_end_matches(version) == program)
+    }
+
+    /// The first argument. Some servers write a title over it.
+    fn title(&self) -> &'a str {
+        self.words.first().copied().unwrap_or_default()
+    }
+
+    fn args(&self) -> &[&'a str] {
+        self.words.get(1..).unwrap_or_default()
+    }
+
+    fn resolve(&self, path: impl AsRef<Path>) -> Option<PathBuf> {
+        resolve(self.cwd, path)
+    }
+
+    /// The launched file, unless a package brought it along.
+    fn own_file(&self, runtime: Runtime, path: &Path) -> Option<PathBuf> {
+        let path = self.resolve(path)?;
+        let mut candidates = vec![path.clone()];
+        if runtime == Runtime::Node {
+            // Node completes `dist/main` by itself.
+            let mut named = path.clone().into_os_string();
+            named.push(".js");
+            candidates.extend([named.into(), path.join("index.js")]);
+        }
+        let file = candidates.into_iter().find(|file| file.is_file())?;
+        file.canonicalize().ok().filter(|file| {
+            !file.components().any(|part| {
+                matches!(
+                    part.as_os_str().to_str(),
+                    Some("node_modules" | "site-packages")
+                )
+            })
+        })
+    }
+}
+
+pub fn detect(name: &str, exe: Option<&Path>, args: &[OsString], cwd: Option<&Path>) -> Identity {
+    // Read the launcher's positional arguments only. Later application arguments
+    // (including URLs, file names and tokens) cannot establish process identity.
+    let program = Program::new(name, exe, args, cwd);
+    if let Some(label) = daemon::label(&program) {
         return Identity {
-            framework: database,
+            framework: Some(label),
             ..Identity::default()
         };
     }
+    let launchers = [
+        node::launch,
+        python::launch,
+        java::launch,
+        ruby::launch,
+        php::launch,
+        dotnet::launch,
+        beam::launch,
+        native::launch,
+    ];
+    let Some((runtime, launch)) = launchers.iter().find_map(|launch| launch(&program)) else {
+        return Identity::default();
+    };
 
-    // Read the launcher's positional arguments only. Later application arguments
-    // (including URLs, file names and tokens) cannot establish process identity.
-    let words: Vec<&str> = args
-        .iter()
-        .take(64)
-        .map(|arg| arg.to_str().filter(|s| s.len() <= 32768).unwrap_or(""))
-        .collect();
-    let tail = words.get(1..).unwrap_or_default();
-    let (runtime, launch) =
-        if name == "node" || name == "nodejs" || node::is_next_title(name) || name == "ng serve" {
-            let title = words.first().copied().unwrap_or(name);
-            let launch = if node::is_next_title(name) || node::is_next_title(title) {
-                Some(Launch::Framework("Next.js"))
-            } else if name == "ng serve" || title == "ng serve" {
-                Some(Launch::Framework("Angular"))
-            } else {
-                node::launch(tail)
-            };
-            (Runtime::Node, launch)
-        } else if name
-            .strip_prefix("python")
-            .is_some_and(|v| v.chars().all(|c| c.is_ascii_digit() || c == '.'))
-        {
-            (Runtime::Python, python::launch(tail))
-        } else if name == "flask" {
-            (Runtime::Python, python::flask(tail))
-        } else if name == "django-admin" && tail.first() == Some(&"runserver") {
-            (Runtime::Python, Some(Launch::Framework("Django")))
-        } else if name == "java" || name == "javaw" {
-            (Runtime::Java, java::launch(tail))
-        } else {
-            return Identity::default();
-        };
-
+    let here = || cwd.map(Path::to_path_buf);
+    let folder = |file: PathBuf| file.parent().map(Path::to_path_buf);
     let (framework, origin) = match launch {
-        Some(Launch::Framework(label)) => (Some(label), cwd.map(Path::to_path_buf)),
-        Some(Launch::Directory(label, path)) => {
-            let dir = resolve(cwd, path)
+        Launch::Service(label) => (Some(label), None),
+        Launch::Framework(label) => (Some(label), here()),
+        Launch::Directory(label, path) => {
+            let dir = program
+                .resolve(path)
                 .and_then(|p| p.canonicalize().ok())
                 .filter(|p| p.is_dir());
             (Some(label), dir)
         }
-        Some(Launch::Entry(label, script)) => {
-            let file = resolve(cwd, script)
-                .and_then(|f| f.canonicalize().ok())
-                .filter(|f| {
-                    f.is_file()
-                        && !f.components().any(|part| {
-                            matches!(
-                                part.as_os_str().to_str(),
-                                Some("node_modules" | "site-packages")
-                            )
-                        })
-                });
+        Launch::Entry(label, path) => {
+            let file = program.own_file(runtime, &path);
             let label = label.or_else(|| source::framework(runtime, file.as_deref()?));
-            (label, file.and_then(|f| f.parent().map(Path::to_path_buf)))
+            (label, file.and_then(folder))
         }
-        None => return Identity::default(),
+        Launch::Application(server, path) => {
+            let file = program.own_file(runtime, &path);
+            let label = file.as_deref().and_then(|f| source::framework(runtime, f));
+            (
+                Some(label.unwrap_or(server)),
+                file.map_or_else(here, folder),
+            )
+        }
     };
     let mut identity = Identity {
         framework,
@@ -121,13 +197,38 @@ pub fn detect(name: &str, args: &[OsString], cwd: Option<&Path>) -> Identity {
     identity
 }
 
-fn resolve(cwd: Option<&Path>, path: &str) -> Option<PathBuf> {
-    let path = Path::new(path);
-    if path.is_absolute() {
+/// Separates a launcher's own options from the command it starts. A `valued`
+/// option takes the next word along, and a `stop` begins the command itself.
+fn split_options<'w, 'a>(
+    words: &'w [&'a str],
+    valued: &[&str],
+    stops: &[&str],
+) -> (&'w [&'a str], &'w [&'a str]) {
+    let mut at = 0;
+    while let Some(word) = words.get(at) {
+        if !word.starts_with('-') || stops.contains(word) {
+            break;
+        }
+        at += if valued.contains(word) { 2 } else { 1 };
+    }
+    words.split_at(at.min(words.len()))
+}
+
+fn resolve(cwd: Option<&Path>, path: impl AsRef<Path>) -> Option<PathBuf> {
+    let path = path.as_ref();
+    if path.as_os_str().is_empty() {
+        None
+    } else if path.is_absolute() {
         Some(path.to_owned())
     } else {
         cwd.map(|d| d.join(path))
     }
+}
+
+/// A program's name without its path, capitals and `.exe`.
+fn plain(path: &str) -> String {
+    let name = basename(path).to_ascii_lowercase();
+    name.strip_suffix(".exe").unwrap_or(&name).to_owned()
 }
 
 fn basename(path: &str) -> &str {
