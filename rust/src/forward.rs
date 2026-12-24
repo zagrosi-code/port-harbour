@@ -5,6 +5,8 @@ use std::net::IpAddr;
 
 use serde::Serialize;
 
+use crate::detect::{plain, unversioned};
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct Forward {
     pub kind: &'static str,
@@ -62,13 +64,27 @@ pub fn for_listener(rules: &[Rule], ip: IpAddr, port: u16) -> Option<Forward> {
     matches.all(|r| r.forward == first).then_some(first)
 }
 
+/// What to say of a listener that no rule explains. Every TCP listener of these
+/// programs is a forward, but SSH reads its configuration too, and `kubectl` can
+/// leave the choice of a port to the system.
+pub fn undeclared(name: &str, argv: &[OsString]) -> Option<Forward> {
+    let subcommand = |words: &[OsString]| {
+        words[1] == "port-forward" && !words[0].to_str().is_some_and(takes_value)
+    };
+    let kind = match unversioned(&plain(name)) {
+        "ssh" => "ssh",
+        "kubectl" if argv.windows(2).any(subcommand) => "kubectl",
+        _ => return None,
+    };
+    Some(Forward {
+        kind,
+        target_port: None,
+    })
+}
+
 pub fn parse(name: &str, argv: &[OsString]) -> Vec<Rule> {
-    let name = name
-        .rsplit(['/', '\\'])
-        .next()
-        .unwrap_or(name)
-        .to_ascii_lowercase();
-    let name = name.strip_suffix(".exe").unwrap_or(&name);
+    let name = plain(name);
+    let name = unversioned(&name);
     if !matches!(name, "ssh" | "kubectl") || argv.len() > 256 {
         return Vec::new();
     }
@@ -166,6 +182,31 @@ fn ssh_rule(flag: char, value: &str) -> Option<Rule> {
     })
 }
 
+/// A global option of `kubectl` whose operand can look like a subcommand or a port.
+fn takes_value(option: &str) -> bool {
+    matches!(
+        option,
+        "-n" | "--namespace"
+            | "--context"
+            | "--cluster"
+            | "--kubeconfig"
+            | "--user"
+            | "--token"
+            | "--as"
+            | "--as-group"
+            | "--server"
+            | "-s"
+            | "--cache-dir"
+            | "--request-timeout"
+            | "--certificate-authority"
+            | "--client-key"
+            | "--client-certificate"
+            | "--pod-running-timeout"
+            | "--v"
+            | "-v"
+    )
+}
+
 fn kubectl(words: &[&str]) -> Option<Vec<Rule>> {
     let mut args = words.iter().copied();
     let mut positional = Vec::new();
@@ -192,26 +233,7 @@ fn kubectl(words: &[&str]) -> Option<Vec<Rule>> {
                     binds.push(Bind::parse(addr)?);
                 }
             }
-            // A global option's operand can look like a subcommand or a port.
-            "-n"
-            | "--namespace"
-            | "--context"
-            | "--cluster"
-            | "--kubeconfig"
-            | "--user"
-            | "--token"
-            | "--as"
-            | "--as-group"
-            | "--server"
-            | "-s"
-            | "--cache-dir"
-            | "--request-timeout"
-            | "--certificate-authority"
-            | "--client-key"
-            | "--client-certificate"
-            | "--pod-running-timeout"
-            | "--v"
-            | "-v" => {
+            option if takes_value(option) => {
                 value.or_else(|| args.next())?;
             }
             "--insecure-skip-tls-verify" | "--disable-compression" => (),
@@ -307,6 +329,34 @@ mod tests {
             .target_port,
             None
         );
+    }
+
+    #[test]
+    fn a_forward_without_a_rule_still_has_a_kind() {
+        for (command, kind) in [
+            ("ssh.exe -F work prod", Some("ssh")),
+            (
+                "kubectl --context dev port-forward svc/web :80",
+                Some("kubectl"),
+            ),
+            ("kubectl.1.29 port-forward svc/web :80", Some("kubectl")),
+            ("kubectl proxy", None),
+            ("kubectl --context port-forward proxy", None),
+            ("sshd -D", None),
+            ("node port-forward", None),
+        ] {
+            let argv: Vec<_> = command.split(' ').map(OsString::from).collect();
+            let name = argv[0].to_str().unwrap();
+            let expected = kind.map(|kind| Forward {
+                kind,
+                target_port: None,
+            });
+            assert_eq!(undeclared(name, &argv), expected, "{command}");
+            assert!(parse(name, &argv).is_empty(), "{command}");
+        }
+        let args = ["port-forward", "svc/web", "9000:80"];
+        let forward = probe("kubectl.1.29", &args, "127.0.0.1", 9000).unwrap();
+        assert_eq!(forward.target_port, Some(80));
     }
 
     #[test]

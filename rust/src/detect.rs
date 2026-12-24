@@ -1,8 +1,21 @@
 //! Local process and project evidence for socket ownership.
 
+mod beam;
+mod container;
+mod daemon;
+mod dotnet;
+#[cfg(test)]
+mod fixture;
+mod java;
+mod native;
+mod node;
+mod php;
+mod project;
+mod python;
+mod ruby;
+mod source;
+
 use std::ffi::OsString;
-use std::fs;
-use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
@@ -20,436 +33,226 @@ pub struct Identity {
 #[derive(Clone, Copy, PartialEq)]
 enum Runtime {
     Node,
+    Deno,
+    Bun,
     Python,
     Java,
+    Ruby,
+    Php,
+    Dotnet,
+    Beam,
+    Go,
+    Rust,
 }
 
-enum Launch<'a> {
+/// What a command line starts.
+enum Launch {
+    /// A service of its own, whatever folder it was started in.
+    Service(&'static str),
+    /// A framework that serves the working directory.
     Framework(&'static str),
-    Directory(&'static str, &'a str),
-    Entry(Option<&'static str>, &'a str),
+    /// A framework that serves another directory.
+    Directory(&'static str, PathBuf),
+    /// A program file, which names the framework when its launcher does not.
+    Entry(Option<&'static str>, PathBuf),
+    /// A server or runtime with a program file, whose own framework says more.
+    Application(&'static str, PathBuf),
 }
 
-pub fn detect(name: &str, args: &[OsString], cwd: Option<&Path>) -> Identity {
-    let name = basename(name).to_ascii_lowercase();
-    let name = name.strip_suffix(".exe").unwrap_or(&name);
-    let database = match name {
-        "postgres" | "postmaster" => Some("PostgreSQL"),
-        "mongod" | "mongos" => Some("MongoDB"),
-        "redis-server" => Some("Redis"),
-        _ => None,
-    };
-    if database.is_some() {
+/// A process as the operating system describes it.
+struct Program<'a> {
+    /// In lower case, without a path or `.exe`: the executable, then the process
+    /// name, which a link or the program itself can change.
+    names: Vec<String>,
+    exe: Option<PathBuf>,
+    words: Vec<&'a str>,
+    cwd: Option<&'a Path>,
+}
+
+impl<'a> Program<'a> {
+    fn new(name: &str, exe: Option<&Path>, args: &'a [OsString], cwd: Option<&'a Path>) -> Self {
+        let words: Vec<&str> = args
+            .iter()
+            .take(256)
+            .map(|arg| arg.to_str().filter(|s| s.len() <= 32768).unwrap_or(""))
+            .collect();
+        let exe = exe
+            .and_then(Path::to_str)
+            // Linux marks an executable that was replaced while it runs.
+            .map(|path| path.strip_suffix(" (deleted)").unwrap_or(path))
+            .filter(|path| !path.is_empty());
+        let mut names = vec![plain(name)];
+        match exe {
+            Some(path) => names.insert(0, plain(path)),
+            // The system hides another user's executable, but not its arguments.
+            None => names.extend(words.first().map(|word| plain(word))),
+        }
+        Self {
+            names,
+            exe: exe.map(|path| resolve(cwd, path).unwrap_or_else(|| path.into())),
+            words,
+            cwd,
+        }
+    }
+
+    /// Whether this is `program`, also under a versioned name such as `python3.12`.
+    fn runs(&self, program: &str) -> bool {
+        self.names.iter().any(|name| unversioned(name) == program)
+    }
+
+    /// The first argument. Some servers write a title over it.
+    fn title(&self) -> &'a str {
+        self.words.first().copied().unwrap_or_default()
+    }
+
+    fn args(&self) -> &[&'a str] {
+        self.words.get(1..).unwrap_or_default()
+    }
+
+    fn resolve(&self, path: impl AsRef<Path>) -> Option<PathBuf> {
+        resolve(self.cwd, path)
+    }
+
+    /// The launched file, unless a package brought it along.
+    fn own_file(&self, runtime: Runtime, path: &Path) -> Option<PathBuf> {
+        let path = self.resolve(path)?;
+        let mut candidates = vec![path.clone()];
+        if runtime == Runtime::Node {
+            // Node completes `dist/main` by itself.
+            let mut named = path.clone().into_os_string();
+            named.push(".js");
+            candidates.extend([named.into(), path.join("index.js")]);
+        }
+        let file = candidates.into_iter().find(|file| file.is_file())?;
+        file.canonicalize().ok().filter(|file| {
+            !file.components().any(|part| {
+                matches!(
+                    part.as_os_str().to_str(),
+                    Some("node_modules" | "site-packages")
+                )
+            })
+        })
+    }
+}
+
+pub fn detect(name: &str, exe: Option<&Path>, args: &[OsString], cwd: Option<&Path>) -> Identity {
+    // Read the launcher's positional arguments only. Later application arguments
+    // (including URLs, file names and tokens) cannot establish process identity.
+    let program = Program::new(name, exe, args, cwd);
+    if let Some(label) = daemon::label(&program) {
         return Identity {
-            framework: database,
+            framework: Some(label),
             ..Identity::default()
         };
     }
+    let launchers = [
+        node::launch,
+        python::launch,
+        java::launch,
+        ruby::launch,
+        php::launch,
+        dotnet::launch,
+        beam::launch,
+        native::launch,
+    ];
+    let Some((runtime, launch)) = launchers.iter().find_map(|launch| launch(&program)) else {
+        return Identity::default();
+    };
 
-    // Read the launcher's positional arguments only. Later application arguments
-    // (including URLs, file names and tokens) cannot establish process identity.
-    let words: Vec<&str> = args
-        .iter()
-        .take(64)
-        .map(|arg| arg.to_str().filter(|s| s.len() <= 32768).unwrap_or(""))
-        .collect();
-    let tail = words.get(1..).unwrap_or_default();
-    let (runtime, launch) =
-        if name == "node" || name == "nodejs" || is_next_title(name) || name == "ng serve" {
-            let title = words.first().copied().unwrap_or(name);
-            let launch = if is_next_title(name) || is_next_title(title) {
-                Some(Launch::Framework("Next.js"))
-            } else if name == "ng serve" || title == "ng serve" {
-                Some(Launch::Framework("Angular"))
-            } else {
-                node_launch(tail)
-            };
-            (Runtime::Node, launch)
-        } else if name
-            .strip_prefix("python")
-            .is_some_and(|v| v.chars().all(|c| c.is_ascii_digit() || c == '.'))
-        {
-            (Runtime::Python, python_launch(tail))
-        } else if name == "flask" {
-            (Runtime::Python, flask_launch(tail))
-        } else if name == "django-admin" && tail.first() == Some(&"runserver") {
-            (Runtime::Python, Some(Launch::Framework("Django")))
-        } else if name == "java" || name == "javaw" {
-            (Runtime::Java, java_launch(tail))
-        } else {
-            return Identity::default();
-        };
-
+    let here = || cwd.map(Path::to_path_buf);
+    let folder = |file: PathBuf| file.parent().map(Path::to_path_buf);
     let (framework, origin) = match launch {
-        Some(Launch::Framework(label)) => (Some(label), cwd.map(Path::to_path_buf)),
-        Some(Launch::Directory(label, path)) => {
-            let dir = resolve(cwd, path)
+        Launch::Service(label) => (Some(label), None),
+        Launch::Framework(label) => (Some(label), here()),
+        Launch::Directory(label, path) => {
+            let dir = program
+                .resolve(path)
                 .and_then(|p| p.canonicalize().ok())
                 .filter(|p| p.is_dir());
             (Some(label), dir)
         }
-        Some(Launch::Entry(label, script)) => {
-            let file = resolve(cwd, script)
-                .and_then(|f| f.canonicalize().ok())
-                .filter(|f| {
-                    f.is_file()
-                        && !f.components().any(|part| {
-                            matches!(
-                                part.as_os_str().to_str(),
-                                Some("node_modules" | "site-packages")
-                            )
-                        })
-                });
-            let label = label.or_else(|| source_framework(runtime, file.as_deref()?));
-            (label, file.and_then(|f| f.parent().map(Path::to_path_buf)))
+        Launch::Entry(label, path) => {
+            let file = program.own_file(runtime, &path);
+            let label = label.or_else(|| source::framework(runtime, file.as_deref()?));
+            (label, file.and_then(folder))
         }
-        None => return Identity::default(),
+        Launch::Application(server, path) => {
+            let file = program.own_file(runtime, &path);
+            let label = file.as_deref().and_then(|f| source::framework(runtime, f));
+            (
+                Some(label.unwrap_or(server)),
+                file.map_or_else(here, folder),
+            )
+        }
     };
     let mut identity = Identity {
         framework,
         ..Identity::default()
     };
     if let Some(dir) = origin.filter(|dir| dir.is_absolute()) {
-        identify_project(&mut identity, &dir, runtime);
+        project::identify(&mut identity, &dir, runtime);
     }
     identity
 }
 
-fn resolve(cwd: Option<&Path>, path: &str) -> Option<PathBuf> {
-    let path = Path::new(path);
-    if path.is_absolute() {
+/// The container engine that a process belongs to.
+pub fn container_engine(name: &str, exe: Option<&Path>, args: &[OsString]) -> Option<&'static str> {
+    container::engine(&Program::new(name, exe, args, None))
+}
+
+/// Whether the name of a process is not enough to tell if it belongs to a container
+/// engine.
+pub fn engine_is_unclear(name: &str) -> bool {
+    container::is_unclear(&plain(name))
+}
+
+/// Separates a launcher's own options from the command it starts. A `valued`
+/// option takes the next word along, and a `stop` begins the command itself.
+fn split_options<'w, 'a>(
+    words: &'w [&'a str],
+    valued: &[&str],
+    stops: &[&str],
+) -> (&'w [&'a str], &'w [&'a str]) {
+    let mut at = 0;
+    while let Some(word) = words.get(at) {
+        if !word.starts_with('-') || stops.contains(word) {
+            break;
+        }
+        at += if valued.contains(word) { 2 } else { 1 };
+    }
+    words.split_at(at.min(words.len()))
+}
+
+fn resolve(cwd: Option<&Path>, path: impl AsRef<Path>) -> Option<PathBuf> {
+    let path = path.as_ref();
+    if path.as_os_str().is_empty() {
+        None
+    } else if path.is_absolute() {
         Some(path.to_owned())
     } else {
         cwd.map(|d| d.join(path))
     }
 }
 
+/// A program's name without its path, capitals and `.exe`.
+pub fn plain(path: &str) -> String {
+    let name = basename(path).to_ascii_lowercase();
+    name.strip_suffix(".exe").unwrap_or(&name).to_owned()
+}
+
+/// A program's name without the version behind it, as in `python3.12`.
+pub fn unversioned(name: &str) -> &str {
+    name.trim_end_matches(|c: char| c.is_ascii_digit() || matches!(c, '.' | '-'))
+}
+
 fn basename(path: &str) -> &str {
     path.rsplit(['/', '\\']).next().unwrap_or(path)
 }
 
-fn is_next_title(name: &str) -> bool {
-    name == "next-server" || name.starts_with("next-server (v")
-}
-
-fn node_launch<'a>(mut args: &[&'a str]) -> Option<Launch<'a>> {
-    while let Some((&arg, rest)) = args.split_first() {
-        if matches!(
-            arg,
-            "--require" | "-r" | "--import" | "--loader" | "--experimental-loader"
-        ) {
-            args = rest.get(1..)?;
-        } else if matches!(arg, "-e" | "--eval" | "-p" | "--print" | "-") {
-            return None;
-        } else if arg.starts_with('-') {
-            args = rest;
-        } else {
-            let normalized = arg.replace('\\', "/");
-            let label = [
-                ("next/dist/bin/next", "Next.js"),
-                ("next/dist/server/lib/start-server.js", "Next.js"),
-                ("node_modules/.bin/next", "Next.js"),
-                ("vite/bin/vite.js", "Vite"),
-                ("node_modules/.bin/vite", "Vite"),
-                ("react-scripts/scripts/start.js", "React"),
-                ("react-scripts/bin/react-scripts.js", "React"),
-                ("node_modules/.bin/react-scripts", "React"),
-                ("@angular/cli/bin/ng.js", "Angular"),
-                ("node_modules/.bin/ng", "Angular"),
-            ]
-            .into_iter()
-            .find(|(path, _)| {
-                normalized == *path
-                    || normalized
-                        .strip_suffix(path)
-                        .is_some_and(|prefix| prefix.ends_with('/'))
-            });
-            return Some(match label {
-                Some((_, label @ ("Next.js" | "Vite"))) => {
-                    // Both CLIs accept an explicit application directory as their
-                    // first positional argument, optionally after the subcommand.
-                    let args = match rest.split_first() {
-                        Some((&("dev" | "serve" | "start" | "preview" | "build"), more)) => more,
-                        _ => rest,
-                    };
-                    match args.first().filter(|path| !path.starts_with('-')) {
-                        Some(path) => Launch::Directory(label, path),
-                        None => Launch::Framework(label),
-                    }
-                }
-                Some((_, label)) => Launch::Framework(label),
-                None => Launch::Entry(None, arg),
-            });
-        }
-    }
-    None
-}
-
-fn python_launch<'a>(args: &[&'a str]) -> Option<Launch<'a>> {
-    let pos = args
-        .iter()
-        .position(|arg| !matches!(*arg, "-u" | "-O" | "-B" | "-E" | "-s" | "-S"))?;
-    let (entry, rest) = args[pos..].split_first()?;
-    let (entry, rest) = if *entry == "-m" {
-        rest.split_first()?
-    } else {
-        (entry, rest)
-    };
-    match basename(entry) {
-        "manage.py" if rest.first() == Some(&"runserver") => {
-            Some(Launch::Entry(Some("Django"), entry))
-        }
-        "django" | "django-admin" if rest.first() == Some(&"runserver") => {
-            Some(Launch::Framework("Django"))
-        }
-        "flask" => flask_launch(rest),
-        script if script.ends_with(".py") => Some(Launch::Entry(None, entry)),
-        _ => None,
-    }
-}
-
-fn flask_launch<'a>(args: &[&'a str]) -> Option<Launch<'a>> {
-    let run = args.iter().position(|&arg| arg == "run")?;
-    let mut options = args[..run].iter().copied();
-    while let Some(option) = options.next() {
-        let app = if option == "--app" || option == "-A" {
-            options.next()?
-        } else if let Some(value) = option.strip_prefix("--app=") {
-            value
-        } else {
-            continue;
-        };
-        // Flask accepts a file optionally followed by :app or :factory().
-        // Preserve a Windows drive's colon when splitting off the object.
-        let path = app
-            .rsplit_once(':')
-            .filter(|(_, attr)| !attr.contains(['/', '\\']))
-            .map_or(app, |(path, _)| path);
-        if path.ends_with(".py") {
-            return Some(Launch::Entry(Some("Flask"), path));
-        }
-    }
-    Some(Launch::Framework("Flask"))
-}
-
-fn java_launch<'a>(mut args: &[&'a str]) -> Option<Launch<'a>> {
-    let mut spring_classpath = false;
-    while let Some((&arg, rest)) = args.split_first() {
-        match arg {
-            "-jar" => return Some(Launch::Entry(None, rest.first()?)),
-            "-cp" | "-classpath" | "--class-path" => {
-                let (&classpath, remaining) = rest.split_first()?;
-                spring_classpath = classpath.split([':', ';']).any(|entry| {
-                    basename(entry)
-                        .strip_prefix("spring-boot-")
-                        .is_some_and(|s| {
-                            s.starts_with(|c: char| c.is_ascii_digit()) && s.ends_with(".jar")
-                        })
-                });
-                args = remaining;
-            }
-            _ if arg.starts_with('-') => args = rest,
-            _ if arg.starts_with("org.springframework.boot.") || spring_classpath => {
-                return Some(Launch::Framework("Spring Boot"))
-            }
-            _ => return None,
-        }
-    }
-    None
-}
-
-// Inspect just the launched source file. Sibling programs often share a
-// manifest while serving different protocols.
-fn source_framework(runtime: Runtime, file: &Path) -> Option<&'static str> {
-    if runtime == Runtime::Java {
-        return None;
-    }
-    let mut prefix = Vec::new();
-    fs::File::open(file)
-        .ok()?
-        .take(16 * 1024)
-        .read_to_end(&mut prefix)
-        .ok()?;
-    for line in String::from_utf8_lossy(&prefix).lines().map(str::trim) {
-        match runtime {
-            Runtime::Node if imports_express(line) => return Some("Express"),
-            Runtime::Python => {
-                let mut words = line.split_whitespace();
-                match (words.next(), words.next(), words.next()) {
-                    (Some("from"), Some("flask"), Some("import"))
-                    | (Some("import"), Some("flask"), _) => return Some("Flask"),
-                    _ => {}
-                }
-            }
-            _ => {}
-        }
-    }
-    None
-}
-
-fn imports_express(line: &str) -> bool {
-    if line.starts_with("import ") {
-        if let Some((_, from)) = line.split_once(" from ") {
-            return quoted_express(from.trim_start()).is_some();
-        }
-    }
-    // Recognize a direct require(...) or an initialized binding, without
-    // treating quoted descriptions of require(...) as executable imports.
-    let expr = if line.starts_with("const ") || line.starts_with("let ") || line.starts_with("var ")
-    {
-        let Some((_, rhs)) = line.split_once('=') else {
-            return false;
-        };
-        rhs.trim_start()
-    } else {
-        line
-    };
-    expr.strip_prefix("require")
-        .and_then(|s| s.trim_start().strip_prefix('('))
-        .and_then(|s| quoted_express(s.trim_start()))
-        .is_some_and(|s| s.trim_start().starts_with(')'))
-}
-
-fn quoted_express(text: &str) -> Option<&str> {
-    text.strip_prefix("'express'")
-        .or_else(|| text.strip_prefix("\"express\""))
-}
-
-// Project files are untrusted. Skip symlinks, pipes and oversized manifests and
-// cap reads even if a regular file grows between inspection and reading.
-fn read_manifest(path: &Path) -> Option<String> {
-    const LIMIT: u64 = 128 * 1024;
-    let metadata = path.symlink_metadata().ok()?;
-    if !metadata.is_file() || metadata.len() > LIMIT {
-        return None;
-    }
-    let mut text = String::new();
-    fs::File::open(path)
-        .ok()?
-        .take(LIMIT + 1)
-        .read_to_string(&mut text)
-        .ok()?;
-    (text.len() as u64 <= LIMIT).then_some(text)
-}
-
-fn identify_project(id: &mut Identity, start: &Path, runtime: Runtime) {
-    let mut package_dir = None;
-    let mut group_dir = None;
-    for dir in start
-        .ancestors()
-        .take(12)
-        .take_while(|d| d.parent().is_some())
-    {
-        let package = read_manifest(&dir.join("package.json"))
-            .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
-            .filter(|value| value.is_object());
-        if package_dir.is_none() {
-            if runtime == Runtime::Node {
-                if let Some(p) = &package {
-                    package_dir = Some(dir);
-                    id.project = p["name"]
-                        .as_str()
-                        .filter(|s| valid_name(s))
-                        .map(str::to_owned);
-                    let deps = &p["dependencies"];
-                    if id.framework == Some("Vite")
-                        && (deps["react"].is_string() || p["devDependencies"]["react"].is_string())
-                    {
-                        id.framework = Some("React (Vite)");
-                    }
-                }
-            } else if runtime == Runtime::Java {
-                for build in ["pom.xml", "build.gradle", "build.gradle.kts"] {
-                    if let Some(text) = read_manifest(&dir.join(build)) {
-                        package_dir = Some(dir);
-                        if text.contains("org.springframework.boot") {
-                            id.framework = Some("Spring Boot");
-                        }
-                        break;
-                    }
-                }
-            } else if [
-                "pyproject.toml",
-                "manage.py",
-                "requirements.txt",
-                "setup.py",
-            ]
-            .iter()
-            .any(|name| dir.join(name).is_file())
-            {
-                package_dir = Some(dir);
-            }
-        }
-        if dir.join(".git").exists()
-            || dir.join("pnpm-workspace.yaml").is_file()
-            || package.as_ref().is_some_and(|p| {
-                p["workspaces"].is_array() || p["workspaces"]["packages"].is_array()
-            })
-        {
-            group_dir = Some(dir);
-            break;
-        }
-    }
-    if let Some(root) = group_dir.or(package_dir) {
-        if id.project.is_none() {
-            id.project = package_dir
-                .unwrap_or(root)
-                .file_name()
-                .and_then(|s| s.to_str())
-                .filter(|s| valid_name(s))
-                .map(str::to_owned);
-        }
-        // PathBuf serialization requires UTF-8. One unusual local path must
-        // never prevent the other sockets from reaching the webview.
-        id.project_root = root
-            .canonicalize()
-            .ok()
-            .filter(|p| p.to_str().is_some_and(|s| !s.chars().any(char::is_control)));
-    }
-}
-
-fn valid_name(s: &str) -> bool {
-    !s.trim().is_empty() && s.len() <= 128 && !s.chars().any(char::is_control)
-}
-
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use std::fs;
-    use std::sync::atomic::{AtomicUsize, Ordering};
-
-    struct Fixture(PathBuf);
-
-    impl Fixture {
-        fn new() -> Self {
-            static NEXT: AtomicUsize = AtomicUsize::new(0);
-            let path = std::env::temp_dir().join(format!(
-                "portharbour-detect-{}-{}",
-                std::process::id(),
-                NEXT.fetch_add(1, Ordering::Relaxed)
-            ));
-            fs::create_dir(&path).unwrap();
-            fs::create_dir(path.join(".git")).unwrap();
-            Self(path.canonicalize().unwrap())
-        }
-
-        fn file(&self, relative: &str, contents: &str) {
-            let file = self.0.join(relative);
-            fs::create_dir_all(file.parent().unwrap()).unwrap();
-            fs::write(file, contents).unwrap();
-        }
-    }
-
-    impl Drop for Fixture {
-        fn drop(&mut self) {
-            let _ = fs::remove_dir_all(&self.0);
-        }
-    }
-
-    fn probe(name: &str, args: &[&str], cwd: Option<&Path>) -> Identity {
-        let args = args.iter().map(OsString::from).collect::<Vec<_>>();
-        detect(name, &args, cwd)
-    }
+    use super::fixture::{probe, Fixture};
+    use super::Identity;
 
     #[test]
     fn recognizes_server_launchers_without_a_port_or_manifest() {
@@ -503,36 +306,6 @@ mod tests {
     }
 
     #[test]
-    fn groups_sibling_services_by_workspace_and_keeps_package_names() {
-        let root = Fixture::new();
-        root.file(
-            "apps/ui/package.json",
-            r#"{"name":"@sample/web","dependencies":{"react":"1"}}"#,
-        );
-        root.file(
-            "apps/api/package.json",
-            r#"{"name":"api","dependencies":{"express":"5"}}"#,
-        );
-        root.file("apps/api/server.js", "const app = require('express')();");
-        let ui = probe(
-            "node",
-            &["node", "node_modules/.bin/vite"],
-            Some(&root.0.join("apps/ui")),
-        );
-        let api = probe(
-            "node",
-            &["node", "server.js"],
-            Some(&root.0.join("apps/api")),
-        );
-        assert_eq!(ui.framework, Some("React (Vite)"));
-        assert_eq!(api.framework, Some("Express"));
-        assert_eq!(ui.project.as_deref(), Some("@sample/web"));
-        assert_eq!(api.project.as_deref(), Some("api"));
-        assert_eq!(ui.project_root.as_deref(), Some(root.0.as_path()));
-        assert_eq!(api.project_root, ui.project_root);
-    }
-
-    #[test]
     fn generic_app_dependency_clients_and_positional_text_do_not_identify_servers() {
         let root = Fixture::new();
         root.file(
@@ -562,23 +335,6 @@ mod tests {
         let db = probe("mongod", &["mongod"], Some(&root.0));
         assert_eq!(db.framework, Some("MongoDB"));
         assert!(db.project_root.is_none());
-    }
-
-    #[test]
-    fn java_jar_uses_project_build_evidence() {
-        let root = Fixture::new();
-        root.file(
-            "build.gradle.kts",
-            r#"plugins { id("org.springframework.boot") }"#,
-        );
-        root.file("build/libs/api.jar", "");
-        let service = probe(
-            "java",
-            &["java", "-jar", "build/libs/api.jar"],
-            Some(&root.0),
-        );
-        assert_eq!(service.framework, Some("Spring Boot"));
-        assert_eq!(service.project_root.as_deref(), Some(root.0.as_path()));
     }
 
     #[test]
@@ -618,103 +374,5 @@ mod tests {
         );
         assert_eq!(admin.project.as_deref(), Some("admin"));
         assert_eq!(admin.project_root, api.project_root);
-    }
-
-    #[test]
-    fn invalid_manifest_stays_unknown_and_nested_repository_is_a_boundary() {
-        let root = Fixture::new();
-        root.file(
-            "package.json",
-            r#"{"name":"outer","dependencies":{"express":"5"}}"#,
-        );
-        root.file("nested/.git", "gitdir: elsewhere");
-        root.file("nested/package.json", "{");
-        root.file("nested/server.js", "");
-        let service = probe("node", &["node", "nested/server.js"], Some(&root.0));
-        assert!(service.framework.is_none());
-        assert_eq!(service.project.as_deref(), Some("nested"));
-        assert_eq!(
-            service.project_root.as_deref(),
-            Some(root.0.join("nested").as_path())
-        );
-    }
-
-    #[test]
-    fn sibling_entry_points_need_their_own_framework_evidence() {
-        let root = Fixture::new();
-        root.file(
-            "package.json",
-            r#"{"name":"backend","dependencies":{"express":"5"}}"#,
-        );
-        for (script, contents, expected) in [
-            (
-                "socket.js",
-                "const net = require('node:net'); net.createServer().listen(0);",
-                None,
-            ),
-            (
-                "common.cjs",
-                "const express = require ( 'express' ); express().listen(0);",
-                Some("Express"),
-            ),
-            (
-                "module.mjs",
-                "import service from \"express\"; service().listen(0);",
-                Some("Express"),
-            ),
-            (
-                "wrapped.js",
-                "const app = require('./app'); app.listen(0);",
-                None,
-            ),
-            (
-                "comment.js",
-                "// const express = require('express');\nconst net = require('net');",
-                None,
-            ),
-            ("other.js", "const docs = \"require('express')\";", None),
-        ] {
-            root.file(script, contents);
-            let service = probe("node", &["node", script], Some(&root.0));
-            assert_eq!(service.framework, expected, "{script}");
-            assert_eq!(service.project.as_deref(), Some("backend"));
-        }
-        root.file(
-            "apps/site/app.py",
-            "from flask import Flask\napp = Flask(__name__)",
-        );
-        root.file("apps/site/pyproject.toml", "");
-        root.file("tools/requirements.txt", "");
-        for args in [
-            vec!["python", "../apps/site/app.py"],
-            vec![
-                "python",
-                "-m",
-                "flask",
-                "--app",
-                "../apps/site/app.py:app",
-                "run",
-            ],
-            vec!["python", "-m", "flask", "--app=../apps/site/app.py", "run"],
-        ] {
-            let service = probe("python", &args, Some(&root.0.join("tools")));
-            assert_eq!(service.framework, Some("Flask"));
-            assert_eq!(service.project.as_deref(), Some("site"));
-        }
-    }
-    #[cfg(target_os = "linux")] // macOS filesystems reject non-UTF-8 names.
-    #[test]
-    fn non_utf8_path_keeps_snapshot_serializable() {
-        use std::os::unix::ffi::OsStringExt;
-        let root = Fixture::new();
-        let dir = root.0.join(OsString::from_vec(vec![0xff]));
-        fs::create_dir(&dir).unwrap();
-        fs::create_dir(dir.join(".git")).unwrap();
-        let service = probe("node", &["node", "node_modules/.bin/vite"], Some(&dir));
-        assert_eq!(service.project_root, None);
-        assert_eq!(
-            serde_json::to_value(service).unwrap(),
-            serde_json::json!({"framework":"Vite"})
-        );
     }
 }
