@@ -80,3 +80,20 @@ fn answers(port: u16) -> bool {
 fn answers(_port: u16) -> bool {
     false
 }
+
+#[cfg(all(test, target_os = "macos"))]
+mod tests {
+    use super::answers;
+    use std::net::TcpListener;
+
+    #[test]
+    fn a_port_answers_while_something_listens_on_a_loopback_address() {
+        for host in ["127.0.0.1", "::1"] {
+            let listener = TcpListener::bind((host, 0)).unwrap();
+            let port = listener.local_addr().unwrap().port();
+            assert!(answers(port), "{host}");
+            drop(listener);
+            assert!(!answers(port), "{host}");
+        }
+    }
+}
