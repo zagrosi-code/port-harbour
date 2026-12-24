@@ -1,22 +1,31 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import test from "node:test";
 import { container, dockerWith, flush, listener, listenerAt, makeView, openHost, printed } from "./extension-host.mjs";
 import { loadWebview } from "./webview.mjs";
 
-const { createElement, text, SocketsTab, containersAt, filterSockets, parseContainers } = loadWebview(`
+const {
+  createElement, text, SocketsTab, NOT_WEB, containersAt, emptyLabel, filterSockets, parseContainers, rowActions, rowUrl
+} = loadWebview(`
   export { SocketsTab } from "./inspector/SocketsTab";
-  export { filterSockets } from "./inspector/sockets";
+  export { emptyLabel, filterSockets } from "./inspector/sockets";
   export { containersAt } from "../../src/docker";
   export { parseContainers } from "../../src/dockerOutput";
+  export { NOT_WEB, rowActions, rowUrl } from "../../src/rows";
 `);
 
-/** Rows as the scanner sends them. Its own tests read the same cases, for the terminal view. */
-const CASES = JSON.parse(readFileSync("rust/tests/listeners.json", "utf8"));
+/** What the scanner's own tests read too, for the terminal view. */
+const shared = (name) => JSON.parse(fs.readFileSync(`rust/tests/${name}.json`, "utf8"));
+/** Rows as the scanner sends them. */
+const CASES = shared("listeners");
 /** Only a listener has clients. */
 const rowOf = ({ row }) => listener({ ...row, ...((row.proto || row.state) && { clients: undefined }) });
 const WORD = "(Localhost|Network|Internet)";
 const engine = { pid: 900, process: "com.docker.backend", container_engine: "docker" };
+/** On macOS, this one listens for everyone below port 1024, and turns away whom Docker does not let in. */
+const lima = { pid: 901, process: "limactl", container_engine: "colima" };
 
 /** A harbour with an open sidebar. `shown` is what reaches it, and `described` what the palette says of every port. */
 async function open(t, rows, { containers = [], ...options } = {}) {
@@ -54,6 +63,7 @@ test("the list, the details and the palette say who can reach a listener", async
     const { details, list } = sidebar(host.shown());
     assert.equal(wordIn(list), reach, is);
     assert.equal(wordIn(details, "reach"), reach, is);
+    if (!reach || reach === "Localhost") assert.doesNotMatch(details.split("SELECTED")[1], /network|internet/i, is);
     const described = await host.described();
     assert.deepEqual(described.map((line) => wordIn(line, `^${port} `)), reach ? [reach] : [], is);
   }
@@ -68,26 +78,41 @@ test("a page opens wherever the terminal view opens one, at the same address", a
   }
 });
 
-test("a container is as open as Docker and the listener that carries it both are", async (t) => {
+test("no page opens where the terminal view offers none, for any port and any name", () => {
+  const { no_page_from, no_page_at, https_at } = shared("pages");
+  const ports = Array.from({ length: 65535 }, (_, i) => i + 1);
+  const opens = (row) => rowActions(row, [row]).includes("open");
+  assert.deepEqual([...NOT_WEB].sort(), no_page_from);
+  assert.deepEqual(ports.filter((port) => !opens(listenerAt(port))), no_page_at);
+  assert.deepEqual(ports.filter((port) => rowUrl(listenerAt(port)).startsWith("https:")), https_at);
+});
+
+test("a container is as open as the listener that carries it, unless its engine turns others away", async (t) => {
   const both = "0.0.0.0:8080->80/tcp, [::]:8080->80/tcp";
-  const [own, other] = ["127.0.0.1:8080->80/tcp", "192.0.2.4:8080->80/tcp"];
+  const [own, other] = ["127.0.0.1:80->80/tcp", "192.0.2.4:80->80/tcp"];
   for (const [local, ports, reach, extra] of [
     ["*:8080", both, "Network"],
-    ["*:8080", own, "Localhost"],
+    ["*:8080", "", "Network"],
     ["127.0.0.1:8080", both, "Localhost"],
     ["[::1]:8080", "[::1]:8080->80/tcp", "Localhost", { ipv6: true }],
-    ["192.0.2.4:8080", other, "Network"],
-    // An engine may listen at another address than Docker lists, and then all of them count.
-    ["*:8080", `${own}, ${other}`, "Network"],
-    ["*:8080", `${other}, ${own}`, "Network"],
-    ["*:8080", "", "Network"],
-    ["127.0.0.1:8080", own, "Internet", { internet: "ngrok" }]
+    ["192.0.2.4:8080", "192.0.2.4:8080->80/tcp", "Network"],
+    ["127.0.0.1:8080", both, "Internet", { internet: "ngrok" }],
+    // Docker's address can be one inside a virtual machine, or that of a container which is gone.
+    ["*:8080", "127.0.0.1:8080->80/tcp", "Network"],
+    ["*:8080", "127.0.0.1:8080->80/tcp", "Network", lima],
+    ["*:80", own, "Network"],
+    ["*:80", own, "Localhost", lima],
+    ["*:80", own, "Localhost", { ...lima, container_engine: "rancher desktop" }],
+    ["*:80", other, "Network", lima],
+    ["*:80", `${own}, ${other}`, "Network", lima],
+    ["*:80", `${other}, ${own}`, "Network", lima]
   ]) {
-    const row = listener({ port: 8080, local, ...engine, ...extra });
+    const row = listener({ port: Number(local.split(":").at(-1)), local, ...engine, ...extra });
     const host = await open(t, [row], { containers: [{ ports }] });
     const { details, list } = sidebar(host.shown(), [{ ports }]);
     const [described] = await host.described();
-    assert.deepEqual([wordIn(list), wordIn(details, "reach"), wordIn(described)], [reach, reach, reach], `${local} ${ports}`);
+    const shown = [wordIn(list), wordIn(details, "reach"), wordIn(described)];
+    assert.deepEqual(shown, [reach, reach, reach], `${local} ${ports} ${row.container_engine}`);
   }
 });
 
@@ -96,11 +121,11 @@ test("what the network can reach can be listed on its own", () => {
     own: listener(),
     open: listener({ port: 8000, local: "*:8000" }),
     tunnelled: listenerAt(4000, { internet: "ngrok" }),
-    closed: listener({ port: 8080, local: "*:8080", ...engine }),
+    closed: listener({ port: 80, local: "*:80", ...lima }),
     datagrams: listener({ port: 5353, local: "*:5353", proto: "UDP", clients: undefined })
   };
   const conns = Object.values(rows);
-  const published = containersAt(conns, parseContainers(printed([container({ ports: "127.0.0.1:8080->80/tcp" })])));
+  const published = containersAt(conns, parseContainers(printed([container({ ports: "127.0.0.1:80->80/tcp" })])));
   for (const [scope, query, expected] of [
     // The internet comes in through the network.
     ["Network", "", [rows.open, rows.tunnelled]],
@@ -112,6 +137,36 @@ test("what the network can reach can be listed on its own", () => {
     ["All", "host", []]
   ]) assert.deepEqual(filterSockets(conns, published, scope, query), expected, `${scope} ${query}`);
   assert.match(sidebar(conns).details, /AllNetworkForwards/, "the button");
+});
+
+test("an empty list claims no more than a scan can tell", () => {
+  const scanned = { ts: 42, scan_ms: 1, listening_only: true, conns: [listener({ proto: "UDP", local: "*:5353" })] };
+  const says = emptyLabel(scanned, "Network", "");
+  assert.match(says, /^No TCP port is known to be open to the network\./);
+  assert.match(says, /other users.*tunnel/);
+  assert.equal(emptyLabel(scanned, "Network", "shop"), "No matching sockets");
+  for (const scope of ["All", "Network", "Forwards", "Leftover"]) {
+    assert.equal(emptyLabel(null, scope, ""), "No scan to show.", scope);
+  }
+});
+
+test("a server behind a running tunnel is not left over", async (t) => {
+  const home = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "reach-")));
+  t.after(() => fs.rmSync(home, { recursive: true }));
+  const [here, elsewhere] = ["shop", "old-shop"].map((name) => path.join(home, name));
+  for (const folder of [here, elsewhere]) fs.mkdirSync(folder);
+  const isLeft = async (extra) => {
+    const host = await open(t, [], { folders: [here], home, uptime: 30 * 24 * 3600 });
+    host.now = Date.UTC(2026, 5, 16, 12);
+    const row = listener({ framework: "Vite", project_root: elsewhere, started_at: host.now - 24 * 3_600_000, ...extra });
+    host.publish(row);
+    // It waits until the folders have been looked up. The next frame shows what it found.
+    await host.command("harbour.tidyUp");
+    host.publish(row);
+    return host.shown()[0].leftover;
+  };
+  assert.deepEqual([await isLeft(), await isLeft({ internet: "ngrok" })], [true, undefined]);
+  assert.match(emptyLabel({ conns: [] }, "Leftover", ""), /no tunnel opens it/);
 });
 
 test("the details say what stands between a server and others, or which tool opens it", () => {
@@ -132,8 +187,13 @@ test("an open database says how to keep it local", () => {
     ["0.0.0.0:8080->9200/tcp", "Publish it as 127.0.0.1:8080:9200 to keep it local."],
     ["0.0.0.0:8080->80/tcp", undefined], ["127.0.0.1:8080->5432/tcp", undefined]
   ]) {
-    const { details } = sidebar([listener({ port: 8080, local: "*:8080", ...engine })], [{ ports }]);
-    assert.equal(/Publish it as .*? to keep it local\./.exec(details)?.[0], hint, ports);
+    const advice = (extra) => {
+      const { details } = sidebar([listener({ port: 8080, local: "*:8080", ...engine, ...extra })], [{ ports }]);
+      return /Publish it as .*? to keep it local\./.exec(details)?.[0];
+    };
+    assert.equal(advice(), hint, ports);
+    // The tunnel would still lead there.
+    assert.equal(advice({ internet: "ngrok" }), undefined, ports);
   }
 });
 

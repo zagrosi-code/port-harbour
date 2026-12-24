@@ -2,20 +2,12 @@ import { useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { containersAt, type Published } from "../../../src/docker";
 import { reachOf } from "../../../src/reach";
-import { leftoverRule } from "../../../src/servers";
 import { connKey, statusLabel, type Conn, type DockerContainer, type Snapshot } from "../types";
 import { vscode } from "../vscode";
 import { NEON, portColor } from "./colors";
 import { ActionButton, FilterInput, ScopeButtons, Section } from "./controls";
 import { SelectedSocket } from "./SelectedSocket";
-import { REACH_COLORS, SCOPES, filterSockets, groupSockets, noteLabel, type Scope } from "./sockets";
-
-/** What a filter says when nothing at all is behind it. */
-const EMPTY: Partial<Record<Scope, string>> = {
-  Network: "No server that you can see is open to the network. Those of other users may be missing.",
-  Forwards: "No forwards detected. In All, select a TCP listener and choose Mark as forward for a port you recognise from VS Code’s Ports view.",
-  Leftover: `No leftover servers. ${leftoverRule("longer ago than harbour.leftoverHours says")} Nor can it without an open folder on this computer, or while a drive does not answer.`
-};
+import { REACH_COLORS, SCOPES, emptyLabel, filterSockets, groupSockets, noteLabel, type Scope } from "./sockets";
 
 export function SocketsTab({
   snapshot,
@@ -106,7 +98,7 @@ export function SocketsTab({
           </div>
         ))}
         {!filtered.length && (
-          <span style={{ color: NEON.dim }}>{(!query && EMPTY[scope]) || "No matching sockets"}</span>
+          <span style={{ color: NEON.dim }}>{emptyLabel(snapshot, scope, query)}</span>
         )}
       </Section>
     </>

@@ -2,6 +2,7 @@ import type { Published } from "../../../src/docker";
 import { groupRows } from "../../../src/listeners";
 import { isCalled, reachOf, type Reach } from "../../../src/reach";
 import { folderName } from "../../../src/rows";
+import { leftoverRule } from "../../../src/servers";
 import { activityLabel, clientTotal, routeLabel, type Conn, type Snapshot } from "../types";
 import { NEON } from "./colors";
 
@@ -29,6 +30,18 @@ export function filterSockets(conns: Conn[], published: Map<Conn, Published>, sc
       behind?.container.name, behind?.container.image, noteLabel(c, behind), activityLabel(c)];
     return fields.some((field) => field?.toLowerCase().includes(query));
   });
+}
+
+const EMPTY: Partial<Record<Scope, string>> = {
+  Network: "No TCP port is known to be open to the network. Servers of other users may be missing, and so may those behind a tunnel that is set up in a file.",
+  Forwards: "No forwards detected. In All, select a TCP listener and choose Mark as forward for a port you recognise from VS Code’s Ports view.",
+  Leftover: `No leftover servers. ${leftoverRule("longer ago than harbour.leftoverHours says")} Nor can it without an open folder on this computer, or while a drive does not answer.`
+};
+
+/** Why the list is empty. There is no snapshot before the first scan, nor while the scanner does not run. */
+export function emptyLabel(snapshot: Snapshot | null, scope: Scope, query: string) {
+  if (!snapshot) return "No scan to show.";
+  return (!query && EMPTY[scope]) || "No matching sockets";
 }
 
 export function groupSockets(conns: Conn[]) {

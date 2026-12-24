@@ -15,9 +15,19 @@ export function reachOf(row: SocketRow, published?: Published): Reach | undefine
   return isOpen(row, published) ? "Network" : "Localhost";
 }
 
-/** Docker and the listener that carries its port can each keep others out. */
 function isOpen(row: SocketRow, published?: Published) {
-  return !isLoopback(rowHost(row)) && !published?.isLocal;
+  return !isLoopback(rowHost(row)) && !turnsOthersAway(row, published);
+}
+
+/** The engines that are built on Lima. */
+const ON_LIMA = new Set(["lima", "colima", "rancher desktop"]);
+
+/**
+ * On macOS, Lima has to listen for everyone to get a port below 1024, and then takes only the connections that Docker
+ * lets in. Everywhere else the listener decides: Docker may list an address inside a virtual machine.
+ */
+function turnsOthersAway({ container_engine = "", port }: SocketRow, published?: Published) {
+  return Boolean(published?.isLocal) && port < 1024 && ON_LIMA.has(container_engine);
 }
 
 /** The more open of two, such as those of one server on IPv4 and IPv6. */
@@ -40,7 +50,11 @@ export function reachNote(row: SocketRow, published?: Published) {
   ].filter(Boolean).join(" ");
 }
 
-/** The ports as `docker run` and Compose take them, to keep a database or a queue that others can reach local. */
+/**
+ * The ports as `docker run` and Compose take them, to keep a database or a queue that the network can reach local. A
+ * tunnel would still lead to it.
+ */
 export function localMapping(row: SocketRow, published?: Published) {
-  return published && mayHoldData(published.port) && isOpen(row, published) && `127.0.0.1:${row.port}:${published.port}`;
+  return published && !published.isLocal && mayHoldData(published.port) && reachOf(row, published) === "Network"
+    && `127.0.0.1:${row.port}:${published.port}`;
 }
