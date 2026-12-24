@@ -7,16 +7,18 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Paragraph, Sparkline, Wrap};
 use ratatui::Frame;
 
-use super::{neon_block, palette as p, truncate};
+use super::{neon_block, palette as p, text};
 use crate::app::App;
 
 pub fn draw(f: &mut Frame, area: Rect, app: &App) {
+    // Numbers and names need their columns more than the history.
+    let (left, right) = if area.width < 100 { (27, 30) } else { (32, 40) };
     let cols = Layout::default()
         .direction(Direction::Horizontal)
         .constraints([
-            Constraint::Length(32),
-            Constraint::Min(20),
-            Constraint::Length(40),
+            Constraint::Length(left),
+            Constraint::Fill(1),
+            Constraint::Length(right),
         ])
         .split(area);
 
@@ -71,7 +73,7 @@ fn counts(f: &mut Frame, area: Rect, app: &App) {
         Line::from(vec![
             Span::styled("PROCS  ", Style::default().fg(p::TEXT_DIM)),
             Span::styled(
-                format!("{:>4}", app.top_procs.len()),
+                format!("{:>4}", app.proc_count),
                 Style::default().fg(p::NEON_PURPLE).bold(),
             ),
             Span::styled("   IPv6 ", Style::default().fg(p::TEXT_DIM)),
@@ -143,9 +145,11 @@ fn top(f: &mut Frame, area: Rect, app: &App) {
         let bar = "█".repeat(cells);
         let pad = " ".repeat(bar_width.saturating_sub(cells));
         let color = p::rotating_neon(i);
-        let name = truncate(&t.name, 10);
         lines.push(Line::from(vec![
-            Span::styled(format!("{name:<10} "), Style::default().fg(p::TEXT).bold()),
+            Span::styled(
+                text::cell(&t.name, 10) + " ",
+                Style::default().fg(p::TEXT).bold(),
+            ),
             Span::styled(bar, Style::default().fg(color)),
             Span::raw(pad),
             Span::styled(
