@@ -60,16 +60,6 @@ test("one server on IPv4 and IPv6 is one entry with the busier activity", async 
   const unknown = live([listener({ local: "*:3000" }), listener({ local: "*:3000", ipv6: true, clients: undefined })]);
   await unknown.command("harbour.findPort");
   assert.deepEqual(shown(unknown.picks[0]), [["3000", "node (123) · Clients unknown"]], "a partial count must not look idle");
-
-  for (const marked of both) {
-    const host = openHost();
-    const view = makeView();
-    host.sidebar.provider.resolveWebviewView(view);
-    host.publish(...both);
-    view.webview.send({ ...marked, type: "markForward", marked: true });
-    await host.command("harbour.findPort");
-    assert.deepEqual(shown(host.picks[0]), [["3000", "Marked forward · node (123) · Connected · 4"]], "the mark explains why there is no stop");
-  }
 });
 
 test("listeners that share a port stay apart when their process or address differs", async () => {
@@ -206,23 +196,23 @@ test("closed, a declined stop neither scans again nor signals", async () => {
 
 test("a mark protects its process until the listener goes, whether the harbour is open or closed", async () => {
   const host = openHost({ scan: () => frame(shop, idle) });
-  const offered = async () => {
+  const offered = async (nth) => {
     await host.command("harbour.stopProcess");
-    return shown(host.picks.at(-1)).map(([label]) => label);
+    return shown(host.picks[nth]).map(([label]) => label);
   };
   const view = makeView();
   host.sidebar.provider.resolveWebviewView(view);
   host.publish(shop, idle);
   view.webview.send({ ...shop, type: "markForward", marked: true });
   host.command("harbour.close");
-  assert.deepEqual(await offered(), ["8000"]);
-  assert.deepEqual(await offered(), ["8000"], "the mark must survive more than one scan");
+  assert.deepEqual(await offered(0), ["8000"]);
+  assert.deepEqual(await offered(1), ["8000"], "the mark must survive more than one scan");
   host.command("harbour.show");
   host.publish(shop, idle);
-  assert.deepEqual(await offered(), ["8000"]);
+  assert.deepEqual(await offered(2), ["8000"]);
   host.publish(idle);
   host.publish(shop, idle);
-  assert.deepEqual(await offered(), ["3000", "8000"]);
+  assert.deepEqual(await offered(3), ["3000", "8000"]);
 });
 
 test("a list that went stale acts on nothing", async () => {

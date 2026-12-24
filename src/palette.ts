@@ -71,16 +71,15 @@ async function act(harbour: Harbour, listed: SocketRow, action: RowAction) {
   else vscode.window.showInformationMessage(`Port ${listed.port} changed while the list was open. Try again.`);
 }
 
-/** A process that listens on localhost over both IPv4 and IPv6 is one entry: the busier one, with either's mark. */
+/** A process that listens on localhost over both IPv4 and IPv6 is one entry, with the busier activity. */
 function mergeTwins(rows: SocketRow[]) {
   // An unknown count may hide clients, so it outranks an idle one.
-  const activity = (row: SocketRow) => row.clients ?? 0.5;
+  const busier = (a: SocketRow, b: SocketRow) => (a.clients ?? 0.5) > (b.clients ?? 0.5);
   const entries = new Map<string, SocketRow>();
   for (const row of rows) {
     const key = `${row.pid} ${plainAddress(row)}`;
     const twin = entries.get(key);
-    const busier = twin && activity(twin) >= activity(row) ? twin : row;
-    entries.set(key, { ...busier, forward: row.forward ?? twin?.forward });
+    if (!twin || busier(row, twin)) entries.set(key, row);
   }
   return [...entries.values()];
 }
