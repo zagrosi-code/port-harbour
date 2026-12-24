@@ -129,8 +129,8 @@ export function containerAt(row: SocketRow, containers: readonly DockerContainer
   return row.container_engine && elsewhere.size === 1 ? [...elsewhere.values()][0] : undefined;
 }
 
-/** Docker writes 0.0.0.0 and ::, where the scanner writes * and brackets. */
-function plainHost(host: string) {
+/** "*" for every address. Docker writes 0.0.0.0 and ::, where the scanner writes * and brackets. */
+export function plainHost(host: string) {
   const plain = host.replace(/^\[(.*)\]$/, "$1").replace(/^::ffff:(?=\d+\.)/, "");
   return plain === "0.0.0.0" || plain === "::" ? "*" : plain;
 }

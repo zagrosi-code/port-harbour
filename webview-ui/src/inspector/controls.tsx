@@ -103,7 +103,7 @@ export function DetailRow({ label, value, color }: { label: string; value: strin
   return (
     <div style={{ display: "flex", gap: 8 }}>
       <span style={{ color: NEON.dim, flex: "0 0 9ch" }}>{label}</span>
-      <span style={{ color: color || NEON.text, wordBreak: "break-all" }}>{value}</span>
+      <span style={{ color: color || NEON.text, overflowWrap: "anywhere" }}>{value}</span>
     </div>
   );
 }
@@ -123,17 +123,80 @@ export function btnStyle(color: string): React.CSSProperties {
   };
 }
 
-/** Says what it waits for instead of acting. `disabled` would drop the focus. */
-export function ActionButton({ label, waiting, style, onClick }: {
+/** Disabled, it does nothing but keeps the focus, which the attribute `disabled` would drop. */
+export function ActionButton({ label, title, disabled = false, style, onClick }: {
   label: string;
-  waiting?: string;
+  title?: string;
+  disabled?: boolean;
   style?: React.CSSProperties;
   onClick: () => void;
 }) {
   return (
-    <button aria-disabled={Boolean(waiting)} style={style} onClick={() => { if (!waiting) onClick(); }}>
-      {waiting ?? label}
+    <button
+      title={title}
+      aria-disabled={disabled}
+      style={disabled ? { ...style, color: NEON.dim, border: `1px dashed ${NEON.dim}`, cursor: "default" } : style}
+      onClick={() => { if (!disabled) onClick(); }}
+    >
+      {label}
     </button>
+  );
+}
+
+/** Narrows the list below it, and takes the keyboard over when everything before the focus is gone. */
+export function FilterInput({ label, placeholder, value, onChange }: {
+  label: string;
+  placeholder: string;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <input
+      data-anchor
+      type="text"
+      aria-label={label}
+      placeholder={placeholder}
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      style={{
+        width: "100%",
+        background: "transparent",
+        border: `1px solid ${NEON.dim}`,
+        color: NEON.text,
+        fontFamily: "inherit",
+        fontSize: 11,
+        padding: "4px 8px",
+        marginBottom: 8
+      }}
+    />
+  );
+}
+
+export function ScopeButtons<T extends string>({ label, scopes, counts, value, onChange }: {
+  label: string;
+  scopes: readonly T[];
+  /** How many each would show. */
+  counts?: Record<string, number>;
+  value: T;
+  onChange: (scope: T) => void;
+}) {
+  return (
+    <div className="scopes" role="group" aria-label={label}>
+      {scopes.map((scope) => (
+        <button key={scope} aria-pressed={scope === value} onClick={() => onChange(scope)}>
+          {scope}{counts && ` ${counts[scope]}`}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Turns with the `aria-expanded` of the button around it. */
+export function Chevron() {
+  return (
+    <svg width="8" height="8" viewBox="0 0 8 8" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+      <path d="m2.5 1 3 3-3 3" />
+    </svg>
   );
 }
 

@@ -53,10 +53,15 @@ export function App() {
     setControls({ ...controls, muted });
     vscode().postMessage({ type: "mute", muted });
   };
-  return <Harbour muted={controls.muted} remote={controls.remote} toggleMute={toggleMute} />;
+  return <Harbour muted={controls.muted} remote={controls.remote} dockerEnabled={controls.docker} toggleMute={toggleMute} />;
 }
 
-function Harbour({ muted, remote, toggleMute }: { muted: boolean; remote?: string; toggleMute: () => void }) {
+function Harbour({ muted, remote, dockerEnabled, toggleMute }: {
+  muted: boolean;
+  remote?: string;
+  dockerEnabled: boolean;
+  toggleMute: () => void;
+}) {
   const { snapshot, docker, recentEvents, status } = useHostMessages();
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [audioSettings, setAudioSettings] = useState(() =>
@@ -122,6 +127,7 @@ function Harbour({ muted, remote, toggleMute }: { muted: boolean; remote?: strin
       <Sidebar
         snapshot={snapshot}
         docker={docker}
+        dockerEnabled={dockerEnabled}
         selected={selected}
         recentEvents={recentEvents}
         audioSettings={audioSettings}
@@ -144,6 +150,7 @@ function Harbour({ muted, remote, toggleMute }: { muted: boolean; remote?: strin
         status={status}
         remote={remote}
         docker={docker}
+        dockerEnabled={dockerEnabled}
         muted={muted}
         onToggleMute={toggleMute}
         onHelp={() => setShowTutorial(true)}

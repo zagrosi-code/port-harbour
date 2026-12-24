@@ -1,9 +1,10 @@
-import { CHANGING, type Published } from "../../../src/docker";
+import type { Published } from "../../../src/docker";
 import { rowRef } from "../../../src/listeners";
 import { ACTION_LABELS, protectedBy, rowActions, type RowAction } from "../../../src/rows";
 import { activityLabel, routeLabel, type Conn } from "../types";
 import { vscode } from "../vscode";
 import { NEON, portColor, stateColor } from "./colors";
+import { progressLabel } from "./containers";
 import { ActionButton, DetailRow, Section, btnStyle } from "./controls";
 
 export function SelectedSocket({ conn, conns, published, onClear }: {
@@ -71,9 +72,9 @@ export function SelectedSocket({ conn, conns, published, onClear }: {
         )}
         {actions.includes("stopContainer") && (
           <ActionButton
-            label={ACTION_LABELS.stopContainer}
-            waiting={container?.busy && `${CHANGING[container.busy]}…`}
-            style={btnStyle(container?.busy ? NEON.dim : NEON.red)}
+            label={container?.busy ? progressLabel(container.busy) : ACTION_LABELS.stopContainer}
+            disabled={Boolean(container?.busy)}
+            style={btnStyle(NEON.red)}
             onClick={() => act("stopContainer")}
           />
         )}

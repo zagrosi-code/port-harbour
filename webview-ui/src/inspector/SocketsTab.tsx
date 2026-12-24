@@ -1,9 +1,9 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { Published } from "../../../src/docker";
 import { activityLabel, connKey, routeLabel, type Conn, type DockerContainer, type Snapshot } from "../types";
 import { NEON, portColor } from "./colors";
-import { Section } from "./controls";
+import { FilterInput, ScopeButtons, Section } from "./controls";
 import { SelectedSocket } from "./SelectedSocket";
 import { SCOPES, filterSockets, findContainers, groupSockets, type Scope } from "./sockets";
 
@@ -29,21 +29,8 @@ export function SocketsTab({
   const filtered = filterSockets(conns, published, scope, query);
   const groups = groupSockets(filtered);
   const selectedKey = selected && connKey(selected);
-  const filter = useRef<HTMLInputElement>(null);
-  const details = useRef<HTMLDivElement | null>(null);
+  const details = useRef<HTMLDivElement>(null);
   const selectedRow = useRef<HTMLButtonElement>(null);
-
-  // React clears this ref just before it removes the details. A stopped process takes them away with the next
-  // scan, and focus inside them moves to the filter. While the editor or a question has the focus, that waits.
-  const setDetails = useCallback((element: HTMLDivElement | null) => {
-    if (!element && details.current?.contains(document.activeElement)) {
-      if (document.hasFocus()) filter.current?.focus();
-      else window.addEventListener("focus", () => {
-        if (document.activeElement === document.body) filter.current?.focus({ preventScroll: true });
-      }, { once: true });
-    }
-    details.current = element;
-  }, []);
 
   // The details open above a list that can be long. Focus moves there with them, and back to the row afterwards.
   const select = (conn: Conn) => {
@@ -60,31 +47,15 @@ export function SocketsTab({
 
   return (
     <>
-      <input
-        ref={filter}
-        type="text"
-        aria-label="Filter sockets"
+      <FilterInput
+        label="Filter sockets"
         placeholder="Find port, project or container…"
         value={filterText}
-        onChange={(e) => setFilterText(e.target.value)}
-        style={{
-          width: "100%",
-          background: "transparent",
-          border: `1px solid ${NEON.dim}`,
-          color: NEON.text,
-          fontFamily: "inherit",
-          fontSize: 11,
-          padding: "4px 8px",
-          marginBottom: 8
-        }}
+        onChange={setFilterText}
       />
-      <div className="socket-filter" role="group" aria-label="Show sockets">
-        {SCOPES.map(name => (
-          <button key={name} aria-pressed={scope === name} onClick={() => { setScope(name); onSelect(null); }}>{name}</button>
-        ))}
-      </div>
+      <ScopeButtons label="Show sockets" scopes={SCOPES} value={scope} onChange={(name) => { setScope(name); onSelect(null); }} />
       {selected && (
-        <div ref={setDetails} className="selected-socket" role="group" aria-label={`Port ${selected.port}`} tabIndex={-1}>
+        <div ref={details} className="selected-socket" role="group" aria-label={`Port ${selected.port}`} tabIndex={-1}>
           <SelectedSocket conn={selected} conns={conns} published={published.get(selected)} onClear={clear} />
         </div>
       )}
@@ -139,6 +110,7 @@ function SocketRow({ conn, published, selected, buttonRef, onSelect }: {
   return (
     <button
       ref={buttonRef}
+      data-anchor
       onClick={() => onSelect(conn)}
       aria-pressed={selected}
       style={{
