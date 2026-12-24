@@ -201,6 +201,8 @@ test("a yes is checked by a scan of its own, because the newest frame can be an 
   const elsewhere = listenerAt(5000);
   for (const [change, row, found, stopped] of [
     ["nothing changed", inProject, [inProject], true],
+    // A running scanner keeps the first name and user it saw for a process, and a new one reads the present ones.
+    ["the process renamed itself", inProject, [{ ...inProject, process: "next-server", user: "shop" }], true],
     ["the port passed on", inProject, [{ ...inProject, pid: 124 }, elsewhere], false],
     ["a forward started", inProject, [inProject, listenerAt(9000, { forward: { kind: "ssh" } })], false],
     ["the process ended", inProject, [], false],

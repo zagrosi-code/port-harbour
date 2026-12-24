@@ -30,7 +30,9 @@ export class ProcessStopper {
       if (choice !== "Kill") return;
       // The newest frame can be an interval old. The owner may also be a connection, which a plain scan leaves out.
       const now = this.pending === request ? await this.scanner.scan("--all") : undefined;
-      if (this.pending !== request || !stillOwns(now, owner)) {
+      // Frames of one stream agree on names, so recheck() has already watched for another one.
+      const asked = this.scanner.live ? underPresentName(owner, now) : owner;
+      if (this.pending !== request || !stillOwns(now, asked)) {
         vscode.window.showInformationMessage(`PID ${pid} changed since confirmation opened. Refresh and try again.`);
         return;
       }
@@ -42,6 +44,12 @@ export class ProcessStopper {
       if (this.pending === request) this.pending = undefined;
     }
   }
+}
+
+/** A running scanner keeps the first name and user it saw for a process, and a new one reads those of the moment. */
+function underPresentName(owner: SocketRow, snapshot: Snapshot | undefined): SocketRow {
+  const present = snapshot?.conns.find(({ pid }) => pid === owner.pid);
+  return present ? { ...owner, process: present.process, user: present.user } : owner;
 }
 
 function stillOwns(snapshot: Snapshot | undefined, owner: SocketRow) {

@@ -85,8 +85,9 @@ export function rowRef({ proto, ipv6, local, remote, pid, process, user }: Socke
   return { proto, ipv6, local, remote, pid, process, user };
 }
 
-function identity(row: SocketRow) {
-  return JSON.stringify(rowRef(row));
+/** The same process on the same socket. A running scanner keeps the first name it saw, so the next may read another. */
+function identity({ ipv6, local, pid }: SocketRow) {
+  return JSON.stringify([ipv6, local, pid]);
 }
 
 /** Looks up the row a webview message points at. Everything else about it comes from the snapshot. */

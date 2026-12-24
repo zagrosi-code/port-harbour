@@ -49,10 +49,10 @@ export class Scanner {
     const binPath = resolveBinary(this.context);
     if (!binPath) throw new Error(BINARY_MISSING);
     const { stdout } = await run(binPath, ["--once", ...flags], {
-      timeout: SCAN_SECONDS * 1000, maxBuffer: 16 * 1024 * 1024, windowsHide: true
-    }).catch((err: Error & { killed?: boolean }) => {
-      // A scan ended by the time limit looks like any other failed command.
-      throw err.killed ? new Error(`the scanner did not answer within ${SCAN_SECONDS} seconds`) : err;
+      // Unlike `timeout`, this also gives up on a scanner that does not end when told to.
+      signal: AbortSignal.timeout(SCAN_SECONDS * 1000), maxBuffer: 16 * 1024 * 1024, windowsHide: true
+    }).catch((err: Error) => {
+      throw err.name === "AbortError" ? new Error(`the scanner did not answer within ${SCAN_SECONDS} seconds`) : err;
     });
     const snapshot = this.read(stdout);
     if (!snapshot) throw new Error("the scanner did not send a snapshot");
