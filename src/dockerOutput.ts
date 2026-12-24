@@ -31,12 +31,17 @@ export function parseImages(text: string): DockerImage[] {
 export function parseEvent(line: string): DockerEvent | undefined {
   return readLine(line, (raw) => typeof raw.Action === "string" ? {
     type: raw.Type ?? "container",
-    action: raw.Action,
+    action: eventAction(raw.Action),
     id: raw.id ?? raw.Actor?.ID ?? "",
     name: raw.Actor?.Attributes?.name,
     image: raw.Actor?.Attributes?.image ?? raw.from,
     time: typeof raw.time === "number" ? raw.time : Date.now() / 1000
   } : undefined);
+}
+
+/** Docker adds the command of an exec behind a colon. Only the result of a health check may follow one. */
+function eventAction(action: string) {
+  return /^health_status: [a-z]+$/.test(action) ? action : action.split(":", 1)[0];
 }
 
 type Json = ReturnType<typeof JSON.parse>;
