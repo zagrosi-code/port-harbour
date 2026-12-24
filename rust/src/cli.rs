@@ -64,7 +64,7 @@ pub enum Command {
     /// A number finds that one port. Other text is looked for where the live
     /// view's filter looks: process, user, address, project, framework and reach. So
     /// `find network` lists what other computers can reach, unless a firewall is in
-    /// the way.
+    /// the way, and whatever has this word in a name.
     #[command(after_help = EXIT_CODES)]
     Find {
         /// A port from 1 to 65535, or any text.

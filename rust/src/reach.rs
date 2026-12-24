@@ -51,12 +51,13 @@ fn is_open(c: &Conn) -> bool {
 }
 
 /// The setting that closes `c` to the network, if it is a database or a queue that listens
-/// there. All of them are from the documentation of these servers.
+/// there. A tunnel would still lead to it. All of them are from the documentation of these
+/// servers.
 pub fn keep_local(c: &Conn) -> Option<&'static str> {
     let name = c
         .identity
         .framework
-        .filter(|_| c.is_listener() && is_open(c))?;
+        .filter(|_| of(c) == Some(Reach::Network))?;
     Some(match (name, c.port) {
         ("PostgreSQL", _) => "listen_addresses = 'localhost'",
         ("MySQL", 33060) => "mysqlx-bind-address = 127.0.0.1",

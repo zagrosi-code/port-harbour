@@ -101,7 +101,7 @@ fn nothing(app: &App) -> &'static str {
     } else if app.failure.is_some() {
         "Nothing is known yet. r scans again."
     } else if app.network_only {
-        "Nothing that this user can see is open to the network. e shows the rest."
+        "No TCP port is known to be open to the network. e shows the rest."
     } else {
         "Nothing that this user can see listens here."
     }

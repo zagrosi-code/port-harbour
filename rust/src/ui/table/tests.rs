@@ -94,7 +94,7 @@ fn an_empty_list_says_why() {
     app.network_only = true;
     app.apply_filter_and_sort();
     // Servers of others are not in sight, so this is no all-clear.
-    let words = "Nothing that this user can see is open to the network. e shows the rest.";
+    let words = "No TCP port is known to be open to the network. e shows the rest.";
     says(&mut app, words);
     app.filter = "tea".into();
     app.apply_filter_and_sort();

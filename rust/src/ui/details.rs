@@ -148,7 +148,7 @@ fn service(c: &Conn) -> Option<String> {
     };
     let Some(forward) = c.forward else {
         let known = c.identity.framework.map(|name| match c.keep_local {
-            Some(setting) => format!("{name}, keep it local with {setting}"),
+            Some(setting) => format!("{name}, keep it local: {setting}"),
             None => name.to_owned(),
         });
         return known.or(usual);

@@ -4,6 +4,7 @@ use super::*;
 use crate::app::{App, Part, Show};
 use crate::conn::sample::listener;
 use crate::forward::Forward;
+use crate::reach::keep_local;
 use crate::ui::tests::{screen, text};
 
 /// The five lines of the pane beside a list of `conns`.
@@ -103,8 +104,17 @@ fn a_tunnel_is_told_with_its_tool_and_an_open_database_with_the_way_to_close_it(
     four.local = "*:5432".into();
     let lines = pane(vec![four.clone()], |_| {});
     assert!(lines[0].ends_with("  Reach    Network"), "{lines:?}");
-    let service = "Service  PostgreSQL, keep it local with listen_addresses = 'localhost'";
+    let service = "Service  PostgreSQL, keep it local: listen_addresses = 'localhost'";
     assert_eq!(lines[2], service);
+    // The longest one.
+    let mut queue = listener(25672, None, "", "RabbitMQ");
+    queue.local = "*:25672".into();
+    queue.keep_local = keep_local(&queue);
+    let service = &pane(vec![queue], |_| {})[2];
+    assert!(
+        service.ends_with("distribution.listener.interface = 127.0.0.1"),
+        "{service}"
+    );
 
     // The tunnel may lead to one side of the server only.
     let mut web = listener(3000, None, "", "Vite");
