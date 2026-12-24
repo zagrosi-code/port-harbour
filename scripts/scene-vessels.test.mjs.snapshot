@@ -434,7 +434,7 @@ exports[`the still layers are painted again only when they change 1`] = `
   "a town at the stroke of noon": "2005 lines, 7d0c1f00b1df6f9c",
   "the same buildings with more clients": "2326 lines, effc3078fe367df7",
   "a village": "475 lines, a51185cf5340652d",
-  "small houses squeezed between large ones": "14599 lines, 5098ce08469602b8"
+  "small houses squeezed between large ones": "14599 lines, 6a2fa61704e6229b"
 }
 `;
 

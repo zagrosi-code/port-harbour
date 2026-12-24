@@ -10,11 +10,12 @@ const GAP = 4;
 
 // Berths are numbered across the rows in this order, so that no vessel lies right in front of another.
 // Two rows lie before the town. More reach from edge to edge of the harbour, and there the span is the
-// one between the middles of the first boat and the last, which are half a berth from the ends.
+// one between the middles of the first boat and the last, which are half a berth from the ends. Four begin
+// nearer the quay, because the Docker events pass below them.
 const LAYOUTS = [
-  { rows: [0, 1], pitch: 22, left: 8, span: PIXEL_W - 110, inset: 0 },
-  { rows: [0, 2, 1], pitch: 26, left: 19, span: PIXEL_W - 38, inset: 19 },
-  { rows: [0, 2, 1, 3], pitch: 26, left: 19, span: PIXEL_W - 38, inset: 19 }
+  { rows: [0, 1], top: 16, pitch: 22, left: 8, span: PIXEL_W - 110, inset: 0 },
+  { rows: [0, 2, 1], top: 16, pitch: 26, left: 19, span: PIXEL_W - 38, inset: 19 },
+  { rows: [0, 2, 1, 3], top: 8, pitch: 26, left: 19, span: PIXEL_W - 38, inset: 19 }
 ];
 // How much of a row its berths may take, so that there is water left to drift on.
 const FULL = 0.8;
@@ -38,7 +39,7 @@ export function placeVessels(
   moor(fleet);
 
   const total = berths.reduce((sum, { width }) => sum + width, 0);
-  const { rows, pitch, left, span, inset } =
+  const { rows, top, pitch, left, span, inset } =
     LAYOUTS.find((layout) => total <= FULL * layout.span * layout.rows.length) ?? LAYOUTS[2];
   const rowOf = (berth: number) => rows[berth % rows.length];
   let before = 0;
@@ -64,7 +65,7 @@ export function placeVessels(
     const drift = Math.min(room, reach);
     const phase = (tick + berth * 47) * 0.01;
     const cx = Math.round(middle + Math.sin(phase) * drift);
-    const y = ZONE.waterTop + 16 + rowOf(berth) * pitch + Math.round(waveAt(cx, tick) * (traffic ? 0.4 : 0.15));
+    const y = ZONE.waterTop + top + rowOf(berth) * pitch + Math.round(waveAt(cx, tick) * (traffic ? 0.4 : 0.15));
     const width = berthWidth - GAP;
     const x = cx - width / 2;
     return [{

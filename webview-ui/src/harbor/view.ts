@@ -16,14 +16,15 @@ export function useView() {
   const [zoom, setZoom] = useState(1);
   const [panX, setPanX] = useState(0);
   const [panY, setPanY] = useState(0);
-  const followed = useRef<(() => Area | undefined) | null>(null);
+  /** What is kept in view, and where it was in the last frame. */
+  const followed = useRef<{ find: () => Area | undefined; at?: Area } | null>(null);
 
   /** Brings what is followed into view if it is not, and keeps the picture from leaving the wrapper. */
   const settle = () => {
     const canvas = canvasRef.current;
     const wrapper = wrapperRef.current;
     if (!canvas || !wrapper) return;
-    const area = followed.current?.();
+    const area = followed.current?.find();
     const scale = canvas.clientWidth / PIXEL_W;
     setPanX((x) => {
       const shown = area ? reveal(x, area.x * scale, area.w * scale, wrapper.clientWidth) : x;
@@ -81,8 +82,17 @@ export function useView() {
     },
     /** Keeps a part of the scene in view, at any size, until the picture is moved by hand. */
     follow(find: (() => Area | undefined) | null) {
-      followed.current = find;
+      followed.current = find && { find };
       settle();
+    },
+    /** After a frame, goes after what is followed if that has turned up elsewhere, but not if it only drifts. */
+    keepUp() {
+      const target = followed.current;
+      const area = target?.find();
+      if (!target || !area) return;
+      const { at } = target;
+      target.at = area;
+      if (!at || Math.abs(area.x - at.x) > 2 || Math.abs(area.y - at.y) > 2) settle();
     },
     zoomBy(step: number) {
       setZoom((z) => Math.min(3, Math.max(0.5, z + step)));

@@ -164,7 +164,7 @@ test("lamps are lit from dusk to dawn", () => {
   }
 });
 
-test("no history crosses a number", () => {
+test("no history crosses a number or the Docker events", () => {
   const { scene } = openHarbour();
   for (const conns of [town(12), town(40)]) {
     const clients = new Map(conns.map((conn, i) => [conn, 1 + i % 3]));
@@ -173,8 +173,11 @@ test("no history crosses a number", () => {
       const { paper, hits } = sail(scene, conns, { frame });
       const numbers = () => hits.map((hit) => paper.read(hit.conn.port, hit));
       const before = numbers();
-      scene.drawSparklines(paper.ctx, hits[frame % hits.length].key, hits);
+      const chosen = hits[frame % hits.length];
+      scene.drawSparklines(paper.ctx, chosen.key, hits);
       assert.deepEqual(numbers(), before);
+      const lowest = Math.max(...[...paper.pixels.keys()].map((place) => Math.floor(place / 1000)));
+      assert.ok(lowest < 350, `row ${lowest} is under the Docker events`);
     }
   }
 });
@@ -193,6 +196,7 @@ test("the network graph joins neighbours in a crowd, and everyone in a small har
 
 /** Opens a harbour on a page of 640 by 360, and tells where its vessels are on that page. */
 async function watch(conns) {
+  let present = conns;
   const { scene, visit } = openHarbour();
   const chosen = [];
   const view = await visit({ snapshot: { conns }, onSelect: (key) => chosen.push(key) });
@@ -203,7 +207,7 @@ async function watch(conns) {
     return view.frame();
   };
   const boxOf = (conn) => {
-    const { x, y, w, h } = sail(scene, conns, { frame: drawn }).of(conn);
+    const { x, y, w, h } = sail(scene, present, { frame: drawn }).of(conn);
     const { style, clientWidth } = view.canvas;
     const scale = clientWidth / 640;
     const [left, top] = [parseFloat(style.left) + x * scale, parseFloat(style.top) + y * scale];
@@ -216,6 +220,12 @@ async function watch(conns) {
     async choose(conn) {
       await view.update({ selectedKey: scene.connKey(conn) });
       return draw();
+    },
+    async meet(conns) {
+      present = conns;
+      await view.update({ snapshot: { conns } });
+      draw();
+      await view.update({});
     },
     async resize(width, height) {
       Object.assign(page, { width, height });
@@ -295,22 +305,45 @@ test("a vessel chosen while the inspector covers the harbour is in view once it 
   assert.ok(left > 60 && right < 268, `from ${left} to ${right}`);
 });
 
+test("a chosen vessel is followed to another berth, but not on its way through the water", async () => {
+  const conns = town(40).map((conn) => ({ ...conn, clients: 1 }));
+  const { resize, choose, meet, draw, update, inView, offset } = await watch(conns.slice(0, 12));
+  await resize(270, 720);
+  await choose(conns[11]);
+  for (const count of [15, 23, 40, 12]) {
+    await meet(conns.slice(0, count));
+    assert.ok(inView(conns[11]), `with ${count} listeners`);
+  }
+  const place = offset();
+  for (let i = 0; i < 330; i++) draw();
+  await update({});
+  assert.deepEqual(offset(), place);
+});
+
 test("what a vessel says stays in view in a narrow harbour and in an enlarged one", async () => {
   const conns = town(40);
-  const { canvas, resize, zoomIn, choose, move, draw, boxOf, inView } = await watch(conns);
-  for (const [width, height, steps] of [[270, 720, 0], [640, 360, 8]]) {
+  const talkative = { clients: 3, project: "p".repeat(60), service: "a-service", forward: { kind: "ssh", target_port: 80 } };
+  for (const i of [0, 11, 20, 39]) conns[i] = { ...conns[i], ...talkative, framework: undefined, container_engine: undefined };
+  const { canvas, resize, zoomIn, reset, choose, move, draw, boxOf, inView } = await watch(conns);
+  for (const [width, height, zoom] of [[270, 720, 1], [270, 720, 2], [640, 360, 3]]) {
     await resize(width, height);
-    for (let i = 0; i < steps; i++) await zoomIn();
-    for (const chosen of [conns[0], conns[20], conns[39]]) {
+    await reset();
+    for (let i = 1; i < zoom; i += 0.25) await zoomIn();
+    for (const chosen of [conns[0], conns[11], conns[20], conns[39]]) {
       await choose(chosen);
-      for (const conn of conns.filter(inView)) {
+      for (const conn of new Set([chosen, ...conns.filter(inView)])) {
         const { left, right, bottom } = boxOf(conn);
         const scale = canvas.clientWidth / 640;
         await move((left + right) / 2, bottom - 4 * scale);
-        const [x, y, w, h] = draw().match(/= rgba\(36,26,16,0\.85\)\n.*fillRect\((.*)\)/)[1].split(",").map((n) => n * scale);
-        const [boxLeft, boxTop] = [parseFloat(canvas.style.left) + x, parseFloat(canvas.style.top) + y];
-        const what = `${conn.port} on a page of ${width} by ${height}, from ${boxLeft},${boxTop}`;
-        assert.ok(boxLeft >= 0 && boxLeft + w <= width && boxTop >= 0 && boxTop + h <= height, what);
+        const said = draw().split("= rgba(36,26,16,0.85)\n")[1];
+        const [x, y, w, h] = said.match(/fillRect\((.*)\)/)[1].split(",").map(Number);
+        const what = `${conn.port} on a page of ${width} by ${height}, enlarged ${zoom} times: ${[x, y, w, h]}`;
+        const [boxLeft, boxTop] = [parseFloat(canvas.style.left) + x * scale, parseFloat(canvas.style.top) + y * scale];
+        assert.ok(boxLeft >= 0 && boxLeft + w * scale <= width && boxTop >= 0 && boxTop + h * scale <= height, what);
+        const lines = [...said.matchAll(/fillText\((.*),([\d.]+),[\d.]+\)/g)];
+        assert.equal(lines[0][1].split(" ")[0], "port");
+        // A letter is three pixels wide here.
+        for (const [, text, start] of lines) assert.ok(Number(start) + text.length * 3 < x + w, `${what}, ${text}`);
       }
     }
   }

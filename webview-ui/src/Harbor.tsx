@@ -163,6 +163,7 @@ export function Harbor({
       jukeboxSeen,
       ...paintStillLayers(buildings, sky, tod, sceneSettings.theme)
     });
+    view.keepUp();
     if (hover.current) drawHover(ctx, canvas, shipsRef.current, hover.current, view.seen());
   }, [
     buildings,
