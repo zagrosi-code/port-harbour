@@ -1,57 +1,84 @@
-// Turns what the `docker` command prints into data. Docker prints one JSON object per line.
+// Turns what the `docker` command prints into data. All of its text comes from outside.
+import { isIP } from "node:net";
 import type { DockerContainer, DockerEvent, DockerImage, DockerPortMap } from "./docker";
 
+/** One JSON object per line. Docker looks the labels up by name: in its joined list, a comma in one could pass for another. */
+export const CONTAINER_FORMAT = '{"id":{{json .ID}},"name":{{json .Names}},"image":{{json .Image}},'
+  + '"state":{{json .State}},"status":{{json .Status}},"ports":{{json .Ports}},'
+  + '"project":{{json (.Label "com.docker.compose.project")}},"service":{{json (.Label "com.docker.compose.service")}}}';
+
+const HEALTH = ["healthy", "unhealthy", "starting"] as const;
+
+type Json = Record<string, unknown>;
+
 export function parseContainers(text: string): DockerContainer[] {
-  return readLines(text, (raw) => ({
-    id: shortId(raw.ID ?? ""),
-    image: raw.Image ?? "",
-    name: raw.Names ?? raw.Name ?? "",
-    state: (raw.State ?? raw.Status ?? "").toLowerCase().split(" ")[0],
-    status: raw.Status ?? "",
-    ports: parsePorts(raw.Ports ?? ""),
-    created: raw.CreatedAt ?? raw.Created ?? "",
-    ...parseSizeField(raw.Size ?? "")
-  }));
+  return readLines(text, ({ id, name, image, state, status, ports, project, service }) => {
+    if (typeof id !== "string" || !/^[0-9a-f]{64}$/.test(id)) return undefined;
+    return {
+      id,
+      name: plainText(name),
+      image: plainText(image),
+      state: plainText(state),
+      status: plainText(status),
+      health: healthIn(String(status)),
+      project: plainText(project) || undefined,
+      service: plainText(service) || undefined,
+      ports: parsePorts(String(ports))
+    };
+  });
 }
 
 export function parseImages(text: string): DockerImage[] {
   return readLines(text, (raw) => {
-    const size: string = raw.Size ?? raw.VirtualSize ?? "";
+    const size = plainText(raw.Size ?? raw.VirtualSize);
     return {
-      id: shortId(raw.ID ?? ""),
-      repository: raw.Repository ?? "<none>",
-      tag: raw.Tag ?? "<none>",
+      id: plainText(raw.ID).replace(/^sha256:/, "").slice(0, 12),
+      repository: plainText(raw.Repository ?? "<none>"),
+      tag: plainText(raw.Tag ?? "<none>"),
       size,
       size_bytes: parseHumanSize(size),
-      created: raw.CreatedAt ?? raw.CreatedSince ?? ""
+      created: plainText(raw.CreatedAt ?? raw.CreatedSince)
     };
   });
 }
 
 export function parseEvent(line: string): DockerEvent | undefined {
-  return readLine(line, (raw) => typeof raw.Action === "string" ? {
-    type: raw.Type ?? "container",
-    action: eventAction(raw.Action),
-    id: raw.id ?? raw.Actor?.ID ?? "",
-    name: raw.Actor?.Attributes?.name,
-    image: raw.Actor?.Attributes?.image ?? raw.from,
-    time: typeof raw.time === "number" ? raw.time : Date.now() / 1000
-  } : undefined);
+  return readLine(line, (raw) => {
+    if (typeof raw.Action !== "string") return undefined;
+    const actor = fields(raw.Actor);
+    const { name, image = raw.from } = fields(actor.Attributes);
+    return {
+      type: plainText(raw.Type ?? "container"),
+      action: eventAction(raw.Action),
+      id: plainText(raw.id ?? actor.ID),
+      name: plainText(name) || undefined,
+      image: plainText(image) || undefined,
+      time: typeof raw.time === "number" ? raw.time : Date.now() / 1000
+    };
+  });
+}
+
+/**
+ * Text from outside as one short line. Control characters could steer a terminal, and direction marks turn a name
+ * around. VS Code would make a link that runs a command from "](" and an icon from "$(".
+ */
+export function plainText(value: unknown, longest = 200): string {
+  if (typeof value !== "string") return "";
+  const line = value.replace(/[\p{Cc}\p{Cf}\s]+/gu, " ").replace(/\](?=\()|\$(?=\()/g, "$& ").trim();
+  return line.length > longest ? line.slice(0, longest - 1) + "…" : line;
 }
 
 /** Docker adds the command of an exec behind a colon. Only the result of a health check may follow one. */
 function eventAction(action: string) {
-  return /^health_status: [a-z]+$/.test(action) ? action : action.split(":", 1)[0];
+  return /^health_status: [a-z]+$/.test(action) ? action : plainText(action.split(":", 1)[0]);
 }
 
-type Json = ReturnType<typeof JSON.parse>;
-
 /** One result per line. A line that cannot be read is left out. */
-function readLines<T>(text: string, read: (raw: Json) => T): T[] {
+function readLines<T>(text: string, read: (raw: Json) => T | undefined): T[] {
   return text.split("\n").flatMap((line) => readLine(line, read) ?? []);
 }
 
-function readLine<T>(line: string, read: (raw: Json) => T): T | undefined {
+function readLine<T>(line: string, read: (raw: Json) => T | undefined): T | undefined {
   try {
     return read(JSON.parse(line));
   } catch {
@@ -59,15 +86,13 @@ function readLine<T>(line: string, read: (raw: Json) => T): T | undefined {
   }
 }
 
-function parseSizeField(s: string): { size_bytes: number; virtual_bytes: number } {
-  // Format: "32MB (virtual 1.2GB)" or "0B"
-  if (!s) return { size_bytes: 0, virtual_bytes: 0 };
-  const m = /^([\d.]+\s?[kKmMgGtT]?[bB])(?:\s*\(virtual\s+([\d.]+\s?[kKmMgGtT]?[bB])\))?/.exec(s);
-  if (!m) return { size_bytes: 0, virtual_bytes: 0 };
-  return {
-    size_bytes: parseHumanSize(m[1] ?? ""),
-    virtual_bytes: parseHumanSize(m[2] ?? m[1] ?? "")
-  };
+function fields(value: unknown): Json {
+  return value !== null && typeof value === "object" ? value as Json : {};
+}
+
+/** Docker tells the health at the end of the status, as in "Up 2 hours (healthy)" or "Up 3 seconds (health: starting)". */
+function healthIn(status: string) {
+  return HEALTH.find((health) => status.endsWith(`(${health})`) || status.endsWith(`(health: ${health})`));
 }
 
 function parseHumanSize(s: string): number {
@@ -85,31 +110,32 @@ function parseHumanSize(s: string): number {
   return Math.round(n * mul);
 }
 
-function shortId(id: string): string {
-  return id.replace(/^sha256:/, "").slice(0, 12);
+function parsePorts(text: string): DockerPortMap[] {
+  const ports = new Map<string, DockerPortMap>();
+  for (const piece of text.split(",")) {
+    const port = parsePort(piece.trim());
+    if (port) ports.set(JSON.stringify(port), port);
+  }
+  return [...ports.values()];
 }
 
-function parsePorts(s: string): DockerPortMap[] {
-  // Examples:
-  //   "0.0.0.0:8080->80/tcp, :::8080->80/tcp"
-  //   "80/tcp"
-  //   "" (empty)
-  if (!s) return [];
-  const out: DockerPortMap[] = [];
-  const seen = new Set<string>();
-  for (const piece of s.split(",")) {
-    const t = piece.trim();
-    if (!t) continue;
-    const m = /^(?:([\w.:\[\]]+):(\d+)->)?(\d+)\/(tcp|udp)$/i.exec(t);
-    if (!m) continue;
-    const host_ip = m[1] ?? "";
-    const host_port = m[2] ? Number(m[2]) : null;
-    const container_port = Number(m[3]);
-    const proto = m[4].toUpperCase();
-    const key = `${host_ip}:${host_port}:${container_port}:${proto}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    out.push({ host_ip, host_port, container_port, proto });
+/** Such as "80/tcp", "0.0.0.0:8080->80/tcp", "[::]:3000-3002->3000-3002/tcp" or, from older versions, ":::8080->80/tcp". */
+function parsePort(text: string): DockerPortMap | undefined {
+  const match = /^(?:(.+):(\d+)(?:-(\d+))?->)?(\d+)(?:-(\d+))?\/(tcp|udp)$/.exec(text);
+  if (!match) return undefined;
+  const [, ip = "", outer, outerLast = outer, inner, innerLast = inner, proto] = match;
+  const host_ip = ip.replace(/^\[(.*)\]$/, "$1");
+  const count = Number(innerLast) - Number(inner) + 1;
+  if (count < 1 || !validPort(inner) || !validPort(innerLast)) return undefined;
+  if (outer && !(isIP(host_ip) && validPort(outer) && validPort(outerLast) && Number(outerLast) - Number(outer) + 1 === count)) {
+    return undefined;
   }
-  return out;
+  return {
+    host_ip, host_port: outer ? Number(outer) : null, container_port: Number(inner), proto: proto.toUpperCase(),
+    ...(count > 1 && { count })
+  };
+}
+
+function validPort(port: string) {
+  return Number(port) > 0 && Number(port) <= 65535;
 }

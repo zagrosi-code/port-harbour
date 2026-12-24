@@ -1,7 +1,7 @@
 // Watches Docker through its command line: a poll for containers and images, and the event stream.
 import { spawn, type ChildProcess } from "node:child_process";
 import { createInterface } from "node:readline";
-import type { DockerContainer, DockerEvent, DockerImage, DockerSnapshot } from "./docker";
+import type { DockerEvent, DockerSnapshot } from "./docker";
 import { listContainers, listImages } from "./dockerCli";
 import { parseEvent } from "./dockerOutput";
 
@@ -47,24 +47,19 @@ export class DockerScanner {
     const poll = new AbortController();
     this.poll = poll;
     const started = Date.now();
-    let containers: DockerContainer[] = [];
-    let images: DockerImage[] = [];
-    let available = false;
+    let found: Omit<DockerSnapshot, "scan_ms">;
     try {
-      [containers, images] = await Promise.all([
-        listContainers(poll.signal),
-        listImages(poll.signal)
-      ]);
-      available = true;
-    } catch {
+      const [containers, images] = await Promise.all([listContainers(poll.signal), listImages(poll.signal)]);
+      found = { available: true, containers, images };
+    } catch (err) {
       // A failed command invalidates the pair; release its still-running sibling.
       poll.abort();
-    } finally {
-      this.poll = undefined;
+      found = { available: false, error: (err as Error).message, containers: [], images: [] };
     }
+    this.poll = undefined;
     if (this.disposed) return;
-    if (available && !this.eventsChild) this.startEventsStream();
-    this.listener({ type: "snapshot", data: { available, containers, images, scan_ms: Date.now() - started } });
+    if (found.available && !this.eventsChild) this.startEventsStream();
+    this.listener({ type: "snapshot", data: { ...found, scan_ms: Date.now() - started } });
   }
 
   private startEventsStream() {
