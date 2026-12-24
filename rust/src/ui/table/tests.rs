@@ -4,7 +4,7 @@ use std::path::Path;
 
 use super::*;
 use crate::app::Show;
-use crate::scan::sample::listener;
+use crate::conn::sample::listener;
 use crate::ui::tests::{screen, text};
 
 fn list(conns: Vec<Conn>) -> App {

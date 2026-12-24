@@ -11,7 +11,7 @@ use ratatui::Frame;
 
 use super::{neon_block, palette as p, text};
 use crate::app::{plain_path, App, Entry, Group, Line as Shown, Project, SortKey};
-use crate::scan::Conn;
+use crate::conn::Conn;
 
 const TITLES: [&str; 9] = [
     "  PORT",

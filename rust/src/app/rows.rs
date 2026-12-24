@@ -4,8 +4,8 @@ use std::cmp::Ordering;
 
 use super::entries::pair;
 use super::{App, Line};
+use crate::conn::Conn;
 use crate::filter::match_filter;
-use crate::scan::Conn;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SortKey {
@@ -85,7 +85,7 @@ fn address(c: &Conn) -> (u16, &str, Option<u32>, &str, &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::scan::sample::listener;
+    use crate::conn::sample::listener;
 
     /// The ports on the list, without the headers.
     fn ports(app: &App) -> Vec<u16> {

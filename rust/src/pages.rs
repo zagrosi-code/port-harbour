@@ -4,7 +4,8 @@
 
 use std::net::Ipv4Addr;
 
-use crate::scan::{well_known, Conn};
+use crate::conn::Conn;
+use crate::services::well_known;
 
 /// A browser cannot talk to these detected servers.
 const NOT_WEB: [&str; 8] = [
@@ -86,8 +87,8 @@ pub fn url(c: &Conn) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::conn::sample::listener;
     use crate::forward::Forward;
-    use crate::scan::sample::listener;
 
     #[test]
     fn a_page_opens_wherever_the_extension_opens_one() {

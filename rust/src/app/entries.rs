@@ -3,7 +3,7 @@
 use std::collections::{HashMap, HashSet};
 
 use super::App;
-use crate::scan::Conn;
+use crate::conn::Conn;
 
 /// One socket, or the two of a server that listens on IPv4 and on IPv6, as positions
 /// in `App::conns`.
@@ -72,8 +72,8 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::conn::sample::listener;
     use crate::forward::Forward;
-    use crate::scan::sample::listener;
 
     fn socket(pid: u32, local: &str, ipv6: bool) -> Conn {
         let mut c = listener(3000, None, "", "");

@@ -4,8 +4,9 @@ use anyhow::Result;
 
 use super::{complain, printable, say, Outcome};
 use crate::cli::Query;
+use crate::conn::Conn;
 use crate::filter::match_filter;
-use crate::scan::{Conn, Scanner};
+use crate::scan::Scanner;
 use crate::snapshot::Snapshot;
 use crate::units;
 
@@ -77,7 +78,7 @@ fn table(conns: &[Conn], now: u64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::scan::sample::listener;
+    use crate::conn::sample::listener;
 
     #[test]
     fn table_lines_up_and_shows_what_is_known() {

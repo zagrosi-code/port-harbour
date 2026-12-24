@@ -8,7 +8,8 @@ use serde::Serialize;
 use serde_json::json;
 
 use super::{complain, printable, say, Outcome};
-use crate::scan::{Conn, Scanner};
+use crate::conn::Conn;
+use crate::scan::Scanner;
 use crate::terminate::{
     owns_forward, terminate, KillTarget, CONTAINER_NOTICE, FORWARD_NOTICE, TERMINATION_LABEL,
 };
@@ -129,7 +130,7 @@ fn only_owner(scanner: &mut Scanner, port: u16) -> Result<KillTarget, Refusal> {
         .into_iter()
         .map(|pid| Owner {
             pid,
-            process: pid.map_or("?".into(), |pid| scanner.pid_info(pid).0),
+            process: pid.map_or("?".into(), |pid| scanner.processes.pid_info(pid).0),
         })
         .collect();
     // An engine can have several processes on a port.
@@ -152,9 +153,9 @@ fn only_owner(scanner: &mut Scanner, port: u16) -> Result<KillTarget, Refusal> {
         let message = format!("nothing that this user can see listens on TCP port {port}");
         return refuse(Reason::NothingFound, message, owners);
     };
-    let identity = owner
-        .pid
-        .and_then(|pid| Some((pid, scanner.observed_process_start(pid, &owner.process)?)));
+    let processes = &scanner.processes;
+    let start = |pid| processes.observed_process_start(pid, &owner.process);
+    let identity = owner.pid.and_then(|pid| Some((pid, start(pid)?)));
     let Some((pid, start_time)) = identity else {
         let message =
             format!("cannot verify the process on port {port}; it may belong to another user");
@@ -213,7 +214,7 @@ mod tests {
     use std::net::{TcpListener, UdpSocket};
 
     use super::*;
-    use crate::scan::sample::listener;
+    use crate::conn::sample::listener;
     use crate::server::{turn, Server, SERVE};
 
     #[test]

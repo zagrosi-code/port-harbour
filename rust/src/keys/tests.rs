@@ -1,8 +1,8 @@
 //! What keys do.
 
 use super::*;
+use crate::conn::sample::listener;
 use crate::keys::stop::tests::question;
-use crate::scan::sample::listener;
 use crate::scans::Scan;
 
 #[test]

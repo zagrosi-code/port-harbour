@@ -4,17 +4,20 @@ mod activity;
 mod app;
 mod cli;
 mod commands;
+mod conn;
 mod desktop;
 mod detect;
 mod filter;
 mod forward;
 mod keys;
 mod pages;
+mod processes;
 mod scan;
 mod scans;
 #[cfg(test)]
 #[path = "../tests/support/server.rs"]
 mod server;
+mod services;
 mod snapshot;
 mod terminal;
 mod terminate;

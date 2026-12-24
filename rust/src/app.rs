@@ -12,8 +12,8 @@ use std::time::{Duration, Instant};
 use anyhow::Result;
 use ratatui::layout::Rect;
 
+use crate::conn::Conn;
 use crate::desktop::Desktop;
-use crate::scan::Conn;
 use crate::scans::{Running, Scan};
 use crate::terminate::KillTarget;
 
@@ -195,8 +195,8 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::conn::sample::listener;
     use crate::filter::match_filter;
-    use crate::scan::sample::listener;
     use crate::terminate::owns_forward;
 
     #[test]

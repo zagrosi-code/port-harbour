@@ -6,7 +6,7 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use super::{action, Action, LineAction};
 use crate::app::App;
-use crate::scan::Conn;
+use crate::conn::Conn;
 use crate::terminate::{
     owns_forward, refusal, terminate, KillTarget, CONTAINER_NOTICE, FORWARD_NOTICE,
     TERMINATION_LABEL,
@@ -78,9 +78,10 @@ pub fn answer(app: &mut App, k: KeyEvent) {
 pub mod tests {
     use super::*;
     use crate::app::{Entry, Line};
+    use crate::conn::sample::listener;
     use crate::forward::undeclared;
     use crate::keys::handle_key;
-    use crate::scan::{sample::listener, Scanner};
+    use crate::scan::Scanner;
     use crate::scans::Scan;
     use crate::server::{turn, Server, BUSY, SERVE};
     use crate::terminate::{CONTAINER_NOTICE, FORWARD_NOTICE};

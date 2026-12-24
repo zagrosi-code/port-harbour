@@ -9,7 +9,8 @@ use ratatui::Frame;
 
 use super::{neon_block, palette as p, text};
 use crate::app::{plain_path, App, Entry, Group, Line as Shown, Project};
-use crate::scan::{well_known, Conn};
+use crate::conn::Conn;
+use crate::services::well_known;
 use crate::{pages, units};
 
 pub const LINES: u16 = 5;

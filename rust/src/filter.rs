@@ -1,6 +1,6 @@
 //! Match rows against typed text.
 
-use crate::scan::Conn;
+use crate::conn::Conn;
 
 /// `f` is lower-case and trimmed.
 pub fn match_filter(c: &Conn, f: &str) -> bool {

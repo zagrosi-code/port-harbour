@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use super::entries::Entry;
 use super::App;
-use crate::scan::Conn;
+use crate::conn::Conn;
 
 /// A project, known by its folder or else by its name.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -107,7 +107,7 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::scan::sample::listener;
+    use crate::conn::sample::listener;
 
     /// The headers of the list with the ports below them.
     fn outline(app: &App) -> Vec<String> {

@@ -2,8 +2,8 @@
 
 use super::*;
 use crate::app::{App, Part, Show};
+use crate::conn::sample::listener;
 use crate::forward::Forward;
-use crate::scan::sample::listener;
 use crate::ui::tests::{screen, text};
 
 /// The five lines of the pane beside a list of `conns`.

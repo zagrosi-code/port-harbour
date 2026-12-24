@@ -3,10 +3,10 @@
 use std::process::Command;
 
 use super::*;
+use crate::conn::sample::listener;
+use crate::conn::Conn;
 use crate::desktop::tests::with_opener;
 use crate::keys::handle_key;
-use crate::scan::sample::listener;
-use crate::scan::Conn;
 use crossterm::event::KeyCode;
 
 /// What `action` would do with the first row of `conns`.

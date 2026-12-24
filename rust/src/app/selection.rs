@@ -6,7 +6,7 @@ mod tests;
 use std::cmp::Reverse;
 
 use super::{App, Entry, Line, Project};
-use crate::scan::Conn;
+use crate::conn::Conn;
 
 /// What is selected, in a form that outlives the next scan.
 #[derive(Clone, Debug)]

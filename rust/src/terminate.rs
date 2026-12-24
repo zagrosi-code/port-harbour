@@ -5,8 +5,8 @@ use std::fmt;
 use anyhow::{ensure, Context, Result};
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, Signal, System, UpdateKind};
 
+use crate::conn::Conn;
 use crate::detect::container_engine;
-use crate::scan::Conn;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct KillTarget {

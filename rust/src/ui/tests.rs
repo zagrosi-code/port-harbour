@@ -5,8 +5,8 @@ mod names;
 
 use super::*;
 use crate::app::{Part, ProcAgg, Show};
+use crate::conn::sample::listener;
 use crate::forward::Forward;
-use crate::scan::sample::listener;
 use crate::terminate::KillTarget;
 use ratatui::backend::TestBackend;
 use ratatui::buffer::{Buffer, Cell};

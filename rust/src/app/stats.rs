@@ -56,7 +56,7 @@ fn push_bounded(v: &mut VecDeque<u64>, x: u64) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::scan::sample::listener;
+    use crate::conn::sample::listener;
 
     #[test]
     fn aggregate_counts_and_history_follow_whole_snapshots() {

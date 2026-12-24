@@ -12,8 +12,8 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::backend::TestBackend;
 
 use super::*;
+use crate::conn::sample::listener;
 use crate::desktop::tests::with_opener;
-use crate::scan::sample::listener;
 use crate::ui::tests::text;
 
 /// Runs the view with `scan`, which gets the number of the scan, until it quits. After
