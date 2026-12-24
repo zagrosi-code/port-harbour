@@ -440,6 +440,9 @@ test("kept data that is no watch is left out, and the rest still counts", async 
   assert.equal(host.children.length, 1);
   await host.see(15, steady);
   assert.deepEqual(host.told(), ["The server stopped listening on port 3000 while Port Harbour was not looking."]);
+
+  const both = openWindow(t, { kept: { "harbour.watches": JSON.stringify({ watches: [{ ...good, port: 4000 }, good] }) } });
+  assert.match(both.statusBarItem.tooltip, /Watching:\n3000 · shop\n4000 · shop$/, "in the order of their ports");
 });
 
 test("after the computer slept nobody claims to know when a server went", async (t) => {

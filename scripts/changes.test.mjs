@@ -556,20 +556,23 @@ test("a name from an old list is put right, and a later change of name is anothe
 test("a list that is older than a container is a guess until the next one, however long that takes", async (t) => {
   const old = published("shop-web-1");
   const label = ({ kind, server }) => `${kind} ${server.container ?? server.program}`;
-  /** A container that comes twenty seconds after Docker has listed these. */
-  const arriving = (...listed) => {
-    const computer = lookOut({ containers: listed });
+  /** A container that comes so many seconds after Docker has listed the old one. */
+  const arriving = (pause) => {
+    const computer = lookOut({ containers: [old] });
+    computer.stay(2, other);
     computer.asked = computer.up;
-    computer.stay(20, other);
+    computer.stay(pause, other);
     return { computer, came: computer.ts, entries: computer.stay(20, other, engine()).map(label) };
   };
   /** Docker lists these now, which the next look goes by. */
   const list = (computer, ...listed) => Object.assign(computer, { containers: listed, asked: computer.up - 500 });
 
-  for (const [listed, expected] of [
-    [[published("blog-web-1")], "started blog-web-1"], [[], "started com.docker.backend"], [[old], "started shop-web-1"]
+  for (const [listed, expected, pause] of [
+    [[published("blog-web-1")], "started blog-web-1", 20], [[], "started com.docker.backend", 20], [[old], "started shop-web-1", 20],
+    // Where the computer counts whole seconds, nobody knows which of the two was first.
+    [[published("blog-web-1")], "started blog-web-1", 0]
   ]) {
-    const { computer, came, entries } = arriving(old);
+    const { computer, came, entries } = arriving(pause);
     assert.deepEqual(entries, ["started shop-web-1"]);
     list(computer, ...listed);
     const [entry, ...more] = computer.stay(20, other, engine());
