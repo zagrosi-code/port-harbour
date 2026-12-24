@@ -11,6 +11,7 @@ function openSynthesiser(t) {
   const { window, scene: { audio } } = openHarbour();
   const sounding = new Map();
   const refuses = new Set();
+  let started = 0;
   const param = () => ({
     value: 0, setValueAtTime() {}, cancelScheduledValues() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {}
   });
@@ -18,7 +19,10 @@ function openSynthesiser(t) {
     if (refuses.has(kind)) throw new Error(`no ${kind}`);
     const made = {
       gain: param(), frequency: param(), connect() {}, disconnect() {},
-      start: () => { sounding.set(made, kind); },
+      start: () => {
+        started++;
+        sounding.set(made, kind);
+      },
       stop: () => { sounding.delete(made); }
     };
     return made;
@@ -34,19 +38,22 @@ function openSynthesiser(t) {
     async close() {}
   };
   window.setTimeout = (...given) => setTimeout(...given);
-  return { audio, sounding: () => [...sounding.values()], refuses, pass: (ms) => t.mock.timers.tick(ms) };
+  return { audio, started: () => started, sounding: () => [...sounding.values()], refuses, pass: (ms) => t.mock.timers.tick(ms) };
 }
 
 for (const channel of ["waves", "music", "birds"]) {
   test(`${channel} leave nothing running once they are off`, (t) => {
-    const { audio, sounding, pass } = openSynthesiser(t);
+    const { audio, started, sounding, pass } = openSynthesiser(t);
     audio.applySettings({ ...none, [channel]: true });
     audio.prime();
-    pass(200);
-    if (channel !== "birds") assert.notEqual(sounding().length, 0);
+    // The first bird takes its time.
+    pass(20_000);
+    const before = started();
+    assert.notEqual(before, 0);
     audio.applySettings(none);
-    pass(5000);
-    assert.deepEqual(sounding(), []);
+    pass(20_000);
+    assert.equal(started(), before, "nothing new begins");
+    assert.deepEqual(sounding(), [], "and what went on has ended");
   });
 }
 

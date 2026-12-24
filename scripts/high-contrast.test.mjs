@@ -39,7 +39,7 @@ const THEMES = {
 test("every colour around the picture has one name, which a high-contrast theme gives another value", () => {
   assert.ok(Object.keys(usual).length > 10);
   assert.deepEqual(Object.keys(followed).sort(), Object.keys(usual).sort());
-  for (const [name, value] of Object.entries(followed)) assert.match(value, /^var\(--vscode-|^transparent$|^100%$/, name);
+  for (const [name, value] of Object.entries(followed)) assert.match(value, /^var\(--vscode-|^100%$/, name);
 
   assert.deepEqual(css.slice(css.indexOf("}")).replace(mark, "").match(LITERAL), null, "controls.css");
   const { NEON } = loadWebview('export { NEON } from "./inspector/colors";');
@@ -51,18 +51,22 @@ test("every colour around the picture has one name, which a high-contrast theme 
 });
 
 test("text keeps a contrast of 4.5 and lines of 3 in both high-contrast themes", () => {
-  assert.ok(Object.keys(followed).length > 10);
-  for (const [theme, colors] of Object.entries(THEMES)) {
+  const colors = Object.keys(followed).filter((name) => !followed[name].endsWith("%"));
+  const grounds = ["--ground", "--panel", "--bar", "--tabs", "--hover", "--glass"];
+  assert.ok(colors.length > 2 * grounds.length);
+  for (const [theme, given] of Object.entries(THEMES)) {
     const colorOf = (name) => {
-      const [, wanted, otherwise] = /^var\((--vscode-[\w-]+)(?:, var\((--vscode-[\w-]+)\))?\)$/.exec(followed[name]) ?? [];
-      return colors[wanted] ?? colors[otherwise];
+      const color = given[/^var\((--vscode-[\w-]+)\)$/.exec(followed[name])?.[1]];
+      assert.ok(color, `the ${theme} theme has a colour for ${name}`);
+      return color;
     };
-    const grounds = ["--ground", "--panel", "--bar", "--tabs"].map(colorOf);
-    for (const name of Object.keys(followed)) {
-      const color = colorOf(name);
-      if (!color || grounds.includes(color)) continue;
-      const least = /line|edge|focus/.test(name) ? 3 : 4.5;
-      for (const ground of grounds) assert.ok(contrast(color, ground) >= least, `${name} in the ${theme} theme: ${contrast(color, ground)}`);
+    for (const name of colors) {
+      if (grounds.includes(name)) continue;
+      const least = /line|edge|focus|thumb/.test(name) ? 3 : 4.5;
+      for (const ground of grounds) {
+        const found = contrast(colorOf(name), colorOf(ground));
+        assert.ok(found >= least, `${name} on ${ground} in the ${theme} theme: ${found}`);
+      }
     }
   }
 });
