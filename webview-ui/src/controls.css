@@ -45,6 +45,21 @@
 }
 
 .harbour-controls button[aria-pressed="true"] { color: #ffde3c; border-color: currentColor; }
+.tabs { display: flex; flex-wrap: wrap; border-bottom: 1px solid #2a1452; background: #1a0d3a; }
+.tabs button {
+  flex: 1;
+  padding: 8px 4px;
+  font-family: inherit;
+  font-size: 10px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: #ada1ca;
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+}
+.tabs button[aria-pressed="true"] { color: #00f5ff; background: #0e0620; border-color: currentColor; }
 .scopes { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 12px; font-size: 11px; }
 .scopes button { flex: 1 0 auto; padding-inline: 2px; }
 .scopes button[aria-pressed="true"], .choices label:has(:checked) { color: #00f5ff; border-color: currentColor; }
@@ -100,7 +115,7 @@ input::placeholder { color: #afa2cd; }
 @media (max-width: 245px) {
   .scan-status { display: none; }
   .harbour-controls { justify-content: space-between; flex-wrap: wrap; }
-  .scopes button { flex-basis: 40%; }
+  .scopes button, .tabs button { flex-basis: 40%; }
 }
 
 .zoom-controls { top: 8px; }
