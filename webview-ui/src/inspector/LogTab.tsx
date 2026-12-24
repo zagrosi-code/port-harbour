@@ -1,0 +1,138 @@
+import "./log.css";
+import { memo, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { LOG_SCOPES, eventLabel, filterLog, localTime, nameParts, uptimeLabel, type LogScope } from "../../../src/log";
+import { stateLabel } from "../../../src/watches";
+import type { Change, WatchedPort } from "../types";
+import { vscode } from "../vscode";
+import { NEON, portColor } from "./colors";
+import { ActionButton, FilterInput, ScopeButtons, Section } from "./controls";
+import { NOTHING, groupByDay, listed, timeLabel } from "./logEntries";
+
+const EVENT_COLORS: Record<Change["kind"], string> = {
+  started: NEON.green, stopped: NEON.red, restarted: NEON.yellow, replaced: NEON.orange
+};
+const STATE_COLORS: Record<WatchedPort["now"]["is"], string> = { up: NEON.green, down: NEON.red, taken: NEON.orange };
+
+/** What happened at the ports, the newest first, below those that VS Code tells about. */
+export const LogTab = memo(function LogTab({ log, watches, query, setQuery }: {
+  log: readonly Change[];
+  watches: readonly WatchedPort[];
+  query: string;
+  setQuery: (query: string) => void;
+}) {
+  const [scope, setScope] = useState<LogScope>("All");
+  const [seen, setSeen] = useState(NOTHING);
+  const list = useRef<HTMLDivElement>(null);
+  const { shown, waiting } = listed(filterLog(log, scope, query), seen);
+  const newest = log.reduce((latest, { id }) => Math.max(latest, id), NOTHING);
+  if (!waiting && seen < newest) setSeen(newest);
+  // While the page is out of sight, nobody reads the list.
+  useEffect(() => {
+    const catchUp = () => { if (!document.hidden) setSeen(NOTHING); };
+    document.addEventListener("visibilitychange", catchUp);
+    return () => document.removeEventListener("visibilitychange", catchUp);
+  }, []);
+  const showNew = () => {
+    flushSync(() => setSeen(NOTHING));
+    list.current?.focus();
+  };
+
+  return (
+    <>
+      <WatchList watches={watches} />
+      <FilterInput label="Filter log" placeholder="Find port, project or program…" value={query} onChange={setQuery} />
+      <ScopeButtons label="Show entries" scopes={LOG_SCOPES} value={scope} onChange={setScope} />
+      <Section title={`LOG (${shown.length})`} color={NEON.cyan}>
+        <LogTools
+          waiting={waiting}
+          canExport={shown.length > 0}
+          canClear={log.length > 0}
+          onShowNew={showNew}
+          onExport={() => vscode().postMessage({ type: "exportLog", scope, query })}
+          onClear={() => vscode().postMessage({ type: "clearLog" })}
+        />
+        <div ref={list} className="log" role="group" aria-label="Log, newest first" tabIndex={-1}>
+          {groupByDay(shown).map(({ day, entries }) => (
+            <div key={day}>
+              <h3>{day}</h3>
+              <ul className="log-list">{entries.map((entry) => <Entry key={entry.id} entry={entry} />)}</ul>
+            </div>
+          ))}
+          {!shown.length && (log.length ? <p>No matching entries</p> : <EmptyLog />)}
+        </div>
+      </Section>
+    </>
+  );
+});
+
+/** The first button comes and goes beside the others, so that nothing below them moves. */
+export function LogTools({ waiting, canExport, canClear, onShowNew, onExport, onClear }: {
+  /** How many new entries the list does not show yet. */
+  waiting: number;
+  canExport: boolean;
+  canClear: boolean;
+  onShowNew: () => void;
+  onExport: () => void;
+  onClear: () => void;
+}) {
+  return (
+    <div className="row-actions log-tools">
+      {waiting > 0 && <button aria-label={`Show ${waiting} new`} onClick={onShowNew}>{waiting} new</button>}
+      <ActionButton label="Export…" title="Save what is listed here as CSV or JSON" disabled={!canExport} onClick={onExport} />
+      <ActionButton label="Clear log" disabled={!canClear} onClick={onClear} />
+    </div>
+  );
+}
+
+export function WatchList({ watches }: { watches: readonly WatchedPort[] }) {
+  if (!watches.length) return null;
+  return (
+    <Section title={`WATCHED (${watches.length})`} color={NEON.yellow}>
+      <ul className="log-list">
+        {watches.map(({ port, name, now }) => (
+          <li key={port} className="log-entry watched">
+            <PortName port={port} name={name} />
+            <span className="row-actions">
+              <ActionButton label="End watch" title={`Stop watching port ${port}`} onClick={() => vscode().postMessage({ type: "endWatch", port })} />
+            </span>
+            <span title={stateLabel(now)} style={{ color: STATE_COLORS[now.is] }}>{stateLabel(now)}</span>
+          </li>
+        ))}
+      </ul>
+    </Section>
+  );
+}
+
+function Entry({ entry }: { entry: Change }) {
+  const uptime = uptimeLabel(entry);
+  return (
+    <li className="log-entry">
+      <PortName port={entry.port} name={entry.server} />
+      <time dateTime={localTime(entry.at)}>{timeLabel(entry)}</time>
+      <span><span style={{ color: EVENT_COLORS[entry.kind] }}>{eventLabel(entry)}</span>{uptime && `, ${uptime}`}</span>
+    </li>
+  );
+}
+
+function PortName({ port, name }: { port: number; name: Change["server"] }) {
+  const [server, ...rest] = nameParts(name);
+  return (
+    <>
+      <span style={{ color: portColor(port) }}>{port}</span>
+      <span>
+        <span style={{ color: NEON.cyan }}>{server}</span>
+        {rest.length > 0 && <span style={{ color: NEON.dim }}> · {rest.join(" · ")}</span>}
+      </span>
+    </>
+  );
+}
+
+function EmptyLog() {
+  return (
+    <>
+      <p>Nothing has happened since Port Harbour began to look. A server that starts, stops, restarts or takes over a port appears here.</p>
+      <p>To be told about a port without looking, choose Watch port in its details.</p>
+    </>
+  );
+}

@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { isUp } from "../../src/docker";
+import { counted } from "../../src/text";
 import { AboutTab } from "./inspector/AboutTab";
 import { DockerTab } from "./inspector/DockerTab";
+import { LogTab } from "./inspector/LogTab";
 import { SettingsTab } from "./inspector/SettingsTab";
 import { SocketsTab } from "./inspector/SocketsTab";
 import { NEON } from "./inspector/colors";
@@ -15,6 +18,7 @@ import type {
   SceneSettings,
   Snapshot
 } from "./types";
+import { useLog } from "./useLog";
 
 interface Props {
   snapshot: Snapshot | null;
@@ -31,7 +35,7 @@ interface Props {
   onSelect: (c: Conn | null) => void;
 }
 
-type TabKey = "sockets" | "docker" | "settings" | "about";
+type TabKey = "sockets" | "docker" | "log" | "settings" | "about";
 
 export function Sidebar({
   snapshot,
@@ -50,8 +54,26 @@ export function Sidebar({
   const [tab, setTab] = useState<TabKey>("sockets");
   const [filterText, setFilterText] = useState("");
   const [containerFilter, setContainerFilter] = useState("");
+  const [logFilter, setLogFilter] = useState("");
+  /** How often VS Code has led here to the log, which then has to show its newest entries. */
+  const [visits, setVisits] = useState(0);
   const content = useRef<HTMLDivElement>(null);
+  const { log, watches } = useLog((row) => {
+    flushSync(() => {
+      if (!open) onToggleOpen();
+      setTab(row ? "sockets" : "log");
+      if (row) onSelect(row);
+      else {
+        setLogFilter("");
+        setVisits(visits + 1);
+      }
+    });
+    content.current?.querySelector<HTMLElement>(row ? ".selected-socket" : ".log")?.focus();
+  });
   const selection = selected && connKey(selected);
+  useEffect(() => {
+    if (content.current) content.current.scrollTop = 0;
+  }, [tab, visits]);
   useEffect(() => {
     if (selection && tab === "sockets" && content.current) content.current.scrollTop = 0;
   }, [selection, tab]);
@@ -130,7 +152,10 @@ export function Sidebar({
             PORT HARBOUR
           </div>
           <div style={{ color: NEON.dim, fontSize: 10 }}>
-            {stats.total} sockets · {docker?.containers.filter(isUp).length ?? 0} containers · {stats.clients} {stats.clients === "1" ? "client" : "clients"}
+            {[
+              counted(stats.total, "socket"), counted(docker?.containers.filter(isUp).length ?? 0, "container"),
+              counted(stats.clients, "client")
+            ].join(" · ")}
           </div>
         </div>
         <button
@@ -150,7 +175,7 @@ export function Sidebar({
 
       {/* Tab strip */}
       <div className="tabs">
-        {(["sockets", "docker", "settings", "about"] as TabKey[]).map((t) => (
+        {(["sockets", "docker", "log", "settings", "about"] as TabKey[]).map((t) => (
           <button key={t} data-anchor={tab === t || undefined} aria-pressed={tab === t} onClick={() => setTab(t)}>
             {t}
           </button>
@@ -178,6 +203,7 @@ export function Sidebar({
             recentEvents={recentEvents}
           />
         )}
+        {tab === "log" && <LogTab key={visits} log={log} watches={watches} query={logFilter} setQuery={setLogFilter} />}
         {tab === "settings" && (
           <SettingsTab
             sceneSettings={sceneSettings}
