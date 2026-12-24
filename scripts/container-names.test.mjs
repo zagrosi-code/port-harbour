@@ -55,13 +55,13 @@ test("a listener belongs to the container that publishes its port, on its protoc
     [published, families, "shop-web-1 80"],
     [{ ...published, ipv6: true }, families, "shop-api-1 81"],
     [{ ...unknown, ipv6: true }, families, "shop-api-1 81"],
-    [{ ...unknown, ipv6: true }, families.slice(0, 1), undefined],
-    // Asked for every address, an engine may take both kinds at once or listen on localhost alone.
+    // One socket can serve both kinds, while Docker lists only IPv4: Docker Desktop, seen from WSL.
+    [{ ...unknown, ipv6: true }, families.slice(0, 1), "shop-web-1 80"],
     [{ ...published, ipv6: true }, families.slice(0, 1), "shop-web-1 80"],
+    // An engine may listen on localhost alone when asked for every address, and the other way round.
     [{ ...published, local: "[::1]:8080", ipv6: true }, [web], "shop-web-1 80"],
+    [{ ...published, container_engine: "lima" }, two.slice(0, 1), "shop-web-1 80"],
     [{ ...published, local: "[::1]:8080", ipv6: true }, two, undefined],
-    // One that listens on every address was not asked for localhost: it is another engine.
-    [{ ...published, container_engine: "podman" }, two.slice(0, 1), undefined],
     [{ ...unknown, local: "127.0.0.1:8080" }, [web], undefined],
     [{ ...published, port: 3003, local: "*:3003" }, [range], undefined],
     [{ ...published, proto: "UDP" }, [web], undefined],
@@ -140,7 +140,7 @@ test("a Docker on another machine names no port of this one and opens none here"
   for (const [endpoint, here] of [
     ["ssh://dev@build.example", false], ["tcp://192.0.2.7:2376", false], ["http://localhost.example:2375", false], ["tcp://[2001:db8::7]:2375", false],
     ["unix:///home/dev/.docker/desktop/docker.sock", true], ["npipe:////./pipe/dockerDesktopLinuxEngine", true],
-    ["tcp://localhost:2375", true], ["tcp://127.0.0.1:2375", true], ["tcp://[::1]:2375", true]
+    ["tcp://localhost:2375", true], ["tcp://127.0.0.1:2375", true], ["tcp://[::1]:2375", true], ["tcp://0.0.0.0:2375", true], ["tcp://[::]:2375", true]
   ]) {
     const host = await open(t, [published, unknown], undefined, { docker: dockerWith([container()], { endpoint }), confirm: yes });
     for (const row of [published, unknown]) await host.act("stopContainer", row);

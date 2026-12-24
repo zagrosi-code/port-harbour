@@ -28,10 +28,10 @@ export function parseContainers(text: string): DockerContainer[] {
   });
 }
 
-/** Whether the address that `docker` talks to is on another machine. A socket or a pipe has no host name. */
+/** Whether `docker` talks to another machine at this address. A socket or a pipe names no host, and 0.0.0.0 is here. */
 export function isElsewhere(endpoint: string) {
   const [, host = ""] = /^\w+:\/\/(?:[^/@]*@)?(\[[^\]]*\]|[^/:\s]*)/.exec(endpoint) ?? [];
-  return !/^(?:|localhost|127\.[\d.]+|\[::1\])$/.test(host);
+  return !/^(?:|localhost|127\.[\d.]+|0\.0\.0\.0|\[::1?\])$/.test(host);
 }
 
 export function parseImages(text: string): DockerImage[] {

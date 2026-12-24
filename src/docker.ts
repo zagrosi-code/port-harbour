@@ -117,7 +117,8 @@ export function mayBeContainer(row: SocketRow) {
 export function containerAt(row: SocketRow, containers: readonly DockerContainer[]): Published | undefined {
   if (!mayBeContainer(row)) return undefined;
   const host = plainHost(row.local.slice(0, row.local.lastIndexOf(":")));
-  const everywhere = new Map<string, Published>();
+  let sameHost: Published | undefined;
+  const elsewhere = new Map<string, Published>();
   for (const container of containers) {
     if (container.remote) continue;
     for (const { host_ip, host_port, container_port, proto, count = 1 } of container.ports) {
@@ -125,14 +126,14 @@ export function containerAt(row: SocketRow, containers: readonly DockerContainer
       const nth = row.port - host_port;
       if (nth < 0 || nth >= count) continue;
       const published = { container, port: container_port + nth };
-      const asked = plainHost(host_ip);
+      if (plainHost(host_ip) !== host) elsewhere.set(container.id, published);
       // Every address of IPv4 can belong to one container and every address of IPv6 to another.
-      if (asked === host && (asked !== "*" || host_ip.includes(":") === row.ipv6)) return published;
-      if (asked === "*") everywhere.set(container.id, published);
+      else if (host_ip.includes(":") === row.ipv6) return published;
+      else sameHost ??= published;
     }
   }
-  // Asked for every address, an engine may take IPv4 and IPv6 at once, or listen on localhost alone.
-  return row.container_engine && everywhere.size === 1 ? [...everywhere.values()][0] : undefined;
+  // One socket can serve both kinds while Docker lists one. An engine may also listen at another address than asked to.
+  return sameHost ?? (row.container_engine && elsewhere.size === 1 ? [...elsewhere.values()][0] : undefined);
 }
 
 /** "*" for every address. Docker writes 0.0.0.0 and ::, where the scanner writes * and brackets. */
