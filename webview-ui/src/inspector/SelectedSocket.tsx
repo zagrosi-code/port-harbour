@@ -48,7 +48,7 @@ export function SelectedSocket({ conn, conns, onClear }: {
       {activityLabel(conn) && (!conn.forward || conn.marked) && (
         <button
           style={{ ...btnStyle(NEON.cyan), width: "100%", marginTop: 8 }}
-          title="Label this listener until it disappears or the scanner stops"
+          title="Label this listener until it disappears or this window closes"
           onClick={() => vscode().postMessage({ type: "markForward", marked: !conn.marked, ...rowRef(conn) })}
         >
           {conn.marked ? "Unmark forward" : "Mark as forward"}

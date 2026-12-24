@@ -58,7 +58,7 @@
 .row-actions button { padding-inline: 2px; }
 .choices { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; margin: 0 0 8px; padding: 0; border: 0; font-size: 11px; }
 .choices legend { margin-bottom: 4px; padding: 0; }
-.choices label { position: relative; flex: 1 0 40%; text-transform: capitalize; }
+.choices label { position: relative; flex: 1 0 40%; min-width: min-content; text-transform: capitalize; }
 .choices input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
 
 button:focus-visible, input:focus-visible, .choices label:has(:focus-visible) { outline: 2px solid #ffde3c; outline-offset: -2px; }

@@ -1,5 +1,5 @@
 import { defaultAudioSettings } from "./audio";
-import { defaultSceneSettings, THEMES, WEATHERS, type AudioSettings, type SceneSettings } from "./types";
+import { defaultSceneSettings, THEME_NAMES, WEATHER_NAMES, type AudioSettings, type SceneSettings } from "./types";
 
 function object(value: unknown): Record<string, unknown> {
   return value !== null && typeof value === "object" ? value as Record<string, unknown> : {};
@@ -20,8 +20,8 @@ export function readAudioSettings(value: unknown, fallback = defaultAudioSetting
 export function readSceneSettings(value: unknown, fallback = defaultSceneSettings()): SceneSettings {
   const { theme, weather, heatMap, paused, networkGraph } = object(value);
   return {
-    theme: THEMES.find((name) => name === theme) ?? fallback.theme,
-    weather: WEATHERS.find((name) => name === weather) ?? fallback.weather,
+    theme: THEME_NAMES.find((name) => name === theme) ?? fallback.theme,
+    weather: WEATHER_NAMES.find((name) => name === weather) ?? fallback.weather,
     heatMap: typeof heatMap === "boolean" ? heatMap : fallback.heatMap,
     paused: typeof paused === "boolean" ? paused : fallback.paused,
     networkGraph: typeof networkGraph === "boolean" ? networkGraph : fallback.networkGraph

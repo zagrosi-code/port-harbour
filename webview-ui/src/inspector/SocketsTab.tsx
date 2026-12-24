@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { activityLabel, connKey, forwardLabel, type Conn, type Snapshot } from "../types";
 import { NEON, portColor } from "./colors";
@@ -26,8 +26,15 @@ export function SocketsTab({
   const groups = groupSockets(filtered);
   const selectedKey = selected && connKey(selected);
   const filter = useRef<HTMLInputElement>(null);
-  const details = useRef<HTMLDivElement>(null);
+  const details = useRef<HTMLDivElement | null>(null);
   const selectedRow = useRef<HTMLButtonElement>(null);
+
+  // React clears this ref just before it removes the details. A stopped process takes them away with the next
+  // scan, and focus inside them moves to the filter, unless the editor has it by then.
+  const setDetails = useCallback((element: HTMLDivElement | null) => {
+    if (!element && document.hasFocus() && details.current?.contains(document.activeElement)) filter.current?.focus();
+    details.current = element;
+  }, []);
 
   // The details open above a list that can be long. Focus moves there with them, and back to the row afterwards.
   const select = (conn: Conn) => {
@@ -37,9 +44,9 @@ export function SocketsTab({
     details.current?.focus({ preventScroll });
   };
   const clear = () => {
-    const origin = selectedRow.current ?? filter.current;
+    const row = selectedRow.current;
     flushSync(() => onSelect(null));
-    origin?.focus();
+    row?.focus();
   };
 
   return (
@@ -68,7 +75,7 @@ export function SocketsTab({
         ))}
       </div>
       {selected && (
-        <div ref={details} className="selected-socket" role="group" aria-label={`Port ${selected.port}`} tabIndex={-1}>
+        <div ref={setDetails} className="selected-socket" role="group" aria-label={`Port ${selected.port}`} tabIndex={-1}>
           <SelectedSocket conn={selected} conns={conns} onClear={clear} />
         </div>
       )}
