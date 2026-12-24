@@ -99,8 +99,8 @@ interface Server extends Sight {
   first: number;
   last: number;
   mayBeOlder: boolean;
-  /** Set while its name is from a list that is older than it. */
-  isGuess?: boolean;
+  /** Whether its name is from a list that is older than it. */
+  isGuess: boolean;
   /** Its entry in the log, unless it was there from the beginning. */
   came?: Arrival;
   /** The first look that missed it. With an `id` that is told, and it can only come back. */
@@ -372,12 +372,12 @@ function hasLeft({ container }: Server, { row }: Sight, { listing }: Look) {
 }
 
 /** What the very next look learns about a new server belongs to its arrival, and so does all that is learnt within seconds. */
-function isNew({ first, last, doubt }: Server, { uptime, from }: Look) {
-  return uptime - first <= SOON || (last === first && !doubt && from === undefined);
+function isNew({ first, last }: Server, { uptime, from }: Look) {
+  return uptime - first <= SOON || (last === first && from === undefined);
 }
 
 /** Whether Docker's next answer can still correct the name. After a time without a look it would be another container. */
-function mayBeWrong({ isGuess = false }: Server, { from }: Look) {
+function mayBeWrong({ isGuess }: Server, { from }: Look) {
   return isGuess && from === undefined;
 }
 

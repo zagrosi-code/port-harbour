@@ -389,6 +389,10 @@ test("an owner that cannot be read for a moment is still the same", () => {
   fresh.stay(3, other);
   assert.deepEqual(fresh.see(other, nobody).map(({ server }) => server), [{}]);
   assert.deepEqual(fresh.see(other, shop()), [{ kind: "started", port: 3000, server: SHOP, at: NOON + 3 * SECOND }]);
+
+  const both = lookOut();
+  both.stay(20, shop({ local: "[::1]:3000", ipv6: true }), shop());
+  assert.deepEqual(both.see(nobody), [], "one of its addresses is enough");
 });
 
 test("a server whose owner stays unread has given way to somebody else's", () => {
@@ -453,6 +457,14 @@ test("a container goes by its own name, never by the engine's process", () => {
   });
   computer.stay(2);
   assert.deepEqual(computer.see(engine()).map(({ kind }) => kind), ["restarted"]);
+
+  const [local, publishedAt] = ["127.0.0.1", { host_port: 8080, container_port: 80, proto: "TCP" }];
+  const rows = [engine({ local: "[::1]:8080" }), engine({ local: `${local}:8080`, ipv6: false })];
+  for (const order of [rows, rows.toReversed()]) {
+    const loopback = lookOut({ containers: [published("shop-web-1", { ports: [{ host_ip: local, ...publishedAt }] })] });
+    loopback.stay(5, ...order);
+    assert.deepEqual(loopback.stay(2).map(({ server }) => server.container), ["shop-web-1"], "Docker lists only one of its addresses");
+  }
 });
 
 test("a container that Docker names a moment later has one entry, with its name", () => {
@@ -633,7 +645,19 @@ test("Docker is asked about whoever came, came back or lost the name in the last
   assert.deepEqual([5353, 5354].map((port) => asks(quiet, 1, other, udp(port))[0]), [false, false], "no entry names who has a UDP port");
 });
 
-test("what the very next look learns belongs to a new server, however long that takes", () => {
+test("what is learnt about a new server within seconds, or at the very next look, belongs to its arrival", () => {
+  // It can take the scanner a moment to find out what runs there and whose it is.
+  for (const [looks, pause] of [[4, 0], [1, 11 * SECOND]]) {
+    const computer = lookOut();
+    computer.stay(3, other);
+    const at = computer.ts;
+    for (let i = 0; i < looks; i++) {
+      computer.see(other, shop({ framework: undefined, started_at: at }));
+      computer.pass(pause);
+    }
+    assert.deepEqual(computer.see(other, shop({ started_at: at })), [{ kind: "started", port: 3000, server: SHOP, at }]);
+  }
+
   const computer = lookOut();
   computer.stay(3, other);
   computer.see(other, engine());
@@ -754,6 +778,12 @@ test("a number that the system gives out again is another process", () => {
   const computer = lookOut();
   computer.stay(30, shop());
   assert.equal(computer.see(shop({ started_at: computer.ts }))[0].kind, "restarted");
+
+  const unsure = lookOut();
+  unsure.stay(3, other);
+  const at = unsure.ts;
+  unsure.see(other, shop({ started_at: undefined }));
+  assert.deepEqual(unsure.see(other, shop({ started_at: at })).map(({ kind }) => kind), ["started"], "it is the same one if only its start was missing");
 });
 
 test("UDP has its chimes and no entries", () => {
