@@ -3,8 +3,8 @@
 #[cfg(test)]
 mod tests;
 
-use std::time::Duration;
-use std::{io, panic, thread};
+use std::time::{Duration, Instant};
+use std::{io, mem, panic, thread};
 
 use anyhow::{Context, Result};
 use crossterm::event::{self, DisableBracketedPaste, EnableBracketedPaste, Event, KeyEventKind};
@@ -19,8 +19,8 @@ use crate::scan::Scanner;
 use crate::scans::{Scan, Scans};
 use crate::ui;
 
-/// Who reads a question needs longer than this to answer it.
-const BREATH: Duration = Duration::from_millis(50);
+/// A person leaves more time than this between two keys. Pasted text comes in one go.
+const PAUSE: Duration = Duration::from_millis(50);
 
 pub fn run(cli: Cli) -> Result<()> {
     let mut app = App::new();
@@ -38,15 +38,15 @@ pub fn run(cli: Cli) -> Result<()> {
     })
     .context("cannot start the scanner")?;
 
-    let mut terminal = ratatui::init();
-    keep_the_screen();
+    let mut terminal = take_screen(ratatui::init);
     mark_pastes(true);
     let res = event_loop(&mut terminal, &mut app, &mut scans, |_, wait| {
-        Ok(if event::poll(wait)? {
-            Some(event::read()?)
-        } else {
-            None
-        })
+        let asked = Instant::now();
+        let event = match event::poll(wait)? {
+            true => Some(event::read()?),
+            false => None,
+        };
+        Ok((asked.elapsed(), event))
     });
     mark_pastes(false);
     ratatui::restore();
@@ -70,9 +70,10 @@ fn mark_pastes(on: bool) {
     };
 }
 
-/// ratatui gives the screen back when any thread panics. Only this one may do that:
-/// the view goes on without the others, and shows what failed.
-fn keep_the_screen() {
+/// Takes the screen with `init`. ratatui gives it back when any thread panics. Only this
+/// one may do that: the view goes on without the others, and shows what failed.
+fn take_screen<T>(init: impl FnOnce() -> T) -> T {
+    let screen = init();
     let give_back = panic::take_hook();
     let view = thread::current().id();
     panic::set_hook(Box::new(move |info| {
@@ -81,16 +82,21 @@ fn keep_the_screen() {
             give_back(info);
         }
     }));
+    screen
 }
 
-/// Draws, and waits for the next key or for something to do. `next` gets the screen
-/// as it was just drawn and how long it may wait.
+/// Draws, and waits for the next key or for something to do. `next` gets the screen as it
+/// was just drawn and how long it may wait. It returns how long it did, and what came.
 fn event_loop<B: Backend>(
     terminal: &mut Terminal<B>,
     app: &mut App,
     scans: &mut Scans,
-    mut next: impl FnMut(&B, Duration) -> io::Result<Option<Event>>,
+    mut next: impl FnMut(&B, Duration) -> io::Result<(Duration, Option<Event>)>,
 ) -> Result<()> {
+    // The time since the last key, and that key if it answers the question once it turns
+    // out to stand alone.
+    let mut quiet = Duration::ZERO;
+    let mut answer = None;
     while !app.should_quit {
         scans.step(app);
         if let Some(news) = app.desktop.news() {
@@ -100,28 +106,34 @@ fn event_loop<B: Backend>(
 
         // Platform pollers accept a narrower timeout than the CLI interval.
         // Capping a single wait preserves the requested scan schedule.
+        let longest = match answer {
+            Some(_) => PAUSE.saturating_sub(quiet),
+            None => Duration::from_secs(86_400),
+        };
         let wait = scans
             .wait(app)
             .min(app.toast_time_left().unwrap_or(Duration::MAX))
             .min(app.desktop.wait())
-            .min(Duration::from_secs(86_400));
-        match next(terminal.backend(), wait)? {
+            .min(longest);
+        let (waited, event) = next(terminal.backend(), wait)?;
+        quiet += waited;
+        match event {
             Some(Event::Key(k)) if k.kind == KeyEventKind::Press => {
-                let was_asked = app.confirm_kill.is_some();
-                handle_key(app, k);
-                if app.confirm_kill.is_some() && !was_asked {
-                    // What came before the question is in view does not answer it.
-                    loop {
-                        match next(terminal.backend(), BREATH)? {
-                            Some(Event::Key(k)) if is_ctrl_c(k) => break handle_key(app, k),
-                            Some(_) => {}
-                            None => break,
-                        }
-                    }
+                let is_first = mem::take(&mut quiet) >= PAUSE;
+                answer = None;
+                if app.confirm_kill.is_none() || is_ctrl_c(k) {
+                    handle_key(app, k);
+                } else if is_first {
+                    answer = Some(k);
                 }
             }
             Some(Event::Paste(text)) => paste(app, &text),
             _ => {}
+        }
+        if quiet >= PAUSE {
+            if let Some(k) = answer.take() {
+                handle_key(app, k);
+            }
         }
     }
     Ok(())
