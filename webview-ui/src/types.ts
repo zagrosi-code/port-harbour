@@ -53,6 +53,11 @@ export function defaultSceneSettings(): SceneSettings {
   };
 }
 
+/** The chosen listener. Every choice makes a new one, because the same listener can be chosen again. */
+export interface Selection {
+  key: string | null;
+}
+
 export function connKey(c: Conn): string {
   return `${c.proto}${c.ipv6 ? "6" : ""}:${c.local}->${c.remote}#${c.pid ?? "?"}`;
 }

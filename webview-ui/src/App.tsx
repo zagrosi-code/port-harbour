@@ -6,7 +6,7 @@ import { HelpDialog } from "./HelpDialog";
 import { Sidebar } from "./Sidebar";
 import { audio } from "./audio";
 import { readAudioSettings, readSceneSettings } from "./settings";
-import { connKey, type Conn, type HostMessage } from "./types";
+import { connKey, type Conn, type HostMessage, type Selection } from "./types";
 import { useAmbientSound } from "./useAmbientSound";
 import { useFocusReturn } from "./useFocusReturn";
 import { useHostMessages } from "./useHostMessages";
@@ -64,7 +64,7 @@ function Harbour({ muted, remote, dockerEnabled, toggleMute }: {
   toggleMute: () => void;
 }) {
   const { snapshot, docker, recentEvents, status } = useHostMessages();
-  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const [selection, setSelection] = useState<Selection>({ key: null });
   const [audioSettings, setAudioSettings] = useState(() =>
     readAudioSettings(loadPersistedState("audio", null))
   );
@@ -94,9 +94,9 @@ function Harbour({ muted, remote, dockerEnabled, toggleMute }: {
   };
 
   const selected = useMemo<Conn | null>(() => {
-    if (!snapshot || !selectedKey) return null;
-    return snapshot.conns.find((c) => connKey(c) === selectedKey) ?? null;
-  }, [snapshot, selectedKey]);
+    if (!snapshot || !selection.key) return null;
+    return snapshot.conns.find((c) => connKey(c) === selection.key) ?? null;
+  }, [snapshot, selection]);
 
   return (
     <div
@@ -116,8 +116,8 @@ function Harbour({ muted, remote, dockerEnabled, toggleMute }: {
           snapshot={snapshot}
           docker={docker}
           recentEvents={recentEvents}
-          selectedKey={selectedKey}
-          onSelect={setSelectedKey}
+          selection={selection}
+          onSelect={(key) => setSelection({ key })}
           sceneSettings={sceneSettings}
           musicOn={audioSettings.music && !muted}
           jukeboxSeen={jukeboxSeen}
@@ -136,7 +136,7 @@ function Harbour({ muted, remote, dockerEnabled, toggleMute }: {
         onToggleOpen={() => setSidebarOpen((v) => !v)}
         onAudioChange={setAudioSettings}
         onSceneChange={setSceneSettings}
-        onSelect={(c) => setSelectedKey(c ? connKey(c) : null)}
+        onSelect={(c) => setSelection({ key: c && connKey(c) })}
       />
       {showTutorial && (
         <HelpDialog

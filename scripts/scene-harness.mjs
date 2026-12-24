@@ -174,7 +174,7 @@ export function openHarbour({ reducedMotion = false, random = () => 0.5 } = {}) 
   /** Puts the harbour on the page and returns what a person can do to it. */
   async function visit(given) {
     let props = {
-      snapshot: null, docker: null, recentEvents: [], selectedKey: null, onSelect() {},
+      snapshot: null, docker: null, recentEvents: [], selection: { key: null }, onSelect() {},
       sceneSettings: scene.defaultSceneSettings(), musicOn: false, jukeboxSeen: true, onToggleJukebox() {}
     };
     let discoveries;
@@ -186,8 +186,8 @@ export function openHarbour({ reducedMotion = false, random = () => 0.5 } = {}) 
     const root = createRoot(container);
     // React renders in one macrotask and runs effects in the next.
     const settle = async () => { for (let i = 0; i < 3; i++) await new Promise(setImmediate); };
-    const update = (next) => {
-      props = { ...props, ...next };
+    const update = ({ selectedKey, ...next } = {}) => {
+      props = { ...props, ...next, ...(selectedKey !== undefined && { selection: { key: selectedKey } }) };
       root.render(createElement(Fragment, null, createElement(Harbor, props), createElement(Discoveries)));
       return settle();
     };

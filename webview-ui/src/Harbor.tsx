@@ -27,6 +27,7 @@ import {
   type DockerImage,
   type DockerSnapshot,
   type SceneSettings,
+  type Selection,
   type Snapshot
 } from "./types";
 
@@ -34,7 +35,7 @@ interface Props {
   snapshot: Snapshot | null;
   docker: DockerSnapshot | null;
   recentEvents: DockerEvent[];
-  selectedKey: string | null;
+  selection: Selection;
   onSelect: (key: string | null) => void;
   sceneSettings: SceneSettings;
   musicOn: boolean;
@@ -46,7 +47,7 @@ export function Harbor({
   snapshot,
   docker,
   recentEvents,
-  selectedKey,
+  selection,
   onSelect,
   sceneSettings,
   musicOn,
@@ -124,12 +125,13 @@ export function Harbor({
   });
 
   // A listener chosen in the inspector has its vessel lit up and brought into view. A click here moves nothing.
+  const selectedKey = selection.key;
   useEffect(() => {
     const elsewhere = selectedKey !== chosenHere.current;
     chosenHere.current = null;
     if (elsewhere) boatSpotlight.current = true;
     view.follow(elsewhere ? () => litBerth(selectedKey, shipsRef.current) : null);
-  }, [selectedKey]);
+  }, [selection]);
 
   const crtMode = useCrtMode();
   const [paintStillLayers] = useState(createStillLayers);

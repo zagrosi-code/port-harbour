@@ -306,6 +306,17 @@ test("moving the picture by hand lets go of the chosen vessel", async () => {
   }
 });
 
+test("choosing the same listener again brings its vessel back into view", async () => {
+  const conns = town(40);
+  const { zoomIn, choose, inView, drag } = await watch(conns);
+  for (let i = 0; i < 4; i++) await zoomIn();
+  await choose(conns[39]);
+  await drag(100, 100, 900, 900);
+  assert.ok(!inView(conns[39]));
+  assert.match(await choose(conns[39]), /fill\(evenodd\)/);
+  assert.ok(inView(conns[39]));
+});
+
 test("a vessel chosen while the inspector covers the harbour is in view once it closes", async () => {
   const conns = town(40);
   const { resize, choose, inView, boxOf } = await watch(conns);
