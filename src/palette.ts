@@ -97,7 +97,9 @@ function mergeTwins(entries: Entry[]) {
     const { row, published } = entry;
     const key = `${published?.container.id ?? row.pid} ${plainAddress(row)}`;
     const twin = merged.get(key);
-    if (!twin || busier(row, twin.row)) merged.set(key, entry);
+    const [shown, hidden] = twin && !busier(row, twin.row) ? [twin, entry] : [entry, twin];
+    // Only one of the two may be marked, and the mark says why their process cannot be stopped.
+    merged.set(key, { ...shown, row: { ...shown.row, forward: shown.row.forward ?? hidden?.row.forward } });
   }
   return [...merged.values()];
 }
