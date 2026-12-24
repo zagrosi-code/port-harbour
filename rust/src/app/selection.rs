@@ -50,10 +50,13 @@ impl App {
         self.choose();
     }
 
-    /// Takes what is selected as what the user wants. A filter or a fold can hide it, and
-    /// then it is selected again as soon as it is back.
+    /// Takes the selected line as the user's choice. A filter, a fold or a restart can hide
+    /// that for a while, and it is selected again as soon as it is back.
     pub fn choose(&mut self) {
-        self.chosen = self.target();
+        // A folded header stands for the row from which it was folded.
+        if self.line_of(&self.chosen) != Some(self.cursor) {
+            self.chosen = self.target().or(self.chosen.take());
+        }
     }
 
     /// Folds or unfolds the project of the selected line.
@@ -61,11 +64,6 @@ impl App {
         let Some(project) = self.selected_project() else {
             return;
         };
-        // A header keeps in mind from which row it was folded.
-        let is_row = self.selected_entry().is_some();
-        if is_row || self.line_of(&self.chosen) != Some(self.cursor) {
-            self.choose();
-        }
         if !self.folded.remove(&project) {
             self.folded.insert(project);
         }
@@ -75,29 +73,31 @@ impl App {
     /// Shows the list again after the user changed the filter, the order or a fold.
     pub fn apply_filter_and_sort(&mut self) {
         let shown = self.target();
-        self.arrange();
-        let line = self.line_of(&self.chosen).or(self.line_of(&shown));
-        self.put_cursor(line);
+        self.arrange_around(&shown);
     }
 
-    /// Shows what a scan found. That moves the cursor only if its row is gone.
+    /// Shows what a scan found.
     pub(super) fn replace_connections(&mut self, conns: Vec<Conn>) {
         let shown = self.target();
         self.conns = conns;
         self.recompute_aggregates();
-        self.arrange();
-        let chosen = self.line_of(&self.chosen);
-        self.put_cursor(self.line_of(&shown).or(chosen));
-        // What the user chose is remembered only as long as it is there, but out of view.
-        let is_back = chosen.is_some_and(|line| line != self.cursor);
-        if is_back || !self.exists(&self.chosen) {
-            self.choose();
-        }
+        self.arrange_around(&shown);
     }
 
-    fn put_cursor(&mut self, line: Option<usize>) {
+    /// Builds the list, and selects in it what the user chose. While that is out of view,
+    /// the cursor stays with what was `shown`, or else in its place.
+    fn arrange_around(&mut self, shown: &Option<Target>) {
+        self.arrange();
+        let chosen = self.line_of(&self.chosen);
         let nearest = || self.cursor.min(self.lines.len().saturating_sub(1));
-        self.cursor = self.stop_at(line.unwrap_or_else(nearest));
+        let line = chosen.or(self.line_of(shown)).unwrap_or_else(nearest);
+        self.cursor = self.stop_at(line);
+        // An open project has no line of its own, so its first row is meant from now on. At
+        // the start, the first row of all counts as chosen.
+        let is_choice = chosen.is_some() || self.chosen.is_none();
+        if is_choice && self.selected_entry().is_some() {
+            self.chosen = self.target();
+        }
     }
 
     /// Whether the cursor may be on this line.
@@ -145,14 +145,5 @@ impl App {
             })?,
         };
         Some(self.stop_at(line))
-    }
-
-    /// Whether `target` still is on this computer, in view or not.
-    fn exists(&self, target: &Option<Target>) -> bool {
-        self.conns.iter().any(|c| match target {
-            Some(Target::Listener(sockets)) => sockets.iter().any(|old| same_address(c, old)),
-            Some(Target::Project(project)) => Project::of(c) == *project,
-            None => false,
-        })
     }
 }

@@ -19,6 +19,8 @@ enum Deed {
 }
 
 pub fn act(app: &mut App, action: LineAction) {
+    // Another row may have been selected before, and is out of view.
+    app.choose();
     let notice = match prepare(app, action) {
         Err(reason) => reason,
         Ok(Deed::Fold) => return app.toggle_fold(),

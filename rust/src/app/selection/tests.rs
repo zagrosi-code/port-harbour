@@ -64,6 +64,11 @@ fn a_fold_hides_the_row_and_brings_it_back() {
     app.move_cursor(1);
     app.toggle_fold();
     assert_eq!(selected(&app), "4000");
+    for is_reverse in [true, false] {
+        app.sort_reverse = is_reverse;
+        app.apply_filter_and_sort();
+        assert_eq!(selected(&app), "4000");
+    }
 
     // The order by port has no headers, but folds the same project later.
     app.move_cursor(1);
@@ -73,7 +78,9 @@ fn a_fold_hides_the_row_and_brings_it_back() {
         app.apply_filter_and_sort();
         assert_eq!((selected(&app).as_str(), app.lines.len()), (line, lines));
     }
-    app.move_cursor(0);
+    // There, a header that the user went to is its first row.
+    app.move_cursor(-1);
+    app.move_cursor(1);
     app.sort_key = SortKey::Port;
     app.apply_filter_and_sort();
     assert_eq!(selected(&app), "4000");
@@ -90,10 +97,13 @@ fn a_filter_gives_the_row_back_unless_the_user_chose_another() {
     app.move_cursor(-1);
     assert_eq!(filter(&mut app, ""), "3000");
 
+    app.move_cursor(1);
     app.filter = "nothing".into();
     app.apply_filter_and_sort();
     assert!(app.lines.is_empty() && app.selected_conn().is_none());
-    assert_eq!(filter(&mut app, ""), "3000");
+    // There is no other one to choose.
+    app.choose();
+    assert_eq!(filter(&mut app, ""), "3001");
 }
 
 #[test]
@@ -116,13 +126,17 @@ fn a_scan_keeps_the_row_while_others_come_and_go() {
     app.replace_connections(vec![listener(1, Some("/work/a"), "", ""), again]);
     assert_eq!(selected(&app), "4000");
 
-    // What takes its place stays selected when it comes back.
-    app.replace_connections(vec![listener(1, Some("/work/a"), "", "")]);
-    assert_eq!(selected(&app), "1");
-    app.replace_connections(vec![listener(1, Some("/work/a"), "", ""), row]);
-    assert_eq!(selected(&app), "1");
-    app.apply_filter_and_sort();
-    assert_eq!(selected(&app), "1");
+    // It may be away for a moment. Another row is selected then, but not chosen.
+    let other = listener(1, Some("/work/a"), "", "");
+    for (is_taken, expected) in [(false, "4000"), (true, "1")] {
+        app.replace_connections(vec![other.clone()]);
+        assert_eq!(selected(&app), "1");
+        if is_taken {
+            app.choose();
+        }
+        app.replace_connections(vec![other.clone(), row.clone()]);
+        assert_eq!(selected(&app), expected);
+    }
     app.replace_connections(vec![]);
     assert!(app.selected_conn().is_none());
 }
@@ -161,9 +175,37 @@ fn a_server_keeps_the_selection_when_it_loses_or_gets_its_other_side() {
     }
 }
 
+/// What the user chose last, by what is written on the line.
+#[derive(Clone, Debug)]
+enum Mine {
+    Port(u16),
+    Project(Project),
+}
+
+impl Mine {
+    fn selected(app: &App) -> Self {
+        match &app.lines[app.cursor] {
+            Line::Entry(entry) => Self::Port(app.conns[entry.first].port),
+            Line::Header(group) => Self::Project(group.project.clone()),
+        }
+    }
+
+    /// Its line, or the folded header that hides it.
+    fn line(&self, app: &App) -> Option<usize> {
+        let is_it = |entry: &Entry| match self {
+            Self::Port(port) => app.conns[entry.first].port == *port,
+            Self::Project(project) => Project::of(&app.conns[entry.first]) == *project,
+        };
+        app.lines.iter().position(|line| match line {
+            Line::Entry(entry) => is_it(entry),
+            Line::Header(group) => group.folded && group.entries.iter().any(is_it),
+        })
+    }
+}
+
 /// Goes through random folds, filters, orders, moves and scans.
 #[test]
-fn no_change_takes_the_selection_from_a_row_in_view() {
+fn what_the_user_chose_is_selected_whenever_it_is_in_view() {
     // A fixed start makes every run the same.
     let mut seed: u64 = 41;
     let mut random = |below: usize| {
@@ -181,16 +223,19 @@ fn no_change_takes_the_selection_from_a_row_in_view() {
         })
         .collect();
     let mut app = App::new();
+    let mut mine: Option<Mine> = None;
     for step in 0..4000 {
-        let before = app.target();
-        let chosen = app.chosen.clone();
+        let before = app.selected_conn().map(|c| Mine::Port(c.port));
         let action = random(6);
         match action {
             0 | 1 => {
                 let there = all.iter().filter(|_| random(4) > 0).cloned().collect();
                 app.replace_connections(there);
             }
-            2 => app.toggle_fold(),
+            2 => {
+                app.choose();
+                app.toggle_fold();
+            }
             3 => {
                 app.filter = ["", "", "30", "300", "3005", "shop", "x"][random(7)].into();
                 app.apply_filter_and_sort();
@@ -202,26 +247,30 @@ fn no_change_takes_the_selection_from_a_row_in_view() {
             }
             _ => app.move_cursor(random(9) as isize - 4),
         }
-        let state = format!("step {step}, action {action}, {:?}", app.lines);
         if app.lines.is_empty() {
             continue;
         }
+        let state = format!("step {step}, action {action}, {mine:?}, {:?}", app.lines);
         assert!(app.cursor < app.lines.len(), "{state}");
         assert!(app.is_stop(app.cursor), "{state}");
-        let at = Some(app.cursor);
-        match action {
-            0 | 1 => {
-                let stays = app.line_of(&before);
-                assert!(stays.is_none() || stays == at, "{state}");
-            }
-            3 | 4 => {
-                let wanted = app.line_of(&chosen).or(app.line_of(&before));
-                assert!(wanted.is_none() || wanted == at, "{state}");
-            }
-            _ => {}
+
+        let line = |mine: &Option<Mine>| mine.as_ref()?.line(&app);
+        let wanted = match action {
+            // Folding is about the row in view, which may be another one.
+            2 if before.is_some() => line(&before),
+            5 => None,
+            _ => line(&mine).or(line(&before)),
+        };
+        assert!(wanted.is_none_or(|line| line == app.cursor), "{state}");
+
+        // A folded header may stand for the row that it hides.
+        let is_mine = line(&mine) == Some(app.cursor);
+        let is_row = app.selected_conn().is_some();
+        if mine.is_none() || (is_mine && is_row) || (!is_mine && matches!(action, 2 | 5)) {
+            mine = match (action, before) {
+                (2, Some(before)) => Some(before),
+                _ => Some(Mine::selected(&app)),
+            };
         }
-        // What is remembered is selected or out of view.
-        let remembered = app.line_of(&app.chosen);
-        assert!(remembered.is_none() || remembered == at, "{state}");
     }
 }

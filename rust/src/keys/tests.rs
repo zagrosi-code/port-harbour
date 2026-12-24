@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::scan::sample::listener;
+use crate::scans::Scan;
 use crate::terminate::KillTarget;
 
 #[test]
@@ -26,7 +27,6 @@ fn press(app: &mut App, code: char, modifiers: KeyModifiers) {
 #[test]
 fn ctrl_c_quits_from_every_mode_and_stops_nothing() {
     for mode in ["list", "filter", "help", "question"] {
-        // With the capitals locked, the letter comes as a capital.
         for letter in ['c', 'C'] {
             let mut app = App::new();
             app.filter_mode = mode == "filter";
@@ -177,6 +177,43 @@ fn a_page_that_cannot_open_says_why() {
     app.apply_filter_and_sort();
     press(&mut app, 'o', KeyModifiers::NONE);
     assert_eq!(app.toast.unwrap().0, "PostgreSQL serves no page");
+}
+
+#[test]
+fn a_filter_that_finds_nothing_leaves_the_selection() {
+    let mut app = App::new();
+    app.conns = [3000, 8000].map(|port| listener(port, None, "", "")).into();
+    app.apply_filter_and_sort();
+    app.move_cursor(1);
+    for code in [
+        KeyCode::Char('/'),
+        KeyCode::Char('x'),
+        KeyCode::Enter,
+        KeyCode::Esc,
+    ] {
+        handle_key(&mut app, KeyEvent::from(code));
+    }
+    assert_eq!(app.selected_conn().unwrap().port, 8000);
+}
+
+/// The selected row can have taken the place of another one.
+#[test]
+fn who_acts_on_a_row_keeps_it_selected() {
+    for (key, expected) in [('?', 8000), ('o', 3000)] {
+        let mut app = App::new();
+        let rows = [3000, 8000].map(|port| listener(port, None, "", "PostgreSQL"));
+        app.conns = rows.to_vec();
+        app.apply_filter_and_sort();
+        app.move_cursor(1);
+        for there in [&rows[..1], &rows] {
+            app.show(Ok(Scan {
+                conns: there.to_vec(),
+                ..Scan::default()
+            }));
+            press(&mut app, key, KeyModifiers::NONE);
+        }
+        assert_eq!(app.selected_conn().unwrap().port, expected, "{key}");
+    }
 }
 
 #[test]
