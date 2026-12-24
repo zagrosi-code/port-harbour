@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useStill } from "./appearance";
+import { useHoverColors, useStill } from "./appearance";
 import { audio } from "./audio";
 import { markNewBuildings } from "./harbor/cranes";
 import { useCrtMode } from "./harbor/crtMode";
@@ -18,7 +18,7 @@ import { litBerth } from "./harbor/screen";
 import { SightList } from "./harbor/SightList";
 import type { Sight } from "./harbor/sights";
 import { type Building, buildingKey, buildSkyline } from "./harbor/skyline";
-import { drawScenicTooltip, drawSightTooltip, drawTooltip } from "./harbor/tooltips";
+import { drawScenicTooltip, drawSightTooltip, drawTooltip, type TooltipColors } from "./harbor/tooltips";
 import { recordPortTraffic } from "./harbor/traffic";
 import type { ShipHit } from "./harbor/vessel";
 import { type Area, useView } from "./harbor/view";
@@ -152,6 +152,7 @@ export function Harbor({
     if (!keyboard.isHere()) view.follow(elsewhere ? () => litBerth(selectedKey, shipsRef.current) : null);
   }, [selection]);
 
+  const hoverColors = useHoverColors();
   const crtMode = useCrtMode();
   const [paintStillLayers] = useState(createStillLayers);
   const frameRef = useRef(still ? STILL_FRAME : 0);
@@ -192,7 +193,8 @@ export function Harbor({
       point: pointer.hover(),
       sight: keyboard.described(),
       now: snapshot?.ts,
-      seen: view.seen
+      seen: view.seen,
+      colors: hoverColors
     });
   }, [
     snapshot,
@@ -206,6 +208,7 @@ export function Harbor({
     selectedKey,
     sceneSettings,
     still,
+    hoverColors,
     musicOn,
     jukeboxSeen
   ]);
@@ -248,20 +251,21 @@ export function Harbor({
 }
 
 /** Says what is under the mouse, or else what the keyboard is on. Scenery found this way is a discovery. */
-function describe(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement, { ships, point, sight, now, seen }: {
+function describe(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement, { ships, point, sight, now, seen, colors }: {
   ships: ShipHit[];
   point: Point | null;
   sight?: Sight;
   now?: number;
   seen: () => Area | undefined;
+  colors?: TooltipColors;
 }) {
   const { shipHit, scenic } = point ? hitAt(ships, point.x, point.y) : {};
   if (!shipHit && !scenic && !sight) return;
   ctx.save();
   ctx.scale(canvas.width / PIXEL_W, canvas.height / PIXEL_H);
-  if (point && shipHit) drawTooltip(ctx, point.x, point.y, shipHit.conn, now, seen());
-  else if (point && scenic) drawScenicTooltip(ctx, point.x, point.y, scenic, seen());
-  else if (sight) drawSightTooltip(ctx, sight, seen());
+  if (point && shipHit) drawTooltip(ctx, point.x, point.y, shipHit.conn, now, seen(), colors);
+  else if (point && scenic) drawScenicTooltip(ctx, point.x, point.y, scenic, seen(), colors);
+  else if (sight) drawSightTooltip(ctx, sight, seen(), colors);
   ctx.restore();
   if (scenic) discover(scenic.key);
   else if (sight && !shipHit && sight.kind !== "Vessels") discover(sight.key);

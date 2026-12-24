@@ -43,7 +43,7 @@ export function AboutTab({
               <div
                 style={{
                   height: 4,
-                  background: "#1a0d3a",
+                  background: "var(--tabs)",
                   borderRadius: 2,
                   overflow: "hidden"
                 }}
@@ -111,7 +111,7 @@ function EasterEggList() {
             key={e.key}
             style={{
               color: ok ? NEON.green : NEON.dim,
-              opacity: ok ? 1 : 0.5
+              opacity: ok ? 1 : "var(--not-found)"
             }}
           >
             {ok ? "✓" : "○"} {ok ? e.label : "???"}

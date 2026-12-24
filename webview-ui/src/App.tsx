@@ -109,7 +109,7 @@ function Harbour({ muted, remote, dockerEnabled, toggleMute }: {
         gap: 0,
         height: "100%",
         width: "100%",
-        background: "#080418",
+        background: "var(--ground)",
         transition: still ? undefined : "grid-template-columns 0.2s ease-out"
       }}
     >

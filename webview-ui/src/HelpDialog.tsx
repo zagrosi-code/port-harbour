@@ -27,9 +27,9 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
         if (event.target === event.currentTarget) event.currentTarget.close();
       }}
       style={{
-        background: "#0e0620",
-        color: "#e6e6f0",
-        border: "2px solid #ff00aa",
+        background: "var(--panel)",
+        color: "var(--text)",
+        border: "2px solid var(--pink)",
         padding: 0,
         width: "min(480px, calc(100% - 24px))",
         maxHeight: "calc(100% - 24px)",
@@ -39,18 +39,18 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
       }}
     >
       <header style={{
-        position: "sticky", top: 0, background: "#0e0620", padding: "12px 14px 6px",
+        position: "sticky", top: 0, background: "var(--panel)", padding: "12px 14px 6px",
         display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8
       }}>
-        <h2 id="harbour-help-title" style={{ color: "#ff00aa", margin: 0, fontSize: 16, letterSpacing: 1 }}>
+        <h2 id="harbour-help-title" style={{ color: "var(--pink)", margin: 0, fontSize: 16, letterSpacing: 1 }}>
           PORT HARBOUR
         </h2>
         <button
           aria-label="Close help"
           onClick={() => dialog.current?.close()}
           style={{
-            fontFamily: "inherit", fontSize: 12, cursor: "pointer", color: "#e6e6f0",
-            border: "1px solid #8c82aa", background: "transparent", padding: "4px 8px"
+            fontFamily: "inherit", fontSize: 12, cursor: "pointer", color: "var(--text)",
+            border: "1px solid var(--close-edge)", background: "transparent", padding: "4px 8px"
           }}
         >
           Close
@@ -63,7 +63,7 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
         </p>
         <ul style={{ paddingLeft: 18, margin: "0 0 12px" }}>
           {Object.values(FLEET).map(([name, meaning]) => (
-            <li key={name}><strong style={{ color: "#ffde3c" }}>{name}</strong>: {meaning}</li>
+            <li key={name}><strong style={{ color: "var(--yellow)" }}>{name}</strong>: {meaning}</li>
           ))}
         </ul>
         <ul style={{ paddingLeft: 18, margin: "0 0 12px" }}>
@@ -78,7 +78,7 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
           <li>🎮 Konami code → CRT mode</li>
           <li>“Pause world” in Settings stops all motion. So does asking your system for less motion.</li>
         </ul>
-        <h3 style={{ color: "#ff00aa", margin: "0 0 4px", fontSize: 13 }}>Without a mouse</h3>
+        <h3 style={{ color: "var(--pink)", margin: "0 0 4px", fontSize: 13 }}>Without a mouse</h3>
         <ul style={{ paddingLeft: 18, margin: "0 0 12px" }}>
           <li>
             <kbd>Tab</kbd> leads to the picture. The arrow keys go from vessel to vessel, then to the buildings and the

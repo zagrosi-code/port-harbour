@@ -6,15 +6,20 @@ import type { Point } from "./pointer";
 import type { Sight } from "./sights";
 import type { Area } from "./view";
 
-interface Look {
+/** What a theme can ask for. */
+export interface TooltipColors {
   background: string;
   border: string;
+  text: string;
+}
+
+interface Look extends TooltipColors {
   indent: number;
   mark?: string;
 }
 
-const VESSEL: Look = { background: "rgba(36,26,16,0.85)", border: "#ffe9a8", indent: 4 };
-const SCENERY: Look = { background: "rgba(36,26,16,0.9)", border: "#e25c66", indent: 7, mark: "#ffde3c" };
+const VESSEL: Look = { background: "rgba(36,26,16,0.85)", border: "#ffe9a8", text: "#fffbe6", indent: 4 };
+const SCENERY: Look = { background: "rgba(36,26,16,0.9)", border: "#e25c66", text: "#fffbe6", indent: 7, mark: "#ffde3c" };
 
 /** Finds a place for a box of this size, all of it in view. */
 type Placing = (w: number, h: number, seen: Area) => Point;
@@ -45,27 +50,29 @@ function drawBox(
   ctx: CanvasRenderingContext2D,
   placing: Placing,
   lines: string[],
-  { background, border, indent, mark }: Look,
-  seen: Area = { x: 0, y: 0, w: PIXEL_W, h: PIXEL_H }
+  look: Look,
+  seen: Area = { x: 0, y: 0, w: PIXEL_W, h: PIXEL_H },
+  colors: TooltipColors = look
 ) {
+  const { indent, mark } = look;
   ctx.font = "5px monospace";
   ctx.textBaseline = "top";
   const widths = lines.map((l) => Math.ceil(ctx.measureText(l).width));
   const w = Math.min(Math.max(...widths) + 8, seen.w - 4);
   const h = lines.length * 7 + 6;
   const { x, y } = placing(w, h, seen);
-  ctx.fillStyle = background;
+  ctx.fillStyle = colors.background;
   ctx.fillRect(x, y, w, h);
-  ctx.fillStyle = border;
+  ctx.fillStyle = colors.border;
   ctx.fillRect(x, y, w, 1);
   ctx.fillRect(x, y + h - 1, w, 1);
   ctx.fillRect(x, y, 1, h);
   ctx.fillRect(x + w - 1, y, 1, h);
   if (mark) {
-    ctx.fillStyle = mark;
+    ctx.fillStyle = colors === look ? mark : colors.border;
     ctx.fillRect(x + 2, y + 2, 3, 1);
   }
-  ctx.fillStyle = "#fffbe6";
+  ctx.fillStyle = colors.text;
   for (let i = 0; i < lines.length; i++) {
     // The letters of a line are equally wide.
     const fitting = Math.floor(((w - 8) / widths[i]) * lines[i].length);
@@ -78,9 +85,10 @@ export function drawScenicTooltip(
   px: number,
   py: number,
   hit: ScenicHit,
-  seen?: Area
+  seen?: Area,
+  colors?: TooltipColors
 ) {
-  drawBox(ctx, besideMouse(px, py), hit.lines, SCENERY, seen);
+  drawBox(ctx, besideMouse(px, py), hit.lines, SCENERY, seen, colors);
 }
 
 export function drawTooltip(
@@ -89,14 +97,15 @@ export function drawTooltip(
   py: number,
   conn: Conn,
   now?: number,
-  seen?: Area
+  seen?: Area,
+  colors?: TooltipColors
 ) {
-  drawBox(ctx, besideMouse(px, py), vesselLines(conn, now), VESSEL, seen);
+  drawBox(ctx, besideMouse(px, py), vesselLines(conn, now), VESSEL, seen, colors);
 }
 
 /** Says what the keyboard is on. */
-export function drawSightTooltip(ctx: CanvasRenderingContext2D, sight: Sight, seen?: Area) {
-  drawBox(ctx, overSight(sight), sight.lines, sight.kind === "Vessels" ? VESSEL : SCENERY, seen);
+export function drawSightTooltip(ctx: CanvasRenderingContext2D, sight: Sight, seen?: Area, colors?: TooltipColors) {
+  drawBox(ctx, overSight(sight), sight.lines, sight.kind === "Vessels" ? VESSEL : SCENERY, seen, colors);
 }
 
 /** What there is to say of a vessel. */

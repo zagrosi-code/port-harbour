@@ -18,7 +18,7 @@ export function Section({
           fontWeight: 700,
           marginBottom: 6,
           fontSize: 11,
-          borderBottom: `1px solid ${color}55`,
+          borderBottom: `1px solid color-mix(in srgb, ${color} var(--title-line), transparent)`,
           paddingBottom: 2
         }}
       >
@@ -61,7 +61,7 @@ export function ToggleRow({
         padding: "3px 6px",
         marginBottom: 2,
         background: "transparent",
-        border: `1px solid ${on ? color : "#2a1452"}`,
+        border: `1px solid ${on ? color : NEON.border}`,
         color: NEON.text,
         cursor: "pointer",
         fontFamily: "inherit",

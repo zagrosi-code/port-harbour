@@ -1,4 +1,5 @@
-import { useSyncExternalStore } from "react";
+import { useMemo, useSyncExternalStore } from "react";
+import type { TooltipColors } from "./harbor/tooltips";
 
 // How the harbour is asked to look: by the system, and by VS Code, which says so on the body of the page.
 
@@ -12,6 +13,21 @@ export function isStill(paused = false) {
 export function useStill(paused = false) {
   const read = () => isStill(paused);
   return useSyncExternalStore(subscribe, read, read);
+}
+
+/** What a high-contrast theme draws the hovers of the editor with. All other themes leave the picture its own colours. */
+export function useHoverColors(): TooltipColors | undefined {
+  const read = () => {
+    if (!bodyIs("vscode-high-contrast")) return "";
+    const style = getComputedStyle(document.body);
+    return ["background", "border", "foreground"]
+      .map((part) => style.getPropertyValue(`--vscode-editorHoverWidget-${part}`).trim()).join("|");
+  };
+  const colors = useSyncExternalStore(subscribe, read, read);
+  return useMemo(() => {
+    const [background, border, text] = colors.split("|");
+    return background && border && text ? { background, border, text } : undefined;
+  }, [colors]);
 }
 
 function bodyIs(kind: string) {
