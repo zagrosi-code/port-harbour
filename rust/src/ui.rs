@@ -35,14 +35,15 @@ pub fn draw(f: &mut Frame, app: &mut App) {
     details::draw(f, areas.details, app);
     bars::keys(f, areas.keys, app);
 
-    if let Some(target) = &app.confirm_kill {
-        modal::kill(f, target);
-    }
     if app.show_help {
         help::draw(f, app);
     }
     if let Some(msg) = app.toast_active() {
         modal::toast(f, msg);
+    }
+    // Late news must not cover what is asked.
+    if let Some(target) = &app.confirm_kill {
+        modal::kill(f, target);
     }
     if !app.has_colors {
         remove_colors(f);

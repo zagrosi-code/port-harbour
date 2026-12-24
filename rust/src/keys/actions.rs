@@ -26,10 +26,7 @@ pub fn act(app: &mut App, action: LineAction) {
         Ok(Deed::Fold) => return app.toggle_fold(),
         Ok(Deed::Stop(target)) => return stop::ask(app, target),
         Ok(Deed::Open(sight)) => app.desktop.open(sight),
-        Ok(Deed::Copy(name, text)) => match app.desktop.copy(&text) {
-            Ok(clipboard) => format!("{name} → {clipboard}"),
-            Err(reason) => format!("{reason}. To copy by hand: {text}"),
-        },
+        Ok(Deed::Copy(name, text)) => app.desktop.copy(&name, text),
     };
     app.set_toast(notice);
 }
@@ -43,7 +40,7 @@ pub fn is_offered(app: &App, action: Action) -> bool {
     };
     let has_means = match action {
         LineAction::OpenPage | LineAction::OpenFolder => app.desktop.obstacle.is_none(),
-        LineAction::CopyAddress | LineAction::CopyPid => cfg!(feature = "clipboard"),
+        LineAction::CopyAddress | LineAction::CopyPid => app.desktop.no_clipboard.is_none(),
         LineAction::Fold | LineAction::Stop => true,
     };
     has_means && prepare(app, action).is_ok()

@@ -33,8 +33,7 @@ fn prompts_and_notices_cover_the_table() {
     let bar = " y confirm  n cancel  Ctrl+C quit";
     let all = [&question[..], &[answer, bar], &notice].concat();
     assert_shown(&mut app, (90, 34), &all);
-    // A small window still has the question and the answers.
-    app.toast = None;
+    // A small window still has the question and the answers, whatever else is told.
     assert_shown(&mut app, (44, 7), &[signal, answer, " y confirm  n cancel"]);
 }
 
@@ -100,20 +99,18 @@ fn the_bar_offers_only_keys_that_work() {
     app.starts.insert(7, 1);
     app.conns = vec![web, listener(5432, None, "", "PostgreSQL")];
     app.apply_filter_and_sort();
-    app.desktop.obstacle = None;
+    (app.desktop.obstacle, app.desktop.no_clipboard) = (None, None);
     let wide_bar = |app: &mut App, width| text(&screen(app, width, 24)).pop().unwrap();
     let bar = |app: &mut App| wide_bar(app, 80);
-    let copying = |text: &str| {
-        // Without the feature, nothing can be copied.
-        let is_on = cfg!(feature = "clipboard");
-        text.replace("c copy  ", if is_on { "c copy  " } else { "" })
-            .replace("y PID  ", if is_on { "y PID  " } else { "" })
-    };
     let expected = " ? help  o open  c copy  f folder  k kill  y PID  Space fold  / filter  q quit";
-    assert!(bar(&mut app).starts_with(&copying(expected)));
+    assert!(bar(&mut app).starts_with(expected));
+    app.desktop.no_clipboard = Some("There is no clipboard");
+    let expected = " ? help  o open  f folder  k kill  Space fold  / filter  q quit";
+    assert!(bar(&mut app).starts_with(expected));
+    app.desktop.no_clipboard = None;
     app.move_cursor(1);
     let expected = " ? help  c copy  Space fold  / filter  q quit  s sort  a scope  p pause";
-    assert!(bar(&mut app).starts_with(&copying(expected)));
+    assert!(bar(&mut app).starts_with(expected));
     app.move_cursor(-1);
     app.toggle_fold();
     let expected = " ? help  f folder  Space fold  / filter  q quit  s sort  a scope  p pause";
@@ -125,7 +122,7 @@ fn the_bar_offers_only_keys_that_work() {
     app.filter = "vite".into();
     app.apply_filter_and_sort();
     let expected = " ? help  c copy  k kill  Esc clear  y PID  / filter  q quit  s sort";
-    assert!(bar(&mut app).starts_with(&copying(expected)));
+    assert!(bar(&mut app).starts_with(expected));
     app.filter_mode = true;
     let expected = " Enter apply  Esc clear  Ctrl+C quit";
     let signs = "  ◆ sys<1024  ● reg<49152  ○ dyn≥49152";

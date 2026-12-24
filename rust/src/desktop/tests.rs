@@ -64,14 +64,14 @@ fn nothing_opens_where_nobody_would_see_it() {
     }
 }
 
-/// Waits for the reason why nothing opened.
-fn failure(desktop: &Desktop) -> String {
+/// Waits for the end of what was started last.
+fn news(desktop: &Desktop) -> String {
     let started = Instant::now();
     loop {
-        if let Some(failure) = desktop.failure() {
-            return failure;
+        if let Some(news) = desktop.news() {
+            return news;
         }
-        assert!(started.elapsed() < Duration::from_secs(20), "no failure");
+        assert!(started.elapsed() < Duration::from_secs(20), "no news");
         thread::sleep(Duration::from_millis(10));
     }
 }
@@ -83,11 +83,11 @@ fn a_missing_program_or_folder_is_told() {
     assert_eq!(desktop.open(page()), "Opening http://localhost:3000");
     assert!(desktop.wait() < Duration::from_secs(1));
     assert_eq!(
-        failure(&desktop),
+        news(&desktop),
         "This needs portharbour-has-no-such-program, which is not installed: http://localhost:3000"
     );
     desktop.open(Sight::Folder("/no/such/folder".into()));
-    assert_eq!(failure(&desktop), "This folder is gone: /no/such/folder");
+    assert_eq!(news(&desktop), "This folder is gone: /no/such/folder");
 }
 
 #[cfg(unix)]
@@ -105,7 +105,7 @@ fn an_opener_neither_holds_up_nor_draws_on_the_view() {
     desktop.open(page());
     assert!(started.elapsed() < Duration::from_millis(500));
     assert_eq!(
-        failure(&desktop),
+        news(&desktop),
         "sh could not open this: http://localhost:3000"
     );
 
@@ -116,4 +116,99 @@ fn an_opener_neither_holds_up_nor_draws_on_the_view() {
     // It has a group of its own, so no signal for the view reaches it.
     let group = "[ $(ps -o pgid= -p $$) = $$ ]";
     assert_eq!(show(shell(group), &page()), Ok(()));
+}
+
+/// A desktop on which `copier` stands in for the clipboard, whatever this build has.
+fn with_clipboard<F>(copier: impl FnOnce() -> F + Send + 'static) -> Desktop
+where
+    F: FnMut(String) -> Result<(), String>,
+{
+    let mut desktop = with_opener(opener);
+    desktop.no_clipboard = None;
+    desktop.clipboard = Some(Clipboard::start(copier));
+    desktop
+}
+
+#[test]
+fn what_was_copied_is_told_and_what_was_not_too() {
+    let mut desktop = with_clipboard(|| {
+        |text| match text.as_str() {
+            "7" => Ok(()),
+            _ => Err("it is full".into()),
+        }
+    });
+    assert_eq!(desktop.copy("PID 7", "7".into()), "Copying PID 7");
+    assert_eq!(news(&desktop), "PID 7 → clipboard");
+    desktop.copy("tea:80", "tea:80".into());
+    assert_eq!(
+        news(&desktop),
+        "The clipboard does not work (it is full). To copy by hand: tea:80"
+    );
+    desktop.obstacle = Some("Over SSH");
+    desktop.copy("PID 7", "7".into());
+    assert_eq!(news(&desktop), "PID 7 → clipboard of the other computer");
+}
+
+#[test]
+fn a_clipboard_that_never_answers_holds_up_nothing() {
+    let endless = |_| loop {
+        thread::park();
+    };
+    let mut desktop = with_clipboard(move || endless);
+    let started = Instant::now();
+    desktop.copy("tea:80", "tea:80".into());
+    assert!(started.elapsed() < Duration::from_millis(500));
+    assert_eq!(
+        news(&desktop),
+        "The clipboard has not answered yet. To copy by hand: tea:80"
+    );
+    let started = Instant::now();
+    drop(desktop);
+    assert!(started.elapsed() < Duration::from_secs(5));
+}
+
+/// Who copies and quits at once still has the text.
+#[test]
+fn the_clipboard_finishes_before_the_view_is_gone() {
+    struct Copied(Sender<String>);
+    impl Drop for Copied {
+        fn drop(&mut self) {
+            self.0.send("handed over".into()).unwrap();
+        }
+    }
+    let (texts, copied) = channel();
+    let mut desktop = with_clipboard(|| {
+        let copied = Copied(texts);
+        move |text| {
+            thread::sleep(Duration::from_millis(100));
+            copied.0.send(text).unwrap();
+            Ok(())
+        }
+    });
+    desktop.copy("tea:80", "tea:80".into());
+    drop(desktop);
+    assert_eq!(
+        copied.try_iter().collect::<Vec<_>>(),
+        ["tea:80", "handed over"]
+    );
+}
+
+#[test]
+fn without_a_clipboard_the_text_is_told() {
+    for (has_screen, variable, has_clipboard) in [
+        (true, "", true),
+        (true, "SSH_TTY", true),
+        (false, "", false),
+        (false, "WAYLAND_DISPLAY", false),
+        (false, "DISPLAY", true),
+    ] {
+        let mut desktop = Desktop::with(has_screen, |name| name == variable, opener);
+        let has_clipboard = has_clipboard && cfg!(feature = "clipboard");
+        assert_eq!(desktop.no_clipboard.is_none(), has_clipboard, "{variable}");
+        if !has_clipboard {
+            let notice = desktop.copy("PID 7", "7".into());
+            assert!(notice.contains("no clipboard"), "{notice}");
+            assert!(notice.ends_with(". To copy by hand: 7"), "{notice}");
+        }
+    }
 }

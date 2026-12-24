@@ -45,8 +45,8 @@ fn harbour() -> App {
     app.proc_count = 4;
     app.hist_total.extend([1, 4, 9, 7]);
     (app.last_scan_ms, app.scan_at) = (42, None);
-    // This computer may have no desktop.
-    app.desktop.obstacle = None;
+    // This computer may have no desktop, and this build no clipboard.
+    (app.desktop.obstacle, app.desktop.no_clipboard) = (None, None);
     app
 }
 

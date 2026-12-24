@@ -1,5 +1,7 @@
 //! The desktop around the terminal: it opens pages and folders, and keeps what was
-//! copied.
+//! copied. Nothing here holds up the view.
+
+mod clipboard;
 
 use std::fmt;
 use std::io::ErrorKind;
@@ -10,6 +12,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::app::plain_path;
+use clipboard::Clipboard;
 
 /// Something that a program of the desktop shows.
 pub enum Sight {
@@ -33,11 +36,13 @@ const PATIENCE: Duration = Duration::from_secs(10);
 pub struct Desktop {
     /// Why nobody would see what opens here.
     pub obstacle: Option<&'static str>,
+    /// Why nothing can be copied here.
+    pub no_clipboard: Option<&'static str>,
     opener: fn(&Sight) -> Command,
+    clipboard: Option<Clipboard>,
+    /// Since when there may be news.
     started: Option<Instant>,
-    failures: (Sender<String>, Receiver<String>),
-    #[cfg(feature = "clipboard")]
-    clipboard: Option<arboard::Clipboard>,
+    news: (Sender<String>, Receiver<String>),
 }
 
 impl Desktop {
@@ -60,76 +65,96 @@ impl Desktop {
         } else {
             None
         };
+        let no_clipboard = if !cfg!(feature = "clipboard") {
+            Some("This build has no clipboard")
+        } else if !has_screen && !is_set("DISPLAY") {
+            Some("There is no clipboard here (DISPLAY is not set)")
+        } else {
+            None
+        };
         Self {
             obstacle,
+            no_clipboard,
             opener,
-            started: None,
-            failures: channel(),
-            #[cfg(feature = "clipboard")]
             clipboard: None,
+            started: None,
+            news: channel(),
         }
     }
 
-    /// Shows `sight`, without waiting for the program that does it. Returns what to tell.
+    /// Shows `sight`. Returns what to tell for now.
     pub fn open(&mut self, sight: Sight) -> String {
         if let Some(obstacle) = self.obstacle {
             return format!("{obstacle}: {sight}");
         }
-        let notice = format!("Opening {sight}");
         let command = (self.opener)(&sight);
-        let failures = self.failures.0.clone();
+        self.start(format!("Opening {sight}"), move || {
+            let reason = show(command, &sight).err()?;
+            Some(format!("{reason}: {sight}"))
+        })
+    }
+
+    /// Copies `text`, which the user knows as `name`. Returns what to tell for now.
+    pub fn copy(&mut self, name: &str, text: String) -> String {
+        let order = text.clone();
+        let refusal = move |reason: &str| format!("{reason}. To copy by hand: {text}");
+        if let Some(reason) = self.no_clipboard {
+            return refusal(reason);
+        }
+        let start = || Clipboard::start(clipboard::system);
+        let outcome = self.clipboard.get_or_insert_with(start).copy(order);
+        // Where there is no desktop at all, nothing gets here.
+        let place = match self.obstacle {
+            Some(_) => "clipboard of the other computer",
+            None => "clipboard",
+        };
+        let success = format!("{name} → {place}");
+        self.start(format!("Copying {name}"), move || {
+            Some(match outcome.recv_timeout(Duration::from_secs(2)) {
+                Ok(Ok(())) => success,
+                Ok(Err(error)) => refusal(&format!("The clipboard does not work ({error})")),
+                Err(_) => refusal("The clipboard has not answered yet"),
+            })
+        })
+    }
+
+    /// Does `work` beside the view. What that returns is news. Returns `notice`, or why
+    /// nothing happens.
+    fn start(
+        &mut self,
+        notice: String,
+        work: impl FnOnce() -> Option<String> + Send + 'static,
+    ) -> String {
+        let news = self.news.0.clone();
         let work = move || {
-            if let Err(reason) = show(command, &sight) {
+            if let Some(notice) = work() {
                 // Nobody is there to read it if the view has been closed.
-                let _ = failures.send(format!("{reason}: {sight}"));
+                let _ = news.send(notice);
             }
         };
-        match thread::Builder::new().name("opener".into()).spawn(work) {
+        match thread::Builder::new().name("desktop".into()).spawn(work) {
             Ok(_) => {
                 self.started = Some(Instant::now());
                 notice
             }
-            Err(error) => format!("Nothing opened: {error}"),
+            Err(error) => format!("This does not work now: {error}"),
         }
     }
 
-    /// Why something did not open, as soon as that is known.
-    pub fn failure(&self) -> Option<String> {
-        self.failures.1.try_recv().ok()
+    /// What became of something, as soon as that is known and worth a notice.
+    pub fn news(&self) -> Option<String> {
+        self.news.1.try_recv().ok()
     }
 
-    /// How long it takes until `failure` may have an answer.
+    /// How long it takes until there may be news.
     pub fn wait(&self) -> Duration {
-        match self.started {
-            Some(at) if at.elapsed() < PATIENCE => Duration::from_millis(100),
+        match self.started.map(|at| at.elapsed()) {
+            // Most things are quick.
+            Some(since) if since < PATIENCE => {
+                since.clamp(Duration::from_millis(10), Duration::from_millis(100))
+            }
             _ => Duration::MAX,
         }
-    }
-
-    /// Copies `text`. Returns the name of the clipboard, or why there is none.
-    #[cfg(feature = "clipboard")]
-    pub fn copy(&mut self, text: &str) -> Result<&'static str, String> {
-        // On Linux, the text is gone with the program that copied it. So the clipboard
-        // stays open as long as the view.
-        let clipboard = self
-            .clipboard
-            .take()
-            .map_or_else(arboard::Clipboard::new, Ok);
-        let copied = clipboard.and_then(|mut clipboard| {
-            clipboard.set_text(text)?;
-            Ok(clipboard)
-        });
-        self.clipboard = Some(copied.map_err(|e| format!("The clipboard does not answer ({e})"))?);
-        // Where there is no desktop at all, nothing gets here.
-        Ok(match self.obstacle {
-            Some(_) => "clipboard of the other computer",
-            None => "clipboard",
-        })
-    }
-
-    #[cfg(not(feature = "clipboard"))]
-    pub fn copy(&mut self, _: &str) -> Result<&'static str, String> {
-        Err("This build has no clipboard".into())
     }
 }
 

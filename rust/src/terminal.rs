@@ -93,8 +93,8 @@ fn event_loop<B: Backend>(
 ) -> Result<()> {
     while !app.should_quit {
         scans.step(app);
-        if let Some(failure) = app.desktop.failure() {
-            app.set_toast(failure);
+        if let Some(news) = app.desktop.news() {
+            app.set_toast(news);
         }
         terminal.draw(|f| ui::draw(f, app))?;
 
