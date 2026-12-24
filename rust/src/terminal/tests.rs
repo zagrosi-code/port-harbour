@@ -137,15 +137,47 @@ fn a_failed_scan_leaves_the_list_and_says_why() {
 #[test]
 fn a_scanner_that_breaks_down_is_replaced() {
     let breaking = |number| match number {
-        0 => resume_unwind(Box::new("without a message on the screen")),
+        // These print nothing, unlike `panic!`.
+        0 => resume_unwind(Box::new("no such row")),
+        1 => resume_unwind(Box::new(String::from("no row 7"))),
+        2 => resume_unwind(Box::new(7)),
         _ => Ok(found(3000)),
     };
-    let mut reasons = Vec::new();
+    let mut pictures = String::new();
     view(App::new(), breaking, |picture| {
-        reasons.push(picture.contains("scan failed: the scanner broke down"));
-        picture.contains("3000").then_some('q')
+        pictures += picture;
+        let is_back = picture.contains("3000") && !picture.contains("scan failed");
+        is_back.then_some('q')
     });
-    assert!(reasons.contains(&true) && reasons.last() == Some(&false));
+    for reason in ["no such row  ", "no row 7  ", "unknown reason  "] {
+        let told = format!("scan failed: the scanner broke down: {reason}");
+        assert!(pictures.contains(&told), "{told}");
+    }
+}
+
+/// Runs itself in another process, because all tests share the hook for panics.
+#[test]
+fn only_a_panic_of_the_view_gives_the_screen_back() {
+    const NAME: &str = "terminal::tests::only_a_panic_of_the_view_gives_the_screen_back";
+    if std::env::var_os("PORTHARBOUR_PANICS").is_some() {
+        panic::set_hook(Box::new(|info| println!("<screen back: {info}>")));
+        keep_the_screen();
+        thread::spawn(|| panic!("a scan")).join().unwrap_err();
+        println!("<still drawing>");
+        panic!("the view");
+    }
+    let child = Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", NAME, "--nocapture"])
+        .env("PORTHARBOUR_PANICS", "1")
+        .output()
+        .unwrap();
+    let said = String::from_utf8_lossy(&child.stdout);
+    let (before, after) = said.split_once("<still drawing>").expect(&said);
+    assert!(!before.contains("screen back"), "{said}");
+    assert!(
+        after.contains("screen back") && after.contains("the view"),
+        "{said}"
+    );
 }
 
 #[test]

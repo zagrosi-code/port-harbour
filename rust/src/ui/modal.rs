@@ -25,7 +25,7 @@ pub fn kill(f: &mut Frame, target: &KillTarget) {
     let port = format!("holding port {}", target.port);
     lines.push(Line::styled(port, Style::default().fg(p::TEXT_DIM)));
     let keys = vec![
-        Span::styled("[Y]", Style::default().fg(p::NEON_RED).bold()),
+        Span::styled("[Y/Enter]", Style::default().fg(p::NEON_RED).bold()),
         Span::raw(" confirm   "),
         Span::styled("[N/Esc]", Style::default().fg(p::NEON_CYAN).bold()),
         Span::raw(" cancel"),

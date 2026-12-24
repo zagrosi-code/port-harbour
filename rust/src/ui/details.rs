@@ -141,7 +141,6 @@ fn service(c: &Conn) -> Option<String> {
     let kind = match forward.kind {
         "ssh" => "SSH",
         "socks" => "SOCKS",
-        "marked" => "marked",
         other => other,
     };
     Some(match (forward.target_port, usual) {

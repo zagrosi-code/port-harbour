@@ -68,9 +68,12 @@ impl Scans {
             let mut scan = None;
             for listening_only in inbox {
                 let attempt = || scan.get_or_insert_with(&scanner)(listening_only);
-                let result = catch_unwind(AssertUnwindSafe(attempt)).unwrap_or_else(|_| {
+                let result = catch_unwind(AssertUnwindSafe(attempt)).unwrap_or_else(|panic| {
                     scan = None;
-                    Err(anyhow!("the scanner broke down"))
+                    let text = panic.downcast_ref::<&str>().copied();
+                    let reason = text.or(panic.downcast_ref::<String>().map(String::as_str));
+                    let reason = reason.unwrap_or("unknown reason");
+                    Err(anyhow!("the scanner broke down: {reason}"))
                 });
                 if outbox.send(result).is_err() {
                     break;

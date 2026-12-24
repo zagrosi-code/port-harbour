@@ -79,8 +79,8 @@ fn a_service_is_recognised_usual_or_behind_a_forward() {
         (
             8080,
             "",
-            forward("marked", Some(61234)),
-            "Service  marked forward to port 61234",
+            forward("kubectl", Some(61234)),
+            "Service  kubectl forward to port 61234",
         ),
         (1080, "", forward("socks", None), "Service  SOCKS forward"),
     ] {
