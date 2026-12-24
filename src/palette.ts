@@ -58,7 +58,7 @@ async function scan(harbour: Harbour): Promise<Entry[] | undefined> {
         const listeners = conns.filter(isListener);
         const containers = listeners.some(mayBeContainer) ? await harbour.quay.current() : [];
         return listeners.map((row) => {
-          const published = containerAt(row, containers);
+          const published = containerAt(row, listeners, containers);
           return { row, published, actions: rowActions(row, conns, published) };
         });
       }

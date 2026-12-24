@@ -21,6 +21,12 @@ const engine = { pid: 900, process: "com.docker.backend", container_engine: "doc
 const published = listener({ port: 8080, local: "*:8080", ...engine });
 const unknown = listener({ port: 8080, local: "*:8080", pid: null, process: "?" });
 const yes = (_question, _options, word) => word;
+const twoAt = (first, second) => [{ ports: `${first}:8080->80/tcp` }, { ports: `${second}:8080->81/tcp`, id: OTHER_ID, name: "shop-api-1" }];
+/** The container and its inner port behind one of these rows. */
+function behind(row, rows, containers) {
+  const found = containerAt(row, rows, parseContainers(printed(containers.map(container))));
+  return found && `${found.container.name} ${found.port}`;
+}
 
 /** An open sidebar over these rows and containers. */
 async function open(t, rows, containers = [container()], options) {
@@ -38,7 +44,6 @@ const looks = (host) => host.dockerRuns.filter(([command]) => command === "ps");
 test("a listener belongs to the container that publishes its port, on its protocol and address", () => {
   const web = { ports: "0.0.0.0:8080->80/tcp, [::]:8080->80/tcp" };
   const range = { ports: "0.0.0.0:3000-3002->3000-3002/tcp" };
-  const twoAt = (first, second) => [{ ports: `${first}:8080->80/tcp` }, { ports: `${second}:8080->81/tcp`, id: OTHER_ID, name: "shop-api-1" }];
   const two = twoAt("127.0.0.1", "192.0.2.4");
   const families = twoAt("0.0.0.0", "[::]");
   for (const [row, containers, expected] of [
@@ -58,6 +63,9 @@ test("a listener belongs to the container that publishes its port, on its protoc
     // One socket can serve both kinds, while Docker lists only IPv4: Docker Desktop, seen from WSL.
     [{ ...unknown, ipv6: true }, families.slice(0, 1), "shop-web-1 80"],
     [{ ...published, ipv6: true }, families.slice(0, 1), "shop-web-1 80"],
+    // No IPv4 socket serves IPv6. This one is another server's, unless an engine has it.
+    [unknown, families.slice(1), undefined],
+    [published, families.slice(1), "shop-api-1 81"],
     // An engine may listen on localhost alone when asked for every address, and the other way round.
     [{ ...published, local: "[::1]:8080", ipv6: true }, [web], "shop-web-1 80"],
     [{ ...published, container_engine: "lima" }, two.slice(0, 1), "shop-web-1 80"],
@@ -70,9 +78,42 @@ test("a listener belongs to the container that publishes its port, on its protoc
     // A server of this machine, beside a Docker that runs on another.
     [listener({ port: 8080, local: "*:8080" }), [web], undefined]
   ]) {
-    const found = containerAt(row, parseContainers(printed(containers.map(container))));
-    assert.equal(found && `${found.container.name} ${found.port}`, expected, JSON.stringify([row.local, row.port, containers]));
+    assert.equal(behind(row, [row], containers), expected, JSON.stringify([row.local, row.port, containers]));
   }
+});
+
+test("of several listeners at one port, a container has the one at its own address", () => {
+  const [ipv4, ipv6] = [unknown, { ...unknown, ipv6: true }];
+  const podman = { pid: 901, process: "gvproxy", container_engine: "podman" };
+  const local = { local: "127.0.0.1:8080" };
+  for (const [rows, containers, expected] of [
+    // Seen without rights: Docker and a server of root's, such as nginx, which takes IPv6 alone.
+    [[ipv4, ipv6], twoAt("0.0.0.0", "[::]").slice(0, 1), ["shop-web-1 80", undefined]],
+    [[ipv4, ipv6], twoAt("0.0.0.0", "[::]").slice(1), [undefined, "shop-api-1 81"]],
+    [[ipv4, ipv6], twoAt("0.0.0.0", "[::]"), ["shop-web-1 80", "shop-api-1 81"]],
+    // Two engines.
+    [[{ ...published, ...podman }, { ...published, ...local }], twoAt("127.0.0.1").slice(0, 1), [undefined, "shop-web-1 80"]],
+    [[published, { ...published, ...podman, ...local }], twoAt("0.0.0.0").slice(0, 1), ["shop-web-1 80", undefined]],
+    // One engine that listens on localhost alone, for IPv4 and IPv6.
+    [[{ ...published, ...local }, { ...published, local: "[::1]:8080", ipv6: true }], twoAt("0.0.0.0").slice(0, 1), ["shop-web-1 80", "shop-web-1 80"]],
+    // What listens elsewhere says nothing about this port.
+    [[ipv6, { ...ipv4, port: 3000, local: "*:3000" }, { ...ipv4, proto: "UDP" }], twoAt("0.0.0.0").slice(0, 1), ["shop-web-1 80", undefined, undefined]]
+  ]) {
+    for (const shown of [rows, rows.toReversed()]) {
+      assert.deepEqual(rows.map((row) => behind(row, shown, containers)), expected, JSON.stringify([rows.map(({ local }) => local), containers]));
+    }
+  }
+});
+
+test("a server that shares its port number with a container is not offered as that container", async (t) => {
+  const nginx = { ...unknown, ipv6: true };
+  const host = await open(t, [unknown, nginx], [container({ ports: "0.0.0.0:8080->80/tcp" })], { confirm: yes });
+  await host.act("stopContainer", nginx);
+  assert.deepEqual([host.prompts, changes(host)], [[], []]);
+  await host.command("harbour.findPort");
+  assert.deepEqual(shown(host.picks[0]), [["8080", "shop-web-1 · Container → 80 · Idle"], ["8080", "Process unknown · Idle"]]);
+  await host.act("stopContainer", unknown);
+  assert.deepEqual(changes(host), [["stop", CONTAINER_ID]]);
 });
 
 test("Docker's own process is never stopped, whichever of its rows is asked and whether Docker is shown or not", async (t) => {

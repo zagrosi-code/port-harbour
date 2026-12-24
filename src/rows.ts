@@ -36,7 +36,7 @@ export function resolveAction(
 ) {
   const row = snapshot && findRow(snapshot, ref);
   if (!row) return undefined;
-  const published = containerAt(row, containers);
+  const published = containerAt(row, snapshot.conns, containers);
   const offered = rowActions(row, snapshot.conns, published).find((name) => name === action);
   return offered && { row, published, action: offered };
 }

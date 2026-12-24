@@ -113,27 +113,38 @@ export function mayBeContainer(row: SocketRow) {
   return row.state === "LISTEN" && (Boolean(row.container_engine) || row.pid === null);
 }
 
-/** The container that publishes the port of this row, if Docker lists one. */
-export function containerAt(row: SocketRow, containers: readonly DockerContainer[]): Published | undefined {
+/** The container that publishes the port of this row, if Docker lists one. `rows` are all of this scan. */
+export function containerAt(
+  row: SocketRow, rows: readonly SocketRow[], containers: readonly DockerContainer[]
+): Published | undefined {
   if (!mayBeContainer(row)) return undefined;
-  const host = plainHost(row.local.slice(0, row.local.lastIndexOf(":")));
-  let sameHost: Published | undefined;
-  const elsewhere = new Map<string, Published>();
+  const sharers = rows.filter((other) => other.port === row.port && other.proto === row.proto && mayBeContainer(other));
+  const candidates: (Published & { fit: number })[] = [];
   for (const container of containers) {
     if (container.remote) continue;
     for (const { host_ip, host_port, container_port, proto, count = 1 } of container.ports) {
       if (host_port === null || proto !== row.proto) continue;
       const nth = row.port - host_port;
       if (nth < 0 || nth >= count) continue;
-      const published = { container, port: container_port + nth };
-      if (plainHost(host_ip) !== host) elsewhere.set(container.id, published);
-      // Every address of IPv4 can belong to one container and every address of IPv6 to another.
-      else if (host_ip.includes(":") === row.ipv6) return published;
-      else sameHost ??= published;
+      const fit = fitness(row, host_ip);
+      // Where another listener fits better, the port is published there, and this row is some other server.
+      if (!fit || sharers.some((other) => fitness(other, host_ip) > fit)) continue;
+      candidates.push({ container, port: container_port + nth, fit });
     }
   }
-  // One socket can serve both kinds while Docker lists one. An engine may also listen at another address than asked to.
-  return sameHost ?? (row.container_engine && elsewhere.size === 1 ? [...elsewhere.values()][0] : undefined);
+  const [found] = candidates.sort((a, b) => b.fit - a.fit);
+  // At another address than Docker lists, any of several containers could be the one.
+  return found?.fit === 1 && candidates.some(({ container }) => container !== found.container) ? undefined : found;
+}
+
+/** How well a row fits an address that a container is published at: 3 is that address and 0 cannot be it. */
+function fitness(row: SocketRow, host_ip: string) {
+  const sameHost = plainHost(row.local.slice(0, row.local.lastIndexOf(":"))) === plainHost(host_ip);
+  if (sameHost && host_ip.includes(":") === row.ipv6) return 3;
+  // One IPv6 socket can serve both kinds while Docker lists only IPv4, as Docker Desktop does for WSL.
+  if (sameHost && row.ipv6) return 2;
+  // An engine may listen at another address than it was asked to.
+  return row.container_engine ? 1 : 0;
 }
 
 /** "*" for every address. Docker writes 0.0.0.0 and ::, where the scanner writes * and brackets. */

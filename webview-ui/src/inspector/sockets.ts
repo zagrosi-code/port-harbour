@@ -9,7 +9,7 @@ export type Scope = (typeof SCOPES)[number];
 export function findContainers(conns: Conn[], containers: DockerContainer[]) {
   const published = new Map<Conn, Published>();
   for (const conn of conns) {
-    const found = containerAt(conn, containers);
+    const found = containerAt(conn, conns, containers);
     if (found) published.set(conn, found);
   }
   return published;
