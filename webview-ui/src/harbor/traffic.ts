@@ -1,6 +1,6 @@
 import { type Conn, connKey } from "../types";
-import type { ShipHit } from "./boats";
 import type { Building } from "./skyline";
+import type { ShipHit } from "./vessel";
 
 const HISTORY_LEN = 30;
 
@@ -42,15 +42,16 @@ export function drawHeatMap(
   }
 }
 
-/** Glowing lines between all vessels, brighter with more traffic, with a pulse along each. */
+/** Glowing lines from every vessel to the next five, brighter with more traffic, with a pulse along each. */
 export function drawNetworkGraph(
   ctx: CanvasRenderingContext2D,
-  hits: ShipHit[],
+  ships: ShipHit[],
   clients: ReadonlyMap<Conn, number>,
   frame: number
 ) {
+  const hits = [...ships].sort((a, b) => a.x - b.x);
   for (let i = 0; i < hits.length; i++) {
-    for (let j = i + 1; j < hits.length; j++) {
+    for (let j = i + 1; j <= i + 5 && j < hits.length; j++) {
       const a = hits[i];
       const b = hits[j];
       const ax = a.x + a.w / 2;
@@ -76,7 +77,7 @@ export function drawNetworkGraph(
   }
 }
 
-/** The port history above every vessel that has had clients, larger for the selected one. */
+/** The port history of every vessel that has had clients, below its hull. The selected one's is larger. */
 export function drawSparklines(
   ctx: CanvasRenderingContext2D,
   selectedKey: string | null,
@@ -91,7 +92,7 @@ export function drawSparklines(
     const w = isSelected ? 40 : Math.min(28, hit.w + 4);
     const h = isSelected ? 8 : 4;
     const sx = hit.x + Math.floor((hit.w - w) / 2);
-    const sy = hit.y - h - 2;
+    const sy = hit.y + hit.h;
     if (isSelected) {
       ctx.fillStyle = "rgba(20,12,40,0.7)";
       ctx.fillRect(sx, sy, w, h);

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
+import { openPaper } from "./scene-paper.mjs";
 
 const { outputFiles } = await build({
   stdin: {
@@ -25,19 +26,15 @@ test("legacy listeners retain their port labels and selectable boat identity", (
     { ...common, port: 3000, local: "127.0.0.1:3000", service: "Node/Dev", pid: 81, process: "node" },
     { ...common, port: 5432, local: "*:5432", service: "Postgres", pid: null, process: "?" }
   ];
-  const labels = [];
-  const canvas = {
-    beginPath() {}, moveTo() {}, lineTo() {}, stroke() {}, fillRect() {}, strokeRect() {},
-    fillText(label) { labels.push(label); }
-  };
+  const paper = openPaper();
   const buildings = buildSkyline(conns, "mediterranean").filter((building) => !building.back);
   const selected = connKey(conns[1]);
-  const hits = drawBoats(canvas, buildings, new Map(), selected, 0, "day");
+  const hits = drawBoats(paper.ctx, buildings, new Map(), selected, 0, "day");
   for (const conn of conns) {
-    assert.ok(labels.includes(String(conn.port)));
     const hit = hits.find((item) => item.key === connKey(conn));
     assert.deepEqual(hit?.conn, conn);
     assert.ok(hit.w > 0 && hit.h > 0);
+    assert.ok(paper.read(conn.port, hit));
   }
 });
 

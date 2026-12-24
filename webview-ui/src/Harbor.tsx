@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { audio } from "./audio";
-import type { ShipHit } from "./harbor/boats";
 import { markNewBuildings } from "./harbor/cranes";
 import { useCrtMode } from "./harbor/crtMode";
 import { discover } from "./harbor/discoveries";
@@ -12,10 +11,12 @@ import { type Point, usePointer } from "./harbor/pointer";
 import { triggerPortMasterRomance } from "./harbor/portMaster";
 import { drawScene } from "./harbor/renderer";
 import { useRenderLoop } from "./harbor/renderLoop";
+import { litBerth } from "./harbor/screen";
 import { type Building, buildSkyline } from "./harbor/skyline";
 import { drawScenicTooltip, drawTooltip } from "./harbor/tooltips";
 import { recordPortTraffic } from "./harbor/traffic";
-import { useView } from "./harbor/view";
+import type { ShipHit } from "./harbor/vessel";
+import { type Area, useView } from "./harbor/view";
 import { ZoomControls } from "./harbor/ZoomControls";
 import {
   clientTotal,
@@ -94,14 +95,19 @@ export function Harbor({
 
   const shipsRef = useRef<ShipHit[]>([]);
   const boatSpotlight = useRef(false);
+  const chosenHere = useRef<string | null>(null);
   const view = useView();
+  const select = (key: string | null) => {
+    chosenHere.current = key;
+    onSelect(key);
+  };
   const { hover, dragging, wrapperHandlers, canvasHandlers } = usePointer(view, ({ x, y }) => {
     // Browsers keep audio silent until the first click.
     audio.prime();
     const { shipHit, scenic } = hitAt(shipsRef.current, x, y);
     if (shipHit) {
       boatSpotlight.current = true;
-      onSelect(shipHit.key);
+      select(shipHit.key);
       audio.playHorn(0.5);
     } else if (scenic?.key === "princess") {
       triggerPortMasterRomance();
@@ -113,9 +119,17 @@ export function Harbor({
         !b.back && x >= b.x && x <= b.x + b.width && y >= b.topY && y <= b.baseY
       );
       boatSpotlight.current = false;
-      onSelect(building ? connKey(building.ports[0]) : null);
+      select(building ? connKey(building.ports[0]) : null);
     }
   });
+
+  // A listener chosen in the inspector has its vessel lit up and brought into view. A click here moves nothing.
+  useEffect(() => {
+    const elsewhere = selectedKey !== chosenHere.current;
+    chosenHere.current = null;
+    if (elsewhere) boatSpotlight.current = true;
+    view.follow(elsewhere ? () => litBerth(selectedKey, shipsRef.current) : null);
+  }, [selectedKey]);
 
   const crtMode = useCrtMode();
   const [paintStillLayers] = useState(createStillLayers);
@@ -149,7 +163,9 @@ export function Harbor({
       jukeboxSeen,
       ...paintStillLayers(buildings, sky, tod, sceneSettings.theme)
     });
-    if (hover.current) drawHover(ctx, canvas, shipsRef.current, hover.current);
+    view.keepUp();
+    const point = hover();
+    if (point) drawHover(ctx, canvas, shipsRef.current, point, view.seen());
   }, [
     buildings,
     listenConns,
@@ -195,14 +211,20 @@ export function Harbor({
 }
 
 /** Says what is under the mouse. Scenery found this way is a discovery. */
-function drawHover(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement, ships: ShipHit[], { x, y }: Point) {
+function drawHover(
+  ctx: CanvasRenderingContext2D,
+  canvas: HTMLCanvasElement,
+  ships: ShipHit[],
+  { x, y }: Point,
+  seen?: Area
+) {
   const { shipHit, scenic } = hitAt(ships, x, y);
   if (!shipHit && !scenic) return;
   ctx.save();
   ctx.scale(canvas.width / PIXEL_W, canvas.height / PIXEL_H);
-  if (shipHit) drawTooltip(ctx, x, y, shipHit.conn);
+  if (shipHit) drawTooltip(ctx, x, y, shipHit.conn, seen);
   else if (scenic) {
-    drawScenicTooltip(ctx, x, y, scenic);
+    drawScenicTooltip(ctx, x, y, scenic, seen);
     discover(scenic.key);
   }
   ctx.restore();

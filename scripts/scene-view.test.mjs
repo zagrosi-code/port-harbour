@@ -66,6 +66,39 @@ test("dragging centres a picture smaller than its surroundings", async () => {
   assert.deepEqual(offset(canvas), ["260px", "45px"]);
 });
 
+test("zooming out keeps the picture in view", async () => {
+  const { visit } = openHarbour();
+  const { canvas, resize, zoomIn, zoomOut, drag } = await visit();
+  for (let i = 0; i < 4; i++) await zoomIn();
+  await drag(900, 900, 0, 0);
+  assert.deepEqual(offset(canvas), ["-640px", "-360px"]);
+  for (const expected of [["-480px", "-270px"], ["-320px", "-180px"], ["-160px", "-90px"], ["0px", "0px"], ["80px", "45px"]]) {
+    await zoomOut();
+    assert.deepEqual(offset(canvas), expected);
+  }
+  for (let i = 0; i < 5; i++) await zoomIn();
+  await drag(900, 900, 0, 0);
+  resize(1000, 500);
+  await zoomIn();
+  await zoomOut();
+  assert.deepEqual(offset(canvas), ["-640px", "-360px"], "a larger page shows more of the same picture");
+});
+
+test("a button released elsewhere ends the drag", async () => {
+  const { visit } = openHarbour();
+  const selected = [];
+  const { canvas, zoomIn, press, move, releaseElsewhere, click } = await visit({ onSelect: (key) => selected.push(key) });
+  for (let i = 0; i < 4; i++) await zoomIn();
+  await press(300, 200);
+  await move(200, 150);
+  assert.deepEqual(offset(canvas), ["-100px", "-50px"]);
+  releaseElsewhere();
+  await move(100, 100);
+  assert.deepEqual(offset(canvas), ["-100px", "-50px"]);
+  await click(100, 20);
+  assert.deepEqual(selected, [null], "the next click counts");
+});
+
 test("a click goes to the vessel, the princess, the jukebox, then the building", async () => {
   const { scene, visit, find } = openHarbour();
   const { connKey } = scene;
@@ -86,8 +119,8 @@ test("a click goes to the vessel, the princess, the jukebox, then the building",
   const spotlit = () => frame().includes("fill(evenodd)");
   frame();
 
-  // Two vessels, a quarter of the way in from either side.
-  assert.deepEqual(await clicked(140, 260), ["prime", connKey(node[0]), "horn 0.5"]);
+  // Three vessels, the first a sixth of the way in.
+  assert.deepEqual(await clicked(96, 260), ["prime", connKey(node[0]), "horn 0.5"]);
   await update({ selectedKey: connKey(node[0]) });
   assert.equal(spotlit(), true, "a chosen vessel stands in the light");
 
@@ -187,6 +220,25 @@ test("nothing can be pointed at left of the picture", async () => {
   await move(180, y);
   frame();
   assert.deepEqual(await discoveries(), ["bottle"]);
+});
+
+test("a mouse that has left points at nothing, wherever the picture grows", async () => {
+  const { visit, find } = openHarbour();
+  const { canvas, resize, update, move, leaveMargin, frame, discoveries } = await visit();
+  frame();
+  const place = find("lighthouse").map((n) => n * 2);
+  resize(1200, 460);
+  await move(...place);
+  assert.ok(parseFloat(canvas.style.left) > place[0], "beside the picture");
+  await leaveMargin();
+  resize(1200, 720);
+  await update({});
+  assert.deepEqual(offset(canvas), ["0px", "0px"]);
+  frame();
+  assert.deepEqual(await discoveries(), []);
+  await move(...place);
+  frame();
+  assert.deepEqual(await discoveries(), ["lighthouse"]);
 });
 
 test("frames stop for a hidden view, a pause and a fast display", async () => {

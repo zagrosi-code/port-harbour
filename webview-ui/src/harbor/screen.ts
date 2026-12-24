@@ -1,7 +1,16 @@
-import type { ShipHit } from "./boats";
 import { PIXEL_H, PIXEL_W } from "./palette";
+import type { ShipHit } from "./vessel";
+import type { Area } from "./view";
 
 // Effects over the whole picture.
+
+const SPOTLIGHT_R = 60;
+
+/** The part of the scene that is lit when the selected vessel does not drift. */
+export function litBerth(selectedKey: string | null, hits: ShipHit[]): Area | undefined {
+  const home = hits.find((h) => h.key === selectedKey)?.home;
+  return home && { x: home.x - SPOTLIGHT_R, y: home.y - SPOTLIGHT_R, w: 2 * SPOTLIGHT_R, h: 2 * SPOTLIGHT_R };
+}
 
 /** Darkens everything but the selected vessel. */
 export function drawSpotlight(
@@ -14,7 +23,7 @@ export function drawSpotlight(
   // Dim everything outside a circular spotlight around hit.
   const cx = hit.x + hit.w / 2;
   const cy = hit.y + hit.h / 2;
-  const r = 60;
+  const r = SPOTLIGHT_R;
   ctx.save();
   ctx.fillStyle = "rgba(0,0,0,0.45)";
   // Draw dim layer with a circular hole.
