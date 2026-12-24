@@ -157,8 +157,8 @@ export function Harbor({
   const [paintStillLayers] = useState(createStillLayers);
   const frameRef = useRef(still ? STILL_FRAME : 0);
   // `recentEvents` is left out below: the ticker catches up with the next snapshot.
-  const draw = useCallback((ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement) => {
-    if (!still) frameRef.current += 1;
+  const draw = useCallback((ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement, steps: number) => {
+    if (!still) frameRef.current += steps;
     const tod = getTimeOfDay();
     const sky = getSmoothSky(still);
     shipsRef.current = drawScene(ctx, canvas, {
@@ -212,7 +212,7 @@ export function Harbor({
     musicOn,
     jukeboxSeen
   ]);
-  useRenderLoop(view.canvasRef, draw);
+  useRenderLoop(view.canvasRef, draw, pointer.isMoving);
 
   return (
     <div

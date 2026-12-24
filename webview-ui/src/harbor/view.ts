@@ -48,8 +48,10 @@ export function useView() {
       const width = height * (PIXEL_W / PIXEL_H);
       canvas.style.width = `${width}px`;
       canvas.style.height = `${height}px`;
-      canvas.width = Math.floor(width * dpr);
-      canvas.height = Math.floor(height * dpr);
+      // A canvas that is given a size forgets its picture, even if the size is the same.
+      const [columns, rows] = [Math.floor(width * dpr), Math.floor(height * dpr)];
+      if (canvas.width !== columns) canvas.width = columns;
+      if (canvas.height !== rows) canvas.height = rows;
       settle();
     };
     const observer = new ResizeObserver(fit);
