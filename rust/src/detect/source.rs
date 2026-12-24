@@ -26,9 +26,11 @@ const PYTHON: &[(&str, &str)] = &[
 // manifest while serving different protocols.
 pub fn framework(runtime: Runtime, file: &Path) -> Option<&'static str> {
     // A module of the package counts too, after the language's own separator.
-    let (frameworks, separator, imported): (_, _, fn(&str) -> Option<&str>) = match runtime {
-        Runtime::Node | Runtime::Deno | Runtime::Bun => (JAVASCRIPT, '/', javascript_import),
-        Runtime::Python => (PYTHON, '.', python_import),
+    let (frameworks, separator, imported): (_, _, fn(&str) -> Vec<&str>) = match runtime {
+        Runtime::Node | Runtime::Deno | Runtime::Bun => (JAVASCRIPT, '/', |line| {
+            javascript_import(line).into_iter().collect()
+        }),
+        Runtime::Python => (PYTHON, '.', python_imports),
         _ => return None,
     };
     let mut prefix = Vec::new();
@@ -40,7 +42,7 @@ pub fn framework(runtime: Runtime, file: &Path) -> Option<&'static str> {
     let source = String::from_utf8_lossy(&prefix);
     let imports: Vec<&str> = source
         .lines()
-        .filter_map(|line| imported(line.trim()))
+        .flat_map(|line| imported(line.trim()))
         .collect();
     let is_imported = |package: &str| {
         imports.iter().any(|import| {
@@ -55,12 +57,20 @@ pub fn framework(runtime: Runtime, file: &Path) -> Option<&'static str> {
         .map(|&(_, label)| label)
 }
 
-/// The module in `import a.b` and `from a.b import c`.
-fn python_import(line: &str) -> Option<&str> {
-    let mut words = line.split_whitespace();
-    match (words.next(), words.next(), words.next()) {
-        (Some("from"), module, Some("import")) | (Some("import"), module, _) => module,
-        _ => None,
+/// The modules in `import a.b, c as d` and `from a.b import c`.
+fn python_imports(line: &str) -> Vec<&str> {
+    let code = line.split('#').next().unwrap_or_default();
+    let Some((keyword, rest)) = code.split_once(char::is_whitespace) else {
+        return Vec::new();
+    };
+    let parts = rest.split(',');
+    let mut modules = parts.filter_map(|part| part.split_whitespace().next());
+    match keyword {
+        "import" => modules.collect(),
+        "from" if rest.split_whitespace().nth(1) == Some("import") => {
+            modules.next().into_iter().collect()
+        }
+        _ => Vec::new(),
     }
 }
 

@@ -204,9 +204,19 @@ mod tests {
     fn scripts_and_notebooks_need_their_own_launcher() {
         let root = Fixture::new();
         root.file("serve.py", "import uvicorn\nuvicorn.run('api.main:app')");
+        root.file(
+            "list.py",
+            "import sys, uvicorn as server\nserver.run('a:app')",
+        );
+        root.file(
+            "extra.py",
+            "import uvicorn_extra, sys  # not flask, uvicorn or both\nfrom web import flask",
+        );
         root.file("dash.py", "import streamlit as st");
         for (command, label) in [
             ("python serve.py", Some("Uvicorn")),
+            ("python list.py", Some("Uvicorn")),
+            ("python extra.py", None),
             ("python venv/bin/streamlit run dash.py", Some("Streamlit")),
             ("python -m streamlit hello", Some("Streamlit")),
             ("python dash.py", None),
