@@ -75,7 +75,7 @@ fn what_the_user_chose_is_selected_whenever_it_is_in_view() {
             let root = [None, Some("/a/tea"), Some("/b/tea"), Some("/work/shop")][i / 3];
             let port = i as u16 % 8;
             let mut c = listener(3000 + port, root, "", "");
-            (c.pid, c.ipv6) = (Some(i as u32), port % 3 == 0);
+            (c.pid, c.ipv6) = (Some(i as u32), port.is_multiple_of(3));
             c
         })
         .collect();
