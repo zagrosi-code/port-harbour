@@ -1,3 +1,4 @@
+import { isStill } from "../appearance";
 import { type Conn, connKey } from "../types";
 import { vesselKind } from "./fleet";
 import { PIXEL_W, ZONE } from "./palette";
@@ -43,9 +44,6 @@ interface Place {
 /** Who lies where, counted from the left. */
 let berths: { key: string; width: number }[] = [];
 
-const reducedMotion = typeof matchMedia === "function"
-  ? matchMedia("(prefers-reduced-motion: reduce)") : undefined;
-
 /** Every listener's vessel, and where it is in this frame. The ones in front come last. */
 export function placeVessels(
   buildings: Building[],
@@ -64,7 +62,7 @@ export function placeVessels(
   const packed = pitch < MAST_H;
   const swell = Math.min(1, (pitch - PLATE_H) / 4);
 
-  const tick = reducedMotion?.matches ? 0 : frame;
+  const tick = isStill() ? 0 : frame;
   return berths.flatMap(({ key, width: berthWidth }, berth): Vessel[] => {
     const conn = fleet.get(key);
     if (!conn) return [];

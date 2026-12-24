@@ -51,6 +51,7 @@ export function ToggleRow({
 }) {
   return (
     <button
+      aria-pressed={on}
       onClick={onChange}
       style={{
         display: "flex",
@@ -69,7 +70,7 @@ export function ToggleRow({
       }}
     >
       <span style={{ color: on ? color : NEON.dim }}>{label}</span>
-      <span style={{ color: on ? color : NEON.dim }}>{on ? "ON" : "OFF"}</span>
+      <span aria-hidden="true" style={{ color: on ? color : NEON.dim }}>{on ? "ON" : "OFF"}</span>
     </button>
   );
 }

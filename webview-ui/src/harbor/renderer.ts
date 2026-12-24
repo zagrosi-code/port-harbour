@@ -45,6 +45,8 @@ interface SceneState {
   selectedKey: string | null;
   /** Counts up by at most 30 a second. */
   frame: number;
+  /** Whether nothing may move by itself. Then `frame` does not count up. */
+  still: boolean;
   sky: SkyPalette;
   theme: ThemeKind;
   tod: TimeOfDay;
@@ -67,7 +69,7 @@ export function drawScene(
   canvas: HTMLCanvasElement,
   s: SceneState
 ): ShipHit[] {
-  const { frame, sky, tod, weather } = s;
+  const { frame, still, sky, tod, weather } = s;
   const front = s.buildings.filter((b) => !b.back);
   const back = s.buildings.filter((b) => b.back);
 
@@ -82,11 +84,11 @@ export function drawScene(
   drawClouds(ctx, frame, sky);
   ctx.drawImage(s.buildingsCache, 0, 0, PIXEL_W, PIXEL_H);
   drawBackChimneySmoke(ctx, back, frame);
-  drawBridge(ctx, front);
+  drawBridge(ctx, front, still);
   drawChimneySmoke(ctx, front, frame);
   addBuildingHits(front);
-  drawConstructionCranes(ctx, front);
-  drawPortMaster(ctx, front, frame);
+  drawConstructionCranes(ctx, front, still);
+  drawPortMaster(ctx, front, frame, still);
   drawFlags(ctx, frame);
   drawMailman(ctx, frame);
   drawSeaSerpent(ctx, frame);
@@ -99,7 +101,7 @@ export function drawScene(
   drawLighthouse(ctx, frame, tod);
   drawImagesOnHorizon(ctx, s.images, frame);
   drawMessageInBottle(ctx, frame);
-  drawDockerShips(ctx);
+  drawDockerShips(ctx, still);
 
   // Life on the quay, at sea and on the roofs
   drawWorkers(ctx, frame, front.length);
@@ -131,7 +133,7 @@ export function drawScene(
   drawNightSky(ctx, frame, tod);
   drawUFO(ctx, frame);
   drawHolidayDecor(ctx, frame);
-  drawWeather(ctx, frame, weather, sky);
+  drawWeather(ctx, frame, weather, sky, still);
   drawHeatShimmer(ctx, s.runningContainers.length, frame);
 
   // What the harbour knows about its ports
@@ -148,8 +150,8 @@ export function drawScene(
 
   // The heads-up display
   drawMiniMap(ctx, front, ships, s.runningContainers.length);
-  drawTicker(ctx, s.tickerEvents);
-  if (s.dockerNotice) drawDockerNotice(ctx, s.dockerNotice);
+  drawTicker(ctx, s.tickerEvents, still);
+  if (s.dockerNotice) drawDockerNotice(ctx, s.dockerNotice, still);
   drawHud(ctx, s.listenConns.length, s.total, s.runningContainers.length);
 
   ctx.restore();

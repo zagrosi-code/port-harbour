@@ -76,6 +76,7 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
           <li>👑 Click Mikaela in the bell tower for a surprise</li>
           <li>🎵 Click the jukebox to toggle music</li>
           <li>🎮 Konami code → CRT mode</li>
+          <li>“Pause world” in Settings stops all motion. So does asking your system for less motion.</li>
         </ul>
       </div>
     </dialog>

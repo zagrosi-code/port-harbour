@@ -12,8 +12,8 @@ export function getTimeOfDay(): TimeOfDay {
   return "night";
 }
 
-// Smooth palette interpolation between current and next TOD.
-export function getSmoothSky(): SkyPalette {
+/** Goes over into the next part of the day in the hour before it, or all at once in a harbour that stands still. */
+export function getSmoothSky(still = false): SkyPalette {
   const d = new Date();
   const h = d.getHours();
   const m = d.getMinutes();
@@ -27,7 +27,7 @@ export function getSmoothSky(): SkyPalette {
     5; // night → dawn
   const hoursTo = boundaryHour > h ? boundaryHour - h : 24 - h + boundaryHour;
   // Only blend in the last hour before transition
-  if (hoursTo > 1) return skyForTime(tod);
+  if (still || hoursTo > 1) return skyForTime(tod);
   const next: TimeOfDay =
     tod === "dawn" ? "day" :
     tod === "day" ? "goldenHour" :

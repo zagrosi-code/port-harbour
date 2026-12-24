@@ -1,3 +1,4 @@
+import { isStill } from "../appearance";
 import { audio } from "../audio";
 import { readAudioSettings, readSceneSettings } from "../settings";
 import { THEME_NAMES, WEATHER_NAMES, type AudioChannel, type AudioSettings, type SceneSettings } from "../types";
@@ -63,6 +64,11 @@ export function SettingsTab({
           }
           color={NEON.yellow}
         />
+        {isStill() && (
+          <p style={{ color: NEON.dim, fontSize: 10, margin: "4px 0" }}>
+            The world stands still, because your system or VS Code asks for less motion.
+          </p>
+        )}
         <button onClick={saveScreenshot} style={{ ...btnStyle(NEON.purple), width: "100%", marginTop: 4 }}>
           📸 SCREENSHOT
         </button>

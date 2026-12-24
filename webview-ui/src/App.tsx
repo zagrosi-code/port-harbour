@@ -4,6 +4,7 @@ import { Harbor } from "./Harbor";
 import { HarbourControls } from "./HarbourControls";
 import { HelpDialog } from "./HelpDialog";
 import { Sidebar } from "./Sidebar";
+import { useStill } from "./appearance";
 import { audio } from "./audio";
 import { readAudioSettings, readSceneSettings } from "./settings";
 import { connKey, type Conn, type HostMessage, type Selection } from "./types";
@@ -86,6 +87,7 @@ function Harbour({ muted, remote, dockerEnabled, toggleMute }: {
   useEffect(() => savePersistedState("sidebarOpen", sidebarOpen), [sidebarOpen]);
   useEffect(() => audio.applySettings(audioSettings), [audioSettings]);
   useAmbientSound();
+  const still = useStill(sceneSettings.paused);
 
   const toggleJukebox = () => {
     audio.prime();
@@ -108,7 +110,7 @@ function Harbour({ muted, remote, dockerEnabled, toggleMute }: {
         height: "100%",
         width: "100%",
         background: "#080418",
-        transition: "grid-template-columns 0.2s ease-out"
+        transition: still ? undefined : "grid-template-columns 0.2s ease-out"
       }}
     >
       <div style={{ position: "relative", overflow: "hidden" }}>

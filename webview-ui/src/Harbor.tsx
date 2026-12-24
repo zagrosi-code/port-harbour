@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useStill } from "./appearance";
 import { audio } from "./audio";
 import { markNewBuildings } from "./harbor/cranes";
 import { useCrtMode } from "./harbor/crtMode";
@@ -32,6 +33,9 @@ import {
   type Snapshot
 } from "./types";
 
+/** What a harbour shows that opens without motion: every rare sight of the sea is up. */
+const STILL_FRAME = 50;
+
 interface Props {
   snapshot: Snapshot | null;
   docker: DockerSnapshot | null;
@@ -55,6 +59,7 @@ export function Harbor({
   jukeboxSeen,
   onToggleJukebox
 }: Props) {
+  const still = useStill(sceneSettings.paused);
   const listenConns = useMemo<Conn[]>(() => {
     if (!snapshot) return [];
     return snapshot.conns.filter((c) => c.state === "LISTEN");
@@ -67,7 +72,7 @@ export function Harbor({
   ), [listenConns]);
 
   useEffect(() => {
-    recordPortTraffic(clients);
+    recordPortTraffic(clients, still);
   }, [clients]);
 
   const buildings = useMemo<Building[]>(
@@ -136,12 +141,12 @@ export function Harbor({
 
   const crtMode = useCrtMode();
   const [paintStillLayers] = useState(createStillLayers);
-  const frameRef = useRef(0);
+  const frameRef = useRef(still ? STILL_FRAME : 0);
   // `recentEvents` is left out below: the ticker catches up with the next snapshot.
   const draw = useCallback((ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement) => {
-    if (!sceneSettings.paused) frameRef.current += 1;
+    if (!still) frameRef.current += 1;
     const tod = getTimeOfDay();
-    const sky = getSmoothSky();
+    const sky = getSmoothSky(still);
     shipsRef.current = drawScene(ctx, canvas, {
       buildings,
       listenConns,
@@ -152,6 +157,7 @@ export function Harbor({
       images,
       selectedKey,
       frame: frameRef.current,
+      still,
       sky,
       theme: sceneSettings.theme,
       tod,
@@ -180,6 +186,7 @@ export function Harbor({
     images,
     selectedKey,
     sceneSettings,
+    still,
     musicOn,
     jukeboxSeen
   ]);

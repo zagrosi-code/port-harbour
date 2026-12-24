@@ -7,7 +7,8 @@ export function drawWeather(
   ctx: CanvasRenderingContext2D,
   frame: number,
   w: WeatherKind,
-  sky: SkyPalette
+  sky: SkyPalette,
+  still: boolean
 ) {
   if (w === "clear") return;
   if (w === "rain" || w === "storm") {
@@ -31,7 +32,7 @@ export function drawWeather(
       ctx.ellipse(rx, ry, r, r * 0.4, 0, 0, Math.PI * 2);
       ctx.stroke();
     }
-    if (w === "storm") {
+    if (w === "storm" && !still) {
       // Random lightning flash
       if ((frame % 240) < 4) {
         ctx.fillStyle = "rgba(255,255,255,0.7)";

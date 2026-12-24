@@ -14,7 +14,7 @@ export function markNewBuildings(buildings: Building[], previous: ReadonlySet<st
   return processes;
 }
 
-export function drawConstructionCranes(ctx: CanvasRenderingContext2D, front: Building[]) {
+export function drawConstructionCranes(ctx: CanvasRenderingContext2D, front: Building[], still: boolean) {
   const now = performance.now();
   const DURATION = 8000;
   for (let i = constructionEffects.length - 1; i >= 0; i--) {
@@ -23,7 +23,7 @@ export function drawConstructionCranes(ctx: CanvasRenderingContext2D, front: Bui
   for (const eff of constructionEffects) {
     const b = front.find((bb) => bb.process === eff.proc);
     if (!b) continue;
-    const t = (now - eff.startT) / DURATION;
+    const t = still ? 0.5 : (now - eff.startT) / DURATION;
     const fade = t > 0.85 ? (1 - (t - 0.85) / 0.15) : 1;
     const cx = b.x + Math.floor(b.width / 2);
     // Crane sits at seawall edge, towering up into sky

@@ -25,10 +25,12 @@ export function triggerPortMasterRomance() {
   portMaster.phaseStart = performance.now();
 }
 
+/** In a still harbour he does not walk, and is at once where he was going. */
 export function drawPortMaster(
   ctx: CanvasRenderingContext2D,
   front: Building[],
-  frame: number
+  frame: number,
+  still: boolean
 ) {
   const cathedral = front.find((b) => b.isCathedralAnchor);
   if (!cathedral) return;
@@ -46,11 +48,18 @@ export function drawPortMaster(
   const now = performance.now();
   const t = now - portMaster.phaseStart;
 
-  const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
   const advance = (next: MasterPhase) => {
     portMaster.phase = next;
     portMaster.phaseStart = now;
   };
+  /** Where he is on a walk of so many milliseconds, after which the next phase begins. */
+  const walk = (from: number, to: number, duration: number, next: MasterPhase) => {
+    const f = Math.min(1, t / duration);
+    if (f >= 1) advance(next);
+    return still ? to : from + (to - from) * f;
+  };
+  /** How long something has been in the air. */
+  const flight = (duration: number) => still ? duration / 2 : t;
 
   let x = postX;
   let bouquet = false;
@@ -62,14 +71,10 @@ export function drawPortMaster(
     case "idle":
       x = postX;
       break;
-    case "to_door": {
-      const d = 2800;
-      const f = Math.min(1, t / d);
-      x = lerp(postX, doorX, f);
+    case "to_door":
+      x = walk(postX, doorX, 2800, "in_door");
       facingRight = doorX > postX;
-      if (f >= 1) advance("in_door");
       break;
-    }
     case "in_door":
       x = doorX;
       hidden = true;
@@ -81,32 +86,27 @@ export function drawPortMaster(
       facingRight = pathX > doorX;
       if (t > 600) advance("to_path");
       break;
-    case "to_path": {
-      const d = 2800;
-      const f = Math.min(1, t / d);
-      x = lerp(doorX, pathX, f);
+    case "to_path":
+      x = walk(doorX, pathX, 2800, "throw");
       bouquet = true;
       facingRight = pathX > doorX;
-      if (f >= 1) advance("throw");
       break;
-    }
-    case "throw": {
+    case "throw":
       x = pathX;
       bouquet = false; // released
-      drawBouquetArc(ctx, pathX, y, windowX, windowY, t);
+      drawBouquetArc(ctx, pathX, y, windowX, windowY, flight(1400));
       if (t > 1400) advance("kiss");
       break;
-    }
     case "kiss":
       x = pathX;
-      drawHeartFall(ctx, pathX, y, windowX, windowY + 3, t);
+      drawHeartFall(ctx, pathX, y, windowX, windowY + 3, flight(2200));
       if (t > 2200) advance("fainted");
       break;
     case "fainted":
       x = pathX;
       fainted = true;
       // Floating "♥" above fainted master
-      if ((frame >> 3) % 2 === 0) {
+      if (still || (frame >> 3) % 2 === 0) {
         ctx.fillStyle = "#e25c66";
         ctx.fillRect(x - 1, y - 8, 1, 1);
         ctx.fillRect(x + 2, y - 8, 1, 1);
@@ -120,17 +120,13 @@ export function drawPortMaster(
     case "rising":
       x = pathX;
       // partial stand
-      fainted = t < 400;
+      fainted = !still && t < 400;
       if (t > 900) advance("returning");
       break;
-    case "returning": {
-      const d = 3600;
-      const f = Math.min(1, t / d);
-      x = lerp(pathX, postX, f);
+    case "returning":
+      x = walk(pathX, postX, 3600, "idle");
       facingRight = postX > pathX;
-      if (f >= 1) advance("idle");
       break;
-    }
   }
 
   if (!hidden) drawMasterSprite(ctx, Math.floor(x), y, frame, bouquet, fainted, facingRight);

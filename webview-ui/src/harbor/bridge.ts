@@ -13,7 +13,7 @@ function bridgeSpan(front: Building[]) {
   return { gapStart, gapEnd, bridgeY: Math.min(a.topY, b.topY) + 20 };
 }
 
-export function drawBridge(ctx: CanvasRenderingContext2D, front: Building[]) {
+export function drawBridge(ctx: CanvasRenderingContext2D, front: Building[], still: boolean) {
   const span = bridgeSpan(front);
   if (!span) return;
   const { gapStart, gapEnd, bridgeY } = span;
@@ -37,7 +37,7 @@ export function drawBridge(ctx: CanvasRenderingContext2D, front: Building[]) {
     ctx.fillRect(x, bridgeY - 2, 1, 2);
   }
   // Tiny figure crossing
-  const phase = (performance.now() / 80) % (w + 8);
+  const phase = still ? (w + 8) / 2 : (performance.now() / 80) % (w + 8);
   const fx = Math.floor(gapStart + phase - 4);
   if (fx >= gapStart && fx < gapEnd) {
     ctx.fillStyle = "#3a5a78";
