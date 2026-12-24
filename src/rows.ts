@@ -1,7 +1,7 @@
 // What the host and the inspector both say about a row. Nothing here touches VS Code or the page.
 import { mayServePages, pageUrl, reachableAddress } from "./addresses";
 import { containerActions, containersAt, type DockerContainer, type Published } from "./docker";
-import { findRow, isListener, type Snapshot, type SocketRow } from "./listeners";
+import { findRow, isListener, rowHost, type Snapshot, type SocketRow } from "./listeners";
 
 export const ACTION_LABELS = {
   open: "Open in browser",
@@ -72,7 +72,7 @@ export function protectedBy(row: SocketRow, rows: readonly SocketRow[]) {
 }
 
 export function rowAddress(row: SocketRow) {
-  return reachableAddress(row.local.slice(0, row.local.lastIndexOf(":")), row.port);
+  return reachableAddress(rowHost(row), row.port);
 }
 
 export function rowUrl(row: SocketRow, published?: Published) {

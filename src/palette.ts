@@ -3,14 +3,16 @@ import { runRowAction } from "./actions";
 import { containersAt, mayBeContainer, type Published } from "./docker";
 import type { Harbour } from "./harbour";
 import { isListener, rowRef, type SocketRow } from "./listeners";
+import { reachOf, wider, type Reach } from "./reach";
 import {
   ACTION_LABELS, activityLabel, projectName, resolveAction, routeLabel, rowActions, rowAddress, rowUrl, type RowAction
 } from "./rows";
 
-/** A listener, the container behind it if there is one, and what can be done with it. */
+/** A listener, the container behind it if there is one, who can reach it, and what can be done with it. */
 interface Entry {
   row: SocketRow;
   published?: Published;
+  reach?: Reach;
   actions: RowAction[];
 }
 
@@ -56,7 +58,7 @@ function scan(harbour: Harbour): Promise<Entry[] | undefined> {
     const found = containersAt(conns, listeners.some(mayBeContainer) ? await harbour.quay.current() : []);
     return listeners.map((row) => {
       const published = found.get(row);
-      return { row, published, actions: rowActions(row, conns, published) };
+      return { row, published, reach: reachOf(row, published), actions: rowActions(row, conns, published) };
     });
   });
 }
@@ -90,7 +92,10 @@ async function act(harbour: Harbour, { row, published }: Entry, action: RowActio
   else vscode.window.showInformationMessage(`Port ${row.port} changed while the list was open. Try again.`);
 }
 
-/** A server or container that listens on localhost over both IPv4 and IPv6 is one entry, with the busier activity. */
+/**
+ * A server or container that listens on localhost over both IPv4 and IPv6 is one entry, with the wider reach and the
+ * busier activity.
+ */
 function mergeTwins(entries: Entry[]) {
   // An unknown count may hide clients, so it outranks an idle one.
   const busier = (a: SocketRow, b: SocketRow) => (a.clients ?? 0.5) > (b.clients ?? 0.5);
@@ -101,14 +106,16 @@ function mergeTwins(entries: Entry[]) {
     const twin = merged.get(key);
     const [shown, hidden] = twin && !busier(row, twin.row) ? [twin, entry] : [entry, twin];
     // Only one of the two may be marked, and the mark says why their process cannot be stopped.
-    merged.set(key, { ...shown, row: { ...shown.row, forward: shown.row.forward ?? hidden?.row.forward } });
+    const forward = shown.row.forward ?? hidden?.row.forward;
+    merged.set(key, { ...shown, row: { ...shown.row, forward }, reach: wider(shown.reach, hidden?.reach) });
   }
   return [...merged.values()];
 }
 
-function describe({ row, published }: Entry) {
+function describe({ row, published, reach }: Entry) {
   const address = plainAddress(row);
   return [
+    reach,
     address.startsWith("localhost:") ? "" : address,
     projectName(row),
     row.framework,

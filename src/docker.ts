@@ -1,6 +1,6 @@
 // What the host sends about Docker, and what may be done with a container. The views read the same.
 import { mayServePages, pageUrl, reachableAddress } from "./addresses";
-import { groupRows, type SocketRow } from "./listeners";
+import { groupRows, rowHost, type SocketRow } from "./listeners";
 
 export interface DockerPortMap {
   host_ip: string;
@@ -111,6 +111,8 @@ export interface Published {
   container: DockerContainer;
   /** The port inside the container. */
   port: number;
+  /** Whether Docker lets nobody in but this computer. */
+  isLocal: boolean;
 }
 
 /** A port can only be a container's if an engine listens there, or somebody unknown. Others are servers of this machine. */
@@ -155,20 +157,21 @@ function offersAt({ proto, port }: SocketRow, containers: readonly DockerContain
     return container.ports.flatMap((map) => {
       const nth = map.host_port === null ? -1 : port - map.host_port;
       if (map.proto !== proto || nth < 0 || nth >= (map.count ?? 1)) return [];
-      return { container, port: map.container_port + nth, host_ip: map.host_ip };
+      return { container, port: map.container_port + nth, isLocal: isLoopback(map.host_ip), host_ip: map.host_ip };
     });
   });
 }
 
 /** What all of them say. The containers of a Podman pod list the same ports, so there nobody knows. */
-function agreed([first, ...others]: Published[]): Published | undefined {
-  if (!first || others.some(({ container, port }) => container !== first.container || port !== first.port)) return undefined;
-  return { container: first.container, port: first.port };
+function agreed(offers: Published[]): Published | undefined {
+  const [first] = offers;
+  if (!first || offers.some(({ container, port }) => container !== first.container || port !== first.port)) return undefined;
+  return { container: first.container, port: first.port, isLocal: offers.every(({ isLocal }) => isLocal) };
 }
 
 /** How well a row fits an address that Docker lists: 4 is that very address, and 0 cannot be it. */
 function fitness(row: SocketRow, host_ip: string, { hasOneOffer, hasIpv4 }: { hasOneOffer: boolean; hasIpv4: boolean }) {
-  const sameHost = plainHost(row.local.slice(0, row.local.lastIndexOf(":"))) === plainHost(host_ip);
+  const sameHost = plainHost(rowHost(row)) === plainHost(host_ip);
   if (sameHost && host_ip.includes(":") === row.ipv6) return 4;
   // One IPv6 socket can serve both kinds while Docker lists only IPv4, as Docker Desktop does for WSL.
   const mayServeBoth = sameHost && row.ipv6;
@@ -182,4 +185,9 @@ function fitness(row: SocketRow, host_ip: string, { hasOneOffer, hasIpv4 }: { ha
 export function plainHost(host: string) {
   const plain = host.replace(/^\[(.*)\]$/, "$1").replace(/^::ffff:(?=\d+\.)/, "");
   return plain === "0.0.0.0" || plain === "::" ? "*" : plain;
+}
+
+/** Whether only programs on the listening machine can connect to such an address. */
+export function isLoopback(host: string) {
+  return /^(127\.|::1$)/.test(plainHost(host));
 }

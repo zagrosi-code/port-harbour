@@ -148,7 +148,7 @@ test("a server that shares its port number with a container is not offered as th
   await host.act("stopContainer", nginx);
   assert.deepEqual([host.prompts, changes(host)], [[], []]);
   await host.command("harbour.findPort");
-  assert.deepEqual(shown(host.picks[0]), [["8080", "shop-web-1 · Container → 80 · Idle"], ["8080", "Process unknown · Idle"]]);
+  assert.deepEqual(shown(host.picks[0]), [["8080", "Network · shop-web-1 · Container → 80 · Idle"], ["8080", "Network · Process unknown · Idle"]]);
   await host.act("stopContainer", unknown);
   assert.deepEqual(changes(host), [["stop", CONTAINER_ID]]);
 });
@@ -189,7 +189,7 @@ test("without the scanner's word on engines nothing changes", async (t) => {
   await host.act("stop", row);
   assert.deepEqual(host.kills, [[900, "SIGTERM"]]);
   await host.command("harbour.findPort");
-  assert.equal(host.picks[0].items[0].description, "com.docker.backend (900) · Idle");
+  assert.equal(host.picks[0].items[0].description, "Network · com.docker.backend (900) · Idle");
 });
 
 test("only text names an engine", async (t) => {
@@ -269,8 +269,8 @@ test("the palette names the container of a port, and offers to stop it", async (
   const host = await open(t, [published, twin, node], [container()], { pick: choose("8080", "Stop container"), confirm: yes });
   await host.command("harbour.findPort");
   assert.deepEqual(shown(host.picks[0]), [
-    ["3000", "node (123) · Idle"],
-    ["8080", "shop-web-1 · Container → 80 · Connected · 2"]
+    ["3000", "Localhost · node (123) · Idle"],
+    ["8080", "Network · shop-web-1 · Container → 80 · Connected · 2"]
   ]);
   assert.deepEqual(shown(host.picks[1]), [
     ["Open in browser", "http://localhost:8080"], ["Copy address", "localhost:8080"], ["Stop container", "shop-web-1"]
@@ -298,7 +298,7 @@ test("the two processes that carry one port for a container are one entry", asyn
   const rows = [published, { ...published, pid: 901, ipv6: true }];
   const host = openHost({ settings: { docker: true }, scan: () => frame(...rows), docker: dockerWith([container()]) });
   await host.command("harbour.findPort");
-  assert.deepEqual(shown(host.picks[0]), [["8080", "shop-web-1 · Container → 80 · Idle"]]);
+  assert.deepEqual(shown(host.picks[0]), [["8080", "Network · shop-web-1 · Container → 80 · Idle"]]);
 });
 
 test("closed, the palette looks at Docker once, briefly, and only for a port that may be a container's", async (t) => {
@@ -314,7 +314,7 @@ test("closed, the palette looks at Docker once, briefly, and only for a port tha
 
   const unknownOwner = closed([unknown]);
   await unknownOwner.command("harbour.findPort");
-  assert.deepEqual(shown(unknownOwner.picks[0]), [["8080", "shop-web-1 · Container → 80 · Idle"]]);
+  assert.deepEqual(shown(unknownOwner.picks[0]), [["8080", "Network · shop-web-1 · Container → 80 · Idle"]]);
 
   const plain = closed([listener()]);
   await plain.command("harbour.findPort");
@@ -324,7 +324,7 @@ test("closed, the palette looks at Docker once, briefly, and only for a port tha
   for (const options of [{ docker: refuse }, { settings: { docker: false } }]) {
     const alone = closed([published], options);
     await alone.command("harbour.findPort");
-    assert.deepEqual(shown(alone.picks[0]), [["8080", "com.docker.backend (900) · Idle"]]);
+    assert.deepEqual(shown(alone.picks[0]), [["8080", "Network · com.docker.backend (900) · Idle"]]);
     assert.deepEqual(alone.notices, []);
     if (options.settings) assert.deepEqual(alone.dockerRuns, []);
   }
@@ -336,7 +336,7 @@ test("closed, the palette looks at Docker once, briefly, and only for a port tha
   turnedOff.configure({ docker: false });
   look.resolve(printed([container()]));
   await listed;
-  assert.deepEqual(shown(turnedOff.picks[0]), [["8080", "com.docker.backend (900) · Idle"]], "turned off during the look");
+  assert.deepEqual(shown(turnedOff.picks[0]), [["8080", "Network · com.docker.backend (900) · Idle"]], "turned off during the look");
 });
 
 test("a port that passed to another container while the list was open is left alone", async (t) => {

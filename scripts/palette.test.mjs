@@ -40,10 +40,10 @@ test("Find Port lists listeners by port with project, framework, process and act
   ]);
   await host.command("harbour.findPort");
   assert.deepEqual(shown(host.picks[0]), [
-    ["22", "Process unknown · Clients unknown"],
-    ["3000", "storefront · Next.js · node (123) · Connected · 2"],
-    ["8000", "python3 (456) · Idle"],
-    ["9000", "SSH forward → 8080 · ssh (789) · Idle"]
+    ["22", "Network · Process unknown · Clients unknown"],
+    ["3000", "Localhost · storefront · Next.js · node (123) · Connected · 2"],
+    ["8000", "Network · python3 (456) · Idle"],
+    ["9000", "Localhost · SSH forward → 8080 · ssh (789) · Idle"]
   ]);
   assert.equal(host.picks[0].options.matchOnDescription, true);
   assert.equal(host.picks.length, 1);
@@ -55,11 +55,11 @@ test("one server on IPv4 and IPv6 is one entry with the busier activity", async 
   for (const rows of [both, both.toReversed()]) {
     const host = live(rows);
     await host.command("harbour.findPort");
-    assert.deepEqual(shown(host.picks[0]), [["3000", "node (123) · Connected · 4"]]);
+    assert.deepEqual(shown(host.picks[0]), [["3000", "Network · node (123) · Connected · 4"]]);
   }
   const unknown = live([listener({ local: "*:3000" }), listener({ local: "*:3000", ipv6: true, clients: undefined })]);
   await unknown.command("harbour.findPort");
-  assert.deepEqual(shown(unknown.picks[0]), [["3000", "node (123) · Clients unknown"]], "a partial count must not look idle");
+  assert.deepEqual(shown(unknown.picks[0]), [["3000", "Network · node (123) · Clients unknown"]], "a partial count must not look idle");
 
   for (const row of both) {
     const marked = openHost();
@@ -68,7 +68,7 @@ test("one server on IPv4 and IPv6 is one entry with the busier activity", async 
     marked.publish(...both);
     view.webview.send({ ...row, type: "markForward", marked: true });
     await marked.command("harbour.findPort");
-    assert.deepEqual(shown(marked.picks[0]), [["3000", "Marked forward · node (123) · Connected · 4"]], "the mark explains why there is no stop");
+    assert.deepEqual(shown(marked.picks[0]), [["3000", "Network · Marked forward · node (123) · Connected · 4"]], "the mark explains why there is no stop");
   }
 });
 
@@ -80,11 +80,11 @@ test("listeners that share a port stay apart when their process or address diffe
   ]);
   await host.command("harbour.findPort");
   assert.deepEqual(shown(host.picks[0]), [
-    ["3000", "node (123) · Idle"],
-    ["3000", "node (124) · Idle"],
-    ["3000", "192.0.2.4:3000 · node (123) · Idle"],
-    ["3000", "127.0.0.10:3000 · node (123) · Idle"],
-    ["4000", "tools · node (123) · Idle"]
+    ["3000", "Localhost · node (123) · Idle"],
+    ["3000", "Localhost · node (124) · Idle"],
+    ["3000", "Network · 192.0.2.4:3000 · node (123) · Idle"],
+    ["3000", "Localhost · 127.0.0.10:3000 · node (123) · Idle"],
+    ["4000", "Network · tools · node (123) · Idle"]
   ]);
 });
 
@@ -131,7 +131,7 @@ test("a scan never reaches the views, and a stream that has not answered yet doe
   host.sidebar.provider.resolveWebviewView(view);
   await host.command("harbour.findPort");
   assert.equal(host.scans.length, 1);
-  assert.deepEqual(shown(host.picks[0]), [["8000", "python3 (456) · Idle"]]);
+  assert.deepEqual(shown(host.picks[0]), [["8000", "Network · python3 (456) · Idle"]]);
   assert.deepEqual(view.messages, []);
 });
 
@@ -144,7 +144,7 @@ test("a stream that answers during a scan is newer than the scan", async () => {
   await flush();
   late.resolve(frame(shop));
   await search;
-  assert.deepEqual(shown(host.picks[0]), [["3000", "storefront · Next.js · node (124) · Idle"]]);
+  assert.deepEqual(shown(host.picks[0]), [["3000", "Localhost · storefront · Next.js · node (124) · Idle"]]);
   assert.deepEqual(host.copied, ["127.0.0.1:3000"]);
 });
 

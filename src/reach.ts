@@ -1,0 +1,46 @@
+// Who can reach a listener, as far as its address, Docker and the tunnels that run here tell. A firewall may still keep
+// others out. `rust/src/reach.rs` says the same, and the tests of both read `rust/tests/listeners.json`.
+import { mayHoldData } from "./addresses";
+import { isLoopback, type Published } from "./docker";
+import { isListener, rowHost, type SocketRow } from "./listeners";
+
+/** From the most to the fewest. */
+const REACHES = ["Internet", "Network", "Localhost"] as const;
+export type Reach = (typeof REACHES)[number];
+
+/** Only for TCP: a socket for datagrams may be a client's. */
+export function reachOf(row: SocketRow, published?: Published): Reach | undefined {
+  if (!isListener(row)) return undefined;
+  if (row.internet) return "Internet";
+  return isOpen(row, published) ? "Network" : "Localhost";
+}
+
+/** Docker and the listener that carries its port can each keep others out. */
+function isOpen(row: SocketRow, published?: Published) {
+  return !isLoopback(rowHost(row)) && !published?.isLocal;
+}
+
+/** The more open of two, such as those of one server on IPv4 and IPv6. */
+export function wider(one?: Reach, other?: Reach) {
+  return REACHES.find((reach) => reach === one || reach === other);
+}
+
+/** Whether lower-case `text` starts a word for it. What the internet reaches, the network does too. */
+export function isCalled(reach: Reach, text: string) {
+  const words = reach === "Internet" ? ["internet", "network"] : [reach.toLowerCase()];
+  return words.some((word) => word.startsWith(text));
+}
+
+/** Who opens a listener to others, and what may still keep them out. */
+export function reachNote(row: SocketRow, published?: Published) {
+  if (!isListener(row)) return "";
+  return [
+    row.internet && `${row.internet} opens it to the internet through a tunnel.`,
+    isOpen(row, published) && "Others on the network can connect, unless a firewall keeps them out."
+  ].filter(Boolean).join(" ");
+}
+
+/** The ports as `docker run` and Compose take them, to keep a database or a queue that others can reach local. */
+export function localMapping(row: SocketRow, published?: Published) {
+  return published && mayHoldData(published.port) && isOpen(row, published) && `127.0.0.1:${row.port}:${published.port}`;
+}

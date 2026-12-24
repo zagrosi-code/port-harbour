@@ -26,6 +26,8 @@ export interface SocketRow {
   internet?: string;
   /** Set on every row of a process that keeps a tunnel open: the tool. The tunnel ends with the process. */
   tunnel?: string;
+  /** The setting that closes this database or queue to the network. It is only there if the network can reach it. */
+  keep_local?: string;
   /** When its process started, in Unix milliseconds, exact to the second. */
   started_at?: number;
   /** What its process holds in memory. It can be some seconds old. */
@@ -75,7 +77,7 @@ export function validSnapshot(value: unknown): value is Snapshot {
       && (row.pid === null || (Number.isInteger(row.pid) && row.pid >= 0 && row.pid <= 0xffffffff))
       && typeof row.ipv6 === "boolean"
       && ["proto", "state", "process", "user", "local", "remote", "service"].every((k) => typeof row[k] === "string")
-      && ["project", "project_root", "framework", "container_engine", "internet", "tunnel"].every((k) => row[k] == null || typeof row[k] === "string")
+      && ["project", "project_root", "framework", "container_engine", "internet", "tunnel", "keep_local"].every((k) => row[k] == null || typeof row[k] === "string")
       && ["started_at", "memory_bytes", "inode"].every((k) => row[k] === undefined || (Number.isSafeInteger(row[k]) && row[k] > 0))
       && ["lastConnected", "marked", "leftover"].every((k) => row[k] === undefined)
       && (row.clients === undefined || (isListener(row) && Number.isSafeInteger(row.clients) && row.clients >= 0))
@@ -85,6 +87,11 @@ export function validSnapshot(value: unknown): value is Snapshot {
 
 export function isListener(row: SocketRow) {
   return row.proto === "TCP" && row.state === "LISTEN";
+}
+
+/** The address that it is bound to, without the port. IPv6 comes in brackets. */
+export function rowHost({ local }: SocketRow) {
+  return local.slice(0, local.lastIndexOf(":"));
 }
 
 /** The rows that share a key, in the order they come. */

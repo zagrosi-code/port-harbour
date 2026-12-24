@@ -1,10 +1,14 @@
 import type { Published } from "../../../src/docker";
 import { groupRows } from "../../../src/listeners";
+import { isCalled, reachOf, type Reach } from "../../../src/reach";
 import { folderName } from "../../../src/rows";
 import { activityLabel, clientTotal, routeLabel, type Conn, type Snapshot } from "../types";
+import { NEON } from "./colors";
 
-export const SCOPES = ["All", "Forwards", "Connected", "Idle", "Leftover"] as const;
+export const SCOPES = ["All", "Network", "Forwards", "Connected", "Idle", "Leftover"] as const;
 export type Scope = (typeof SCOPES)[number];
+
+export const REACH_COLORS: Record<Reach, string> = { Localhost: NEON.dim, Network: NEON.orange, Internet: NEON.red };
 
 /** Where a row leads to, or that it was left over. A leftover leads nowhere. */
 export function noteLabel(row: Conn, published?: Published) {
@@ -13,12 +17,14 @@ export function noteLabel(row: Conn, published?: Published) {
 
 export function filterSockets(conns: Conn[], published: Map<Conn, Published>, scope: Scope, query: string) {
   return conns.filter((c) => {
+    const behind = published.get(c);
+    const reach = reachOf(c, behind);
+    if (scope === "Network" && (!reach || reach === "Localhost")) return false;
     if (scope === "Forwards" && !c.forward) return false;
     if (scope === "Idle" && c.clients !== 0) return false;
     if (scope === "Connected" && !c.clients) return false;
     if (scope === "Leftover" && !c.leftover) return false;
-    if (!query) return true;
-    const behind = published.get(c);
+    if (!query || (reach && isCalled(reach, query))) return true;
     const fields = [String(c.port), c.process, c.proto, c.local, c.project, c.framework, c.project_root,
       behind?.container.name, behind?.container.image, noteLabel(c, behind), activityLabel(c)];
     return fields.some((field) => field?.toLowerCase().includes(query));

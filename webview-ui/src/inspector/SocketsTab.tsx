@@ -1,16 +1,18 @@
 import { useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { containersAt, type Published } from "../../../src/docker";
+import { reachOf } from "../../../src/reach";
 import { leftoverRule } from "../../../src/servers";
 import { connKey, statusLabel, type Conn, type DockerContainer, type Snapshot } from "../types";
 import { vscode } from "../vscode";
 import { NEON, portColor } from "./colors";
 import { ActionButton, FilterInput, ScopeButtons, Section } from "./controls";
 import { SelectedSocket } from "./SelectedSocket";
-import { SCOPES, filterSockets, groupSockets, noteLabel, type Scope } from "./sockets";
+import { REACH_COLORS, SCOPES, filterSockets, groupSockets, noteLabel, type Scope } from "./sockets";
 
 /** What a filter says when nothing at all is behind it. */
 const EMPTY: Partial<Record<Scope, string>> = {
+  Network: "No server that you can see is open to the network. Those of other users may be missing.",
   Forwards: "No forwards detected. In All, select a TCP listener and choose Mark as forward for a port you recognise from VS Code’s Ports view.",
   Leftover: `No leftover servers. ${leftoverRule("longer ago than harbour.leftoverHours says")} Nor can it without an open folder on this computer, or while a drive does not answer.`
 };
@@ -130,6 +132,7 @@ function SocketRow({ conn, now, published, selected, buttonRef, onSelect }: {
 }) {
   const label = published?.container.name || conn.framework || conn.process;
   const title = conn.project ? `${label} · ${conn.project}` : label;
+  const reach = reachOf(conn, published);
   const note = noteLabel(conn, published);
   const status = statusLabel(conn, now);
   return (
@@ -158,11 +161,15 @@ function SocketRow({ conn, now, published, selected, buttonRef, onSelect }: {
     >
       <span style={{ color: portColor(conn.port) }}>{conn.port}</span>
       <span style={{ color: NEON.dim }}>{conn.proto}</span>
-      <span
-        title={title}
-        style={{ overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis", color: NEON.cyan }}
-      >
-        {label}{conn.project && <span style={{ color: NEON.dim }}> · {conn.project}</span>}
+      {/* If that leaves less than 12ch for the name, the reach goes below it. */}
+      <span style={{ display: "flex", flexWrap: "wrap", columnGap: 10 }}>
+        <span
+          title={title}
+          style={{ flex: "1 1 12ch", overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis", color: NEON.cyan }}
+        >
+          {label}{conn.project && <span style={{ color: NEON.dim }}> · {conn.project}</span>}
+        </span>
+        {reach && <span style={{ color: REACH_COLORS[reach] }}>{reach}</span>}
       </span>
       {(note || status) && (
         <span style={{ gridColumn: "1 / -1", display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 4 }}>

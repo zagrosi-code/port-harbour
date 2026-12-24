@@ -30,11 +30,11 @@ test("root's server keeps its name at a port that the user's own Docker lists bu
   const engine = { pid: 900, process: "limactl", container_engine: "colima" };
   const docker = dockerWith([container({ ports: "0.0.0.0:80->80/tcp, 0.0.0.0:8080->80/tcp" })]);
   for (const [rows, expected] of [
-    [[hidden(80), listener({ port: 8080, local: "*:8080", ...engine })], ["80 Process unknown · Idle", "8080 shop-web-1 · Container → 80 · Idle"]],
+    [[hidden(80), listener({ port: 8080, local: "*:8080", ...engine })], ["80 Network · Process unknown · Idle", "8080 Network · shop-web-1 · Container → 80 · Idle"]],
     // Root's own Docker shows none of its processes.
-    [[hidden(80), hidden(8080)], ["80 shop-web-1 · Container → 80 · Idle", "8080 shop-web-1 · Container → 80 · Idle"]],
+    [[hidden(80), hidden(8080)], ["80 Network · shop-web-1 · Container → 80 · Idle", "8080 Network · shop-web-1 · Container → 80 · Idle"]],
     // An engine at a port that this Docker does not list is another one.
-    [[hidden(80), listenerAt(9000, engine)], ["80 shop-web-1 · Container → 80 · Idle", "9000 limactl (900) · Idle"]]
+    [[hidden(80), listenerAt(9000, engine)], ["80 Network · shop-web-1 · Container → 80 · Idle", "9000 Localhost · limactl (900) · Idle"]]
   ]) {
     const host = await open(t, rows, { settings: { docker: true }, docker });
     assert.deepEqual(await host.described(), expected);

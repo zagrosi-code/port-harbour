@@ -34,14 +34,14 @@ const listed = ({ items }) => items.map(({ label, description }) => [label, desc
 test("a forward goes by its tool in the list, the details and the palette", async () => {
   const host = open([relay("socat", 5432)]);
   const rows = host.shown();
-  assert.match(list(rows), /9000TCPtoolsocat forward → 5432Idle/);
+  assert.match(list(rows), /9000TCPtoolLocalhostsocat forward → 5432Idle/);
   assert.match(text(details(rows)), /routesocat forward → 5432/);
   for (const [scope, query] of [["Forwards", ""], ["All", "socat"], ["All", "forward → 5432"]]) {
     assert.deepEqual(filterSockets(rows, new Map(), scope, query), rows, `${scope} ${query}`);
   }
   await host.command("harbour.findPort");
-  assert.deepEqual(listed(host.picks[0]), [["9000", "socat forward → 5432 · tool (789) · Idle"]]);
-  assert.match(list(open([relay("Cloud SQL")]).shown()), /toolCloud SQL forwardIdle/);
+  assert.deepEqual(listed(host.picks[0]), [["9000", "Localhost · socat forward → 5432 · tool (789) · Idle"]]);
+  assert.match(list(open([relay("Cloud SQL")]).shown()), /toolLocalhostCloud SQL forwardIdle/);
 });
 
 test("the process of such a forward can neither be stopped nor marked", async () => {
