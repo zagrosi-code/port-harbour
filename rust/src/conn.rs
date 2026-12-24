@@ -30,6 +30,10 @@ pub struct Conn {
     /// The container engine, in lower case, that the process belongs to.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub container_engine: Option<&'static str>,
+    /// Tells a socket without a known process from the next one at its address. Only Linux
+    /// numbers them.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub inode: Option<u32>,
     #[serde(flatten)]
     pub identity: Identity,
     /// Every process that holds the socket. `pid` is the first of them.
@@ -86,6 +90,7 @@ pub mod sample {
             started_at: None,
             memory_bytes: None,
             container_engine: None,
+            inode: None,
             identity: Identity {
                 project_root: root.map(Into::into),
                 project: (!project.is_empty()).then(|| project.to_owned()),

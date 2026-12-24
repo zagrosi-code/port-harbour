@@ -115,6 +115,10 @@ impl Scanner {
                     Some(known) => known.container_engine,
                     None => container::engine(&Program::new(&process, None, &[], None)),
                 };
+            #[cfg(target_os = "linux")]
+            let inode = Some(si.inode).filter(|&inode| pid.is_none() && inode > 0);
+            #[cfg(not(target_os = "linux"))]
+            let inode = None;
             out.push(Conn {
                 port,
                 proto,
@@ -132,6 +136,7 @@ impl Scanner {
                 started_at: listener.map(|o| o.start_time * 1000).filter(|&at| at > 0),
                 memory_bytes: listener.map(|o| o.memory).filter(|&size| size > 0),
                 container_engine,
+                inode,
                 identity: owner.map(|o| o.identity.clone()).unwrap_or_default(),
                 owners: si.associated_pids,
             });

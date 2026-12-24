@@ -14,6 +14,8 @@ export interface SocketRow {
   project_root?: string;
   /** Set when the process belongs to a container engine, such as "docker", and not to one server. */
   container_engine?: string;
+  /** Tells a socket without a known process from the next one at its address. Only Linux has such numbers. */
+  inode?: number;
   ipv6: boolean;
   clients?: number;
   /** The scene has a yacht for each kind. A `tool` other than ssh and kubectl sails as one that somebody marked. */
@@ -70,7 +72,7 @@ export function validSnapshot(value: unknown): value is Snapshot {
       && typeof row.ipv6 === "boolean"
       && ["proto", "state", "process", "user", "local", "remote", "service"].every((k) => typeof row[k] === "string")
       && ["project", "project_root", "framework", "container_engine"].every((k) => row[k] == null || typeof row[k] === "string")
-      && ["started_at", "memory_bytes"].every((k) => row[k] === undefined || (Number.isSafeInteger(row[k]) && row[k] > 0))
+      && ["started_at", "memory_bytes", "inode"].every((k) => row[k] === undefined || (Number.isSafeInteger(row[k]) && row[k] > 0))
       && ["lastConnected", "marked", "leftover"].every((k) => row[k] === undefined)
       && (row.clients === undefined || (isListener(row) && Number.isSafeInteger(row.clients) && row.clients >= 0))
       && (row.forward === undefined || (["ssh", "socks", "kubectl"].includes(row.forward?.kind) && validForward(row, row.forward)))
@@ -115,8 +117,8 @@ export function rowRef({ proto, ipv6, local, remote, pid, process, user }: Socke
 }
 
 /** The same process on the same socket. A running scanner keeps the first name it saw, so the next may read another. */
-function identity({ ipv6, local, pid }: SocketRow) {
-  return JSON.stringify([ipv6, local, pid]);
+function identity({ ipv6, local, pid, inode }: SocketRow) {
+  return JSON.stringify([ipv6, local, pid, inode]);
 }
 
 /** Looks up the row a webview message points at. Everything else about it comes from the snapshot. */

@@ -141,6 +141,11 @@ export function containersAt(rows: readonly SocketRow[], containers: readonly Do
       if (published) found.set(row, published);
     }
   }
+  // Where this Docker's own processes can be seen, a listener without one is not Docker's. On Linux that can be root's
+  // server at port 80, which a Docker without rights lists but cannot take.
+  if ([...found.keys()].some(({ container_engine }) => container_engine)) {
+    for (const row of found.keys()) if (!row.container_engine) found.delete(row);
+  }
   return found;
 }
 
