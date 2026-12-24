@@ -35,13 +35,13 @@ impl Scanner {
             socket.associated_pids.sort_unstable();
         }
         let activity = Clients::from_sockets(&sockets);
+        self.processes.refresh(&sockets);
         if listening_only {
             sockets.retain(|si| match &si.protocol_socket_info {
                 ProtocolSocketInfo::Tcp(t) => t.state == TcpState::Listen,
                 ProtocolSocketInfo::Udp(_) => true,
             });
         }
-        self.processes.refresh(&sockets);
 
         let owners: HashSet<_> = sockets
             .iter()
@@ -56,7 +56,7 @@ impl Scanner {
                 }
             })
             .collect();
-        self.processes.refresh_identities(&sockets, &owners);
+        self.processes.refresh_identities(&owners);
         let mut out: Vec<Conn> = Vec::with_capacity(sockets.len());
         let mut seen = HashMap::new();
 
@@ -109,12 +109,17 @@ impl Scanner {
                 .and_then(|o| o.forwards.at(ip, port, is_shared));
             // Connections on a listener's port have its owner too.
             let listener = owner.filter(|_| state == "LISTEN");
-            // Of a process that was not looked at, the name says enough.
-            let container_engine =
-                match pid.and_then(|n| self.processes.identities.get(&Pid::from_u32(n))) {
-                    Some(known) => known.container_engine,
-                    None => container::engine(&Program::new(&process, None, &[], None)),
-                };
+            let internet = if tcp_listener {
+                self.processes.tunnel_to(ip, port)
+            } else {
+                None
+            };
+            let known = pid.and_then(|n| self.processes.identities.get(&Pid::from_u32(n)));
+            let container_engine = match known {
+                Some(known) => known.container_engine,
+                // Of a process that was not looked at, the name says enough.
+                None => container::engine(&Program::new(&process, None, &[], None)),
+            };
             #[cfg(target_os = "linux")]
             let inode = Some(si.inode).filter(|&inode| pid.is_none() && inode > 0);
             #[cfg(not(target_os = "linux"))]
@@ -132,6 +137,10 @@ impl Scanner {
                 ipv6,
                 clients,
                 forward,
+                internet,
+                tunnel: known
+                    .and_then(|known| known.tunnel)
+                    .map(|tunnel| tunnel.tool),
                 // The system reports 0 for what it does not know.
                 started_at: listener.map(|o| o.start_time * 1000).filter(|&at| at > 0),
                 memory_bytes: listener.map(|o| o.memory).filter(|&size| size > 0),

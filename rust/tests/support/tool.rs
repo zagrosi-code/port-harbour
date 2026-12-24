@@ -8,6 +8,10 @@ use std::process::Command;
 use super::support::scanner;
 use super::support::server::{Program, Server};
 
+/// What tools have in their arguments and nobody else may learn.
+pub const TOKEN: &str = "token-7d20b6e4";
+pub const HOST: &str = "db.private.invalid";
+
 /// The tool `name` with `args`, not started yet.
 pub fn tool(name: &str, args: &[&str]) -> (Program, Command) {
     let built = Path::new(env!("CARGO_BIN_EXE_portharbour")).with_file_name("examples");
@@ -30,8 +34,8 @@ pub fn listening((program, command): (Program, Command)) -> Server {
     server
 }
 
-/// Everything that the scanner prints about `port`, errors included.
-pub fn everything_about(port: u16) -> String {
+/// Nothing that the scanner prints about `port`, errors included, has a secret in it.
+pub fn assert_discreet(port: u16) {
     let port = port.to_string();
     let mut printed = String::new();
     for args in [
@@ -51,5 +55,6 @@ pub fn everything_about(port: u16) -> String {
         printed += &String::from_utf8_lossy(&output.stdout);
         printed += &String::from_utf8_lossy(&output.stderr);
     }
-    printed
+    assert!(printed.contains(&port), "{printed}");
+    assert!(!printed.contains(TOKEN) && !printed.contains(HOST));
 }

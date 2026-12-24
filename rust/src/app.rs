@@ -197,7 +197,7 @@ mod tests {
     use super::*;
     use crate::conn::sample::listener;
     use crate::filter::match_filter;
-    use crate::terminate::owns_forward;
+    use crate::terminate::keeper_notice;
 
     #[test]
     fn shared_forward_remains_protected_when_filtered_out() {
@@ -217,8 +217,8 @@ mod tests {
         app.filter = "other".into();
         app.apply_filter_and_sort();
         assert!(app.lines.is_empty());
-        assert!(owns_forward(&app.conns, 71));
-        assert!(!owns_forward(&app.conns, 70));
+        assert!(keeper_notice(&app.conns, 71).is_some());
+        assert_eq!(keeper_notice(&app.conns, 70), None);
     }
 
     #[test]

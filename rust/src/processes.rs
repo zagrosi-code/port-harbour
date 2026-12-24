@@ -2,6 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsString;
+use std::net::IpAddr;
 use std::time::{Duration, Instant};
 
 use netstat2::SocketInfo;
@@ -10,6 +11,7 @@ use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind, Us
 use crate::detect::{container, detect, Identity};
 use crate::forward::{self, Forwards};
 use crate::program::Program;
+use crate::tunnel::{self, Tunnel};
 
 // Re-read project files periodically so a rename or a changed manifest appears
 // in streaming mode without doing filesystem work on every socket tick.
@@ -24,12 +26,16 @@ pub struct CachedIdentity {
     pub memory: u64,
     pub identity: Identity,
     pub forwards: Forwards,
+    pub tunnel: Option<Tunnel>,
     pub container_engine: Option<&'static str>,
 }
 
 /// The processes of the last scan, and what is known of those that it looked at.
 pub struct Processes {
     sys: System,
+    /// Whoever holds a socket. A process in a container has a network of its own, so its
+    /// sockets are not among those of this computer.
+    holders: Vec<Pid>,
     users: Users,
     pid_cache: HashMap<u32, (String, String)>,
     pub identities: HashMap<Pid, CachedIdentity>,
@@ -41,6 +47,7 @@ impl Processes {
         let users = Users::new_with_refreshed_list();
         Self {
             sys,
+            holders: Vec::new(),
             users,
             pid_cache: HashMap::new(),
             identities: HashMap::new(),
@@ -63,12 +70,12 @@ impl Processes {
     /// every process again.
     pub fn refresh(&mut self, sockets: &[SocketInfo]) {
         let holders: HashSet<_> = sockets.iter().flat_map(|si| &si.associated_pids).collect();
-        let holders: Vec<_> = holders.into_iter().map(|&pid| Pid::from_u32(pid)).collect();
+        self.holders = holders.into_iter().map(|&pid| Pid::from_u32(pid)).collect();
         let processes = if cfg!(windows) {
             ProcessesToUpdate::All
         } else {
             self.sys = System::new();
-            ProcessesToUpdate::Some(&holders)
+            ProcessesToUpdate::Some(&self.holders)
         };
         let kind = ProcessRefreshKind::new().with_user(UpdateKind::OnlyIfNotSet);
         self.sys.refresh_processes_specifics(processes, true, kind);
@@ -96,20 +103,18 @@ impl Processes {
         (name, user)
     }
 
-    /// Looks at the listeners, and at each other process whose name leaves open
-    /// whether it belongs to a container engine.
-    pub fn refresh_identities(
-        &mut self,
-        sockets: &[SocketInfo],
-        ports: &HashSet<(Pid, u16, &'static str)>,
-    ) {
-        let unclear = sockets.iter().filter_map(|si| {
-            let pid = Pid::from_u32(*si.associated_pids.first()?);
-            let name = self.sys.process(pid)?.name().to_string_lossy();
-            container::is_unclear(&name).then_some(pid)
-        });
+    /// Looks at the listeners, and at each other process that by its name may belong to a
+    /// container engine or keep a tunnel open.
+    pub fn refresh_identities(&mut self, ports: &HashSet<(Pid, u16, &'static str)>) {
+        let is_named_so = |pid: &Pid| {
+            self.sys.process(*pid).is_some_and(|process| {
+                let name = process.name().to_string_lossy();
+                container::is_unclear(&name) || tunnel::is_likely(&name)
+            })
+        };
+        let others = self.holders.iter().copied().filter(is_named_so);
         let listeners = ports.iter().map(|&(pid, _, _)| pid);
-        let wanted: HashSet<_> = listeners.chain(unclear).collect();
+        let wanted: HashSet<_> = listeners.chain(others).collect();
         let now = Instant::now();
         self.identities.retain(|pid, cached| {
             wanted.contains(pid)
@@ -144,6 +149,7 @@ impl Processes {
                             memory: process.memory(),
                             identity: detect(&program),
                             forwards: forward::read(&program, || environment(pid)),
+                            tunnel: tunnel::read(&program),
                             container_engine: container::engine(&program),
                         },
                     );
@@ -153,6 +159,14 @@ impl Processes {
                 self.name_worker(pid, ports);
             }
         }
+    }
+
+    /// The tool that opens the TCP listener at this address to the internet.
+    pub fn tunnel_to(&self, ip: IpAddr, port: u16) -> Option<&'static str> {
+        let tunnels = self.identities.values().filter_map(|known| known.tunnel);
+        let opening = tunnels.filter(|tunnel| tunnel.opens(ip, port));
+        // Of several, every scan names the same one.
+        opening.map(|tunnel| tunnel.tool).min()
     }
 
     /// A reloading or preloading server hands its socket to processes whose own

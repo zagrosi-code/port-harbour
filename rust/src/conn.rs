@@ -21,6 +21,12 @@ pub struct Conn {
     pub clients: Option<usize>,
     #[serde(flatten, serialize_with = "on_the_wire")]
     pub forward: Option<Forward>,
+    /// The tool whose tunnel opens this listener to the internet.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub internet: Option<&'static str>,
+    /// What the process is if it keeps a tunnel open, which ends with it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tunnel: Option<&'static str>,
     /// When a listener's process started, in Unix milliseconds.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub started_at: Option<u64>,
@@ -87,6 +93,8 @@ pub mod sample {
             ipv6: false,
             clients: None,
             forward: None,
+            internet: None,
+            tunnel: None,
             started_at: None,
             memory_bytes: None,
             container_engine: None,

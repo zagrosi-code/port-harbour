@@ -22,6 +22,7 @@ mod services;
 mod snapshot;
 mod terminal;
 mod terminate;
+mod tunnel;
 mod ui;
 mod units;
 

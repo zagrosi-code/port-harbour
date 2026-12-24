@@ -16,7 +16,7 @@ use std::net::IpAddr;
 use serde::ser::SerializeMap;
 use serde::{Serialize, Serializer};
 
-use crate::program::Program;
+use crate::program::{port, Program};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct Forward {
@@ -133,10 +133,6 @@ pub fn read(program: &Program, environment: impl FnOnce() -> Vec<OsString>) -> F
         .find_map(|read| read(program))
         .or_else(|| vscode::read(program, environment))
         .unwrap_or_default()
-}
-
-fn port(value: &str) -> Option<u16> {
-    value.parse::<u16>().ok().filter(|n| *n != 0)
 }
 
 #[cfg(test)]

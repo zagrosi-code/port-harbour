@@ -24,6 +24,7 @@ impl fmt::Display for KillTarget {
 }
 
 pub const FORWARD_NOTICE: &str = "Stop this forward in the tool that started it";
+pub const TUNNEL_NOTICE: &str = "Stop this tunnel in the tool that started it";
 pub const CONTAINER_NOTICE: &str = "Stop the container instead of its engine";
 
 #[cfg(windows)]
@@ -31,17 +32,21 @@ pub const TERMINATION_LABEL: &str = "Force terminate";
 #[cfg(not(windows))]
 pub const TERMINATION_LABEL: &str = "SIGTERM";
 
-/// Whether one of `conns`, on any port, is a forward that `pid` keeps open.
-pub fn owns_forward(conns: &[Conn], pid: u32) -> bool {
-    conns
-        .iter()
-        .any(|c| c.pid == Some(pid) && c.forward.is_some())
+/// What to say instead of stopping `pid`, if it keeps a forward, on any port, or a tunnel
+/// open.
+pub fn keeper_notice(conns: &[Conn], pid: u32) -> Option<&'static str> {
+    let own = || conns.iter().filter(|c| c.pid == Some(pid));
+    if own().any(|c| c.forward.is_some()) {
+        Some(FORWARD_NOTICE)
+    } else {
+        own().any(|c| c.tunnel.is_some()).then_some(TUNNEL_NOTICE)
+    }
 }
 
 /// What to say instead of stopping `pid`, if it does more than serve one port.
 pub fn refusal(conns: &[Conn], pid: u32) -> Option<&'static str> {
-    if owns_forward(conns, pid) {
-        return Some(FORWARD_NOTICE);
+    if let Some(notice) = keeper_notice(conns, pid) {
+        return Some(notice);
     }
     // A row can be old, and that of a connection can go by the name alone.
     let system = observe(pid);

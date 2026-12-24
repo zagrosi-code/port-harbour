@@ -122,6 +122,11 @@ pub fn unversioned(name: &str) -> &str {
     name.trim_end_matches(|c: char| c.is_ascii_digit() || matches!(c, '.' | '-'))
 }
 
+/// The port that a word is.
+pub fn port(word: &str) -> Option<u16> {
+    word.parse().ok().filter(|&port| port != 0)
+}
+
 pub fn basename(path: &str) -> &str {
     path.rsplit(['/', '\\']).next().unwrap_or(path)
 }

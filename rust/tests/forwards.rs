@@ -7,10 +7,7 @@ mod tool;
 use serde_json::{json, Value};
 use support::server::{turn, Server, SERVE};
 use support::{rows_on, scanner};
-use tool::{everything_about, listening, tool};
-
-const TOKEN: &str = "token-7d20b6e4";
-const HOST: &str = "db.private.invalid";
+use tool::{assert_discreet, listening, tool, HOST, TOKEN};
 
 /// The environment that tells what a process of VS Code runs.
 const ENTRY: &str = "VSCODE_ESM_ENTRYPOINT";
@@ -158,12 +155,7 @@ fn a_tool_that_forwards_nothing_is_a_server_like_others() {
 #[test]
 fn nothing_else_of_a_command_line_is_printed() {
     let _turn = turn();
-    for (server, relay) in forwards() {
-        let printed = everything_about(server.port);
-        assert!(printed.contains(&server.port.to_string()), "{relay}");
-        assert!(
-            !printed.contains(TOKEN) && !printed.contains(HOST),
-            "{relay}"
-        );
+    for (server, _) in forwards() {
+        assert_discreet(server.port);
     }
 }
