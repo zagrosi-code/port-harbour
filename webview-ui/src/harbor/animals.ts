@@ -27,7 +27,6 @@ export function drawSpotty(
     y: rooftopY - 5,
     w: 10,
     h: 7,
-    label: "Spotty",
     lines: ["Spotty the rooftop cat", "watches over harbour", "tail wag: contented"]
   });
 }
@@ -50,7 +49,6 @@ export function drawTigger(
     y: rooftopY - 5,
     w: 10,
     h: 7,
-    label: "Tigger",
     lines: ["Tigger the orange cat", "nemesis of Spotty"]
   });
 }
@@ -128,7 +126,6 @@ export function drawSmudge(
     y: rooftopY - 5,
     w: 10,
     h: 7,
-    label: "Smudge",
     lines: ["Smudge the grey tabby", "third of the harbour cats"]
   });
 }
@@ -186,7 +183,6 @@ export function drawDolly(ctx: CanvasRenderingContext2D, frame: number) {
     y: y - 7,
     w: 8,
     h: 9,
-    label: "Dolly",
     lines: ["Dolly the Pomeranian", "chasing her ball", "very good girl"]
   });
 }
@@ -245,7 +241,6 @@ export function drawOwl(
     y: oy - 1,
     w: 5,
     h: 5,
-    label: "Belfry owl",
     lines: ["wise owl watches", "from cathedral belfry"]
   });
 }

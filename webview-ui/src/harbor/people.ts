@@ -37,7 +37,6 @@ export function drawMailman(ctx: CanvasRenderingContext2D, frame: number) {
     y: y - 9,
     w: 8,
     h: 10,
-    label: "Mailman",
     lines: ["delivering mail", "to every dock"]
   });
 }
@@ -144,7 +143,6 @@ function drawFisherman(
     y: y - 10,
     w: 8,
     h: 11,
-    label: "Fisherman",
     lines: ["a patient fisherman", "waiting for nibbles", "rod creaks softly"]
   });
 }
@@ -232,7 +230,6 @@ export function drawOldManAndPigeons(ctx: CanvasRenderingContext2D, frame: numbe
     y: baseY - 10,
     w: 14,
     h: 10,
-    label: "Old man",
     lines: ["feeds the pigeons", "every dusk"]
   });
 }

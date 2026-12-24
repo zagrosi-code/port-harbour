@@ -38,7 +38,6 @@ export function drawSeaSerpent(ctx: CanvasRenderingContext2D, frame: number) {
     y: baseY - 12,
     w: 50,
     h: 16,
-    label: "Sea serpent",
     lines: ["ancient leviathan", "rises from deep"]
   });
 }
@@ -70,7 +69,6 @@ export function drawMessageInBottle(ctx: CanvasRenderingContext2D, frame: number
     y: Math.floor(y) - 1,
     w: 11,
     h: 5,
-    label: "Message in a bottle",
     lines: ["obicham te muti"]
   });
 }
@@ -99,7 +97,6 @@ export function drawWhale(ctx: CanvasRenderingContext2D, frame: number) {
     y: y - 18,
     w: 12,
     h: 22,
-    label: "Whale",
     lines: ["a passing whale", "spouts hello"]
   });
 }
@@ -138,7 +135,6 @@ export function drawMermaid(
     y: y - 8,
     w: 12,
     h: 10,
-    label: "Mermaid",
     lines: ["a mermaid sings", "at golden hour"]
   });
 }
@@ -172,7 +168,6 @@ export function drawSubmarine(ctx: CanvasRenderingContext2D, frame: number) {
     y: y - 10,
     w: 8,
     h: 12,
-    label: "Submarine",
     lines: ["periscope spotted", "she dives again"]
   });
 }
@@ -201,7 +196,6 @@ export function drawTreasureChest(ctx: CanvasRenderingContext2D, frame: number) 
     y: y - 1,
     w: 11,
     h: 7,
-    label: "Treasure",
     lines: ["sunken treasure", "X marks the spot"]
   });
 }

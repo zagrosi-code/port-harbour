@@ -22,7 +22,6 @@ export interface Building {
   process: string;
   port: number;
   ports: Conn[];
-  selectedKey?: string;
   isCathedralAnchor?: boolean;
   back?: boolean;
 }

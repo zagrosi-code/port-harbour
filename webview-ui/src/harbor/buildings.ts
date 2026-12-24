@@ -446,7 +446,6 @@ export function addBuildingHits(front: Building[]) {
       y: tower.top + 24,
       w: 10,
       h: 8,
-      label: "Mikaela",
       lines: ["princess Mikaela", "of the tower", "waving hello"]
     });
   }
@@ -458,7 +457,6 @@ export function addBuildingHits(front: Building[]) {
       y: b.topY,
       w: b.width,
       h: b.height,
-      label: b.process,
       lines: [
         b.process,
         `${b.ports.length} listening port${b.ports.length === 1 ? "" : "s"}`,

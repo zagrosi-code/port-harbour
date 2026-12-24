@@ -1,9 +1,10 @@
 import { useState } from "react";
+import { truncate } from "../../../src/text";
 import type { DockerEvent, DockerSnapshot } from "../types";
 import { ContainerItem } from "./ContainerItem";
 import { NEON, actionColor } from "./colors";
 import { SCOPES, createLayout, groupContainers, inScope, matches, type ContainerGroup, type Scope } from "./containers";
-import { Chevron, FilterInput, ScopeButtons, Section, StatRow, truncate } from "./controls";
+import { Chevron, FilterInput, ScopeButtons, Section, StatRow } from "./controls";
 
 export function DockerTab({ docker, enabled, filterText, setFilterText, recentEvents }: {
   docker: DockerSnapshot | null;

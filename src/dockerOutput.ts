@@ -1,6 +1,7 @@
 // Turns what the `docker` command prints into data. All of its text comes from outside.
 import { isIP } from "node:net";
 import type { DockerContainer, DockerEvent, DockerImage, DockerPortMap } from "./docker";
+import { truncate } from "./text";
 
 /** One JSON object per line. Docker looks the labels up by name: in its joined list, a comma in one could pass for another. */
 export const CONTAINER_FORMAT = '{"id":{{json .ID}},"name":{{json .Names}},"image":{{json .Image}},'
@@ -75,7 +76,7 @@ export function parseEvent(line: string): DockerEvent | undefined {
 export function plainText(value: unknown, longest = 200): string {
   if (typeof value !== "string") return "";
   const line = value.replace(/[\p{Cc}\p{Cf}\s]+/gu, " ").replace(/\](?=\()|\$(?=\()/g, "$& ").trim();
-  return line.length > longest ? line.slice(0, longest - 1) + "…" : line;
+  return truncate(line, longest);
 }
 
 /** Only the result of a health check may follow a colon. Docker also puts commands there, which can hold passwords. */

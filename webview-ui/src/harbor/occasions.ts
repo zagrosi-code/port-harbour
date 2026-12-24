@@ -28,7 +28,6 @@ export function drawUFO(ctx: CanvasRenderingContext2D, frame: number) {
     y: Math.floor(y) - 3,
     w: 16,
     h: 8,
-    label: "UFO",
     lines: ["unidentified", "floating object", "3 AM visitor"]
   });
 }
