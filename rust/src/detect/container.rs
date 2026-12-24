@@ -3,38 +3,63 @@
 
 use super::Program;
 
-pub fn engine(program: &Program) -> Option<&'static str> {
-    let args = program.args();
-    // Engines without root run on RootlessKit, which can leave the ports to a helper.
-    // Other tools use these programs too, so the arguments have to name the engine's
-    // start script or its folder.
-    let rootless = || {
-        [
-            ("dockerd-rootless", "docker"),
-            ("containerd-rootless", "containerd"),
-        ]
-        .into_iter()
-        .find_map(|(path, engine)| args.iter().any(|arg| arg.contains(path)).then_some(engine))
-    };
-    program.names.iter().find_map(|name| match name.as_str() {
-        "com.docker.backend" | "docker-proxy" | "dockerd" => Some("docker"),
-        "rootlesskit" | "docker-rootlesskit" | "slirp4netns" => rootless(),
-        // Podman passes the network as a word of its own.
-        "pasta" | "pasta.avx2" | "passt" | "passt.avx2" => {
-            rootless().or_else(|| args.contains(&"--netns").then_some("podman"))
-        }
-        "conmon" | "rootlessport" => Some("podman"),
-        // People use this for their own virtual machines too.
-        "gvproxy" => {
-            let podman = args.iter().any(|arg| arg.ends_with("/podman.sock"));
-            podman.then_some("podman")
-        }
-        "orbstack helper" => Some("orbstack"),
+/// What tells the engine of a program.
+enum Evidence {
+    /// Its name, because nothing else uses the program.
+    Name(&'static str),
+    /// Its arguments, because other tools use the program too.
+    Arguments(fn(&[&str]) -> Option<&'static str>),
+}
+
+fn evidence(name: &str) -> Option<Evidence> {
+    use Evidence::{Arguments, Name};
+    Some(match name {
+        "com.docker.backend" | "docker-proxy" | "dockerd" => Name("docker"),
+        // Linux cuts the name of a process after 15 characters.
+        "rootlesskit" | "docker-rootlesskit" | "docker-rootless" => Arguments(rootless),
+        "slirp4netns" => Arguments(rootless),
+        "pasta" | "pasta.avx2" | "passt" | "passt.avx2" => Arguments(pasta),
+        "conmon" | "rootlessport" => Name("podman"),
+        "gvproxy" => Arguments(gvproxy),
+        "orbstack helper" => Name("orbstack"),
         // Only on Windows. Elsewhere Rancher Desktop and Colima start Lima.
-        "host-switch" => Some("rancher desktop"),
-        "limactl" => Some("lima"),
-        _ => None,
+        "host-switch" => Name("rancher desktop"),
+        "limactl" => Name("lima"),
+        _ => return None,
     })
+}
+
+/// Engines without root run on RootlessKit, which can leave the ports to a helper.
+/// The arguments hold the path of the engine's start script or of its folder.
+fn rootless(args: &[&str]) -> Option<&'static str> {
+    [
+        ("dockerd-rootless", "docker"),
+        ("containerd-rootless", "containerd"),
+    ]
+    .into_iter()
+    .find_map(|(path, engine)| args.iter().any(|arg| arg.contains(path)).then_some(engine))
+}
+
+/// Podman starts pasta without RootlessKit, and passes the network as its own word.
+fn pasta(args: &[&str]) -> Option<&'static str> {
+    rootless(args).or_else(|| args.contains(&"--netns").then_some("podman"))
+}
+
+fn gvproxy(args: &[&str]) -> Option<&'static str> {
+    let podman = args.iter().any(|arg| arg.ends_with("/podman.sock"));
+    podman.then_some("podman")
+}
+
+pub fn engine(program: &Program) -> Option<&'static str> {
+    program.names.iter().find_map(|name| match evidence(name)? {
+        Evidence::Name(engine) => Some(engine),
+        Evidence::Arguments(engine) => engine(program.args()),
+    })
+}
+
+/// Whether the name of a program leaves its engine to the arguments.
+pub fn needs_arguments(name: &str) -> bool {
+    matches!(evidence(name), Some(Evidence::Arguments(_)))
 }
 
 #[cfg(test)]
@@ -73,6 +98,11 @@ mod tests {
                 "docker",
                 "docker-rootlesskit|dockerd-rootless.sh",
                 "docker-rootlesskit|bash",
+            ),
+            (
+                "docker",
+                "docker-rootless|dockerd-rootless.sh",
+                "docker-rootless|bash",
             ),
             (
                 "containerd",
@@ -121,10 +151,8 @@ mod tests {
             assert_eq!(engine(command), Some(expected), "{command}");
             assert_eq!(engine(look_alike), None, "{look_alike}");
         }
-        // Linux cuts the name of a process, not that of its executable.
-        let args = ["docker-rootlesskit", "dockerd-rootless.sh"].map(OsString::from);
-        let exe = Path::new("/usr/bin/docker-rootlesskit");
-        let cut = container_engine("docker-rootless", Some(exe), &args);
-        assert_eq!(cut, Some("docker"));
+        // A process can change its name, but not that of its executable.
+        let exe = Path::new("/usr/bin/docker-proxy");
+        assert_eq!(container_engine("proxy", Some(exe), &[]), Some("docker"));
     }
 }

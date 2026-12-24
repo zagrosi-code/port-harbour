@@ -7,7 +7,7 @@ use std::net::{IpAddr, SocketAddr};
 use std::time::{Duration, Instant};
 
 use crate::activity::Clients;
-use crate::detect::{container_engine, detect, Identity};
+use crate::detect::{container_engine, detect, engine_needs_arguments, Identity};
 use crate::forward::{self, Forward};
 use anyhow::Result;
 use netstat2::{
@@ -38,7 +38,7 @@ pub struct Conn {
     /// The memory a listener's process occupied when `identity` was read.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub memory_bytes: Option<u64>,
-    /// The container engine, in lower case, that a listener's process belongs to.
+    /// The container engine, in lower case, that the process belongs to.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub container_engine: Option<&'static str>,
     #[serde(flatten)]
@@ -164,11 +164,23 @@ impl Scanner {
         (name, user)
     }
 
-    fn refresh_identities(&mut self, ports: &HashSet<(Pid, u16, &'static str)>) {
-        let listeners: HashSet<_> = ports.iter().map(|&(pid, _, _)| pid).collect();
+    /// Looks at the listeners, and at each other process whose name leaves open
+    /// whether it belongs to a container engine.
+    fn refresh_identities(
+        &mut self,
+        sockets: &[SocketInfo],
+        ports: &HashSet<(Pid, u16, &'static str)>,
+    ) {
+        let unclear = sockets.iter().filter_map(|si| {
+            let pid = Pid::from_u32(*si.associated_pids.first()?);
+            let name = self.sys.process(pid)?.name().to_string_lossy();
+            engine_needs_arguments(&name).then_some(pid)
+        });
+        let listeners = ports.iter().map(|&(pid, _, _)| pid);
+        let wanted: HashSet<_> = listeners.chain(unclear).collect();
         let now = Instant::now();
         self.identities.retain(|pid, cached| {
-            listeners.contains(pid)
+            wanted.contains(pid)
                 && now.duration_since(cached.checked_at) < IDENTITY_TTL
                 && self
                     .sys
@@ -176,7 +188,7 @@ impl Scanner {
                     .is_some_and(|p| p.start_time() == cached.start_time && p.name() == cached.name)
         });
 
-        let missing: Vec<_> = listeners
+        let missing: Vec<_> = wanted
             .into_iter()
             .filter(|pid| !self.identities.contains_key(pid))
             .collect();
@@ -267,7 +279,7 @@ impl Scanner {
                 }
             })
             .collect();
-        self.refresh_identities(&owners);
+        self.refresh_identities(&sockets, &owners);
         let mut out: Vec<Conn> = Vec::with_capacity(sockets.len());
         let mut seen = HashMap::new();
 
@@ -322,6 +334,11 @@ impl Scanner {
             });
             // Connections on a listener's port have its owner too.
             let listener = owner.filter(|_| state == "LISTEN");
+            // Of a process that was not looked at, the name says enough.
+            let container_engine = match pid.and_then(|n| self.identities.get(&Pid::from_u32(n))) {
+                Some(known) => known.container_engine,
+                None => container_engine(&process, None, &[]),
+            };
             out.push(Conn {
                 port,
                 proto,
@@ -338,7 +355,7 @@ impl Scanner {
                 // The system reports 0 for what it does not know.
                 started_at: listener.map(|o| o.start_time * 1000).filter(|&at| at > 0),
                 memory_bytes: listener.map(|o| o.memory).filter(|&size| size > 0),
-                container_engine: listener.and_then(|o| o.container_engine),
+                container_engine,
                 identity: owner.map(|o| o.identity.clone()).unwrap_or_default(),
                 owners: si.associated_pids,
             });

@@ -5,7 +5,7 @@ mod support;
 use std::net::{TcpListener, TcpStream, UdpSocket};
 
 use serde_json::Value;
-use support::server::{turn, Server, BUSY, SERVE};
+use support::server::{turn, Server, BUSY, CLIENT, SERVE};
 use support::{rows_on, scanner};
 
 #[test]
@@ -75,9 +75,10 @@ fn a_listener_can_be_known_by_the_path_of_its_program() {
     assert_eq!(row["framework"], "Go", "{row}");
 }
 
-/// What a container publishes belongs to a process of its engine.
+/// What a container publishes belongs to a process of its engine, and so do the
+/// connections of that process.
 #[test]
-fn listeners_of_a_container_engine_name_it() {
+fn every_socket_of_a_container_engine_names_it() {
     let _turn = turn();
     let engine = Server::start("com.docker.backend", 0, &[SERVE, BUSY]);
     let look_alike = Server::start("com.docker.build", 0, &[SERVE]);
@@ -87,10 +88,8 @@ fn listeners_of_a_container_engine_name_it() {
     let rows = frame["conns"].as_array().unwrap();
     let mut kinds = Vec::new();
     for row in rows.iter().filter(|row| row["pid"] == engine.pid()) {
-        let listens = row["state"] == "LISTEN";
-        assert_eq!(row.get("container_engine").is_some(), listens, "{row}");
-        assert!(!listens || row["container_engine"] == "docker", "{row}");
-        kinds.push((row["proto"].as_str().unwrap(), listens));
+        assert_eq!(row["container_engine"], "docker", "{row}");
+        kinds.push((row["proto"].as_str().unwrap(), row["state"] == "LISTEN"));
     }
     kinds.sort_unstable();
     let connection = ("TCP", false);
@@ -98,6 +97,34 @@ fn listeners_of_a_container_engine_name_it() {
     assert_eq!(kinds, [[connection; 2], listeners].concat());
     let row = &rows_on(look_alike.port, &output.stdout)[0];
     assert!(row.get("container_engine").is_none(), "{row}");
+}
+
+/// An engine that publishes nothing at the moment still has connections.
+#[test]
+fn an_engine_that_listens_nowhere_is_named_too() {
+    let _turn = turn();
+    let host = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let port = host.local_addr().unwrap().port();
+    let client = |name, arg| Server::start(name, port, &[SERVE, CLIENT, arg]);
+    // One name says enough, the other needs the last argument.
+    let clients = [
+        (client("com.docker.backend", "run/any.sock"), Some("docker")),
+        (client("gvproxy", "run/podman.sock"), Some("podman")),
+        (client("gvproxy", "run/any.sock"), None),
+        (client("com.docker.build", "run/podman.sock"), None),
+    ];
+    let output = scanner(&["--once", "--all"]);
+
+    let frame: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let rows = frame["conns"].as_array().unwrap();
+    for (client, engine) in clients {
+        let mut own = rows.iter().filter(|row| row["pid"] == client.pid());
+        let row = own.next().unwrap();
+        assert_eq!(row["state"], "ESTABLISHED", "{row}");
+        let named = row.get("container_engine").and_then(Value::as_str);
+        assert_eq!(named, engine, "{row}");
+        assert!(own.next().is_none());
+    }
 }
 
 /// Start scripts and version managers become the server that they start, under the

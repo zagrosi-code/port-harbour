@@ -42,7 +42,7 @@ pub fn refusal(conns: &[Conn], pid: u32) -> Option<&'static str> {
     if owns_forward(conns, pid) {
         return Some(FORWARD_NOTICE);
     }
-    // An engine that publishes nothing has no row that names it.
+    // What a row says of an engine can be 15 seconds old.
     let system = observe(pid);
     let process = system.process(Pid::from_u32(pid))?;
     let name = process.name().to_string_lossy();

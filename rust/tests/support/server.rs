@@ -2,7 +2,7 @@
 //! program that is running, started again in its own process.
 
 use std::io::{self, BufRead, BufReader, ErrorKind, Read, Write};
-use std::net::{TcpListener, TcpStream, UdpSocket};
+use std::net::{SocketAddr, TcpListener, TcpStream, UdpSocket};
 use std::path::PathBuf;
 use std::process::{self, Child, Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -20,6 +20,8 @@ const PORT: &str = "PORTHARBOUR_TEST_PORT";
 pub const SERVE: &str = "serve_until_stopped";
 /// Among its arguments, this gives a server datagrams and a connection as well.
 pub const BUSY: &str = "busy";
+/// Among its arguments, this makes a server a client of its port. It listens nowhere.
+pub const CLIENT: &str = "client";
 
 /// Lets one test run at a time. While a test starts a process, that process holds
 /// copies of every socket in this one, so another test would see too many owners.
@@ -137,6 +139,12 @@ fn serve_until_stopped() {
         io::stdin().read_to_string(&mut input).unwrap();
         return;
     };
+    if env::args().any(|arg| arg == CLIENT) {
+        let client = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        announce(client.local_addr().unwrap());
+        io::stdin().read_line(&mut input).unwrap();
+        return;
+    }
     let listener = listen(port);
     let _busy = env::args().any(|arg| arg == BUSY).then(|| {
         let client = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
@@ -152,9 +160,7 @@ fn serve_until_stopped() {
             worker.stdin(Stdio::piped()).stdout(Stdio::null());
             worker.spawn().unwrap()
         });
-    let mut out = io::stdout();
-    writeln!(out, "\nserving {}", listener.local_addr().unwrap().port()).unwrap();
-    out.flush().unwrap();
+    announce(listener.local_addr().unwrap());
     // A line names the program that this one becomes.
     io::stdin().read_line(&mut input).unwrap();
     #[cfg(unix)]
@@ -181,6 +187,13 @@ fn listen(port: u16) -> TcpListener {
             return listener;
         }
     }
+}
+
+/// Tells the test which port a server has.
+fn announce(address: SocketAddr) {
+    let mut out = io::stdout();
+    writeln!(out, "\nserving {}", address.port()).unwrap();
+    out.flush().unwrap();
 }
 
 /// This program as `program`, with the socket in place of its error output.

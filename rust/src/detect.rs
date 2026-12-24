@@ -200,6 +200,12 @@ pub fn container_engine(name: &str, exe: Option<&Path>, args: &[OsString]) -> Op
     container::engine(&Program::new(name, exe, args, None))
 }
 
+/// Whether a process with this name can belong to a container engine, but only its
+/// arguments tell.
+pub fn engine_needs_arguments(name: &str) -> bool {
+    container::needs_arguments(&plain(name))
+}
+
 /// Separates a launcher's own options from the command it starts. A `valued`
 /// option takes the next word along, and a `stop` begins the command itself.
 fn split_options<'w, 'a>(
