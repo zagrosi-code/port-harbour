@@ -1,5 +1,7 @@
 //! `wait`: until a TCP port opens or is free.
 
+#[cfg(target_os = "macos")]
+use std::io::ErrorKind;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
@@ -28,7 +30,7 @@ pub fn run(port: u16, free: bool, timeout: Duration, json: bool) -> Result<Outco
         sleep(left.min(POLL));
         timed_out = !is_there()?;
     }
-    // A port that was not free in time is open, and the other way round.
+    // Without a clear answer, the port counts as what nobody waits for.
     let open = timed_out == free;
     let state = if open { "open" } else { "free" };
     if json {
@@ -67,7 +69,6 @@ fn is_open(port: u16) -> Result<Option<bool>> {
 /// macOS does not show the sockets of other users, so ask such a port itself.
 #[cfg(target_os = "macos")]
 fn answers(port: u16) -> Option<bool> {
-    use std::io::ErrorKind::{ConnectionReset, TimedOut};
     use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr, TcpStream};
     let hosts = [
         SocketAddr::from((Ipv4Addr::LOCALHOST, port)),
@@ -76,9 +77,7 @@ fn answers(port: u16) -> Option<bool> {
     let answers = hosts.map(|host| match TcpStream::connect_timeout(&host, POLL) {
         // Without a listener, a connection can end up at its own socket.
         Ok(stream) => Some(stream.local_addr().is_ok_and(|own| own != host)),
-        // Something may be there that has too much to do, or this computer has.
-        Err(error) if [ConnectionReset, TimedOut].contains(&error.kind()) => None,
-        Err(_) => Some(false),
+        Err(error) => is_there(error.kind()),
     });
     if answers.contains(&Some(true)) {
         Some(true)
@@ -86,6 +85,18 @@ fn answers(port: u16) -> Option<bool> {
         None
     } else {
         Some(false)
+    }
+}
+
+/// Whether something listens at a port that took no connection.
+#[cfg(target_os = "macos")]
+fn is_there(failure: ErrorKind) -> Option<bool> {
+    match failure {
+        // So answers a listener that has too many connections to take.
+        ErrorKind::ConnectionReset => Some(true),
+        // It may have too much to do, or this computer has.
+        ErrorKind::TimedOut => None,
+        _ => Some(false),
     }
 }
 
@@ -106,6 +117,17 @@ mod tests {
             sleep(Duration::from_millis(20));
             answers(port) == Some(expected)
         })
+    }
+
+    #[test]
+    fn a_failure_tells_whether_something_listens() {
+        for (failure, expected) in [
+            (ErrorKind::ConnectionReset, Some(true)),
+            (ErrorKind::ConnectionRefused, Some(false)),
+            (ErrorKind::TimedOut, None),
+        ] {
+            assert_eq!(is_there(failure), expected, "{failure}");
+        }
     }
 
     #[test]
