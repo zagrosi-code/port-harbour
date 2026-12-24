@@ -16,13 +16,15 @@ export const LOOK_SECONDS = 20;
  */
 const CHANGE_SECONDS = 600;
 
-export async function listContainers(signal: AbortSignal): Promise<DockerContainer[]> {
-  const [containers, remote] = await Promise.all([
+/** All containers, and where the engine is that lists them. That can name a host, so it stays within the extension. */
+export async function listContainers(signal: AbortSignal): Promise<{ containers: DockerContainer[]; engine?: string }> {
+  const [containers, engine] = await Promise.all([
     docker(["ps", "--all", "--no-trunc", "--format", CONTAINER_FORMAT], signal).then(parseContainers),
     // Podman under docker's name knows no contexts. It is taken for one that runs here.
-    docker(["context", "inspect", "--format", "{{.Endpoints.docker.Host}}"], signal).then(isElsewhere, () => false)
+    docker(["context", "inspect", "--format", "{{.Endpoints.docker.Host}}"], signal).catch(() => undefined)
   ]);
-  return remote ? containers.map((container) => ({ ...container, remote })) : containers;
+  const remote = engine !== undefined && isElsewhere(engine);
+  return { containers: remote ? containers.map((container) => ({ ...container, remote })) : containers, engine };
 }
 
 /** One container as it is now. */

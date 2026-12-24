@@ -80,6 +80,30 @@
         "icon": "$(clear-all)"
       },
       {
+        "command": "harbour.watchPort",
+        "title": "Watch Port…",
+        "category": "Port Harbour",
+        "icon": "$(eye)"
+      },
+      {
+        "command": "harbour.endWatch",
+        "title": "End Watch…",
+        "category": "Port Harbour",
+        "icon": "$(eye-closed)"
+      },
+      {
+        "command": "harbour.showLog",
+        "title": "Show Log",
+        "category": "Port Harbour",
+        "icon": "$(history)"
+      },
+      {
+        "command": "harbour.exportLog",
+        "title": "Export Log…",
+        "category": "Port Harbour",
+        "icon": "$(export)"
+      },
+      {
         "command": "harbour.openSidebar",
         "title": "Show in Activity Bar",
         "category": "Port Harbour",

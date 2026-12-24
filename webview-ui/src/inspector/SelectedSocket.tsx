@@ -32,7 +32,10 @@ export function SelectedSocket({ conn, conns, now, published, onClear }: {
     <Section title="SELECTED" color={NEON.yellow}>
       {harmless.length > 0 && (
         <div className="row-actions">
-          {harmless.map((action) => <ActionButton key={action} label={ACTION_LABELS[action]} onClick={() => act(action)} />)}
+          {/* One button begins and ends a watch, so that it keeps the keyboard. */}
+          {harmless.map((action) => (
+            <ActionButton key={action === "unwatch" ? "watch" : action} label={ACTION_LABELS[action]} onClick={() => act(action)} />
+          ))}
         </div>
       )}
       <DetailRow label="port" value={String(conn.port)} color={portColor(conn.port)} />

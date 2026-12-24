@@ -9,6 +9,11 @@ export function useFocusReturn() {
   useEffect(keepFocus, []);
 }
 
+/** Gives the keyboard to a control that has come into sight late, unless somebody has taken it elsewhere meanwhile. */
+export function focusLate(control?: HTMLElement | null) {
+  if (document.hasFocus() && document.activeElement === document.body) control?.focus();
+}
+
 /** Runs until what it returns is called. */
 export function keepFocus() {
   /** The focused control, then the anchors before it, the nearest first. */

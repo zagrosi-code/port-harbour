@@ -1,5 +1,6 @@
 import * as vscode from "vscode";
 import { openPage } from "./actions";
+import type { Listing } from "./changes";
 import { ContainerLogs } from "./containerLogs";
 import {
   CHANGING, CONTAINER_LABELS, containerActions, webPages,
@@ -8,14 +9,19 @@ import {
 import { changeContainer, findContainer, listContainers } from "./dockerCli";
 import { DockerScanner } from "./dockerScanner";
 import type { Questions } from "./questions";
+import { uptime } from "./uptime";
 
 /** Whoever looks for a port must not wait long for a container's name. */
 const BRIEF_SECONDS = 5;
+/** After this another container may be at a port, and only Docker would know. */
+const RECENT_MS = 60_000;
 
 /** This window's containers: what Docker last said about them, and what may be done with one. */
 export class Quay {
   /** The containers that Docker listed last, to a view or to a command. */
   known: readonly DockerContainer[] = [];
+  /** The same, unless Docker did not answer. */
+  private listing: Listing | undefined;
   private watcher: DockerScanner | undefined;
   private latest: DockerSnapshot | undefined;
   /** What Docker is doing for us, by container ID. */
@@ -28,6 +34,11 @@ export class Quay {
     return vscode.workspace.getConfiguration("harbour").get<boolean>("docker", true) !== false;
   }
 
+  /** What Docker listed last, if it was asked within the last minute. */
+  get recent(): Listing | undefined {
+    return this.listing && uptime() - this.listing.asked <= RECENT_MS ? this.listing : undefined;
+  }
+
   /** The latest snapshot as the views get it. */
   get message() {
     if (!this.latest) return undefined;
@@ -38,10 +49,11 @@ export class Quay {
   /** The containers as of now: those of the last poll or, while nobody watches, of one brief look. */
   async current(): Promise<readonly DockerContainer[]> {
     if (this.latest || !this.enabled) return this.known;
+    const asked = uptime();
     // Without an answer the ports are still worth showing, only under the name of Docker's process.
-    const found = await listContainers(AbortSignal.timeout(BRIEF_SECONDS * 1000)).catch(() => []);
+    const found = await listContainers(AbortSignal.timeout(BRIEF_SECONDS * 1000)).catch(() => undefined);
     // A poll that answered meanwhile is newer, and a Docker turned off meanwhile stays out of sight.
-    if (!this.latest && this.enabled) this.known = found;
+    if (!this.latest && this.enabled) this.learn(asked, found);
     return this.known;
   }
 
@@ -54,7 +66,8 @@ export class Quay {
         return;
       }
       this.latest = message.data;
-      this.known = message.data.containers;
+      const { available, containers, scan_ms } = message.data;
+      this.learn(uptime() - scan_ms, available ? { containers, engine: message.engine } : undefined);
       this.broadcast(this.message);
     }, interval);
     this.watcher.start();
@@ -65,12 +78,19 @@ export class Quay {
     this.watcher = undefined;
     this.latest = undefined;
     this.known = [];
+    this.listing = undefined;
   }
 
   /** Ends all that watches Docker or follows a log. What Docker is doing to a container is for Docker to finish. */
   dispose() {
     this.unwatch();
     this.logs.dispose();
+  }
+
+  /** Takes over what Docker has answered, if it has. */
+  private learn(asked: number, found?: Omit<Listing, "asked">) {
+    this.known = found?.containers ?? [];
+    this.listing = found && { ...found, asked };
   }
 
   /** Does what a view asks. The message is untrusted: it points at a container of the latest snapshot, no more. */
