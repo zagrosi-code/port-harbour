@@ -84,13 +84,19 @@ fn answers(_port: u16) -> bool {
 #[cfg(all(test, target_os = "macos"))]
 mod tests {
     use super::*;
-    use std::net::TcpListener;
+    use std::net::{TcpListener, TcpStream};
 
     #[test]
     fn a_port_answers_while_something_listens_on_a_loopback_address() {
-        for host in ["127.0.0.1", "::1"] {
-            let listener = TcpListener::bind((host, 0)).unwrap();
-            let port = listener.local_addr().unwrap().port();
+        for (host, other) in [("127.0.0.1", "::1"), ("::1", "127.0.0.1")] {
+            let (listener, port) = loop {
+                let listener = TcpListener::bind((host, 0)).unwrap();
+                let port = listener.local_addr().unwrap().port();
+                // Another program can listen on the same number at the other address.
+                if TcpStream::connect((other, port)).is_err() {
+                    break (listener, port);
+                }
+            };
             assert!(answers(port), "{host}");
             drop(listener);
             // A process that another test starts holds a copy for a moment.

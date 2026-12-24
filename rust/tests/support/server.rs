@@ -1,7 +1,7 @@
 //! Servers for the unit tests and for the tests of the built program: the test
 //! program that is running, started again in its own process.
 
-use std::io::{self, BufRead, BufReader, Read, Write};
+use std::io::{self, BufRead, BufReader, ErrorKind, Read, Write};
 use std::net::{TcpListener, TcpStream, UdpSocket};
 use std::path::PathBuf;
 use std::process::{self, Child, Command, Stdio};
@@ -137,7 +137,7 @@ fn serve_until_stopped() {
         io::stdin().read_to_string(&mut input).unwrap();
         return;
     };
-    let listener = TcpListener::bind(("127.0.0.1", port)).unwrap();
+    let listener = listen(port);
     let _busy = env::args().any(|arg| arg == BUSY).then(|| {
         let client = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
         let datagrams = UdpSocket::bind(("127.0.0.1", 0)).unwrap();
@@ -165,6 +165,21 @@ fn serve_until_stopped() {
     if let Some(mut worker) = worker {
         // Waiting ends it too.
         worker.wait().unwrap();
+    }
+}
+
+/// Listens on `port` or, for 0, on a free one that no other program uses for
+/// datagrams either. Browsers take many of those.
+fn listen(port: u16) -> TcpListener {
+    loop {
+        let listener = TcpListener::bind(("127.0.0.1", port)).unwrap();
+        let number = listener.local_addr().unwrap().port();
+        let taken = ["0.0.0.0", "::"].iter().any(|host| {
+            UdpSocket::bind((*host, number)).is_err_and(|e| e.kind() == ErrorKind::AddrInUse)
+        });
+        if port != 0 || !taken {
+            return listener;
+        }
     }
 }
 

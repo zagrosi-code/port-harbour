@@ -255,8 +255,9 @@ mod tests {
                 Ok(())
             }),
         );
-        let reason = answer.err().map(|refusal| refusal.reason);
-        assert_eq!(reason, Some(Reason::SeveralOwners));
+        let refusal = answer.err().unwrap();
+        let message = refusal.message;
+        assert_eq!(refusal.reason, Reason::SeveralOwners, "{message}");
         assert!(server.is_running());
         drop(datagrams);
 
@@ -270,8 +271,9 @@ mod tests {
                 Ok(())
             }),
         );
-        let reason = answer.err().map(|refusal| refusal.reason);
-        assert_eq!(reason, Some(Reason::OwnerChanged));
+        let refusal = answer.err().unwrap();
+        let message = refusal.message;
+        assert_eq!(refusal.reason, Reason::OwnerChanged, "{message}");
     }
 
     #[test]
