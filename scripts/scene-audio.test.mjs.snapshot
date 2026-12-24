@@ -1,0 +1,94 @@
+exports[`a bird does not answer a call from before the mute 1`] = `
+{
+  "twelve calls": "276 lines, ef521ab9635af942"
+}
+`;
+
+exports[`birds on and off 1`] = `
+{
+  "on": "4 lines, 6dc20f8ef3fa07b5",
+  "a minute later": "187 lines, 7fc228171d69dffc",
+  "off for 0.1 seconds": "1 lines, 5cc6ae01aa37cf6a",
+  "on again after 0.1 seconds": "34 lines, dfc06fbe9887ed98",
+  "off for 20 seconds": "1 lines, 8991b8e0b26ef5bd",
+  "on again after 20 seconds": "34 lines, e9a8436510504631",
+  "muted while it fades": "3 lines, 5bf83411f75c76cc"
+}
+`;
+
+exports[`music on and off 1`] = `
+{
+  "on": "22 lines, 42ce55118ddfb8ac",
+  "a minute later": "2487 lines, 1781156353a0109f",
+  "off for 0.1 seconds": "3 lines, dd3faa6eb3c407e2",
+  "on again after 0.1 seconds": "413 lines, e64da0cac132a781",
+  "off for 20 seconds": "10 lines, a03d73076ca581dd",
+  "on again after 20 seconds": "406 lines, 0050ee03797f6cd2",
+  "muted while it fades": "12 lines, ffdd15c49c37b163"
+}
+`;
+
+exports[`mute ends everything at once 1`] = `
+{
+  "a busy harbour": "1839 lines, c30992fa339645f8",
+  "muted": "2 lines, 5ed61d6ff43e184a",
+  "back with the settings made meanwhile": "530 lines, cdf5b6193f10c19f"
+}
+`;
+
+exports[`nothing sounds before the first click 1`] = `
+{
+  "one synthesiser with the settings made earlier": "38 lines, a30bb43f8458f937"
+}
+`;
+
+exports[`sounds 1`] = `
+{
+  "every channel on": "87 lines, fd5cae6bcd42c84c",
+  "a port opens, on": "104 lines, 1750d99e392e5848",
+  "a high port closes, on": "46 lines, 37e5ab9c49e2d51e",
+  "a cricket, on": "81 lines, 9f3bb7bdd765597c",
+  "a creaking boat, on": "49 lines, 170780017c0ab281",
+  "an owl, on": "19 lines, 0e0560cf28a37d24",
+  "one o'clock, on": "87 lines, f525e3f916e57859",
+  "three o'clock, on": "191 lines, cd29bf43a2cffb4f",
+  "never more than twelve strokes, on": "468 lines, 95cda56f83592f31",
+  "a horn, on": "67 lines, 9f36a9d216bd792c",
+  "a loud horn, on": "56 lines, 14d5ded4f187a20c",
+  "docker start, on": "20 lines, 571e60cde7516e16",
+  "docker create, on": "71 lines, 7d40ad7df56cc314",
+  "docker die, on": "92 lines, 904829a297a4fe77",
+  "docker stop, on": "67 lines, 98017a365d79143a",
+  "docker kill, on": "92 lines, baab1d918cfde886",
+  "docker pause, on": "0 lines, e3b0c44298fc1c14",
+  "every channel off": "8 lines, 1340146d6830623f",
+  "a port opens, off": "7 lines, 2836e6ac03dd76e4",
+  "a high port closes, off": "0 lines, e3b0c44298fc1c14",
+  "a cricket, off": "0 lines, e3b0c44298fc1c14",
+  "a creaking boat, off": "0 lines, e3b0c44298fc1c14",
+  "an owl, off": "0 lines, e3b0c44298fc1c14",
+  "one o'clock, off": "36 lines, 9dc7c4df9201d103",
+  "three o'clock, off": "108 lines, cba07e3a42b772cf",
+  "never more than twelve strokes, off": "432 lines, 8c123074e4287092",
+  "a horn, off": "0 lines, e3b0c44298fc1c14",
+  "a loud horn, off": "0 lines, e3b0c44298fc1c14",
+  "docker start, off": "0 lines, e3b0c44298fc1c14",
+  "docker create, off": "0 lines, e3b0c44298fc1c14",
+  "docker die, off": "0 lines, e3b0c44298fc1c14",
+  "docker stop, off": "0 lines, e3b0c44298fc1c14",
+  "docker kill, off": "0 lines, e3b0c44298fc1c14",
+  "docker pause, off": "0 lines, e3b0c44298fc1c14"
+}
+`;
+
+exports[`waves on and off 1`] = `
+{
+  "on": "20 lines, 39b9eb10b757816c",
+  "a minute later": "0 lines, e3b0c44298fc1c14",
+  "off for 0.1 seconds": "3 lines, 14cbf9f30dc1ce70",
+  "on again after 0.1 seconds": "20 lines, b5b35aa80dec839f",
+  "off for 20 seconds": "6 lines, 88d466e737de2eed",
+  "on again after 20 seconds": "17 lines, bf0439618708402c",
+  "muted while it fades": "8 lines, d49593ce83238cb1"
+}
+`;

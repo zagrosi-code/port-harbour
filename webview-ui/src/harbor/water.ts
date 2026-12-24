@@ -1,6 +1,5 @@
 import { parseColor, PIXEL_H, PIXEL_W, type SkyPalette, type TimeOfDay, ZONE } from "./palette";
-import { type Building } from "./skyline";
-import { type DockerImage } from "../types";
+import type { DockerImage, WeatherKind } from "../types";
 
 function drawSunGlintLane(
   ctx: CanvasRenderingContext2D,
@@ -41,10 +40,17 @@ function drawSunGlintLane(
   }
 }
 
-// ============================================================================
-// R6 ADDITIONS: wildlife, buoys, debris, palazzo shimmer, vignette, more easter eggs
-// ============================================================================
-export function drawBuoys(ctx: CanvasRenderingContext2D, frame: number) {
+/** Whatever drifts on the open water, swims in it or flies over it. */
+export function drawSeaLife(ctx: CanvasRenderingContext2D, frame: number, tod: TimeOfDay) {
+  drawSeagulls(ctx, frame);
+  drawBuoys(ctx, frame);
+  drawDebris(ctx, frame);
+  drawJellyfish(ctx, frame, tod);
+  drawFishJumps(ctx, frame);
+  drawDolphinPod(ctx, frame);
+}
+
+function drawBuoys(ctx: CanvasRenderingContext2D, frame: number) {
   const buoys = [
     { x: 24, y: ZONE.waterTop + 18, color: "#ff4060" },
     { x: PIXEL_W - 60, y: ZONE.waterTop + 22, color: "#39ff14" },
@@ -65,7 +71,7 @@ export function drawBuoys(ctx: CanvasRenderingContext2D, frame: number) {
   }
 }
 
-export function drawDebris(ctx: CanvasRenderingContext2D, frame: number) {
+function drawDebris(ctx: CanvasRenderingContext2D, frame: number) {
   // Floating planks and kelp drifting slowly
   for (let i = 0; i < 6; i++) {
     const x = ((i * 113 + frame * 0.06) % (PIXEL_W + 30)) - 15;
@@ -85,7 +91,7 @@ export function drawDebris(ctx: CanvasRenderingContext2D, frame: number) {
   }
 }
 
-export function drawJellyfish(
+function drawJellyfish(
   ctx: CanvasRenderingContext2D,
   frame: number,
   tod: TimeOfDay
@@ -104,7 +110,7 @@ export function drawJellyfish(
   }
 }
 
-export function drawFishJumps(ctx: CanvasRenderingContext2D, frame: number) {
+function drawFishJumps(ctx: CanvasRenderingContext2D, frame: number) {
   // Occasional fish leaping out of water with a small splash.
   const cycle = 200;
   for (let i = 0; i < 3; i++) {
@@ -125,7 +131,7 @@ export function drawFishJumps(ctx: CanvasRenderingContext2D, frame: number) {
   }
 }
 
-export function drawDolphinPod(ctx: CanvasRenderingContext2D, frame: number) {
+function drawDolphinPod(ctx: CanvasRenderingContext2D, frame: number) {
   // Pod of 3 dolphins arc-jumping in sequence at intervals.
   const cycle = 800;
   const phase = frame % cycle;
@@ -165,11 +171,7 @@ export function drawMoonShimmer(
   }
 }
 
-export function drawRainPuddles(
-  ctx: CanvasRenderingContext2D,
-  weather: import("../types").WeatherKind,
-  _frame: number
-) {
+export function drawRainPuddles(ctx: CanvasRenderingContext2D, weather: WeatherKind) {
   if (weather !== "rain" && weather !== "storm") return;
   // Puddles on seawall (dark wet patches with lamp reflections).
   const puddles = [60, 200, 360, 480];
@@ -228,10 +230,8 @@ function drawRealisticReflection(
 
 export function drawWaterAndReflection(
   ctx: CanvasRenderingContext2D,
-  front: Building[],
   frame: number,
-  sky: SkyPalette,
-  _tod: TimeOfDay
+  sky: SkyPalette
 ) {
   const waterBottom = PIXEL_H;
   const waterH = waterBottom - ZONE.waterTop;
@@ -314,7 +314,7 @@ export function drawWaterAndReflection(
   }
 }
 
-export function drawSeagulls(ctx: CanvasRenderingContext2D, frame: number) {
+function drawSeagulls(ctx: CanvasRenderingContext2D, frame: number) {
   ctx.fillStyle = "#ffffff";
   for (let i = 0; i < 5; i++) {
     const baseX = 80 + i * 90;

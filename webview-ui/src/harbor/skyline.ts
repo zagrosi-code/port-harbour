@@ -27,6 +27,16 @@ export interface Building {
   back?: boolean;
 }
 
+/** Where the bell tower stands on the roof of the cathedral. */
+export function bellTower(cathedral: Building) {
+  const height = 40;
+  return {
+    x: cathedral.x + Math.floor(cathedral.width / 2) - 6,
+    top: cathedral.topY - 4 - height,
+    height
+  };
+}
+
 export function buildSkyline(
   listen: Conn[],
   theme: import("../types").ThemeKind
