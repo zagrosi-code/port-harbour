@@ -76,7 +76,7 @@ export function LogTools({ waiting, canExport, canClear, onShowNew, onExport, on
   return (
     <div className="row-actions log-tools">
       {waiting > 0 && <button aria-label={`Show ${waiting} new`} onClick={onShowNew}>{waiting} new</button>}
-      <ActionButton label="Export…" title="Save what is listed here as CSV or JSON" disabled={!canExport} onClick={onExport} />
+      <ActionButton label="Export…" title="Save all entries that match the filter as CSV or JSON" disabled={!canExport} onClick={onExport} />
       <ActionButton label="Clear log" disabled={!canClear} onClick={onClear} />
     </div>
   );
