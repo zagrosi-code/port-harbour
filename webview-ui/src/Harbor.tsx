@@ -1,5 +1,22 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { audio } from "./audio";
+import type { ShipHit } from "./harbor/boats";
+import { markNewBuildings } from "./harbor/cranes";
+import { useCrtMode } from "./harbor/crtMode";
 import { discover } from "./harbor/discoveries";
+import { showDockerEvent } from "./harbor/dockerEvents";
+import { hitAt } from "./harbor/hits";
+import { createStillLayers } from "./harbor/layers";
+import { getSmoothSky, getTimeOfDay, PIXEL_H, PIXEL_W } from "./harbor/palette";
+import { type Point, usePointer } from "./harbor/pointer";
+import { triggerPortMasterRomance } from "./harbor/portMaster";
+import { drawScene } from "./harbor/renderer";
+import { useRenderLoop } from "./harbor/renderLoop";
+import { type Building, buildSkyline } from "./harbor/skyline";
+import { drawScenicTooltip, drawTooltip } from "./harbor/tooltips";
+import { recordPortTraffic } from "./harbor/traffic";
+import { useView } from "./harbor/view";
+import { ZoomControls } from "./harbor/ZoomControls";
 import {
   clientTotal,
   type Conn,
@@ -11,18 +28,6 @@ import {
   type SceneSettings,
   type Snapshot
 } from "./types";
-import { drawScene } from "./harbor/renderer";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { type ShipHit } from "./harbor/boats";
-import { markNewBuildings } from "./harbor/cranes";
-import { showDockerEvent } from "./harbor/dockerEvents";
-import { type Building, buildSkyline } from "./harbor/skyline";
-import { hitAt } from "./harbor/hits";
-import { createStillLayers } from "./harbor/layers";
-import { triggerPortMasterRomance } from "./harbor/portMaster";
-import { drawScenicTooltip, drawTooltip } from "./harbor/tooltips";
-import { recordPortTraffic } from "./harbor/traffic";
-import { getSmoothSky, getTimeOfDay, PIXEL_H, PIXEL_W } from "./harbor/palette";
 
 interface Props {
   snapshot: Snapshot | null;
@@ -47,49 +52,6 @@ export function Harbor({
   jukeboxSeen,
   onToggleJukebox
 }: Props) {
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const wrapperRef = useRef<HTMLDivElement | null>(null);
-  const hitsRef = useRef<ShipHit[]>([]);
-  const frameRef = useRef(0);
-  const rafRef = useRef<number | null>(null);
-  const [paintStillLayers] = useState(createStillLayers);
-  const boatSpotlight = useRef(false);
-  const crtMode = useRef(false);
-
-  useEffect(() => {
-    const sequence = ["ArrowUp", "ArrowUp", "ArrowDown", "ArrowDown", "ArrowLeft", "ArrowRight", "ArrowLeft", "ArrowRight", "b", "a"];
-    const keys: string[] = [];
-    const onKey = (event: KeyboardEvent) => {
-      keys.push(event.key);
-      if (keys.length > sequence.length) keys.shift();
-      if (sequence.every((key, i) => key === keys[i])) {
-        crtMode.current = !crtMode.current;
-        keys.length = 0;
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
-
-  const [zoom, setZoom] = useState(1);
-  const [panX, setPanX] = useState(0);
-  const [panY, setPanY] = useState(0);
-  const dragRef = useRef<{
-    active: boolean;
-    startX: number;
-    startY: number;
-    startPanX: number;
-    startPanY: number;
-    moved: boolean;
-  }>({
-    active: false,
-    startX: 0,
-    startY: 0,
-    startPanX: 0,
-    startPanY: 0,
-    moved: false
-  });
-
   const listenConns = useMemo<Conn[]>(() => {
     if (!snapshot) return [];
     return snapshot.conns.filter((c) => c.state === "LISTEN");
@@ -129,91 +91,66 @@ export function Harbor({
   );
 
   useEffect(() => {
-    const canvas = canvasRef.current;
-    const wrapper = wrapperRef.current;
-    if (!canvas || !wrapper) return;
-    const ro = new ResizeObserver(() => fit(canvas, wrapper));
-    ro.observe(wrapper);
-    fit(canvas, wrapper);
-    return () => ro.disconnect();
-  }, [zoom]);
-
-  useEffect(() => {
     if (recentEvents[0]) showDockerEvent(recentEvents[0]);
   }, [recentEvents]);
 
-  const hoverRef = useRef({ px: -1, py: -1 });
+  const shipsRef = useRef<ShipHit[]>([]);
+  const boatSpotlight = useRef(false);
+  const view = useView();
+  const { hover, dragging, wrapperHandlers, canvasHandlers } = usePointer(view, ({ x, y }) => {
+    // Browsers keep audio silent until the first click.
+    audio.prime();
+    const { shipHit, scenic } = hitAt(shipsRef.current, x, y);
+    if (shipHit) {
+      boatSpotlight.current = true;
+      onSelect(shipHit.key);
+      audio.playHorn(0.5);
+    } else if (scenic?.key === "princess") {
+      triggerPortMasterRomance();
+    } else if (scenic?.key === "jukebox") {
+      onToggleJukebox();
+    } else {
+      // A building selects the first port of its process, and leaves its vessel unlit.
+      const building = buildings.find((b) =>
+        !b.back && x >= b.x && x <= b.x + b.width && y >= b.topY && y <= b.baseY
+      );
+      boatSpotlight.current = false;
+      onSelect(building ? connKey(building.ports[0]) : null);
+    }
+  });
 
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-
-    let lastFrameTime = 0;
-    const targetMs = 1000 / 30; // 30 FPS cap
-
-    const loop = () => {
-      const nowFrame = performance.now();
-      // Skip frame if too soon OR tab hidden (saves battery + thermals).
-      if (
-        document.hidden ||
-        nowFrame - lastFrameTime < targetMs
-      ) {
-        rafRef.current = requestAnimationFrame(loop);
-        return;
-      }
-      lastFrameTime = nowFrame;
-      if (!sceneSettings.paused) frameRef.current += 1;
-      const tod = getTimeOfDay();
-      const sky = getSmoothSky();
-      hitsRef.current = drawScene(ctx, canvas, {
-        buildings,
-        listenConns,
-        clients,
-        total,
-        runningContainers,
-        stoppedContainers,
-        images,
-        selectedKey,
-        frame: frameRef.current,
-        sky,
-        theme: sceneSettings.theme,
-        tod,
-        tickerEvents: recentEvents,
-        weather: sceneSettings.weather,
-        heatMap: sceneSettings.heatMap,
-        networkGraph: sceneSettings.networkGraph,
-        boatSpotlight: boatSpotlight.current,
-        crtMode: crtMode.current,
-        musicOn,
-        jukeboxSeen,
-        ...paintStillLayers(buildings, sky, tod, sceneSettings.theme)
-      });
-      // Update hover hit + draw tooltip on top.
-      const h = hoverRef.current;
-      if (h.px >= 0) {
-        const { shipHit, scenic } = hitAt(hitsRef.current, h.px, h.py);
-        if (shipHit || scenic) {
-          const sx = canvas.width / PIXEL_W;
-          const sy = canvas.height / PIXEL_H;
-          ctx.save();
-          ctx.scale(sx, sy);
-          if (shipHit) drawTooltip(ctx, h.px, h.py, shipHit.conn);
-          else if (scenic) {
-            drawScenicTooltip(ctx, h.px, h.py, scenic);
-            // Record easter-egg discoveries for achievements.
-            discover(scenic.key);
-          }
-          ctx.restore();
-        }
-      }
-      rafRef.current = requestAnimationFrame(loop);
-    };
-    rafRef.current = requestAnimationFrame(loop);
-    return () => {
-      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
-    };
+  const crtMode = useCrtMode();
+  const [paintStillLayers] = useState(createStillLayers);
+  const frameRef = useRef(0);
+  // `recentEvents` is left out below: the ticker catches up with the next snapshot.
+  const draw = useCallback((ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement) => {
+    if (!sceneSettings.paused) frameRef.current += 1;
+    const tod = getTimeOfDay();
+    const sky = getSmoothSky();
+    shipsRef.current = drawScene(ctx, canvas, {
+      buildings,
+      listenConns,
+      clients,
+      total,
+      runningContainers,
+      stoppedContainers,
+      images,
+      selectedKey,
+      frame: frameRef.current,
+      sky,
+      theme: sceneSettings.theme,
+      tod,
+      tickerEvents: recentEvents,
+      weather: sceneSettings.weather,
+      heatMap: sceneSettings.heatMap,
+      networkGraph: sceneSettings.networkGraph,
+      boatSpotlight: boatSpotlight.current,
+      crtMode: crtMode.current,
+      musicOn,
+      jukeboxSeen,
+      ...paintStillLayers(buildings, sky, tod, sceneSettings.theme)
+    });
+    if (hover.current) drawHover(ctx, canvas, shipsRef.current, hover.current);
   }, [
     buildings,
     listenConns,
@@ -227,81 +164,11 @@ export function Harbor({
     musicOn,
     jukeboxSeen
   ]);
-
-  const onClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
-    // Prime audio on every canvas click (browsers gate Web Audio until user gesture).
-    audio.prime();
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const rect = canvas.getBoundingClientRect();
-    const scaleX = PIXEL_W / rect.width;
-    const scaleY = PIXEL_H / rect.height;
-    const px = (e.clientX - rect.left) * scaleX;
-    const py = (e.clientY - rect.top) * scaleY;
-    // First check boats (highest priority).
-    const { shipHit, scenic } = hitAt(hitsRef.current, px, py);
-    if (shipHit) {
-      boatSpotlight.current = true;
-      onSelect(shipHit.key);
-      audio.playHorn(0.5);
-      return;
-    }
-    if (scenic && scenic.key === "princess") {
-      triggerPortMasterRomance();
-      return;
-    }
-    if (scenic && scenic.key === "jukebox") {
-      onToggleJukebox();
-      return;
-    }
-    // Then check building click → select that process's first conn (no spotlight).
-    for (const b of buildings) {
-      if (b.back) continue;
-      if (px >= b.x && px <= b.x + b.width && py >= b.topY && py <= b.baseY) {
-        const conn = b.ports[0];
-        if (conn) {
-          boatSpotlight.current = false;
-          onSelect(connKey(conn));
-          return;
-        }
-      }
-    }
-    boatSpotlight.current = false;
-    onSelect(null);
-  };
-
-  const onMouseMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const rect = canvas.getBoundingClientRect();
-    const scaleX = PIXEL_W / rect.width;
-    const scaleY = PIXEL_H / rect.height;
-    hoverRef.current.px = (e.clientX - rect.left) * scaleX;
-    hoverRef.current.py = (e.clientY - rect.top) * scaleY;
-  };
-
-  const onMouseLeave = () => {
-    hoverRef.current.px = -1;
-    hoverRef.current.py = -1;
-  };
-
-  function fit(canvas: HTMLCanvasElement, wrapper: HTMLDivElement) {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const ratio = PIXEL_W / PIXEL_H;
-    const wrapH = wrapper.clientHeight;
-    // Uniform zoom: scale BOTH axes from base "fills wrapper vertically"
-    const baseH = wrapH;
-    const dispH = baseH * zoom;
-    const dispW = dispH * ratio;
-    canvas.style.width = `${dispW}px`;
-    canvas.style.height = `${dispH}px`;
-    canvas.width = Math.floor(dispW * dpr);
-    canvas.height = Math.floor(dispH * dpr);
-  }
+  useRenderLoop(view.canvasRef, draw);
 
   return (
     <div
-      ref={wrapperRef}
+      ref={view.wrapperRef}
       style={{
         position: "absolute",
         inset: 0,
@@ -309,120 +176,35 @@ export function Harbor({
         background: "linear-gradient(to bottom, #0a0a2a 0%, #1a2a5c 38%, #214a5c 60%, #0a1a3c 100%)",
         imageRendering: "pixelated"
       }}
-      onMouseDown={(e) => {
-        if (e.button !== 0) return;
-        dragRef.current = {
-          active: true,
-          startX: e.clientX,
-          startY: e.clientY,
-          startPanX: panX,
-          startPanY: panY,
-          moved: false
-        };
-      }}
-      onMouseUp={() => {
-        dragRef.current.active = false;
-      }}
-      onMouseMoveCapture={(e: React.MouseEvent<HTMLDivElement>) => {
-        if (dragRef.current.active) {
-          const dx = e.clientX - dragRef.current.startX;
-          const dy = e.clientY - dragRef.current.startY;
-          if (Math.abs(dx) > 4 || Math.abs(dy) > 4) dragRef.current.moved = true;
-          if (dragRef.current.moved) {
-            const wrap = wrapperRef.current;
-            const c = canvasRef.current;
-            if (wrap && c) {
-              const wrapW = wrap.clientWidth;
-              const wrapH = wrap.clientHeight;
-              const cw = c.clientWidth;
-              const ch = c.clientHeight;
-              const minPanX = Math.min(0, wrapW - cw);
-              const minPanY = Math.min(0, wrapH - ch);
-              // Center when canvas smaller than wrapper
-              const targetPanX =
-                cw <= wrapW
-                  ? Math.floor((wrapW - cw) / 2)
-                  : Math.max(minPanX, Math.min(0, dragRef.current.startPanX + dx));
-              const targetPanY =
-                ch <= wrapH
-                  ? Math.floor((wrapH - ch) / 2)
-                  : Math.max(minPanY, Math.min(0, dragRef.current.startPanY + dy));
-              setPanX(targetPanX);
-              setPanY(targetPanY);
-            }
-          }
-        }
-        onMouseMove(e as unknown as React.MouseEvent<HTMLCanvasElement>);
-      }}
+      {...wrapperHandlers}
     >
       <canvas
-        ref={canvasRef}
-        onClick={(e) => {
-          if (dragRef.current.moved) {
-            dragRef.current.moved = false;
-            return;
-          }
-          onClick(e);
-        }}
-        onMouseLeave={onMouseLeave}
+        ref={view.canvasRef}
         style={{
           imageRendering: "pixelated",
-          cursor: dragRef.current.active ? "grabbing" : "crosshair",
+          cursor: dragging ? "grabbing" : "crosshair",
           display: "block",
           position: "absolute",
-          left: `${panX}px`,
-          top: `${panY}px`
+          left: `${view.panX}px`,
+          top: `${view.panY}px`
         }}
+        {...canvasHandlers}
       />
-      {/* Zoom controls */}
-      <div
-        className="zoom-controls"
-        style={{
-          position: "absolute",
-          right: 8,
-          display: "flex",
-          gap: 4,
-          background: "rgba(20,12,40,0.7)",
-          border: "1px solid #2a1452",
-          padding: 4,
-          borderRadius: 2,
-          zIndex: 5
-        }}
-      >
-        <button
-          onClick={() => setZoom((z: number) => Math.max(0.5, +(z - 0.25).toFixed(2)))}
-          style={zoomBtn}
-        >
-          −
-        </button>
-        <button
-          onClick={() => {
-            setZoom(1);
-            setPanX(0);
-          }}
-          style={zoomBtn}
-        >
-          ⟲
-        </button>
-        <button
-          onClick={() => setZoom((z: number) => Math.min(3, +(z + 0.25).toFixed(2)))}
-          style={zoomBtn}
-        >
-          +
-        </button>
-      </div>
+      <ZoomControls zoomBy={view.zoomBy} reset={view.reset} />
     </div>
   );
 }
 
-const zoomBtn: React.CSSProperties = {
-  background: "transparent",
-  border: "1px solid #ff00aa",
-  color: "#ff00aa",
-  width: 22,
-  height: 22,
-  fontSize: 14,
-  cursor: "pointer",
-  fontFamily: "inherit",
-  padding: 0
-};
+/** Says what is under the mouse. Scenery found this way is a discovery. */
+function drawHover(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement, ships: ShipHit[], { x, y }: Point) {
+  const { shipHit, scenic } = hitAt(ships, x, y);
+  if (!shipHit && !scenic) return;
+  ctx.save();
+  ctx.scale(canvas.width / PIXEL_W, canvas.height / PIXEL_H);
+  if (shipHit) drawTooltip(ctx, x, y, shipHit.conn);
+  else if (scenic) {
+    drawScenicTooltip(ctx, x, y, scenic);
+    discover(scenic.key);
+  }
+  ctx.restore();
+}
