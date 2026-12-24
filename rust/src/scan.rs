@@ -7,7 +7,7 @@ use std::net::{IpAddr, SocketAddr};
 use std::time::{Duration, Instant};
 
 use crate::activity::Clients;
-use crate::detect::{container_engine, detect, engine_needs_arguments, Identity};
+use crate::detect::{container_engine, detect, engine_is_unclear, Identity};
 use crate::forward::{self, Forward};
 use anyhow::Result;
 use netstat2::{
@@ -174,7 +174,7 @@ impl Scanner {
         let unclear = sockets.iter().filter_map(|si| {
             let pid = Pid::from_u32(*si.associated_pids.first()?);
             let name = self.sys.process(pid)?.name().to_string_lossy();
-            engine_needs_arguments(&name).then_some(pid)
+            engine_is_unclear(&name).then_some(pid)
         });
         let listeners = ports.iter().map(|&(pid, _, _)| pid);
         let wanted: HashSet<_> = listeners.chain(unclear).collect();

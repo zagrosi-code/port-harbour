@@ -21,7 +21,7 @@ pub const SERVE: &str = "serve_until_stopped";
 /// Among its arguments, this gives a server datagrams and a connection as well.
 pub const BUSY: &str = "busy";
 /// Among its arguments, this makes a server a client of its port. It listens nowhere.
-pub const CLIENT: &str = "client";
+pub const CLIENT: &str = "as-client";
 
 /// Lets one test run at a time. While a test starts a process, that process holds
 /// copies of every socket in this one, so another test would see too many owners.
@@ -65,7 +65,7 @@ impl Drop for Program {
     }
 }
 
-/// A listener on 127.0.0.1 that stops with this value.
+/// A server or a client on 127.0.0.1 that stops with this value.
 pub struct Server {
     pub process: Child,
     pub port: u16,
