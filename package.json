@@ -45,7 +45,7 @@
     "commands": [
       {
         "command": "harbour.show",
-        "title": "Port Harbour: Open",
+        "title": "Open",
         "category": "Port Harbour",
         "icon": "$(open-preview)"
       },
@@ -75,7 +75,7 @@
       },
       {
         "command": "harbour.openSidebar",
-        "title": "Port Harbour: Show in Activity Bar",
+        "title": "Show in Activity Bar",
         "category": "Port Harbour",
         "icon": "$(layout-sidebar-left)"
       }
