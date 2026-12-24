@@ -28,6 +28,12 @@ pub struct Conn {
     pub clients: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub forward: Option<Forward>,
+    /// When a listener's process started, in Unix milliseconds.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub started_at: Option<u64>,
+    /// The memory a listener's process occupied when `identity` was read.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub memory_bytes: Option<u64>,
     #[serde(flatten)]
     pub identity: Identity,
 }
@@ -39,6 +45,7 @@ const IDENTITY_TTL: Duration = Duration::from_secs(15);
 struct CachedIdentity {
     start_time: u64,
     checked_at: Instant,
+    memory: u64,
     identity: Identity,
     forwards: Vec<forward::Rule>,
 }
@@ -125,10 +132,11 @@ impl Scanner {
         if !missing.is_empty() {
             let kind = ProcessRefreshKind::new()
                 .with_cmd(UpdateKind::Always)
-                .with_cwd(UpdateKind::Always);
+                .with_cwd(UpdateKind::Always)
+                .with_memory();
             self.sys
                 .refresh_processes_specifics(ProcessesToUpdate::Some(&missing), true, kind);
-            for pid in missing {
+            for &pid in &missing {
                 if let Some(process) = self.sys.process(pid) {
                     let name = process.name().to_string_lossy();
                     let identity = detect(&name, process.exe(), process.cmd(), process.cwd());
@@ -137,11 +145,38 @@ impl Scanner {
                         CachedIdentity {
                             start_time: process.start_time(),
                             checked_at: now,
+                            memory: process.memory(),
                             identity,
                             forwards: forward::parse(&name, process.cmd()),
                         },
                     );
                 }
+            }
+            for pid in missing {
+                self.name_worker(pid, ports);
+            }
+        }
+    }
+
+    /// A reloading or preloading server hands its socket to processes whose own
+    /// command line does not name it.
+    fn name_worker(&mut self, pid: Pid, ports: &HashSet<(Pid, u16, &'static str)>) {
+        let shares_port = |parent: &Pid| {
+            ports.iter().any(|&(owner, port, proto)| {
+                owner == pid && ports.contains(&(*parent, port, proto))
+            })
+        };
+        let server = self
+            .sys
+            .process(pid)
+            .and_then(|process| process.parent())
+            .filter(shares_port)
+            .and_then(|parent| self.identities.get(&parent))
+            .map(|parent| parent.identity.clone())
+            .filter(|identity| identity.framework.is_some());
+        if let (Some(server), Some(worker)) = (server, self.identities.get_mut(&pid)) {
+            if worker.identity.framework.is_none() {
+                worker.identity = server;
             }
         }
     }
@@ -151,7 +186,12 @@ impl Scanner {
 
         let af = AddressFamilyFlags::IPV4 | AddressFamilyFlags::IPV6;
         let proto = ProtocolFlags::TCP | ProtocolFlags::UDP;
-        let sockets = get_sockets_info(af, proto)?;
+        let mut sockets = get_sockets_info(af, proto)?;
+        // Processes that share a socket come in any order. The oldest one, which
+        // usually has the lowest number, speaks for them.
+        for socket in &mut sockets {
+            socket.associated_pids.sort_unstable();
+        }
 
         let owners: HashSet<_> = sockets
             .iter()
@@ -218,6 +258,8 @@ impl Scanner {
             } else {
                 None
             };
+            // Connections on a listener's port have its owner too.
+            let listener = owner.filter(|_| state == "LISTEN");
             out.push(Conn {
                 port,
                 proto,
@@ -231,6 +273,9 @@ impl Scanner {
                 ipv6,
                 clients,
                 forward,
+                // The system reports 0 for what it does not know.
+                started_at: listener.map(|o| o.start_time * 1000).filter(|&at| at > 0),
+                memory_bytes: listener.map(|o| o.memory).filter(|&size| size > 0),
                 identity: owner.map(|o| o.identity.clone()).unwrap_or_default(),
             });
         }
@@ -339,6 +384,8 @@ pub mod sample {
             ipv6: false,
             clients: None,
             forward: None,
+            started_at: None,
+            memory_bytes: None,
             identity: Identity {
                 project_root: root.map(Into::into),
                 project: (!project.is_empty()).then(|| project.to_owned()),
