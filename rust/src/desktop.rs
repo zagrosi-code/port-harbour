@@ -7,12 +7,12 @@ use std::fmt;
 use std::io::ErrorKind;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
-use std::sync::mpsc::{channel, Receiver, Sender};
+use std::sync::mpsc::{channel, Receiver, Sender, TryRecvError};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::app::plain_path;
-use clipboard::Clipboard;
+use clipboard::{Clipboard, Outcome};
 
 /// Something that a program of the desktop shows.
 pub enum Sight {
@@ -39,10 +39,21 @@ pub struct Desktop {
     /// Why nothing can be copied here.
     pub no_clipboard: Option<&'static str>,
     opener: fn(&Sight) -> Command,
+    /// Why something did not open.
+    failures: (Sender<String>, Receiver<String>),
     clipboard: Option<Clipboard>,
+    /// The last text for it, until something is known about that.
+    copying: Option<Copying>,
     /// Since when there may be news.
     started: Option<Instant>,
-    news: (Sender<String>, Receiver<String>),
+}
+
+struct Copying {
+    text: String,
+    since: Instant,
+    outcome: Receiver<Outcome>,
+    /// What to tell when the text is there.
+    success: String,
 }
 
 impl Desktop {
@@ -76,9 +87,10 @@ impl Desktop {
             obstacle,
             no_clipboard,
             opener,
+            failures: channel(),
             clipboard: None,
+            copying: None,
             started: None,
-            news: channel(),
         }
     }
 
@@ -87,63 +99,69 @@ impl Desktop {
         if let Some(obstacle) = self.obstacle {
             return format!("{obstacle}: {sight}");
         }
+        let notice = format!("Opening {sight}");
         let command = (self.opener)(&sight);
-        self.start(format!("Opening {sight}"), move || {
-            let reason = show(command, &sight).err()?;
-            Some(format!("{reason}: {sight}"))
-        })
+        let failures = self.failures.0.clone();
+        let work = move || {
+            if let Err(reason) = show(command, &sight) {
+                // Nobody is there to read it if the view has been closed.
+                let _ = failures.send(format!("{reason}: {sight}"));
+            }
+        };
+        match thread::Builder::new().name("opener".into()).spawn(work) {
+            Ok(_) => {
+                self.started = Some(Instant::now());
+                notice
+            }
+            Err(error) => format!("Nothing opened: {error}"),
+        }
     }
 
     /// Copies `text`, which the user knows as `name`. Returns what to tell for now.
     pub fn copy(&mut self, name: &str, text: String) -> String {
-        let order = text.clone();
-        let refusal = move |reason: &str| format!("{reason}. To copy by hand: {text}");
         if let Some(reason) = self.no_clipboard {
-            return refusal(reason);
+            return by_hand(reason, &text);
         }
         let start = || Clipboard::start(clipboard::system);
-        let outcome = self.clipboard.get_or_insert_with(start).copy(order);
+        let clipboard = self.clipboard.get_or_insert_with(start);
         // Where there is no desktop at all, nothing gets here.
         let place = match self.obstacle {
             Some(_) => "clipboard of the other computer",
             None => "clipboard",
         };
-        let success = format!("{name} → {place}");
-        self.start(format!("Copying {name}"), move || {
-            Some(match outcome.recv_timeout(Duration::from_secs(2)) {
-                Ok(Ok(())) => success,
-                Ok(Err(error)) => refusal(&format!("The clipboard does not work ({error})")),
-                Err(_) => refusal("The clipboard has not answered yet"),
-            })
-        })
-    }
-
-    /// Does `work` beside the view. What that returns is news. Returns `notice`, or why
-    /// nothing happens.
-    fn start(
-        &mut self,
-        notice: String,
-        work: impl FnOnce() -> Option<String> + Send + 'static,
-    ) -> String {
-        let news = self.news.0.clone();
-        let work = move || {
-            if let Some(notice) = work() {
-                // Nobody is there to read it if the view has been closed.
-                let _ = news.send(notice);
-            }
-        };
-        match thread::Builder::new().name("desktop".into()).spawn(work) {
-            Ok(_) => {
-                self.started = Some(Instant::now());
-                notice
-            }
-            Err(error) => format!("This does not work now: {error}"),
-        }
+        let since = Instant::now();
+        self.started = Some(since);
+        self.copying = Some(Copying {
+            outcome: clipboard.copy(text.clone()),
+            text,
+            since,
+            success: format!("{name} → {place}"),
+        });
+        format!("Copying {name}")
     }
 
     /// What became of something, as soon as that is known and worth a notice.
-    pub fn news(&self) -> Option<String> {
-        self.news.1.try_recv().ok()
+    pub fn news(&mut self) -> Option<String> {
+        let copied = self.copied();
+        copied.or_else(|| self.failures.1.try_recv().ok())
+    }
+
+    /// Whether the last text is in the clipboard, or why it is not.
+    fn copied(&mut self) -> Option<String> {
+        let copying = self.copying.take()?;
+        let reason = match copying.outcome.try_recv() {
+            Ok(Ok(())) => return Some(copying.success),
+            Ok(Err(error)) => format!("The clipboard does not work ({error})"),
+            Err(TryRecvError::Disconnected) => "The clipboard broke down".into(),
+            Err(TryRecvError::Empty) if copying.since.elapsed() > Duration::from_secs(2) => {
+                "The clipboard has not answered yet".into()
+            }
+            Err(TryRecvError::Empty) => {
+                self.copying = Some(copying);
+                return None;
+            }
+        };
+        Some(by_hand(&reason, &copying.text))
     }
 
     /// How long it takes until there may be news.
@@ -156,6 +174,10 @@ impl Desktop {
             _ => Duration::MAX,
         }
     }
+}
+
+fn by_hand(reason: &str, text: &str) -> String {
+    format!("{reason}. To copy by hand: {text}")
 }
 
 /// The program of this system that shows `sight`. No shell reads what it gets.

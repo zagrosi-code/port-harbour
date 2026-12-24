@@ -6,7 +6,7 @@ use std::thread;
 use std::time::Duration;
 
 /// Why a text was not copied, if it was not.
-type Outcome = Result<(), String>;
+pub type Outcome = Result<(), String>;
 
 pub struct Clipboard {
     orders: Option<Sender<(String, Sender<Outcome>)>>,
@@ -25,7 +25,7 @@ impl Clipboard {
         let work = move || {
             let mut copy = copier();
             for (text, answer) in inbox {
-                // Who asked may have given up waiting.
+                // Who asked may have given up waiting, or copy something else by now.
                 let _ = answer.send(copy(text));
             }
             drop(copy);

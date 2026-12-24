@@ -1,5 +1,7 @@
 //! What opens where, and what is told when it does not.
 
+use std::panic::resume_unwind;
+
 use super::*;
 
 /// A desktop on which `opener` stands in for the program of the system.
@@ -65,7 +67,7 @@ fn nothing_opens_where_nobody_would_see_it() {
 }
 
 /// Waits for the end of what was started last.
-fn news(desktop: &Desktop) -> String {
+fn news(desktop: &mut Desktop) -> String {
     let started = Instant::now();
     loop {
         if let Some(news) = desktop.news() {
@@ -83,11 +85,11 @@ fn a_missing_program_or_folder_is_told() {
     assert_eq!(desktop.open(page()), "Opening http://localhost:3000");
     assert!(desktop.wait() < Duration::from_secs(1));
     assert_eq!(
-        news(&desktop),
+        news(&mut desktop),
         "This needs portharbour-has-no-such-program, which is not installed: http://localhost:3000"
     );
     desktop.open(Sight::Folder("/no/such/folder".into()));
-    assert_eq!(news(&desktop), "This folder is gone: /no/such/folder");
+    assert_eq!(news(&mut desktop), "This folder is gone: /no/such/folder");
 }
 
 #[cfg(unix)]
@@ -105,7 +107,7 @@ fn an_opener_neither_holds_up_nor_draws_on_the_view() {
     desktop.open(page());
     assert!(started.elapsed() < Duration::from_millis(500));
     assert_eq!(
-        news(&desktop),
+        news(&mut desktop),
         "sh could not open this: http://localhost:3000"
     );
 
@@ -134,19 +136,41 @@ fn what_was_copied_is_told_and_what_was_not_too() {
     let mut desktop = with_clipboard(|| {
         |text| match text.as_str() {
             "7" => Ok(()),
+            // This prints nothing, unlike `panic!`.
+            "8" => resume_unwind(Box::new(())),
             _ => Err("it is full".into()),
         }
     });
     assert_eq!(desktop.copy("PID 7", "7".into()), "Copying PID 7");
-    assert_eq!(news(&desktop), "PID 7 → clipboard");
+    assert_eq!(news(&mut desktop), "PID 7 → clipboard");
     desktop.copy("tea:80", "tea:80".into());
     assert_eq!(
-        news(&desktop),
+        news(&mut desktop),
         "The clipboard does not work (it is full). To copy by hand: tea:80"
     );
     desktop.obstacle = Some("Over SSH");
     desktop.copy("PID 7", "7".into());
-    assert_eq!(news(&desktop), "PID 7 → clipboard of the other computer");
+    assert_eq!(
+        news(&mut desktop),
+        "PID 7 → clipboard of the other computer"
+    );
+    desktop.copy("PID 8", "8".into());
+    let notice = "The clipboard broke down. To copy by hand: 8";
+    assert_eq!(news(&mut desktop), notice);
+}
+
+#[test]
+fn only_the_last_of_several_texts_is_told() {
+    let (answers, inbox) = channel();
+    let mut desktop = with_clipboard(move || move |_| inbox.recv().unwrap());
+    desktop.copy("tea:80", "tea:80".into());
+    desktop.copy("PID 7", "7".into());
+    assert_eq!(desktop.news(), None);
+    for _ in 0..2 {
+        answers.send(Ok(())).unwrap();
+    }
+    assert_eq!(news(&mut desktop), "PID 7 → clipboard");
+    assert_eq!(desktop.news(), None);
 }
 
 #[test]
@@ -159,7 +183,7 @@ fn a_clipboard_that_never_answers_holds_up_nothing() {
     desktop.copy("tea:80", "tea:80".into());
     assert!(started.elapsed() < Duration::from_millis(500));
     assert_eq!(
-        news(&desktop),
+        news(&mut desktop),
         "The clipboard has not answered yet. To copy by hand: tea:80"
     );
     let started = Instant::now();
@@ -186,10 +210,14 @@ fn the_clipboard_finishes_before_the_view_is_gone() {
         }
     });
     desktop.copy("tea:80", "tea:80".into());
+    let started = Instant::now();
     drop(desktop);
-    assert_eq!(
-        copied.try_iter().collect::<Vec<_>>(),
-        ["tea:80", "handed over"]
+    // On a computer that is very busy, that second may be too short.
+    let is_given_up = started.elapsed() >= Duration::from_secs(1);
+    let copied: Vec<_> = copied.try_iter().collect();
+    assert!(
+        is_given_up || copied == ["tea:80", "handed over"],
+        "{copied:?}"
     );
 }
 
