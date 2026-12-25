@@ -50,7 +50,7 @@ A **port hint** such as Flask on 5000 is only what usually has that port. Ports 
 
 ## What you can do with a port
 
-Select a vessel or a socket, or run **Port Harbour: Find Port…**. You are offered what makes sense for it:
+Select a vessel or a socket, or run **Port Harbour: Find Port…** from the Command Palette. You are offered what makes sense for it:
 
 - **Open in browser**, for a port that can have a page
 - **Copy address**
@@ -130,7 +130,7 @@ A development server is a front end or an API, but never Jupyter, nginx or Ollam
 
 ## Watches and the log
 
-**Watch port** brings a message when the server there stops, comes back or gives way to another. A change counts once it has lasted ten seconds, so a quick restart is no news. A watch goes on after a reload and with every harbour view closed, and then Port Harbour scans only every five seconds. The status bar shows an eye with the number of watched ports. **Close** gives the watches a rest until you open the harbour again.
+**Watch port** brings a message when the server there stops, comes back or gives way to another. A change counts once it has lasted ten seconds, so a quick restart is no news. After a message the next one about that port waits for a minute or longer. A watch goes on after a reload and with every harbour view closed, and then Port Harbour scans only every five seconds. The status bar shows an eye with the number of watched ports. **Close** gives the watches a rest until you open the harbour again.
 
 **Log** lists what started, stopped, restarted or took over a port while a harbour view was open or a port was watched. It keeps the last 500 entries, and only in memory: they are gone when you reload or close the window. **Export…** saves them as CSV or JSON.
 
@@ -198,3 +198,5 @@ In a remote window, check which host runs the extension. Only sockets visible th
 | `harbour.leftoverHours` | `12` | Age in hours from which a server can count as [left over](#leftover-servers), at least 1 |
 | `harbour.expectedPorts` | `{}` | The [ports that a project expects](#expected-ports), each with a name |
 | `harbour.binaryPath` | empty | Path of another scanner to use, or `portharbour` for the one on your `PATH`. Only your user settings count, not those of a folder. |
+
+New values of `harbour.intervalMs`, `harbour.showAll`, `harbour.dockerIntervalMs` and `harbour.binaryPath` count once you **Close** the harbour and open it again.
