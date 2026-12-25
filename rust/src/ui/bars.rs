@@ -6,16 +6,17 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 use ratatui::Frame;
 
-use super::{neon_block, palette as p, text};
+use super::{fact, neon_block, palette as p, text};
 use crate::app::{App, Part};
+use crate::expected::count_present;
 use crate::keys::{is_offered, Action, LineAction, KEYS};
 
 const BANNER: [&str; 5] = [
-    "█▀█ █▀█ █▀█ ▀█▀   █ █ █ ▀█",
-    "█▀▀ █▄█ █▀▄  █    ▀▄▀ █ █▄",
-    "                          ",
-    "  ░▒▓ live port radar ▓▒░ ",
-    "                          ",
+    "█▀█ █▀█ █▀█ ▀█▀   █ █ ▄▀▄ █▀█ █▀▄ █▀█ █ █ █▀█",
+    "█▀▀ █▄█ █▀▄  █    █▀█ █▀█ █▀▄ █▄█ █▄█ █▄█ █▀▄",
+    "",
+    "░▒▓ live port radar ▓▒░",
+    "",
 ];
 
 const SCAN_GLYPHS: [&str; 4] = ["◢", "◣", "◤", "◥"];
@@ -37,15 +38,40 @@ pub fn banner(f: &mut Frame, area: Rect, app: &App) {
 }
 
 pub fn state(f: &mut Frame, area: Rect, app: &App) {
-    let glyph = SCAN_GLYPHS[(app.tick as usize) % SCAN_GLYPHS.len()];
     let state = if app.paused {
-        Span::styled("◼ PAUSED", Style::default().fg(p::NEON_RED).bold())
+        fact("", "◼ PAUSED".into(), p::NEON_RED)
     } else {
-        Span::styled(
-            format!("{glyph} LIVE {:>4}ms", app.interval_ms),
-            Style::default().fg(p::NEON_GREEN).bold(),
-        )
+        let glyph = SCAN_GLYPHS[(app.tick as usize) % SCAN_GLYPHS.len()];
+        let state = format!("{glyph} LIVE {:>4}ms", app.interval_ms);
+        fact("", state, p::NEON_GREEN)
     };
+    let room = usize::from(area.width).saturating_sub(width(&state) + 3);
+    let mut facts = vec![state];
+    // Why the list is old comes first, because a narrow window has no room for the end.
+    if let Some(reason) = &app.failure {
+        let failure = text::cut(&format!("scan failed: {reason}"), room);
+        facts.push(fact("", failure, p::NEON_RED));
+    }
+    let after_reasons = facts.len();
+    let ports = &app.expected.ports;
+    let has_fault = app.expected.fault.is_some();
+    if has_fault || !ports.is_empty() {
+        let present = count_present(ports);
+        let mut count = match ports.len() {
+            0 => String::new(),
+            all => format!("{present}/{all}"),
+        };
+        // What is wrong was told only once, and the next key took it away.
+        if has_fault {
+            count.push('?');
+        }
+        let color = if has_fault || present < ports.len() {
+            p::NEON_YELLOW
+        } else {
+            p::NEON_GREEN
+        };
+        facts.push(fact("expected=", count, color));
+    }
     let scope = if app.network_only {
         "NETWORK"
     } else if app.listening_only {
@@ -53,60 +79,60 @@ pub fn state(f: &mut Frame, area: Rect, app: &App) {
     } else {
         "ALL"
     };
-    let sort_arrow = if app.sort_reverse { "▼" } else { "▲" };
-    // Why the list is old comes first, because a narrow window cuts the end.
-    let failure = match &app.failure {
-        Some(reason) => format!("scan failed: {}  ", text::clean(reason)),
-        None => String::new(),
-    };
-    let bar = Line::from(vec![
-        Span::raw(" "),
-        state,
-        Span::raw("  "),
-        Span::styled(failure, Style::default().fg(p::NEON_RED).bold()),
-        Span::styled("scope=", Style::default().fg(p::TEXT_DIM)),
-        Span::styled(scope, Style::default().fg(p::NEON_CYAN).bold()),
-        Span::raw("  "),
-        Span::styled("sort=", Style::default().fg(p::TEXT_DIM)),
-        Span::styled(
-            format!("{} {}", app.sort_key.label(), sort_arrow),
-            Style::default().fg(p::NEON_YELLOW).bold(),
-        ),
-        Span::raw("  "),
-        Span::styled("rows=", Style::default().fg(p::TEXT_DIM)),
-        Span::styled(
-            app.matches.to_string(),
-            Style::default().fg(p::NEON_PINK).bold(),
-        ),
-        Span::raw("  "),
-        scan(app),
-        Span::raw("  "),
-        Span::styled(
-            if app.filter.is_empty() {
-                String::new()
-            } else {
-                format!("filter='{}'", text::clean(&app.filter))
-            },
-            Style::default().fg(p::NEON_PURPLE).italic(),
-        ),
+    let arrow = if app.sort_reverse { "▼" } else { "▲" };
+    let sort = format!("{} {arrow}", app.sort_key.label());
+    facts.extend([
+        fact("scope=", scope.into(), p::NEON_CYAN),
+        fact("sort=", sort, p::NEON_YELLOW),
+        fact("rows=", app.matches.to_string(), p::NEON_PINK),
     ]);
-
-    let para = Paragraph::new(bar).style(Style::default().bg(p::BG_ALT));
+    let (scan, is_late) = scan(app);
+    let place = if is_late { after_reasons } else { facts.len() };
+    facts.insert(place, vec![scan]);
+    if !app.filter.is_empty() {
+        let filter = format!("filter='{}'", text::clean(&app.filter));
+        let style = Style::default().fg(p::NEON_PURPLE).italic();
+        facts.push(vec![Span::styled(filter, style)]);
+    }
+    for fact in &mut facts {
+        fact.push(Span::raw("  "));
+    }
+    let para = Paragraph::new(fitting(facts, area)).style(Style::default().bg(p::BG_ALT));
     f.render_widget(para, area);
 }
 
-/// The scan that someone waits for or that takes long, or how long the last one took.
-fn scan(app: &App) -> Span<'static> {
+fn width(spans: &[Span]) -> usize {
+    spans.iter().map(Span::width).sum()
+}
+
+/// As many of the `groups` as one line has room for, each of them whole. Every one has two
+/// spaces at its end.
+fn fitting(groups: Vec<Vec<Span<'static>>>, area: Rect) -> Line<'static> {
+    let mut line = Line::raw(" ");
+    for group in groups {
+        // The last two spaces need no room.
+        if line.width() + width(&group) > usize::from(area.width) + 2 {
+            break;
+        }
+        line.extend(group);
+    }
+    line
+}
+
+/// The scan that someone waits for or that takes long, or how long the last one took. Also
+/// tells whether it takes so long that the list grows old.
+fn scan(app: &App) -> (Span<'static>, bool) {
     let running = app.running.as_ref();
     let seconds = running.map_or(0, |r| r.since.elapsed().as_secs());
-    let (text, color) = if seconds > 0 {
+    let is_late = seconds > 0;
+    let (text, color) = if is_late {
         (format!("scanning {seconds}s"), p::NEON_YELLOW)
     } else if app.scan_at.is_some() || running.is_some_and(|r| r.asked) {
         ("scanning".into(), p::NEON_YELLOW)
     } else {
         (format!("scan {:>3}ms", app.last_scan_ms), p::TEXT_DIM)
     };
-    Span::styled(text, Style::default().fg(color))
+    (Span::styled(text, Style::default().fg(color)), is_late)
 }
 
 pub fn filter(f: &mut Frame, area: Rect, app: &App) {
@@ -180,20 +206,14 @@ pub fn keys(f: &mut Frame, area: Rect, app: &App) {
     let keys = keys
         .into_iter()
         .map(|(key, word)| vec![(key, p::NEON_PINK, word)]);
-    let mut line = Line::raw(" ");
-    for group in keys.chain([p::PORT_KINDS.to_vec()]) {
+    let groups = keys.chain([p::PORT_KINDS.to_vec()]).map(|group| {
         let spans = group.into_iter().flat_map(|(sign, color, word)| {
             let sign = Span::styled(sign, Style::default().fg(color).bold());
             [sign, Span::raw(format!(" {word}  "))]
         });
-        let spans: Vec<_> = spans.collect();
-        let width: usize = spans.iter().map(Span::width).sum();
-        // The spaces at the end need no room.
-        if line.width() + width > usize::from(area.width) + 2 {
-            break;
-        }
-        line.extend(spans);
-    }
-    let para = Paragraph::new(line).style(Style::default().bg(p::BG_ALT).fg(p::TEXT_DIM));
+        spans.collect()
+    });
+    let para = Paragraph::new(fitting(groups.collect(), area))
+        .style(Style::default().bg(p::BG_ALT).fg(p::TEXT_DIM));
     f.render_widget(para, area);
 }

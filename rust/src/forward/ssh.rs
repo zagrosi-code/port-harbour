@@ -2,6 +2,7 @@
 
 use super::{port, Bind, Forward, Forwards, Rule};
 use crate::program::Program;
+use crate::ssh::{fields, options};
 
 pub fn read(program: &Program) -> Option<Forwards> {
     program.runs("ssh").then(|| Forwards {
@@ -11,61 +12,16 @@ pub fn read(program: &Program) -> Option<Forwards> {
 }
 
 fn rules(words: &[&str]) -> Option<Vec<Rule>> {
-    let mut args = words.iter().copied();
-    let mut rules = Vec::new();
-    let mut saw_host = false;
-    while let Some(arg) = args.next() {
-        if arg == "--" {
-            break;
-        }
-        let Some(flags) = arg.strip_prefix('-') else {
-            if saw_host {
-                break;
-            } // Remaining words are the remote command.
-            saw_host = true;
-            continue;
-        };
-        for (i, flag) in flags.char_indices() {
-            match flag {
-                'L' | 'D' | 'B' | 'b' | 'c' | 'E' | 'e' | 'F' | 'I' | 'i' | 'J' | 'l' | 'm'
-                | 'O' | 'o' | 'P' | 'p' | 'Q' | 'R' | 'S' | 'W' | 'w' => {
-                    let rest = &flags[i + 1..];
-                    let value = if rest.is_empty() { args.next()? } else { rest };
-                    if matches!(flag, 'L' | 'D') {
-                        if let Some(rule) = rule(flag, value) {
-                            rules.push(rule);
-                        }
-                    }
-                    break;
-                }
-                c if "1246ACGKMNTVXYZafgknqstvxy".contains(c) => (),
-                _ => return None,
-            }
-        }
-    }
-    Some(rules)
+    let options = options(words)?.into_iter();
+    Some(
+        options
+            .filter_map(|(flag, value)| rule(flag, value))
+            .collect(),
+    )
 }
 
 fn rule(flag: char, value: &str) -> Option<Rule> {
-    // A colon inside a bracketed IPv6 address is part of that address.
-    let mut bracket = false;
-    let fields: Vec<_> = value
-        .split(|c| match c {
-            '[' => {
-                bracket = true;
-                false
-            }
-            ']' => {
-                bracket = false;
-                false
-            }
-            ':' => !bracket,
-            _ => false,
-        })
-        .collect();
-    if bracket {
-        return None;
-    }
+    let fields = fields(value)?;
     let (bind, local, kind, target_port) = match (flag, fields.as_slice()) {
         ('D', [local]) => (Bind::DefaultSsh, local, "socks", None),
         ('D', [bind, local]) => (Bind::parse(bind)?, local, "socks", None),

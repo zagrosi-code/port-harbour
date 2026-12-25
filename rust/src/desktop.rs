@@ -2,9 +2,10 @@
 //! copied. Nothing here holds up the view.
 
 mod clipboard;
+mod osc52;
 
 use std::fmt;
-use std::io::ErrorKind;
+use std::io::{self, ErrorKind, Write};
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::mpsc::{channel, Receiver, Sender, TryRecvError};
@@ -38,6 +39,8 @@ pub struct Desktop {
     pub obstacle: Option<&'static str>,
     /// Why nothing can be copied here.
     pub no_clipboard: Option<&'static str>,
+    /// Takes the copies over SSH. Its computer is the one that the user sits at.
+    terminal: Option<Box<dyn Write>>,
     opener: fn(&Sight) -> Command,
     /// Why something did not open.
     failures: (Sender<String>, Receiver<String>),
@@ -69,14 +72,17 @@ impl Desktop {
         is_set: impl Fn(&str) -> bool,
         opener: fn(&Sight) -> Command,
     ) -> Self {
-        let obstacle = if has_screen && (is_set("SSH_CONNECTION") || is_set("SSH_TTY")) {
+        let is_remote = is_set("SSH_CONNECTION") || is_set("SSH_TTY");
+        let obstacle = if has_screen && is_remote {
             Some("Over SSH, this would open on the other computer")
         } else if !has_screen && !is_set("DISPLAY") && !is_set("WAYLAND_DISPLAY") {
             Some("There is no desktop here to open this on")
         } else {
             None
         };
-        let no_clipboard = if !cfg!(feature = "clipboard") {
+        let no_clipboard = if is_remote {
+            None
+        } else if !cfg!(feature = "clipboard") {
             Some("This build has no clipboard")
         } else if !has_screen && !is_set("DISPLAY") {
             Some("There is no clipboard here (DISPLAY is not set)")
@@ -86,6 +92,7 @@ impl Desktop {
         Self {
             obstacle,
             no_clipboard,
+            terminal: is_remote.then(|| Box::new(io::stdout()) as _),
             opener,
             failures: channel(),
             clipboard: None,
@@ -122,20 +129,22 @@ impl Desktop {
         if let Some(reason) = self.no_clipboard {
             return by_hand(reason, &text);
         }
+        if let Some(terminal) = &mut self.terminal {
+            let notice = match osc52::send(terminal, &text) {
+                Ok(()) => format!("Sent {name} to your terminal, which may ignore it"),
+                Err(error) => format!("The terminal took nothing ({error})"),
+            };
+            return by_hand(&notice, &text);
+        }
         let start = || Clipboard::start(clipboard::system);
         let clipboard = self.clipboard.get_or_insert_with(start);
-        // Where there is no desktop at all, nothing gets here.
-        let place = match self.obstacle {
-            Some(_) => "clipboard of the other computer",
-            None => "clipboard",
-        };
         let since = Instant::now();
         self.started = Some(since);
         self.copying = Some(Copying {
             outcome: clipboard.copy(text.clone()),
             text,
             since,
-            success: format!("{name} → {place}"),
+            success: format!("{name} → clipboard"),
         });
         format!("Copying {name}")
     }

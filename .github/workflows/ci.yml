@@ -77,6 +77,8 @@ jobs:
           cache-dependency-path: |
             package-lock.json
             webview-ui/package-lock.json
+      # Cargo lists the crates whose notices go into a package.
+      - uses: dtolnay/rust-toolchain@stable
       - run: npm ci
       - run: cd webview-ui && npm ci
       - run: npm run build

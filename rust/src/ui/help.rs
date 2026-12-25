@@ -20,6 +20,12 @@ const SIGNS: [(&str, &str); 7] = [
     ("Internet", "anyone, by a tunnel"),
 ];
 
+/// What the bar says about the ports that the project expects.
+const EXPECTED: [(&str, &str); 2] = [
+    ("2/5", "two of five are there"),
+    ("2/5?", "fault in the setting"),
+];
+
 pub fn draw(f: &mut Frame, app: &mut App) {
     let [navigation, row, list, view] = KEYS.map(|(title, keys)| {
         let lines = keys.iter().map(|(_, key, does, _)| (*key, *does));
@@ -27,8 +33,9 @@ pub fn draw(f: &mut Frame, app: &mut App) {
     });
     let blank = || vec![Line::default()];
     let signs = section("Signs", SIGNS.into());
+    let expected = section("Expected ports", EXPECTED.into());
     let left = [navigation, blank(), row, blank(), signs].concat();
-    let right = [list, blank(), view].concat();
+    let right = [list, blank(), view, blank(), expected].concat();
 
     let width = |lines: &[Line]| lines.iter().map(Line::width).max().unwrap_or(0);
     let middle = width(&left) + 2;

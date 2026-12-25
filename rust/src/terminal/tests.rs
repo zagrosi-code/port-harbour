@@ -159,9 +159,10 @@ fn a_scanner_that_breaks_down_is_replaced() {
         let is_back = picture.contains("3000") && !picture.contains("scan failed");
         is_back.then_some('q')
     });
-    for reason in ["no such row  ", "no row 7  ", "unknown reason  "] {
+    for reason in ["no such row", "no row 7", "unknown reason"] {
         let told = format!("scan failed: the scanner broke down: {reason}");
-        assert!(pictures.contains(&told), "{told}");
+        let ends = ["  ", "\n"].map(|end| told.clone() + end);
+        assert!(ends.iter().any(|told| pictures.contains(told)), "{told}");
     }
 }
 

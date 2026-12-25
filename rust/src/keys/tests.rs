@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::app::Line;
-use crate::conn::sample::listener;
+use crate::conn::sample::{listener, public};
 use crate::keys::stop::tests::question;
 use crate::scans::Scan;
 
@@ -171,7 +171,7 @@ fn e_leaves_what_others_can_reach() {
     let mut app = App::new();
     let mut rows = [3000, 5432, 8080, 5353, 50000].map(|port| listener(port, None, "", ""));
     rows[1].local = "*:5432".into();
-    rows[2].internet = Some("ngrok");
+    rows[2].opening = public("ngrok");
     (rows[3].proto, rows[3].local) = ("UDP", "*:5353".into());
     (rows[4].state, rows[4].local) = ("ESTABLISHED".into(), "192.0.2.7:50000".into());
     app.conns = rows.into();

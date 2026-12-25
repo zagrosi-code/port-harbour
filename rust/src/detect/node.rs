@@ -72,17 +72,8 @@ const TYPESCRIPT_VALUED: &[&str] = &[
 // Code on the command line or from a pipe is no file to look into.
 const CODE: &[&str] = &["-e", "--eval", "-p", "--print", "-"];
 
-pub fn launch(program: &Program) -> Option<(Runtime, Launch)> {
-    // Bun answers to the name `node` for the tools it runs, so it goes first.
-    let runtime = [
-        ("bun", Runtime::Bun),
-        ("deno", Runtime::Deno),
-        ("node", Runtime::Node),
-        ("nodejs", Runtime::Node),
-    ]
-    .into_iter()
-    .find_map(|(name, runtime)| program.runs(name).then_some(runtime));
-
+pub(super) fn launch(program: &Program) -> Option<(Runtime, Launch)> {
+    let runtime = runtime(program);
     let names = program.names.iter().map(String::as_str);
     if let Some(label) = names
         .chain(runtime.map(|_| program.title()))
@@ -92,7 +83,7 @@ pub fn launch(program: &Program) -> Option<(Runtime, Launch)> {
     }
 
     let runtime = runtime?;
-    let (script, args) = script(runtime, program.args())?;
+    let (script, args) = script(program)?;
     let launch = launchers::launcher(script, args)
         .or_else(|| builds::nitro_build(program, script))
         .or_else(|| builds::project_build(program, script))
@@ -115,8 +106,21 @@ fn titled(title: &str) -> Option<&'static str> {
     }
 }
 
+fn runtime(program: &Program) -> Option<Runtime> {
+    // Bun answers to the name `node` for the tools it runs, so it goes first.
+    [
+        ("bun", Runtime::Bun),
+        ("deno", Runtime::Deno),
+        ("node", Runtime::Node),
+        ("nodejs", Runtime::Node),
+    ]
+    .into_iter()
+    .find_map(|(name, runtime)| program.runs(name).then_some(runtime))
+}
+
 /// The launched script and its arguments.
-fn script<'w, 'a>(runtime: Runtime, args: &'w [&'a str]) -> Option<(&'a str, &'w [&'a str])> {
+pub fn script<'w, 'a>(program: &'w Program<'a>) -> Option<(&'a str, &'w [&'a str])> {
+    let (runtime, args) = (runtime(program)?, program.args());
     let (valued, commands): (_, &[&str]) = match runtime {
         Runtime::Deno => (DENO_VALUED, &["run", "serve"]),
         Runtime::Bun => (BUN_VALUED, &["run"]),

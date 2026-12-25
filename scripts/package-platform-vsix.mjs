@@ -3,14 +3,17 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { writeNotices } from "./notices.mjs";
 import { hostVsixTarget, platformTargets } from "./platforms.mjs";
 import { stagePlatformBinary } from "./stage-platform-binary.mjs";
 
-export function packagePlatformVsix({ root = process.cwd(), target } = {}) {
+/** `sources` has what Cargo and npm need to list the dependencies of what is packaged. */
+export function packagePlatformVsix({ root = process.cwd(), target, sources = root } = {}) {
   if (!target) {
     throw new Error(`Missing target. Expected one of: ${platformTargets.join(", ")}`);
   }
 
+  writeNotices({ target, sources, folder: path.join(root, "out") });
   const { destinationPath } = stagePlatformBinary({ root, target });
 
   const manifest = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));

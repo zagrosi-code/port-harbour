@@ -1,6 +1,8 @@
 //! What opens where, and what is told when it does not.
 
+use std::cell::RefCell;
 use std::panic::resume_unwind;
+use std::rc::Rc;
 
 use super::*;
 
@@ -148,12 +150,6 @@ fn what_was_copied_is_told_and_what_was_not_too() {
         news(&mut desktop),
         "The clipboard does not work (it is full). To copy by hand: tea:80"
     );
-    desktop.obstacle = Some("Over SSH");
-    desktop.copy("PID 7", "7".into());
-    assert_eq!(
-        news(&mut desktop),
-        "PID 7 → clipboard of the other computer"
-    );
     desktop.copy("PID 8", "8".into());
     let notice = "The clipboard broke down. To copy by hand: 8";
     assert_eq!(news(&mut desktop), notice);
@@ -226,7 +222,6 @@ fn the_clipboard_finishes_before_the_view_is_gone() {
 fn without_a_clipboard_the_text_is_told() {
     for (has_screen, variable, has_clipboard) in [
         (true, "", true),
-        (true, "SSH_TTY", true),
         (false, "", false),
         (false, "WAYLAND_DISPLAY", false),
         (false, "DISPLAY", true),
@@ -240,4 +235,63 @@ fn without_a_clipboard_the_text_is_told() {
             assert!(notice.ends_with(". To copy by hand: 7"), "{notice}");
         }
     }
+}
+
+/// A terminal that keeps what it gets.
+#[derive(Clone, Default)]
+struct Paper(Rc<RefCell<Vec<u8>>>);
+
+impl Write for Paper {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.0.borrow_mut().write(bytes)
+    }
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+/// Whatever this build and this system have, that clipboard is of the wrong computer.
+#[test]
+fn over_ssh_a_copy_is_sent_to_the_terminal_and_to_nobody_else() {
+    for variables in [
+        &["SSH_CONNECTION"][..],
+        &["SSH_TTY"],
+        &["SSH_TTY", "DISPLAY"],
+    ] {
+        for has_screen in [true, false] {
+            let is_set = |name: &str| variables.contains(&name);
+            let mut desktop = Desktop::with(has_screen, is_set, opener);
+            assert_eq!(desktop.no_clipboard, None);
+            let paper = Paper::default();
+            let terminal = desktop.terminal.as_mut().expect("a way to the terminal");
+            *terminal = Box::new(paper.clone());
+            assert_eq!(
+                desktop.copy("PID 4101", "4101".into()),
+                "Sent PID 4101 to your terminal, which may ignore it. To copy by hand: 4101"
+            );
+            assert_eq!(*paper.0.borrow(), b"\x1b]52;c;NDEwMQ==\x07");
+            assert!(desktop.clipboard.is_none() && desktop.news().is_none());
+        }
+    }
+    let here = Desktop::with(true, |_| false, opener);
+    assert!(here.terminal.is_none());
+}
+
+#[test]
+fn a_terminal_that_takes_nothing_is_told() {
+    struct Closed;
+    impl Write for Closed {
+        fn write(&mut self, _: &[u8]) -> io::Result<usize> {
+            Err(io::Error::other("it is closed"))
+        }
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+    let mut desktop = Desktop::with(true, |name| name == "SSH_TTY", opener);
+    desktop.terminal = Some(Box::new(Closed));
+    assert_eq!(
+        desktop.copy("PID 7", "7".into()),
+        "The terminal took nothing (it is closed). To copy by hand: 7"
+    );
 }

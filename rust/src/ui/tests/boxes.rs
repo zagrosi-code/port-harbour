@@ -77,6 +77,9 @@ fn help_shows_every_key_at_80_by_24_and_scrolls_in_less() {
         "  Localhost this computer only",
         "  Network   others, unless firewalled",
         "  Internet  anyone, by a tunnel",
+        " Expected ports ",
+        "  2/5       two of five are there",
+        "  2/5?      fault in the setting",
     ]);
     assert_shown(&mut app, (80, 24), &all);
 
