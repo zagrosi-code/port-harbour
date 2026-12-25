@@ -94,10 +94,10 @@ test("what is chosen is a listener, or the berth that waits for one", () => {
   const { chosenAt, connKey } = inspector();
   /** What is chosen, after checking that the picture knows it by its key. */
   const at = (key, rows = conns, expected = EXPECTED) => {
-    const { key: shown, conn, emptyPort } = chosenAt(key, rows, expected);
+    const { key: shown, conn, berth } = chosenAt(key, rows, expected);
     if (conn) assert.equal(shown, connKey(conn));
-    else if (emptyPort) assert.equal(shown, `expected:${emptyPort}`);
-    return conn ?? emptyPort;
+    else if (berth) assert.equal(shown, `expected:${berth.port}`);
+    return conn ?? berth?.port;
   };
   assert.equal(at(connKey(web)), web);
   assert.equal(at("expected:6379"), 6379);
@@ -106,6 +106,9 @@ test("what is chosen is a listener, or the berth that waits for one", () => {
   assert.equal(at("expected:3000"), web);
   const stranger = { ...web, pid: 31, local: "[::1]:3000", ipv6: true };
   assert.equal(at("expected:3000", [stranger, web]), web, "the one that is told of");
+  assert.equal(at("expected:3000", [stranger]), 3000, "and nobody else, while a scan has missed it");
+  assert.equal(at("expected:3000", [stranger, web], [{ port: 3000, label: "" }]), stranger, "anybody, as long as nobody tells of one");
+  assert.equal(at("expected:6379", [...conns, cache], [{ port: 6379, label: "", now: { is: "missing" } }]), cache);
   assert.equal(at("expected:6379", [listenerAt(6379, { proto: "UDP" })]), 6379);
   for (const key of [null, "expected:1234", "expected:", "gone"]) assert.equal(at(key), undefined, String(key));
 
@@ -119,17 +122,18 @@ test("what is chosen is a listener, or the berth that waits for one", () => {
 test("the details of an empty berth say what is expected, and offer nothing that would act on a process", () => {
   const { SelectedBerth, buttons, labels, posted, text } = inspector();
   const expected = [{ port: 6379, label: "Cache", folder: "shop", now: { is: "missing" } }, { port: 6379, label: "", folder: "blog", now: { is: "missing" } }];
-  const details = SelectedBerth({ port: 6379, expected: [...EXPECTED.slice(0, 3), ...expected], onClear() {} });
+  const details = SelectedBerth({ entry: expected[0], expected: [...EXPECTED.slice(0, 3), ...expected], onClear() {} });
   assert.match(text(details), /port6379.*expectedCache · shop.*expectedblog.*Nothing listens/);
   assert.deepEqual(labels(details), ["Open setting", "Clear"]);
   posted.length = 0;
   buttons(details)[0].props.onClick();
   assert.deepEqual(posted, [{ type: "openExpected" }]);
-  const unknown = text(SelectedBerth({ port: 6379, expected: [{ port: 6379, label: "Cache" }], onClear() {} }));
+  const untold = { port: 6379, label: "Cache" };
+  const unknown = text(SelectedBerth({ entry: untold, expected: [untold], onClear() {} }));
   assert.match(unknown, /Not known right now\./);
   assert.doesNotMatch(unknown, /Nothing listens|start/, "without a scan, nobody knows whether it has to be started");
   // Its row has gone from the last scan, but one that misses a server does not count yet.
-  const going = text(SelectedBerth({ port: 3000, expected: EXPECTED, onClear() {} }));
+  const going = text(SelectedBerth({ entry: EXPECTED[0], expected: EXPECTED, onClear() {} }));
   assert.match(going, /Listening\./);
   assert.doesNotMatch(going, /start this one/);
 });
@@ -160,13 +164,15 @@ test("the details of whoever has taken a port offer what may be done with that s
 async function openInspector(t, rows, expected) {
   const page = await openPage(t, { hasSeenTutorial: true, sidebarOpen: true });
   const one = (selector) => page.all(selector)[0];
-  const tell = async (rows, expected) => {
-    await page.say({ type: "snapshot", data: { ts: 1, scan_ms: 1, listening_only: true, conns: rows } });
-    await page.say({ type: "expected", ports: expected });
-  };
+  const messages = (rows, expected) => [
+    { type: "snapshot", data: { ts: 1, scan_ms: 1, listening_only: true, conns: rows } }, { type: "expected", ports: expected }
+  ];
+  /** What a scan has found. The page can draw the rows before it hears of the ports. */
+  const tell = async (rows, expected) => { for (const message of messages(rows, expected)) await page.say(message); };
+  const tellAtOnce = (rows, expected) => page.say(...messages(rows, expected));
   await tell(rows, expected);
   return {
-    ...page, tell,
+    ...page, tell, tellAtOnce,
     panel: one(".tab-panel"),
     details: () => textOf(one(".selected-socket") ?? { children: [] }),
     /** The entries of the list, by the start of what they say. */
@@ -205,9 +211,21 @@ test("of two folders that expect one port, each leads to its own server", async 
     assert.deepEqual(["blog", "shop"].filter((name) => entry(`3000Web · ${name}`).getAttribute("aria-pressed") === "true"), [folder]);
   }
   await press("3000Web · blogListening");
+  // One scan has missed it, which the host leaves open.
+  await tell([web], both);
+  assert.match(details(), /Listening\./);
+  assert.doesNotMatch(details(), /pid|Stop process/, "nobody else is shown in its place");
+  assert.equal(entry("3000Web · blog").getAttribute("aria-pressed"), "true");
   const again = { ...twin, pid: 32 };
   await tell([web, again], [both[0], { ...both[1], now: { ...both[1].now, row: refOf(again) } }]);
   assert.match(details(), /pid32process/, "it was started again");
+
+  const [shop, blog] = both;
+  await tell([web], [shop, { ...blog, now: { ...shop.now, is: "taken" } }].reverse());
+  await press("3000Web · shopListening");
+  await tell([], [shop, { ...blog, now: { ...shop.now, is: "taken" } }].reverse());
+  assert.match(details(), /Listening\./);
+  assert.doesNotMatch(details(), /Taken by/, "that is said of the other folder");
 });
 
 test("the list scrolls up to the details of a choice, and stays where it is while servers come and go", async (t) => {
@@ -253,18 +271,32 @@ test("the keyboard stays with the details when what it was on has gone from them
   const [, taken, , cache] = EXPECTED;
   const { free, ...unfound } = taken;
   const redis = listenerAt(6379, { process: "redis" });
+  const next = { ...other, pid: 41 };
   for (const [what, control, port, rows, expected] of [
+    ["another server has taken its place", "Stop process", 4000, [next], [{ ...taken, now: { ...taken.now, row: refOf(next) } }]],
     ["its server has ended", "Stop process", 4000, [], [{ port: 4000, label: "API", now: { is: "missing" } }]],
     ["somebody has come to the free port", "Copy free port 4001", 4000, [other], [unfound]],
     ["a server has come", "Clear", 6379, [other, redis], [{ ...cache, now: { is: "unclear", by: { program: "redis" }, row: refOf(redis) } }]]
   ]) {
-    const { entry, press, all, tell, keyboard, document } = await openInspector(t, [other], [taken, cache]);
-    await press(textOf(entry(String(port))));
-    all("button").find((button) => textOf(button) === control).focus();
-    assert.equal(textOf(document.activeElement), control);
-    await tell(rows, expected);
-    assert.equal(keyboard(), "details", what);
+    for (const way of ["tell", "tellAtOnce"]) {
+      const { entry, press, all, [way]: tell, keyboard, document } = await openInspector(t, [other], [taken, cache]);
+      await press(textOf(entry(String(port))));
+      all("button").find((button) => textOf(button) === control).focus();
+      assert.equal(textOf(document.activeElement), control);
+      await tell(rows, expected);
+      assert.equal(keyboard(), "details", `${what}, ${way}`);
+    }
   }
+});
+
+test("the keyboard stays on what is harmless when the server behind it starts again", async (t) => {
+  const { press, all, tellAtOnce, keyboard, details } = await openInspector(t, conns, EXPECTED);
+  await press("3000Web appListening");
+  all("button").find((button) => textOf(button) === "Open in browser").focus();
+  const again = { ...web, pid: 34 };
+  await tellAtOnce([again, ...conns.slice(1)], [{ ...EXPECTED[0], now: { ...EXPECTED[0].now, row: refOf(again) } }, ...EXPECTED.slice(1)]);
+  assert.match(details(), /pid34process/);
+  assert.equal(keyboard(), "Open in browser");
 });
 
 test("the settings lead to the suggestions and to the setting", () => {

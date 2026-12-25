@@ -94,7 +94,7 @@ export function Sidebar({
   useEffect(() => {
     if (selection.key && tab === "sockets" && content.current) content.current.scrollTop = 0;
   }, [selection]);
-  const { conn: selected = null, emptyPort } = useMemo(
+  const { conn: selected = null, berth } = useMemo(
     () => chosenAt(selection.key, snapshot?.conns ?? [], expected), [snapshot, selection, expected]
   );
   const stats = useMemo(() => deriveStats(snapshot), [snapshot]);
@@ -210,7 +210,7 @@ export function Sidebar({
             containers={docker?.containers}
             expected={expected}
             selected={selected}
-            emptyPort={emptyPort}
+            berth={berth}
             filterText={filterText}
             setFilterText={setFilterText}
             onSelect={onSelect}

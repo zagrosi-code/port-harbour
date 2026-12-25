@@ -3,7 +3,7 @@ import type { ExpectedPort } from "../../../src/expected";
 import { isListener, rowRef } from "../../../src/listeners";
 import { localMapping, reachNote, reachOf } from "../../../src/reach";
 import { ACTION_LABELS, protectedBy, rowActions, type RowAction } from "../../../src/rows";
-import { activityLabel, ageLabel, routeLabel, type Conn } from "../types";
+import { activityLabel, ageLabel, connKey, routeLabel, type Conn } from "../types";
 import { vscode } from "../vscode";
 import { NEON, portColor, stateColor } from "./colors";
 import { progressLabel } from "./containers";
@@ -93,8 +93,9 @@ export function SelectedSocket({ conn, conns, expected, now, published, onClear 
         <p style={{ color: NEON.dim }}>This process runs every container, so it cannot be stopped here.</p>
       )}
       <div style={{ marginTop: 8, display: "flex", gap: 6 }}>
+        {/* Another process gets a button of its own, so that Enter never stops one that has only just come here. */}
         {actions.includes("stop") && (
-          <ActionButton label={ACTION_LABELS.stop} style={btnStyle(NEON.red)} onClick={() => act("stop")} />
+          <ActionButton key={connKey(conn)} label={ACTION_LABELS.stop} style={btnStyle(NEON.red)} onClick={() => act("stop")} />
         )}
         {actions.includes("stopContainer") && (
           <ActionButton

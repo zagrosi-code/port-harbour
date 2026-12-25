@@ -73,22 +73,23 @@ export function berthKey(port: number, folder?: string) {
   return `expected:${port}${folder ? `:${folder}` : ""}`;
 }
 
-/** The key of the listener at an expected port, the one that the host tells of before any other, or of its empty berth. */
+/** The key of the listener at an expected port: the one that the host tells of, or anybody if it tells of none. Else of its berth. */
 export function keyAt({ port, now }: ExpectedPort, rows: readonly Conn[]) {
   const there = rows.filter((row) => isListener(row) && row.port === port).map(connKey);
-  const told = now && now.is !== "missing" ? connKey(now.row) : "";
-  return there.includes(told) ? told : there[0] ?? berthKey(port);
+  // One that a scan has missed can be back with the next, so meanwhile nobody else is shown in its place.
+  const wanted = now && now.is !== "missing" ? connKey(now.row) : there[0];
+  return wanted && there.includes(wanted) ? wanted : berthKey(port);
 }
 
 /**
- * What a key stands for: a listener, which may have come to the chosen berth meanwhile, or the port of an empty berth. The
- * picture knows it by the `key` that comes with it.
+ * What a key stands for: a listener, which may have come to the chosen berth meanwhile, or the expected port of an empty
+ * berth. The picture knows it by the `key` that comes with it.
  */
 export function chosenAt(key: string | null, rows: readonly Conn[], expected: readonly ExpectedPort[]) {
   const entry = expected.find(({ port, folder }) => berthKey(port, folder) === key) ?? expected.find(({ port }) => berthKey(port) === key);
   const shown = entry ? keyAt(entry, rows) : key;
   const conn = rows.find((row) => connKey(row) === shown);
-  return { key: shown, conn, emptyPort: conn ? undefined : entry?.port };
+  return { key: shown, conn, berth: conn ? undefined : entry };
 }
 
 // A partial snapshot can establish a lower bound, never an exact total.

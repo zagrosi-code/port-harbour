@@ -18,7 +18,7 @@ export function SocketsTab({
   containers,
   expected,
   selected,
-  emptyPort,
+  berth,
   filterText,
   setFilterText,
   onSelect
@@ -27,8 +27,8 @@ export function SocketsTab({
   containers?: DockerContainer[];
   expected: readonly ExpectedPort[];
   selected: Conn | null;
-  /** The port of the empty berth that is chosen, if one is. */
-  emptyPort?: number;
+  /** The expected port whose empty berth is chosen, if one is. */
+  berth?: ExpectedPort;
   filterText: string;
   setFilterText: (s: string) => void;
   onSelect: (key: string | null) => void;
@@ -40,8 +40,8 @@ export function SocketsTab({
   const filtered = filterSockets(conns, published, scope, query);
   const groups = groupSockets(filtered);
   const leftovers = filterSockets(conns, published, "Leftover", query).length;
-  const port = selected?.port ?? emptyPort;
-  const selectedKey = selected ? connKey(selected) : emptyPort === undefined ? null : berthKey(emptyPort);
+  const port = selected?.port ?? berth?.port;
+  const selectedKey = selected ? connKey(selected) : berth ? berthKey(berth.port) : null;
   const details = useRef<HTMLDivElement>(null);
   const selectedRow = useRef<HTMLButtonElement>(null);
   const selectedEntry = useRef<HTMLButtonElement>(null);
@@ -80,18 +80,17 @@ export function SocketsTab({
       {scope === "Leftover" && leftovers > 0 && <TidyUp />}
       {port !== undefined && (
         <div ref={details} className="selected-socket" data-anchor role="group" aria-label={`Port ${port}`} tabIndex={-1}>
-          {selected
-            ? (
-              <SelectedSocket
-                conn={selected}
-                conns={conns}
-                expected={expected}
-                now={snapshot?.ts}
-                published={published.get(selected)}
-                onClear={clear}
-              />
-            )
-            : <SelectedBerth port={port} expected={expected} onClear={clear} />}
+          {selected && (
+            <SelectedSocket
+              conn={selected}
+              conns={conns}
+              expected={expected}
+              now={snapshot?.ts}
+              published={published.get(selected)}
+              onClear={clear}
+            />
+          )}
+          {berth && <SelectedBerth entry={berth} expected={expected} onClear={clear} />}
         </div>
       )}
       {scope === "All" && (

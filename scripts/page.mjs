@@ -73,8 +73,9 @@ export async function openPage(t, kept = {}) {
   const all = (selector) => [...everything(container)].filter((element) => matches(element, selector));
   return {
     kept, posted, document, all,
-    async say(message) {
-      for (const handle of hearing) handle({ data: message });
+    /** Several messages at once are drawn as one. */
+    async say(...messages) {
+      for (const data of messages) for (const handle of hearing) handle({ data });
       await settle();
     },
     /** Presses the button with this name, which takes the keyboard there. */
