@@ -33,8 +33,10 @@ export interface Choice {
 /** Somebody who has clicked and waits for an answer. */
 interface Click {
   place: Expectation;
-  /** What brings the answer: that which was picked for the port, or another task that starts this one, too. */
+  /** What was started for the port: what was picked for it, or another task that starts this one, too. */
   key: StarterKey;
+  /** When that was. */
+  at: number;
   /** Whether it was told that nobody listens yet. */
   isTold?: boolean;
   /** When a server has come. */
@@ -105,7 +107,7 @@ export class Starts {
       const run = found ?? this.runs.begin(starter, (err) => {
         vscode.window.showErrorMessage(`${starterName(key)} was not started: ${plainText(err.message, 500)}`);
       });
-      this.clicks = [...this.clicks.filter((click) => idOf(click.place) !== idOf(place)), { place, key: run.key }];
+      this.clicks = [...this.clicks.filter((click) => idOf(click.place) !== idOf(place)), { place, key: run.key, at: uptime() }];
       if (found || isWhole(run)) this.showRunning(run, place);
     }
     this.harbour.tend();
@@ -168,13 +170,12 @@ export class Starts {
     return new Map(this.harbour.expectations.places.map((place) => [idOf(place), place]));
   }
 
-  /** The run that brings the answer to a click. If it has failed, what was picked for the port itself may still go on. */
-  private awaited({ place, key }: Click): Run | undefined {
+  /** The run that brings the answer to a click. If what was picked for the port goes another way, that speaks for itself. */
+  private awaited({ place, key, at }: Click): Run | undefined {
     const run = this.runs.of(key);
-    const cause = run && failureOf(run);
     const starter = this.picks.of(place);
     const own = starter && this.runs.of(starter);
-    return own && cause && cause !== failureOf(own) ? own : run;
+    return own && own.began >= at && !(run && isAsFar(own, run)) ? own : run;
   }
 
   /** The run of a task that is at it for a port, so that there is nothing to start. */
@@ -218,6 +219,11 @@ export class Starts {
     const text = `${starterName(run.key)} was started, but nothing listens at ${portsLabel(ports)} yet.`;
     await showAfter(run, vscode.window.showInformationMessage(text, ...terminalButton(run)));
   }
+}
+
+/** Whether two runs go on both, or have come to one end. */
+function isAsFar(a: Run, b: Run) {
+  return failureOf(a) === failureOf(b) && (a.rest === undefined) === (b.rest === undefined);
 }
 
 /** The command of a service ends as soon as its container runs, and leaves the rest to that. */

@@ -56,7 +56,7 @@ export class TaskRuns {
     return runs.find((run) => run.rest === undefined) ?? this.runs.filter((run) => isYetToStart(run, key)).at(-1) ?? runs.at(-1);
   }
 
-  /** The run of a task that would be there twice if it was started now. */
+  /** The run of a task that is there already. */
   running(key: StarterKey): Run | undefined {
     return this.runs.find((run) => isSameStarter(run.key, key) && isBusy(run));
   }
@@ -102,12 +102,12 @@ export class TaskRuns {
     return this.known(execution) ?? Object.assign(this.add(keyOf(task), from, isCompound(task)), { execution });
   }
 
-  /** What was kept of the same task is of no use from now on, but for the number that VS Code has told only once. */
+  /** What was kept of the same task is of no use from now on, but for its age and the number that VS Code has told only once. */
   private add(key: StarterKey, from: Run["from"], isCompound: boolean) {
     const isSame = (run: Run) => isSameStarter(run.key, key);
+    const { at = Date.now(), began = uptime(), pid } = (from === "earlier" && this.missed.find(isSame)) || {};
     const run: Run = {
-      key, at: Date.now(), began: uptime(), from, isCompound, ...needsOf(key), parts: [], looks: 0,
-      ...(from === "earlier" && { hasBegun: !isCompound, pid: this.missed.find(isSame)?.pid })
+      key, at, began, pid, from, isCompound, ...needsOf(key), parts: [], looks: 0, hasBegun: from === "earlier" && !isCompound
     };
     this.missed = this.missed.filter((each) => !isSame(each));
     this.runs = [...this.runs.filter((each) => !isSame(each) || (each.from !== "kept" && isBusy(each))), run];

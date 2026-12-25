@@ -1,7 +1,7 @@
 // One run of a task: how far it is, how it has ended, and where that can be read.
 import * as vscode from "vscode";
 import type { TaskEnd } from "./expected";
-import type { Needs } from "./needs";
+import { needsOf, type Needs } from "./needs";
 import { isAmong, starterName, type StarterKey } from "./starterKey";
 import { uptime } from "./uptime";
 
@@ -60,9 +60,14 @@ export function goesOn(run: Run) {
   return parts.some(isThere) || (ended === undefined && (from === "earlier" || (from === "here" && hasNews(run))));
 }
 
-/** Whether VS Code would have it twice, or ask what to do with it, if somebody started it now. */
+/**
+ * Whether there would be nothing left to start. By now somebody can have written down more for a compound than it has begun. Any
+ * other task waits for certain as long as one that it needs has work to do, and one in the background has none that ends.
+ */
 export function isBusy(run: Run) {
-  return run.isCompound ? isWhole(run) : goesOn(run);
+  if (run.isCompound) return isWhole({ ...run, ...needsOf(run.key) });
+  const isAtWork = (part: Run) => isThere(part) && !part.execution?.task.isBackground;
+  return isThere(run) || (!failureOf(run) && run.parts.some(isAtWork));
 }
 
 /** Whether a compound has all that it starts. VS Code leaves out what runs, so there would be nothing left to start. */

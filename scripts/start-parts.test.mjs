@@ -59,7 +59,7 @@ test("a task that only starts others is as far as these are, and the one that fa
   assert.equal(said(host).length, 1);
 });
 
-test("a part that fails beside the server of the port is no word to anybody", async (t) => {
+test("a part that fails just before the server of another one comes is no word to anybody", async (t) => {
   const host = await startOne(t, { needs: ["npm: lint", "npm: web"], tasks: (root) => [script(root, "lint", "eslint ."), script(root, "web", "vite")] });
   const lint = host.begin(0);
   host.begin(1);
@@ -93,6 +93,16 @@ test("a task that only starts others ends as well as they do, and as badly even 
   other.desk.end(other.begin(0).execution, 1);
   await other.look(4);
   assert.deepEqual(said(other), ["npm: web ended with exit code 1, and nothing listens at port 3000."]);
+});
+
+test("of a part that VS Code cannot launch the way leads to its words, and not to the terminal of another one", async (t) => {
+  const host = await startOne(t);
+  const { terminal } = host.begin(1);
+  host.desk.fail(host.desk.run(host.others[0]).execution);
+  await host.look(6);
+  assert.deepEqual(host.at(3000).start, { is: "ended", by: "npm: web", isUnlaunched: true });
+  await host.showTerminal();
+  assert.deepEqual([terminal.shown, host.executed.at(-1)], [[], ["workbench.action.terminal.focus"]]);
 });
 
 test("a task that only starts others and has none to show for it leaves the port as it was, too", async (t) => {
@@ -281,6 +291,17 @@ test("a task of which every part runs is not started, whoever has begun them, an
   assert.deepEqual(host.desk.startedNames(), ["Everything"]);
 });
 
+test("a part that somebody has added to a task since that began is started, too", async (t) => {
+  const host = await startOne(t, { needs: ["npm: web"] });
+  host.begin(0);
+  await host.look(70);
+  await host.start();
+  assert.equal(host.desk.started.length, 1, "all of it runs");
+  host.configure({ tasks: [{ label: "Everything", dependsOn: BOTH }] }, host.root);
+  await host.start();
+  assert.equal(host.desk.started.length, 2, "VS Code leaves out what runs");
+});
+
 test("whoever has clicked on a task of which every part ran is told how that ends, too", async (t) => {
   const host = await openProject(t, { tasks: (root) => [compound(root, "Everything", ...BOTH), ...both(root)], pick: choose("Everything") });
   const runs = [1, 2].map((index) => host.desk.run(host.desk.tasks[index], 90 + index));
@@ -334,6 +355,22 @@ test("a task is told apart from those that it has waited for, whatever goes on o
   host.desk.end(host.run, 3);
   await host.look(4);
   assert.deepEqual(said(host), ["Serve ended with exit code 3, and nothing listens at port 3000."]);
+});
+
+test("a task that has not begun after a minute can be started again, unless one that it waits for has work to do", async (t) => {
+  for (const isBackground of [false, true]) {
+    const host = await startOne(t, { one: serveAfter("npm: types"), tasks: (root) => [script(root, "types", "tsc", { isBackground })] });
+    const { terminal } = host.begin(0);
+    await host.look(50);
+    await host.start();
+    assert.deepEqual([host.desk.started.length, terminal.shown.length], [1, 1], "it may begin at any moment");
+    await host.look(20);
+    assert.deepEqual(host.at(3000).start, { is: "silent" });
+    await host.start();
+    // After one in the background, VS Code can have called it off without a word, as for want of a setting.
+    assert.deepEqual([host.desk.started.length, terminal.shown.length], isBackground ? [2, 1] : [1, 2]);
+    assert.deepEqual(host.at(3000).start, { is: isBackground ? "coming" : "silent" });
+  }
 });
 
 test("a task whose forerunners run already is started all the same", async (t) => {
@@ -439,6 +476,9 @@ test("the parts of a task are found however tasks.json names them, and however d
     [[{ ...everything, dependsOn: "Web" }, { label: "Web", type: "process", dependsOn: "npm: web" }]],
     [[{ taskName: "Everything", dependsOn: "npm: web" }]],
     [[everything, { type: "npm", script: "web", problemMatcher: [] }], own],
+    // Its command can depend on the system, which is Linux here. For another one it has none.
+    [[{ ...everything, dependsOn: "Web" }, { label: "Web", type: "shell", linux: { command: "vite" } }], (root) => written(root, "Web", "vite")],
+    [[{ ...everything, dependsOn: "Web" }, { label: "Web", type: "shell", windows: { command: "vite" }, dependsOn: "npm: web" }]],
     [[{ ...everything, dependsOn: "Servers" }, { label: "Servers", type: "shell", dependsOn: ["Frontend"] }, { label: "Frontend", dependsOn: ["npm: web", "Everything"] }]],
     [[null, 7, "npm: web", [], { label: 7, dependsOn: 7 }, { ...everything, dependsOn: [null, 7, {}, [], "npm: web"] }]]
   ]) {

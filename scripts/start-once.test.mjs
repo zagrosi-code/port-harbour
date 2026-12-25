@@ -86,11 +86,12 @@ test("a task that somebody else has started counts, and a click shows its termin
   assert.deepEqual(said(host), ["npm: dev ended with exit code 1, and nothing listens at port 3000."], "only the port of the click waits for it");
 });
 
-test("of two runs of one task the one that goes on counts", async (t) => {
-  const host = await remembering(t);
-  const { terminal } = host.desk.run(host.desk.tasks[0], 77);
-  // VS Code starts it twice if tasks.json allows that, and then the second one finds its port taken.
-  host.desk.end(host.desk.run(host.desk.tasks[0], 78).execution, 1);
+test("of two tasks that have one name the one that goes on counts", async (t) => {
+  // A script can be offered by VS Code and stand in tasks.json, too.
+  const host = await remembering(t, { tasks: (root) => [...tasks(root), written(root, "npm: dev", "npm run dev")] });
+  const [dev, , own] = host.desk.tasks;
+  const { terminal } = host.desk.run(dev, 77);
+  host.desk.end(host.desk.run(own, 78).execution, 1);
   await host.look(3);
   assert.deepEqual(states(host), ["coming", "coming"]);
   await host.start();
@@ -156,6 +157,11 @@ test("what ran before Port Harbour did is as far as its parts are, and no other 
   assert.deepEqual(other.at(3000).start, { is: "ended", by: "Everything" });
 });
 
+/** What was kept, as if all of it had begun this much earlier. */
+const olderBy = (seconds, { kept }) => ({
+  ...kept, "harbour.runs": JSON.stringify(JSON.parse(kept["harbour.runs"]).map((run) => ({ ...run, at: run.at - seconds * 1000 })))
+});
+
 /** The same window after VS Code has restarted its extensions: it has the terminals of these processes, and tells of no task. */
 const restart = (t, host, terminals, options) => {
   host.view.dispose();
@@ -199,6 +205,11 @@ test("a terminal that comes back late is known again, and one whose process has 
   again.desk.openTerminal(77);
   await settle();
   assert.deepEqual(states(again), ["coming", "coming"]);
+
+  // Whoever does not wait for it starts it himself, and that is no old one.
+  const eager = await restart(t, host, [], { kept: olderBy(70, host) });
+  await eager.start();
+  assert.deepEqual([eager.desk.startedNames(), states(eager)], [["dev"], ["coming", "coming"]]);
 
   // VS Code can leave the terminal open: "press any key to close it".
   let lives = true;
@@ -247,6 +258,24 @@ test("a task that VS Code takes up again only later is the same one", async (t) 
   }
 });
 
+test("a task that VS Code takes up again after a reload is as old as it was, and what the reload has ended can be started again", async (t) => {
+  const all = (root) => [compound(root, "Everything", "npm: dev", "npm: api"), ...tasks(root)];
+  const host = await remembering(t, { tasks: all, starter: { 3000: "Everything", 3001: "npm: api" } });
+  await host.start(3000);
+  host.desk.run(host.desk.tasks[1], 91);
+  host.desk.run(host.desk.tasks[2], 92);
+  await settle();
+  const kept = olderBy(70, host);
+  const timesIn = (text) => JSON.parse(text).filter(({ pid }) => pid !== 91).map(({ at }) => at).sort();
+  const before = timesIn(kept["harbour.runs"]);
+  // Only the one that is in the background goes on.
+  const again = await restart(t, host, [92], { tasks: all, kept, lives: (pid) => pid === 92, running: ([, , api]) => [api] });
+  assert.deepEqual(states(again), ["silent", "silent"]);
+  assert.deepEqual(timesIn(again.kept["harbour.runs"]), before);
+  await again.start(3000);
+  assert.deepEqual([again.desk.startedNames(), states(again)], [["Everything"], ["coming", "silent"]]);
+});
+
 test("what ended before the restart, or ran before the computer was started, does not count", async (t) => {
   const host = await remembering(t);
   await host.start();
@@ -278,6 +307,22 @@ test("the parts of a task that only starts others are known after a restart, too
     await again.start();
     assert.deepEqual(again.desk.startedNames(), ["Everything"], "VS Code leaves out what runs");
   }
+});
+
+test("a part that VS Code takes up again only later counts once, and its good end is no failure", async (t) => {
+  const all = (root) => [compound(root, "Everything", "npm: dev"), ...tasks(root)];
+  const host = await openProject(t, { ports: PORTS, tasks: all, pick: choose("Everything") });
+  await host.start();
+  host.desk.run(host.desk.tasks[1], 91);
+  await settle();
+  let lives = true;
+  const again = await restart(t, host, [91], { tasks: all, lives: () => lives });
+  const { execution } = again.desk.run(again.desk.tasks[1], 91, again.desk.open[0]);
+  await settle();
+  lives = false;
+  again.desk.end(execution, 0);
+  await again.look(8);
+  assert.equal(again.at(3000).start, undefined, "nobody tells the end of the whole");
 });
 
 test("a task that has waited for others ends when it does, after a restart, too, and whatever goes on of these", async (t) => {

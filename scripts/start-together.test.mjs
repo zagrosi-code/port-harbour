@@ -227,6 +227,10 @@ test("if a task fails that starts others, only what has not begun by then has co
   await early.look(3);
   const ended = { is: "ended", by: "npm: api", code: 1 };
   assert.deepEqual([early.states(), said(early)], [[ended, ended], ["npm: api ended with exit code 1, and nothing listens at ports 3000, 3001."]]);
+  // VS Code can still begin it, unless its tasks have to follow one another.
+  const { execution: dev } = early.desk.run(early.desk.tasks[2], 92);
+  assert.deepEqual(early.states()[0], { is: "coming" });
+  early.desk.end(dev, 0);
   await early.send({ type: "chooseStart", port: 3001 });
   await settle();
   assert.deepEqual([early.desk.startedNames(), early.states()], [["Everything", "Another"], [{ is: "coming" }, { is: "coming" }]]);
@@ -240,6 +244,33 @@ test("if a task fails that starts others, only what has not begun by then has co
   late.desk.end(execution, 2);
   await late.look(3);
   assert.deepEqual(said(late).slice(1), ["npm: dev ended with exit code 2, and nothing listens at port 3000."]);
+});
+
+test("a task that ends well before another one that was started with it is told to have ended, and what goes on is not", async (t) => {
+  const host = await startWith(t, "npm: api", "npm: dev");
+  host.view.dispose();
+  host.desk.run(host.desk.tasks[1], 91);
+  host.desk.end(host.desk.run(host.desk.tasks[2], 92).execution, 0);
+  await host.look(8);
+  assert.deepEqual(said(host), ["npm: dev ended with exit code 0, and nothing listens at port 3000."]);
+  await host.look(60);
+  assert.deepEqual(said(host).slice(1), ["Everything was started, but nothing listens at port 3001 yet."]);
+});
+
+test("what became of a task before says nothing about the click that has another one start it", async (t) => {
+  const host = await startWith(t, "npm: api", "npm: dev");
+  const [, api, dev] = host.desk.tasks;
+  const { execution } = host.desk.run(api, 91);
+  host.desk.end(host.desk.run(dev, 92).execution, 2);
+  await host.look(8);
+  assert.equal(said(host).length, 1);
+  host.desk.end(execution, 0);
+  host.desk.drop(host.desk.started[0]);
+  await startExpected(host);
+  host.desk.end(host.desk.run(api, 93).execution, 1);
+  host.desk.drop(host.desk.started.at(-1));
+  await host.look(8);
+  assert.deepEqual(said(host).slice(1), ["npm: api ended with exit code 1, and nothing listens at ports 3000, 3001."]);
 });
 
 /** One task that starts a server, which waits for another one. Each of them has a port. */
@@ -262,6 +293,23 @@ test("a task that is done when the one begins that has waited for it speaks for 
   assert.deepEqual([3001, 3002].map((port) => host.at(port).start), [{ is: "coming" }, ended]);
   await host.start(3000);
   assert.deepEqual([host.desk.started.length, host.at(3000).start, host.at(3002).start], [1, { is: "coming" }, ended], "all of it runs");
+});
+
+test("the end of a task is told for its own port, whatever becomes of another one that has waited for it", async (t) => {
+  // Somebody can also close a question that it asks before it begins.
+  for (const goOn of [(desk) => desk.begin(desk.started[0], 92), (desk) => desk.drop(desk.started[0])]) {
+    const host = await openChain(t);
+    await host.start(3001);
+    await host.start(3002);
+    const { execution } = host.desk.run(host.desk.tasks[2], 91);
+    await host.look(4);
+    goOn(host.desk);
+    await host.look(4);
+    host.desk.end(execution, 1);
+    await host.look(8);
+    assert.deepEqual(said(host), ["npm: api ended with exit code 1, and nothing listens at port 3002."]);
+    assert.deepEqual(host.at(3002).start, { is: "ended", by: "npm: api", code: 1 });
+  }
 });
 
 test("a task that fails is the end of all that wait for it, one behind the other", async (t) => {

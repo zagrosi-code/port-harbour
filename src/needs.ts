@@ -22,6 +22,9 @@ interface Entry {
   needs: string[];
 }
 
+/** Where tasks.json has what a task does on this system only. */
+const SYSTEM = process.platform === "win32" ? "windows" : process.platform === "darwin" ? "osx" : "linux";
+
 export function needsOf(key: StarterKey): Needs {
   if ("service" in key) return { needs: [], starts: [] };
   const entries = readEntries(key.folder);
@@ -48,8 +51,9 @@ function readEntries(address?: string): Map<string, Entry> {
   const found = vscode.workspace.getConfiguration("tasks", folder?.uri ?? null).inspect<unknown>("tasks");
   // Where only one folder is open, the window has the same file, and that does not count for the tasks of the user.
   return new Map([found?.workspaceValue, found?.globalValue, found?.workspaceFolderValue].flatMap(listed).flatMap((entry) => {
-    const { type, command, dependsOn } = fields(entry);
-    const named = namesOf(fields(entry));
+    const task = fields(entry);
+    const { type, dependsOn, command = fields(task[SYSTEM]).command } = task;
+    const named = namesOf(task);
     return named ? [[named.name, {
       task: named.task, needs: listed(dependsOn).flatMap((one) => namesOf(one)?.name ?? []),
       isCompound: command === undefined && (type === undefined || type === "shell" || type === "process")

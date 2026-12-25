@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { BLOG, serverOf, until } from "./expected.mjs";
 import { listenerAt } from "./extension-host.mjs";
-import { choose, openProject, script, settle } from "./starts.mjs";
+import { choose, openProject, script, settle, written } from "./starts.mjs";
 
 const tasks = (root) => [script(root, "dev", "vite --port 3000")];
 
@@ -152,7 +152,9 @@ test("a start that VS Code calls off without a word leaves the port as it was, a
   assert.deepEqual(host.at(3000).start, { is: "coming" });
 
   // The same after a task that it had to wait for.
-  const other = await openProject(t, { tasks: (root) => [...tasks(root), script(root, "build", "vite build")], pick: choose("npm: dev") });
+  const other = await openProject(t, {
+    tasks: (root) => [written(root, "Serve", "serve dist", { dependsOn: "npm: build" }), script(root, "build", "vite build")], pick: choose("Serve")
+  });
   await other.start();
   other.desk.end(other.desk.run(other.desk.tasks[1], 91).execution, 0);
   await other.look(20);
