@@ -7,7 +7,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Paragraph, Sparkline, Wrap};
 use ratatui::Frame;
 
-use super::{neon_block, palette as p, text};
+use super::{fact, neon_block, palette as p, text};
 use crate::app::App;
 
 pub fn draw(f: &mut Frame, area: Rect, app: &App) {
@@ -97,32 +97,23 @@ fn spark(f: &mut Frame, area: Rect, app: &App) {
         .constraints([Constraint::Length(1), Constraint::Min(1)])
         .split(inner);
 
-    let now = app.conns.len();
-    let max_h = app
-        .hist_total
-        .iter()
-        .copied()
-        .max()
-        .unwrap_or(1)
-        .max(app.peak_total)
-        .max(1);
-    let label = Line::from(vec![
-        Span::styled("now ", Style::default().fg(p::TEXT_DIM)),
-        Span::styled(format!("{now}"), Style::default().fg(p::NEON_CYAN).bold()),
-        Span::styled("  max ", Style::default().fg(p::TEXT_DIM)),
-        Span::styled(format!("{max_h}"), Style::default().fg(p::NEON_PINK).bold()),
-        Span::styled("  span ", Style::default().fg(p::TEXT_DIM)),
-        Span::styled(
-            format!(
-                "{}s",
-                (app.hist_total.len() as u128 * u128::from(app.interval_ms)) / 1000
-            ),
-            Style::default().fg(p::NEON_YELLOW),
-        ),
-    ]);
-    f.render_widget(Paragraph::new(label), split[0]);
+    // Without room for all of them, the oldest are left out.
+    let oldest = app.hist_total.len().saturating_sub(inner.width.into());
+    let data: Vec<u64> = app.hist_total.iter().skip(oldest).copied().collect();
+    let max_h = app.peak_total.max(1);
+    let seconds = data.len() as u128 * u128::from(app.interval_ms) / 1000;
+    let mut label = [
+        fact("now ", app.conns.len().to_string(), p::NEON_CYAN),
+        fact("  max ", max_h.to_string(), p::NEON_PINK),
+        fact("  span ", format!("{seconds}s"), p::NEON_YELLOW),
+    ];
+    let width: usize = label.iter().flatten().map(Span::width).sum();
+    if width > inner.width.into() {
+        // The totals beside the graph have the most as well.
+        label[1].clear();
+    }
+    f.render_widget(Line::from(label.concat()), split[0]);
 
-    let data: Vec<u64> = app.hist_total.iter().copied().collect();
     let spark = Sparkline::default()
         .data(&data)
         .max(max_h)

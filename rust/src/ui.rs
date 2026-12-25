@@ -63,7 +63,13 @@ fn remove_colors(f: &mut Frame) {
     }
 }
 
-fn neon_block(title: &str, color: ratatui::style::Color) -> Block<'_> {
+/// A name and, brighter, its value.
+fn fact(name: &'static str, value: String, color: Color) -> Vec<Span<'static>> {
+    let value = Span::styled(value, Style::default().fg(color).bold());
+    vec![Span::styled(name, p::TEXT_DIM), value]
+}
+
+fn neon_block(title: &str, color: Color) -> Block<'_> {
     Block::default()
         .borders(Borders::ALL)
         .border_type(BorderType::Double)

@@ -2,6 +2,7 @@
 
 mod boxes;
 mod expected;
+mod history;
 mod names;
 
 use super::*;

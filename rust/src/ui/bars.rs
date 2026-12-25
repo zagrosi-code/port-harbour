@@ -6,7 +6,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 use ratatui::Frame;
 
-use super::{neon_block, palette as p, text};
+use super::{fact, neon_block, palette as p, text};
 use crate::app::{App, Part};
 use crate::expected::count_present;
 use crate::keys::{is_offered, Action, LineAction, KEYS};
@@ -38,10 +38,6 @@ pub fn banner(f: &mut Frame, area: Rect, app: &App) {
 }
 
 pub fn state(f: &mut Frame, area: Rect, app: &App) {
-    let fact = |name, value: String, color| {
-        let value = Span::styled(value, Style::default().fg(color).bold());
-        vec![Span::styled(name, p::TEXT_DIM), value]
-    };
     let state = if app.paused {
         fact("", "◼ PAUSED".into(), p::NEON_RED)
     } else {
