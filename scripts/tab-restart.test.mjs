@@ -4,7 +4,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { compileFunction } from "node:vm";
 import { buildSync } from "esbuild";
-import { listener, openHost } from "./extension-host.mjs";
+import { listener, makeView, openHost } from "./extension-host.mjs";
 import { group } from "./tab-host.mjs";
 
 const HARBOUR = "Port Harbour";
@@ -80,6 +80,36 @@ test("a tab that VS Code does not close is logged", async (t) => {
   await new Promise(setImmediate);
   assert.equal(host.panels.length, 1);
   assert.deepEqual(log.mock.calls.map(({ arguments: [text, err] }) => [text, err.message]), [["[harbour] failed to close an old tab", "not now"]]);
+});
+
+test("a harbour that was closed stays closed until somebody opens it, also in a view that VS Code brings back", () => {
+  const kept = {};
+  /** VS Code itself opens the view in the Activity Bar again, if that was in sight. The page asks at once how it is. */
+  const open = (groups = []) => {
+    const host = restart(groups, { host: { kept } });
+    const view = makeView();
+    host.sidebar.provider.resolveWebviewView(view);
+    view.webview.send({ type: "syncControls" });
+    return { host, view, isClosed: () => view.messages.findLast(({ type }) => type === "controls").closed };
+  };
+  const first = open();
+  assert.deepEqual([first.isClosed(), first.host.children.length], [false, 1]);
+  first.host.command("harbour.close");
+  first.host.deactivate();
+
+  const restarted = open([group([HARBOUR], HARBOUR)]);
+  assert.deepEqual([restarted.isClosed(), restarted.host.children.length, restarted.host.panels.length], [true, 0, 0]);
+  assert.deepEqual(restarted.host.row.closed, [[HARBOUR, 1, true]]);
+  restarted.host.deactivate();
+
+  const reloaded = open();
+  assert.deepEqual([reloaded.isClosed(), reloaded.host.children.length], [true, 0]);
+  reloaded.view.webview.send({ type: "reopen" });
+  assert.deepEqual([reloaded.isClosed(), reloaded.host.children.length], [false, 1]);
+  reloaded.host.deactivate();
+
+  const last = open();
+  assert.deepEqual([last.isClosed(), last.host.children.length], [false, 1], "an open one stays open");
 });
 
 const { outputFiles } = buildSync({

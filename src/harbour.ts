@@ -1,6 +1,7 @@
 import * as vscode from "vscode";
 import { Changes } from "./changes";
 import { Expectations } from "./expectations";
+import { keep } from "./kept";
 import { Leftovers } from "./leftovers";
 import type { Snapshot, SocketRow } from "./listeners";
 import { Logbook } from "./logbook";
@@ -19,6 +20,8 @@ import { Views, type HarbourView } from "./views";
 /** How long a scanner that ended by itself stays away while something is watched or started. */
 const RETRY_MS = 30_000;
 
+const CLOSED = "harbour.closed";
+
 /** One window's harbour: up to two views and some watches over one scanner, one quay of containers and one mute switch. */
 export class Harbour {
   readonly views: Views;
@@ -32,7 +35,8 @@ export class Harbour {
   readonly scanner: Scanner;
   readonly stopper: ProcessStopper;
   readonly quay: Quay;
-  private closed = false;
+  /** VS Code keeps this with the workspace, since it brings the Activity Bar view back by itself. */
+  private closed: boolean;
   private disposed = false;
   private muted: boolean;
   private retry: NodeJS.Timeout | undefined;
@@ -49,6 +53,7 @@ export class Harbour {
     private readonly statusBar: StatusBar,
     onMessage: (harbour: Harbour, view: HarbourView, message: unknown) => void
   ) {
+    this.closed = context.workspaceState?.get<boolean>(CLOSED) ?? false;
     this.muted = context.globalState?.get<boolean>("harbour.muted") ?? false;
     this.views = new Views(context.extensionUri, {
       onMessage: (view, message) => onMessage(this, view, message),
@@ -121,7 +126,7 @@ export class Harbour {
   }
 
   close() {
-    this.closed = true;
+    this.setClosed(true);
     this.ready = new WeakSet();
     this.lookout.rest(true);
     this.starts.forget();
@@ -133,7 +138,7 @@ export class Harbour {
 
   reopen() {
     if (!this.closed) return;
-    this.closed = false;
+    this.setClosed(false);
     this.syncControls();
   }
 
@@ -267,6 +272,11 @@ export class Harbour {
     if (!this.target || !view.visible || !this.ready.has(view)) return;
     this.views.post(view, this.target);
     this.target = undefined;
+  }
+
+  private setClosed(value: boolean) {
+    this.closed = value;
+    keep(this.context, CLOSED, value);
   }
 
   private syncControls() {
