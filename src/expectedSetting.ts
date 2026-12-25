@@ -1,5 +1,9 @@
+import { isUtf8 } from "node:buffer";
+import { readFile, writeFile } from "node:fs/promises";
+import * as path from "node:path";
 import * as vscode from "vscode";
 import { readPort } from "./expected";
+import { withEntries } from "./settingsText";
 import { plainText } from "./text";
 
 const KEY = "expectedPorts";
@@ -72,9 +76,27 @@ function inspect(folder?: vscode.WorkspaceFolder) {
 export async function addExpectations(folder: vscode.WorkspaceFolder, added: ReadonlyMap<number, string>) {
   const own = inspect(folder)?.workspaceFolderValue ?? {};
   if (!isTable(own)) throw new Error(`its value has to look like ${EXAMPLE} first`);
-  const missing = [...added].filter(([port]) => typeof own[port] !== "string");
+  const missing = new Map([...added].filter(([port]) => typeof own[port] !== "string"));
+  if (!missing.size || await addToFile(folder, own, missing)) return;
   await vscode.workspace.getConfiguration("harbour", folder.uri)
     .update(KEY, { ...own, ...Object.fromEntries(missing) }, vscode.ConfigurationTarget.WorkspaceFolder);
+}
+
+/**
+ * Adds ports to the entries that the settings file of a folder has. VS Code would write all of them anew, without their
+ * comments. Where this is not possible it has to do so after all, or to say what is wrong with the file.
+ */
+async function addToFile(folder: vscode.WorkspaceFolder, own: object, added: ReadonlyMap<number, string>) {
+  const file = path.join(folder.uri.fsPath, ".vscode", "settings.json");
+  if (vscode.workspace.textDocuments.some(({ isDirty, uri }) => isDirty && uri.fsPath === file)) return false;
+  try {
+    const bytes = await readFile(file);
+    const text = isUtf8(bytes) ? withEntries(bytes.toString(), SETTING, own, added) : undefined;
+    if (text !== undefined) await writeFile(file, text);
+    return text !== undefined;
+  } catch {
+    return false;
+  }
 }
 
 /** The folders of this window. Without one it says that there is no place for the setting. */
