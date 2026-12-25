@@ -61,7 +61,7 @@ exports[`sounds 1`] = `
   "docker stop, on": "67 lines, 98017a365d79143a",
   "docker kill, on": "92 lines, baab1d918cfde886",
   "docker pause, on": "0 lines, e3b0c44298fc1c14",
-  "every channel off": "8 lines, 1340146d6830623f",
+  "every channel off": "10 lines, e5cff6d7ddedb1e8",
   "a port opens, off": "7 lines, 2836e6ac03dd76e4",
   "a high port closes, off": "0 lines, e3b0c44298fc1c14",
   "a cricket, off": "0 lines, e3b0c44298fc1c14",
@@ -86,9 +86,9 @@ exports[`waves on and off 1`] = `
   "on": "20 lines, 39b9eb10b757816c",
   "a minute later": "0 lines, e3b0c44298fc1c14",
   "off for 0.1 seconds": "3 lines, 14cbf9f30dc1ce70",
-  "on again after 0.1 seconds": "20 lines, b5b35aa80dec839f",
-  "off for 20 seconds": "6 lines, 88d466e737de2eed",
+  "on again after 0.1 seconds": "22 lines, 849d8a2511f16cd7",
+  "off for 20 seconds": "8 lines, 6c07be86180f054e",
   "on again after 20 seconds": "17 lines, bf0439618708402c",
-  "muted while it fades": "8 lines, d49593ce83238cb1"
+  "muted while it fades": "10 lines, b37ff8091958bbe0"
 }
 `;

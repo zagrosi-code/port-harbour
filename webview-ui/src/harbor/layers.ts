@@ -1,7 +1,8 @@
 import type { ThemeKind } from "../types";
+import { drawBackdrop } from "./backdrop";
 import { drawBuilding } from "./buildings";
-import { PIXEL_H, PIXEL_W, type SkyPalette, type TimeOfDay } from "./palette";
-import { drawBackdrop } from "./sky";
+import type { SkyPalette, TimeOfDay } from "./daylight";
+import { PIXEL_H, PIXEL_W } from "./palette";
 import type { Building } from "./skyline";
 
 /** A canvas that is painted again only when its key changes. */

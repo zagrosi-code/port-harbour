@@ -1,7 +1,8 @@
 import { useEffect, useRef } from "react";
 import { truncate } from "../../../src/text";
 import type { DockerEvent } from "../types";
-import { darken, PIXEL_H, PIXEL_W, ZONE } from "./palette";
+import { darken } from "./colors";
+import { PIXEL_H, PIXEL_W, ZONE } from "./palette";
 
 const NOTICE_MS = 2400;
 const CROSSING_MS = 5500;
@@ -37,13 +38,13 @@ export function useDockerEvents(events: DockerEvent[]) {
   return notice;
 }
 
-/** A new container sails in. A stopped one explodes at its berth and sails out. */
-export function drawDockerShips(ctx: CanvasRenderingContext2D) {
+/** A new container sails in. A stopped one explodes at its berth and sails out. In a still harbour both lie half-way. */
+export function drawDockerShips(ctx: CanvasRenderingContext2D, still: boolean) {
   const now = performance.now();
   ships = ships.filter((ship) => now <= ship.startT + CROSSING_MS);
   for (const { kind, startT } of ships) {
     const { startX, endX, hull } = COURSES[kind];
-    const t = Math.max(0, Math.min(1, (now - startT) / CROSSING_MS));
+    const t = still ? 0.5 : Math.max(0, Math.min(1, (now - startT) / CROSSING_MS));
     const x = startX + (endX - startX) * t;
     const y = BERTH_Y + Math.sin(t * Math.PI * 4) * 0.6;
     // For sail-out: explosion at start, then smoke trail receding
@@ -88,10 +89,10 @@ export function drawDockerShips(ctx: CanvasRenderingContext2D) {
   }
 }
 
-export function drawDockerNotice(ctx: CanvasRenderingContext2D, notice: DockerNotice) {
+export function drawDockerNotice(ctx: CanvasRenderingContext2D, notice: DockerNotice, still: boolean) {
   const ttl = (notice.expires - performance.now()) / NOTICE_MS;
   if (ttl <= 0) return;
-  const alpha = ttl < 0.2 ? ttl * 5 : ttl > 0.8 ? (1 - ttl) * 5 : 1;
+  const alpha = still ? 1 : ttl < 0.2 ? ttl * 5 : ttl > 0.8 ? (1 - ttl) * 5 : 1;
   ctx.font = "6px monospace";
   ctx.textBaseline = "top";
   const tw = Math.min(PIXEL_W - 220, ctx.measureText(notice.text).width + 18);
@@ -108,8 +109,8 @@ export function drawDockerNotice(ctx: CanvasRenderingContext2D, notice: DockerNo
   ctx.fillText(notice.text, x + 7, y + 3);
 }
 
-/** Recent events, running along the bottom edge. */
-export function drawTicker(ctx: CanvasRenderingContext2D, events: DockerEvent[]) {
+/** Recent events, running along the bottom edge. In a still harbour, as many of the latest as fit. */
+export function drawTicker(ctx: CanvasRenderingContext2D, events: DockerEvent[], still: boolean) {
   if (events.length === 0) return;
   const items = events
     .slice(0, 12)
@@ -120,7 +121,7 @@ export function drawTicker(ctx: CanvasRenderingContext2D, events: DockerEvent[])
   const fullText = `  •  ${items}  •  `;
   const tw = ctx.measureText(fullText).width;
   const speedPxPerSec = 24;
-  const off = (performance.now() * 0.001 * speedPxPerSec) % tw;
+  const off = still ? 0 : (performance.now() * 0.001 * speedPxPerSec) % tw;
   const y = PIXEL_H - 9;
   // BG strip
   ctx.fillStyle = "rgba(20,12,40,0.85)";
@@ -134,7 +135,7 @@ export function drawTicker(ctx: CanvasRenderingContext2D, events: DockerEvent[])
   ctx.rect(0, y - 1, PIXEL_W, 9);
   ctx.clip();
   ctx.fillText(fullText, -off, y + 1);
-  ctx.fillText(fullText, -off + tw, y + 1);
+  if (!still) ctx.fillText(fullText, -off + tw, y + 1);
   ctx.restore();
 }
 

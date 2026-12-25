@@ -12,8 +12,8 @@ export function ZoomControls({ zoomBy, reset }: Props) {
         right: 8,
         display: "flex",
         gap: 4,
-        background: "rgba(20,12,40,0.7)",
-        border: "1px solid #2a1452",
+        background: "var(--glass)",
+        border: "1px solid var(--line)",
         padding: 4,
         borderRadius: 2,
         zIndex: 5
@@ -34,8 +34,8 @@ export function ZoomControls({ zoomBy, reset }: Props) {
 
 const buttonStyle: React.CSSProperties = {
   background: "transparent",
-  border: "1px solid #ff00aa",
-  color: "#ff00aa",
+  border: "1px solid var(--pink)",
+  color: "var(--pink)",
   width: 22,
   height: 22,
   fontSize: 14,

@@ -1,0 +1,201 @@
+// A harbour that is asked to stand still. Nothing in it moves by itself, and what happens shows all the same.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import { listener, openHarbour } from "./scene-harness.mjs";
+import { loadWebview } from "./webview.mjs";
+
+const MINUTE = 60_000;
+
+/** Whoever can ask for it, and how. */
+const WISHES = {
+  "the system": ({ reduceMotion }, asked) => reduceMotion(asked),
+  "VS Code": ({ dress }, asked) => dress(asked ? "vscode-dark vscode-reduce-motion" : "vscode-dark"),
+  "Port Harbour's own setting": ({ settings }, asked) => settings({ paused: asked })
+};
+
+const conns = [
+  listener(3000, "node", { clients: 2, framework: "Vite" }), listener(9000, "ssh", { clients: 3, forward: { kind: "ssh" } }),
+  listener(5432, "postgres", { clients: 0 }), listener(80, "nginx", { clients: 12 }), listener(8080, "java"),
+  listener(6379, "redis"), listener(4000, "app"), listener(4001, "app")
+];
+const container = (i) => ({ id: `c${i}`, name: `web-${i}`, image: "nginx:1", state: "running", status: "Up 2 hours", ports: [] });
+const docker = { containers: [0, 1, 2, 3].map(container), images: [{ id: "i", size_bytes: 1 }] };
+const start = { action: "start", name: "web", id: "c1" };
+const die = { action: "die", name: "db", id: "c2" };
+
+/** Opens a busy harbour that stands still, unless told otherwise. */
+async function open({ still = WISHES["the system"], ...given } = {}) {
+  const harbour = openHarbour();
+  const view = await harbour.visit({ snapshot: { conns }, docker, ...given });
+  const { scene } = harbour;
+  const all = {
+    ...harbour, ...view,
+    settings: (settings) => view.update({ sceneSettings: { ...scene.defaultSceneSettings(), networkGraph: true, heatMap: true, ...settings } }),
+    /** The picture after so many milliseconds, which also pass on the wall clock. */
+    async after(ms) {
+      harbour.clock.date = new Date(harbour.clock.date.getTime() + ms);
+      const picture = view.frame(ms);
+      await view.settle();
+      return picture;
+    }
+  };
+  await all.settings({});
+  await all.after(40);
+  await still(all, true);
+  await view.settle();
+  // The first picture may paint the layers behind it.
+  await all.after(40);
+  return all;
+}
+
+for (const [who, still] of Object.entries(WISHES)) {
+  test(`two pictures taken a minute apart are the same when ${who} asks for less motion`, async () => {
+    const harbour = await open({ still, recentEvents: [start] });
+    const { after, settings, clock, settle } = harbour;
+    for (const weather of ["clear", "rain", "storm", "fog"]) {
+      await settings({ weather, paused: still === WISHES["Port Harbour's own setting"] });
+      for (let hour = 0; hour < 24; hour++) {
+        clock.date = new Date(2026, 11, 31, hour, 57);
+        await after(6 * MINUTE);
+        clock.date = new Date(2026, 11, 31, hour, 57);
+        await after(6 * MINUTE);
+        const one = await after(40);
+        assert.notEqual(one, "");
+        assert.equal(await after(MINUTE), one, `${weather} at ${hour}:58`);
+      }
+    }
+
+    await still(harbour, false);
+    await settle();
+    await after(40);
+    assert.notEqual(await after(40), await after(40), "and it goes on without a reload");
+  });
+}
+
+test("the light changes on the hour, in one step", async () => {
+  const { after, clock } = await open();
+  const at = async (hour, minute) => {
+    clock.date = new Date(2026, 5, 16, hour, minute);
+    await after(40);
+    return after(40);
+  };
+  const lights = [];
+  for (let minute = 0; minute < 24 * 60; minute += 7) {
+    const picture = await at(Math.floor(minute / 60), minute % 60);
+    if (picture !== lights.at(-1)?.picture) lights.push({ minute, picture });
+  }
+  // Night, dawn, day, golden hour, dusk and night, and a visitor at three.
+  assert.deepEqual(lights.map(({ minute }) => Math.floor(minute / 60)), [0, 3, 4, 5, 7, 17, 19, 21]);
+});
+
+/** How a picture changes while time goes by: when it does, in milliseconds. */
+async function changes({ after }, ms, step = 100) {
+  const found = [];
+  let last = await after(40);
+  for (let passed = step; passed <= ms; passed += step) {
+    const picture = await after(step);
+    if (picture !== last) found.push(passed);
+    last = picture;
+  }
+  return found;
+}
+
+test("a Docker event shows in one place, for as long as ever", async () => {
+  for (const [event, hull] of [[start, "#00f5ff"], [die, "#5a3a78"]]) {
+    const harbour = await open();
+    const quiet = await harbour.after(40);
+    await harbour.update({ recentEvents: [event] });
+    const picture = await harbour.after(40);
+    assert.match(picture, new RegExp(`${event.action.toUpperCase()} ${event.name}`));
+    assert.match(picture, new RegExp(`= ${hull}`), "its ship is there at once");
+    assert.doesNotMatch(picture, /#ff8c28\n[^\n]*arc/, "nothing explodes");
+    assert.deepEqual(await changes(harbour, 9000), [2400, 5500], "first the notice goes, then the ship");
+    await harbour.update({ recentEvents: [] });
+    await harbour.update({ sceneSettings: { ...harbour.scene.defaultSceneSettings(), networkGraph: true, heatMap: true } });
+    assert.equal(await harbour.after(40), quiet);
+  }
+});
+
+test("a new process has a crane that does not swing", async () => {
+  const harbour = await open();
+  await harbour.update({ snapshot: { conns: [...conns, listener(7000, "newcomer")] } });
+  assert.match(await harbour.after(40), /fillText\(NEW/);
+  assert.deepEqual(await changes(harbour, 12_000), [8000]);
+});
+
+test("the harbour master's errand is a row of pictures", async () => {
+  const harbour = await open();
+  const before = await harbour.after(40);
+  await harbour.click(...harbour.find("princess"));
+  const scenes = await changes(harbour, 24_000);
+  assert.ok(scenes.length >= 5 && scenes.length <= 10, `${scenes.length} scenes`);
+  assert.ok(scenes.every((at, i) => !i || at - scenes[i - 1] >= 400), `none passes in a flash: ${scenes}`);
+  assert.equal(await harbour.after(40), before, "he ends where he began");
+});
+
+test("a port's history grows only when its clients come or go", async () => {
+  const harbour = await open();
+  const quiet = await harbour.after(40);
+  for (let i = 0; i < 40; i++) await harbour.update({ snapshot: { conns: conns.map((conn) => ({ ...conn })) } });
+  assert.equal(await harbour.after(40), quiet);
+  const busier = conns.map((conn, i) => i ? conn : { ...conn, clients: 5 });
+  await harbour.update({ snapshot: { conns: busier } });
+  const busy = await harbour.after(40);
+  assert.notEqual(busy, quiet);
+  for (let i = 0; i < 40; i++) await harbour.update({ snapshot: { conns: busier.map((conn) => ({ ...conn })) } });
+  assert.equal(await harbour.after(40), busy);
+});
+
+test("a vessel that arrives is at its berth in the next picture", async () => {
+  const { update, after } = await open();
+  assert.match(await after(40), /map 4c 8b/);
+  await update({ snapshot: { conns: [...conns, listener(7777, "node")] } });
+  await after(40);
+  const picture = await after(40);
+  assert.match(picture, /map 4c 9b/);
+  assert.equal(await after(MINUTE), picture);
+});
+
+test("a harbour that opens with less motion has every sight that can be discovered", async () => {
+  const { scene, clock, visit } = openHarbour({ reducedMotion: true });
+  const { frame, settle } = await visit({ snapshot: { conns } });
+  const there = new Set();
+  // The mermaid comes at the golden hour, a visitor at three, and the owl by night.
+  for (const hour of [12, 18, 3]) {
+    clock.date = new Date(2026, 5, 16, hour, 34);
+    frame();
+    await settle();
+    const first = frame();
+    assert.equal(frame(MINUTE), first);
+    assert.doesNotMatch(first, /NaN/);
+    for (const { key } of scene.allScenicHits()) there.add(key);
+  }
+  const about = readFileSync(new URL("../webview-ui/src/inspector/AboutTab.tsx", import.meta.url), "utf8");
+  const eggs = [...about.matchAll(/\{ key: "(\w+)", label:/g)].map(([, key]) => key);
+  assert.ok(eggs.length > 15);
+  assert.deepEqual([...eggs, "submarine"].filter((egg) => !there.has(egg)), []);
+});
+
+test("the inspector does not slide when less motion is asked for, and the settings say who asks", (t) => {
+  t.after(() => { delete globalThis.matchMedia; });
+  const { mock } = t.mock.method(console, "error", () => {});
+  const draw = (matches) => {
+    globalThis.matchMedia = () => ({ matches });
+    const { App, SettingsTab, defaultSceneSettings, createElement, renderToStaticMarkup } = loadWebview(`
+      export { App } from "./App";
+      export { SettingsTab } from "./inspector/SettingsTab";
+      export { defaultSceneSettings } from "./types";
+    `);
+    return {
+      slides: /transition:grid-template-columns/.test(renderToStaticMarkup(createElement(App))),
+      settings: renderToStaticMarkup(createElement(SettingsTab, { sceneSettings: defaultSceneSettings(), audioSettings: { master: 0.5 } }))
+    };
+  };
+  const [usual, still] = [draw(false), draw(true)];
+  assert.deepEqual([usual.slides, still.slides], [true, false]);
+  assert.doesNotMatch(usual.settings, /asks for less motion/);
+  assert.match(still.settings, /your system or VS Code asks for less motion/);
+  assert.match(still.settings, /<button aria-pressed="false"[^>]*><span[^>]*>pause world/, "which is another wish than the setting");
+  assert.ok(mock.calls.every(({ arguments: [words] }) => words.includes("useLayoutEffect")), "markup has no layout, and React has no other complaint");
+});

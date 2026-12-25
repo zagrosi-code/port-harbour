@@ -16,6 +16,7 @@ export function usePointer(
   onClick: (point: Point) => void
 ) {
   const mouse = useRef<PlaceOnPage | null>(null);
+  const movedAt = useRef(-Infinity);
   const drag = useRef({ active: false, moved: false, startX: 0, startY: 0, startPanX: 0, startPanY: 0 });
 
   const pointAt = ({ clientX, clientY }: PlaceOnPage): Point | null => {
@@ -33,6 +34,12 @@ export function usePointer(
       const point = mouse.current && pointAt(mouse.current);
       // Left of a narrow picture, whatever is about to drift in does not answer yet.
       return point && point.x >= 0 ? point : null;
+    },
+    /** Whether the mouse has moved over the harbour within the last second. */
+    isMoving: () => performance.now() - movedAt.current < 1000,
+    /** Leaves the word to the keyboard until the mouse moves again. */
+    forget() {
+      mouse.current = null;
     },
     /** As of this render. Pressing and letting go do not cause one. */
     dragging: drag.current.active,
@@ -58,6 +65,7 @@ export function usePointer(
           if (drag.current.moved) panTo(startPanX + dx, startPanY + dy);
         }
         mouse.current = { clientX: e.clientX, clientY: e.clientY };
+        movedAt.current = performance.now();
       },
       onMouseLeave() {
         mouse.current = null;

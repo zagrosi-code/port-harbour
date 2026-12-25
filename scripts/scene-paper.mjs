@@ -18,6 +18,18 @@ function blend(paint, ground) {
   return `#${mixed.map((part) => part.toString(16).padStart(2, "0")).join("")}`;
 }
 
+/** How far two colours stand apart, from 1 for the same one to 21 for black on white. */
+export function contrast(one, other) {
+  const [darker, lighter] = [one, other].map((color) => {
+    const [r, g, b] = color.match(/[\da-f]{2}/gi).map((part) => {
+      const value = parseInt(part, 16) / 255;
+      return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  }).sort((a, b) => a - b);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
 export function openPaper() {
   const pixels = new Map();
   // The harbour is 640 pixels wide, and little hangs over its edges.

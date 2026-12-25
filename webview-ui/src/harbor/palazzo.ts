@@ -1,6 +1,7 @@
 import type { DockerContainer } from "../types";
 import { addScenicHit } from "./hits";
-import { drawPixelText, PALETTE, PIXEL_W, pixelTextWidth, ZONE } from "./palette";
+import { PALETTE, PIXEL_W, ZONE } from "./palette";
+import { drawPixelText, pixelTextWidth } from "./pixelText";
 
 const px = PIXEL_W - 92;
 const py = 130;

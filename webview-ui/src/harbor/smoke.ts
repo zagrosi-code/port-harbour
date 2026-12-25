@@ -1,4 +1,4 @@
-import { strHash } from "./palette";
+import { strHash } from "./hash";
 import type { Building } from "./skyline";
 
 export function drawChimneySmoke(

@@ -18,7 +18,7 @@ export function Section({
           fontWeight: 700,
           marginBottom: 6,
           fontSize: 11,
-          borderBottom: `1px solid ${color}55`,
+          borderBottom: `1px solid color-mix(in srgb, ${color} var(--title-line), transparent)`,
           paddingBottom: 2
         }}
       >
@@ -51,6 +51,7 @@ export function ToggleRow({
 }) {
   return (
     <button
+      aria-pressed={on}
       onClick={onChange}
       style={{
         display: "flex",
@@ -60,7 +61,7 @@ export function ToggleRow({
         padding: "3px 6px",
         marginBottom: 2,
         background: "transparent",
-        border: `1px solid ${on ? color : "#2a1452"}`,
+        border: `1px solid ${on ? color : NEON.border}`,
         color: NEON.text,
         cursor: "pointer",
         fontFamily: "inherit",
@@ -69,7 +70,7 @@ export function ToggleRow({
       }}
     >
       <span style={{ color: on ? color : NEON.dim }}>{label}</span>
-      <span style={{ color: on ? color : NEON.dim }}>{on ? "ON" : "OFF"}</span>
+      <span aria-hidden="true" style={{ color: on ? color : NEON.dim }}>{on ? "ON" : "OFF"}</span>
     </button>
   );
 }

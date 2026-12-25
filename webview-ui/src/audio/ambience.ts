@@ -35,7 +35,7 @@ export function startWaves({ ctx, master }: Output) {
 
   gain.gain.linearRampToValueAtTime(0.18, ctx.currentTime + 1.5);
 
-  return () => fadeOut(ctx, gain, [source], 0.6, 700);
+  return () => fadeOut(ctx, gain, [source, lfo], 0.6, 700);
 }
 
 /** A bird every few seconds, sometimes answered by another. Returns what ends them. */
