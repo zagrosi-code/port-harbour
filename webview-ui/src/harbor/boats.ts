@@ -61,18 +61,18 @@ export function drawBoats(
   }
   // Last of all, so that nothing in front of a number hides it.
   for (const vessel of vessels) drawNumber(brush(ctx, vessel), vessel);
-  for (const berth of empty) {
-    drawBoard(ctx, berth, colors);
-    if (berth.selected) drawSelectionRing(ctx, berth.hit);
-  }
+  for (const berth of empty) drawBoard(ctx, berth, colors);
+  // In a crowd a board takes up all of its berth. The ring lies around it, on the water, where no theme paints the ground.
+  for (const { selected, cramped, hit } of empty) if (selected) drawSelectionRing(ctx, hit, cramped ? 1 : 0);
   for (const vessel of vessels) if (vessel.taken && !vessel.packed) drawTaken(ctx, vessel, colors);
   return berths.map(({ hit }) => hit);
 }
 
-function drawSelectionRing(ctx: CanvasRenderingContext2D, { x, y, w, h }: ShipHit) {
+/** A line along the edge of a berth, or this many pixels outside of it. */
+function drawSelectionRing(ctx: CanvasRenderingContext2D, { x, y, w, h }: ShipHit, margin = 0) {
   ctx.strokeStyle = "#ffe9a8";
   ctx.lineWidth = 1;
-  ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+  ctx.strokeRect(x - margin + 0.5, y - margin + 0.5, w + 2 * margin - 1, h + 2 * margin - 1);
 }
 
 /** Foam below the hull of a boat under way, and ripples that spread out from its stern. */

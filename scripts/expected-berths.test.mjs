@@ -240,24 +240,36 @@ test("in a crowd, where there is no room for the word, a mark at its number tell
   }
 });
 
-test("a chosen berth has a ring around it, also in a crowd", () => {
-  for (const [conns, count] of [[[], 3], [town(40), 50], [town(150), 50]]) {
+const DARK = { background: "#0c141f", border: "#6fc3df", text: "#fefefe" };
+const LIGHT = { background: "#ffffff", border: "#0f4a85", text: "#292929" };
+
+test("a chosen berth has a ring around it that can be seen, also in a crowd and in any theme", () => {
+  for (const [conns, count, margin] of [[[], 3, 0], [town(40), 50, 1], [town(150), 50, 1]]) for (const colors of [undefined, DARK, LIGHT]) {
     const { scene } = openHarbour();
     const expected = berths(count, 30_000);
-    const [plain, chosen] = [undefined, keyOf(30_000)].map((selected) => sail(scene, conns, { expected, selected }));
-    const box = chosen.hits.find(({ key }) => key === keyOf(30_000));
-    const [left, top, right, bottom] = [box.x, box.y, box.x + box.w - 1, box.y + box.h - 1];
-    const colorAt = ({ paper }, x, y) => paper.pixels.get(Math.floor(y) * 1000 + Math.floor(x));
-    for (const corner of [[left, top], [right, top], [left, bottom], [right, bottom]]) {
-      assert.notEqual(colorAt(chosen, ...corner), colorAt(plain, ...corner), `${conns.length}: ${corner}`);
+    const key = keyOf(expected[count >> 1].port);
+    const [plain, chosen] = [undefined, key].map((selected) => sail(scene, conns, { expected, selected, colors }));
+    const { x, y, w, h } = chosen.hits.find((hit) => hit.key === key);
+    const [left, top, right, bottom] = [x - margin, y - margin, x + w - 1 + margin, y + h - 1 + margin].map(Math.floor);
+    const line = [];
+    for (let at = left; at <= right; at++) line.push([at, top], [at, bottom]);
+    for (let at = top + 1; at < bottom; at++) line.push([left, at], [right, at]);
+    const isSeen = ([x, y]) => {
+      const [before, now] = [plain, chosen].map(({ paper }) => paper.pixels.get(y * 1000 + x));
+      // Where nothing was drawn, or only foam, there is water.
+      return now !== before && (!before?.startsWith("#") || contrast(now, before) >= 3);
+    };
+    const what = `${conns.length} vessels, ${colors?.background}`;
+    assert.ok(line.filter(isSeen).length >= 0.9 * line.length, `${what}: ${line.filter(isSeen).length} of ${line.length} pixels`);
+    // It is one pixel wide, and leaves all numbers alone.
+    for (const hit of plain.hits) for (const stroke of plain.paper.read(hit.port, hit).strokes) {
+      assert.ok(!line.some((spot) => spot.join() === stroke.join()), `${what}: ${hit.port}`);
     }
-    // It is one pixel wide, and leaves the number alone.
-    for (const [x, y] of plain.paper.read(30_000, box).strokes) assert.ok(x > left && x < right && y > top && y < bottom);
   }
 });
 
 test("a high-contrast theme gives the boards of the harbour its own colours", () => {
-  const colors = { background: "#0c141f", border: "#6fc3df", text: "#fefefe" };
+  const colors = DARK;
   const { scene } = openHarbour();
   const conn = listener(4000, "node");
   for (const [conns, expected] of [[[conn], [missing(3000, "Web app"), held("taken", conn)]], [[...town(120), conn], [missing(3000, "Web app"), held("taken", conn)]]]) {
