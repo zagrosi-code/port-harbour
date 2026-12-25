@@ -11,7 +11,7 @@ mod stats;
 mod table;
 #[cfg(test)]
 pub mod tests;
-mod text;
+pub mod text;
 
 use ratatui::style::{Color, Modifier, Style, Stylize};
 use ratatui::text::Span;

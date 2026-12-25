@@ -13,6 +13,7 @@ use std::time::{Duration, Instant};
 use anyhow::Result;
 
 use crate::cli::Command;
+use crate::ui::text::{cell, clean, width};
 
 /// How a command ended. `EXIT_CODES` in the help says the same.
 #[derive(Clone, Copy)]
@@ -66,13 +67,13 @@ fn keep_looking<T>(
     }
 }
 
-/// Makes all cells of a column equally wide.
+/// Cleans all cells, and makes those of a column equally wide.
 fn align<const N: usize>(rows: &mut [[String; N]]) {
     for column in 0..N {
-        let widths = rows.iter().map(|row| row[column].chars().count());
+        let widths = rows.iter().map(|row| width(&clean(&row[column])));
         let width = widths.max().unwrap_or(0);
         for row in rows.iter_mut() {
-            row[column] = format!("{:<width$}", row[column]);
+            row[column] = cell(&row[column], width);
         }
     }
 }
@@ -95,10 +96,5 @@ fn say(text: &str) -> io::Result<()> {
 /// Explains on stderr why there is no result.
 fn complain(message: &str) {
     // Without a reader, the exit code has to say it alone.
-    let _ = writeln!(stderr(), "portharbour: {}", printable(message));
-}
-
-/// Text from other programs may hold codes that would drive the terminal.
-fn printable(text: &str) -> String {
-    text.replace(char::is_control, "\u{fffd}")
+    let _ = writeln!(stderr(), "portharbour: {}", clean(message));
 }

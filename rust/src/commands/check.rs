@@ -8,7 +8,7 @@ use anyhow::{bail, ensure, Context, Result};
 use serde_json::json;
 
 use super::wait::answers;
-use super::{align, complain, join, keep_looking, printable, say, Outcome};
+use super::{align, complain, join, keep_looking, say, Outcome};
 use crate::app::plain_path;
 use crate::expected::{count_present, left_out, look, Places, Port, Setting, State};
 use crate::scan::Scanner;
@@ -120,7 +120,6 @@ fn table(ports: &[Port], has_colors: bool) -> String {
             name.unwrap_or_else(unknown),
             port.who().unwrap_or_else(unknown),
         ]
-        .map(|cell| printable(&cell))
     };
     let mut rows: Vec<_> = ports.iter().map(row).collect();
     align(&mut rows);

@@ -2,7 +2,7 @@
 
 use anyhow::Result;
 
-use super::{align, complain, join, printable, say, Outcome};
+use super::{align, complain, join, say, Outcome};
 use crate::cli::Query;
 use crate::conn::Conn;
 use crate::filter::match_filter;
@@ -61,7 +61,6 @@ fn table(conns: &[Conn], now: u64) -> String {
             reach::of(c).map_or_else(unknown, |reach| reach.label().into()),
             c.local.clone(),
         ]
-        .map(|cell| printable(&cell))
     }));
     align(&mut rows);
     join(&rows)
@@ -86,5 +85,18 @@ PORT   PROTO  PID  PROCESS   SERVICE  PROJECT  AGE  MEMORY  REACH      ADDRESS
 53570  TCP6   -    evil\u{fffd}[2J  -        -        -    -       Localhost  127.0.0.1:53570
 53571  UDP    -    node      -        -        -    -       -          *:53571";
         assert_eq!(table(&[web, other, datagrams], 7_201_000), expected[1..]);
+    }
+
+    #[test]
+    fn a_name_neither_looks_like_another_nor_moves_the_columns() {
+        let mut turned = listener(3000, None, "shop\u{202e}pohs", "Vite");
+        turned.process = "safe\u{2066}\u{200f}.exe".into();
+        let mut wide = listener(3001, None, "港の店", "Vite");
+        wide.process = "te\u{200b}a".into();
+        let expected = "
+PORT  PROTO  PID  PROCESS     SERVICE  PROJECT    AGE  MEMORY  REACH      ADDRESS
+3000  TCP    -    safe\u{fffd}\u{fffd}.exe  Vite     shop\u{fffd}pohs  -    -       Localhost  127.0.0.1:3000
+3001  TCP    -    tea         Vite     港の店     -    -       Localhost  127.0.0.1:3001";
+        assert_eq!(table(&[turned, wide], 0), expected[1..]);
     }
 }
