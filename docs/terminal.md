@@ -7,6 +7,10 @@ cd rust && cargo build --release
 ./target/release/portharbour
 ```
 
+The rest of this page calls it `portharbour`. To do the same, put it on your `PATH` with `cargo install --locked --path rust`, run from the top folder of the repository.
+
+![The terminal view: numbers, history and the busiest programs on top, then the ports grouped by project, the details of the selected one and the keys](screenshots/terminal.png)
+
 - [Read the list](#read-the-list)
 - [Keys](#keys)
 - [Commands](#commands)

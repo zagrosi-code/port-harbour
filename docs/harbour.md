@@ -54,9 +54,11 @@ Select a vessel or a socket, or run **Port Harbour: Find Port…**. You are offe
 
 - **Open in browser**, for a port that can have a page
 - **Copy address**
-- **Open project folder** and **Open terminal** in it
+- **Open project folder** in a new window, or **Open terminal** in it
 - **Watch port** and **End watch**
 - **Stop process** or **Stop container**. Port Harbour asks first and names what it would end. A process gets SIGTERM, so it can clean up. On Windows it ends at once.
+
+![At night a ferry with port 5000 is selected and wears a TAKEN board. Beside it the inspector offers what you can do with the port, says that Search is expected here and that 5001 is free, and warns that the network can reach it.](screenshots/selected-port.png)
 
 Some things cannot be stopped from here: a process that keeps a forward or a tunnel open, and one that belongs to a container engine and runs every container. **Port Harbour: Stop Process or Container on Port…** lists only what you can stop.
 
@@ -68,7 +70,7 @@ Some things cannot be stopped from here: a process that keeps a forward or a tun
 | `Network` | Others on the network too, unless a firewall keeps them out |
 | `Internet` | Everybody, through a tunnel that `cloudflared` or `ngrok` keeps open to this port |
 
-Port Harbour reads the port from the command that started the tunnel. A tunnel that is set up in a file does not say where it leads, so its port is not marked.
+This is known for TCP ports only. Port Harbour reads the port of a tunnel from the command that started it. A tunnel that is set up in a file does not say where it leads, so its port is not marked.
 
 If the network can reach a database or a queue, the details usually say how to keep it local.
 
@@ -118,6 +120,7 @@ In a window with several folders each folder can expect its own ports. There can
 
 A development server is a front end or an API, but never Jupyter, nginx or Ollama. It turns into a ghost ship when all of this is true:
 
+- it runs under your user name
 - its project is not open in this window
 - it started more than 12 hours ago, or as many as `harbour.leftoverHours` says
 - no tunnel opens it
@@ -127,7 +130,7 @@ A development server is a front end or an API, but never Jupyter, nginx or Ollam
 
 ## Watches and the log
 
-**Watch port** brings a message when the server there stops, comes back or gives way to another. A change counts once it has lasted ten seconds, so a quick restart is no news. A watch goes on after a reload and with every harbour view closed, and then Port Harbour scans every five seconds at most. The status bar shows an eye with the number of watched ports. **Close** gives the watches a rest until you open the harbour again.
+**Watch port** brings a message when the server there stops, comes back or gives way to another. A change counts once it has lasted ten seconds, so a quick restart is no news. A watch goes on after a reload and with every harbour view closed, and then Port Harbour scans only every five seconds. The status bar shows an eye with the number of watched ports. **Close** gives the watches a rest until you open the harbour again.
 
 **Log** lists what started, stopped, restarted or took over a port while a harbour view was open or a port was watched. It keeps the last 500 entries, and only in memory: they are gone when you reload or close the window. **Export…** saves them as CSV or JSON.
 
@@ -160,6 +163,8 @@ The harbour stands still when your system or VS Code asks for less motion, or wh
 Sounds wait for your first click, because browsers gate Web Audio. Hidden views stop playing and wait for another one. Click the jukebox on the quay for retro music. **Settings** has a switch for each kind of sound.
 
 There you also find four themes and four kinds of weather. The heat map lights up busy buildings, the network graph draws lines between the vessels. You can take a screenshot, and export the look and the sounds as a profile.
+
+**About** has the statistics, your achievements and 17 easter eggs. It ticks off those that you have found since you opened the harbour.
 
 ## Remote windows
 
