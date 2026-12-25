@@ -35,7 +35,9 @@ for (const { command, title, category } of manifest.contributes.commands) {
 const show = manifest.contributes.commands.find(({ command }) => command === "harbour.show");
 assert.equal(show.title, "Open in Editor", "The button above the sidebar shows this title alone, without the category");
 
-const leftoverHours = manifest.contributes.configuration.properties["harbour.leftoverHours"];
+const settings = manifest.contributes.configuration.properties;
+assert.equal(settings["harbour.binaryPath"].scope, "machine", "The settings of a folder must not choose the program that runs");
+const leftoverHours = settings["harbour.leftoverHours"];
 // src/leftovers.ts has the same two numbers.
 assert.deepEqual([leftoverHours.default, leftoverHours.minimum], [12, 1], "The setting for leftovers is wrong");
 

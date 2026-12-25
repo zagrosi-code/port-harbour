@@ -49,13 +49,13 @@ function cannotTell() {
 function serversOf({ ts, conns }: Snapshot) {
   const processes = groupRows(conns.filter(({ leftover }) => leftover), ({ pid }) => String(pid));
   return [...processes.values()].map((rows) => {
-    const [{ framework, project_root, started_at }] = rows;
+    const [{ pid, framework, project_root, started_at }] = rows;
     const { name, ports } = nameOf(rows);
     const port = portsLabel(ports);
     const started = `started ${ageLabel(started_at, ts)} ago`;
     return {
       rows, label: name, description: [port, framework, started].join(" · "), detail: plainText(project_root),
-      line: [name, port, started].join(" · ")
+      line: [`${name} (PID ${pid})`, port, started].join(" · ")
     };
   }).sort((a, b) => a.label.localeCompare(b.label));
 }

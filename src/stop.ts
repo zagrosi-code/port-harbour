@@ -1,7 +1,9 @@
 import { setTimeout as wait } from "node:timers/promises";
 import * as vscode from "vscode";
+import { nameOf } from "./identity";
 import type { Leftovers } from "./leftovers";
 import { findRow, isListener, rowRef, type Snapshot, type SocketRow } from "./listeners";
+import { serverLabel } from "./log";
 import type { Details, Questions } from "./questions";
 import { protectedBy } from "./rows";
 import type { Scanner } from "./scanner";
@@ -41,7 +43,8 @@ export class ProcessStopper {
     const owner = { ...row };
     this.asked.add(owner);
     try {
-      if (!(await this.questions.ask(`Send SIGTERM to PID ${pid}?`, "Kill", { answered }))) return;
+      const name = serverLabel(nameOf({ row }));
+      if (!(await this.questions.ask(`Send SIGTERM to ${name} (PID ${pid})?`, "Kill", { answered }))) return;
       if (!(await this.look(owner))) {
         vscode.window.showInformationMessage(`PID ${pid} changed since confirmation opened. Refresh and try again.`);
         return;

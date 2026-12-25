@@ -1,13 +1,12 @@
 [package]
 name = "portharbour"
-version = "0.3.0"
+version = "0.4.0"
 edition = "2021"
 rust-version = "1.88"
 description = "Port Harbour scanner + retro pixel-art terminal port visualiser. See which processes own which ports, live."
 license = "MIT"
 readme = "../README.md"
 repository = "https://github.com/zagrosi-code/port-harbour"
-homepage = "https://github.com/zagrosi-code/port-harbour"
 keywords = ["tui", "ports", "netstat", "harbour", "devtool"]
 categories = ["command-line-utilities", "network-programming", "visualization"]
 authors = ["zagrosi-code"]

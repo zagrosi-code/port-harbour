@@ -1,20 +1,13 @@
-.github/**
-.vscode/**
-node_modules/**
-webview-ui/**
-src/**
-rust/**
-scripts/**
-dist/**
-.vscode-test/**
-docs/demo.*
-
-*.vsix
-*.log
-.DS_Store
-.gitignore
-.nvmrc
-CLAUDE.md
-esbuild.config.mjs
-tsconfig.json
-package-lock.json
+# A package holds what is named here, and nothing else that lies in this folder.
+# scripts/package-platform-vsix.mjs adds the scanner of its system.
+**
+!CHANGELOG.md
+!LICENSE
+!README.md
+!package.json
+!assets/harbour-activity.svg
+!assets/icon.png
+!out/extension.js
+!out/webview/index.html
+!out/webview/assets/index.css
+!out/webview/assets/index.js

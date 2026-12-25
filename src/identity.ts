@@ -94,7 +94,7 @@ export function sameOwner(a: Sight, b: Sight) {
 }
 
 /** Only these parts of a row ever get into an entry. */
-export function nameOf({ row, container }: Sight): ServerName {
+export function nameOf({ row, container }: Pick<Sight, "row" | "container">): ServerName {
   if (container) return serverName({ project: container.project, container: container.name });
   return serverName({ project: projectName(row), program: [row.framework, row.process].find((name) => name && name !== "?") });
 }

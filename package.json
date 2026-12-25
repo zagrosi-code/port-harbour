@@ -2,7 +2,7 @@
   "name": "port-harbour",
   "displayName": "Port Harbour",
   "description": "Watch local ports, forwarded connections and Docker containers in a live pixel-art harbour. See which projects own each port and which listeners have clients.",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "publisher": "zagrosi-code",
   "license": "MIT",
   "icon": "assets/icon.png",
@@ -148,8 +148,9 @@
       "properties": {
         "harbour.binaryPath": {
           "type": "string",
+          "scope": "machine",
           "default": "",
-          "description": "Absolute path to the portharbour scanner binary. Leave empty to use the bundled binary, or 'portharbour' to use the one on PATH."
+          "description": "Absolute path to the portharbour scanner binary. Leave empty to use the bundled binary, or 'portharbour' to use the one on PATH. The settings of a folder cannot change it."
         },
         "harbour.intervalMs": {
           "type": "number",

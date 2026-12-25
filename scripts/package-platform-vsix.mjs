@@ -21,14 +21,13 @@ export function packagePlatformVsix({ root = process.cwd(), target } = {}) {
   fs.mkdirSync(outDir, { recursive: true });
   const tempDir = fs.mkdtempSync(path.join(outDir, ".package-"));
   try {
-    // Each package includes exactly its own scanner. Other staged targets
-    // remain available for local runs and for packaging a different platform.
+    // The files that .vscodeignore names, and the scanner of one system. Those of others may lie beside it.
     const ignoreFile = path.join(tempDir, ".vscodeignore");
-    const ignores = fs.readFileSync(path.join(root, ".vscodeignore"), "utf8");
-    fs.writeFileSync(ignoreFile, [ignores, "bin/**", "!bin/" + path.basename(destinationPath), ""].join("\n"));
+    const list = fs.readFileSync(path.join(root, ".vscodeignore"), "utf8");
+    fs.writeFileSync(ignoreFile, `${list}\n!bin/${path.basename(destinationPath)}\n`);
     const archive = path.join(tempDir, path.basename(outputPath));
     const result = spawnSync(process.execPath, [
-      vsce, "package", "--target", target, "--ignoreFile", ignoreFile, "-o", archive
+      vsce, "package", "--no-dependencies", "--target", target, "--ignoreFile", ignoreFile, "-o", archive
     ], { cwd: root, stdio: "inherit" });
     if (result.error) throw result.error;
     if (result.status !== 0) throw new Error(`vsce package failed (${result.signal ?? result.status})`);
