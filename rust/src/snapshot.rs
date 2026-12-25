@@ -9,7 +9,8 @@ use anyhow::Result;
 use serde_json::json;
 
 use crate::cli::Cli;
-use crate::scan::{Conn, Scanner};
+use crate::conn::Conn;
+use crate::scan::Scanner;
 
 /// One scan and when it was made.
 pub struct Snapshot {

@@ -2,6 +2,8 @@
 
 use ratatui::style::Color;
 
+use crate::reach::Reach;
+
 pub const BG: Color = Color::Rgb(8, 4, 24);
 pub const BG_ALT: Color = Color::Rgb(20, 8, 40);
 pub const PANEL: Color = Color::Rgb(14, 6, 32);
@@ -42,6 +44,15 @@ pub fn state_color(state: &str) -> Color {
         "TIME_WAIT" | "CLOSE_WAIT" => NEON_YELLOW,
         "CLOSED" | "FIN_WAIT_1" | "FIN_WAIT_2" | "LAST_ACK" => NEON_RED,
         _ => TEXT_DIM,
+    }
+}
+
+/// Color for who can reach a server.
+pub fn reach_color(reach: Option<Reach>) -> Color {
+    match reach {
+        Some(Reach::Internet) => NEON_RED,
+        Some(Reach::Network) => NEON_YELLOW,
+        Some(Reach::Localhost) | None => TEXT_DIM,
     }
 }
 

@@ -1,0 +1,42 @@
+[
+  {"is": "a server on this computer only", "row": {"port": 3000, "local": "127.0.0.1:3000", "framework": "Next.js"}, "reach": "Localhost", "url": "http://127.0.0.1:3000"},
+  {"is": "a server at another loopback address", "row": {"port": 3000, "local": "127.8.0.1:3000"}, "reach": "Localhost", "url": "http://127.8.0.1:3000"},
+  {"is": "a server at the IPv6 loopback address", "row": {"port": 3000, "local": "[::1]:3000", "ipv6": true}, "reach": "Localhost", "url": "http://localhost:3000"},
+  {"is": "an IPv6 socket at an IPv4 loopback address", "row": {"port": 3000, "local": "[::ffff:127.0.0.1]:3000", "ipv6": true}, "reach": "Localhost", "url": "http://127.0.0.1:3000"},
+  {"is": "a server at every address", "row": {"port": 80, "local": "*:80"}, "reach": "Network", "url": "http://localhost:80"},
+  {"is": "a server at every IPv6 address", "row": {"port": 3000, "local": "*:3000", "ipv6": true}, "reach": "Network", "url": "http://localhost:3000"},
+  {"is": "an IPv6 socket at every IPv4 address", "row": {"port": 3000, "local": "[::ffff:0.0.0.0]:3000", "ipv6": true}, "reach": "Network", "url": "http://localhost:3000"},
+  {"is": "a server in one network", "row": {"port": 3000, "local": "192.0.2.7:3000"}, "reach": "Network", "url": "http://192.0.2.7:3000"},
+  {"is": "a server in one IPv6 network", "row": {"port": 3000, "local": "[2001:db8::7]:3000", "ipv6": true}, "reach": "Network", "url": "http://[2001:db8::7]:3000"},
+  {"is": "an IPv6 socket in one IPv4 network", "row": {"port": 80, "local": "[::ffff:192.0.2.7]:80", "ipv6": true}, "reach": "Network", "url": "http://192.0.2.7:80"},
+  {"is": "a server at a link-local address, which needs the name of an interface", "row": {"port": 3000, "local": "[fe80::1]:3000", "ipv6": true}, "reach": "Network", "url": null},
+
+  {"is": "a server that a tunnel opens", "row": {"port": 3000, "local": "127.0.0.1:3000", "internet": "cloudflared"}, "reach": "Internet", "url": "http://127.0.0.1:3000"},
+  {"is": "a server at every address that a tunnel opens", "row": {"port": 3000, "local": "*:3000", "internet": "ngrok"}, "reach": "Internet", "url": "http://localhost:3000"},
+  {"is": "the page of a tunnel's own process", "row": {"port": 4040, "local": "127.0.0.1:4040", "tunnel": "ngrok"}, "reach": "Localhost", "url": "http://127.0.0.1:4040"},
+  {"is": "a socket for datagrams, which may be a client's", "row": {"port": 5353, "local": "*:5353", "proto": "UDP"}, "reach": null, "url": null},
+  {"is": "a connection", "row": {"port": 3000, "local": "192.0.2.7:3000", "remote": "192.0.2.9:50000", "state": "ESTABLISHED"}, "reach": null, "url": null},
+
+  {"is": "a database that others can reach", "row": {"port": 5433, "local": "*:5433", "framework": "PostgreSQL", "keep_local": "listen_addresses = 'localhost'"}, "reach": "Network", "url": null},
+  {"is": "a database on this computer only", "row": {"port": 5432, "local": "127.0.0.1:5432", "framework": "PostgreSQL"}, "reach": "Localhost", "url": null},
+  {"is": "a database that only a tunnel opens", "row": {"port": 5432, "local": "[::1]:5432", "ipv6": true, "framework": "PostgreSQL", "internet": "ngrok"}, "reach": "Internet", "url": null},
+  {"is": "a database that a tunnel opens and others can reach", "row": {"port": 5432, "local": "*:5432", "framework": "PostgreSQL", "internet": "ngrok"}, "reach": "Internet", "url": null},
+  {"is": "a queue that others can reach", "row": {"port": 5672, "local": "*:5672", "framework": "RabbitMQ", "keep_local": "listeners.tcp.1 = 127.0.0.1:5672"}, "reach": "Network", "url": null},
+  {"is": "the page of a queue", "row": {"port": 15672, "local": "*:15672", "framework": "RabbitMQ", "keep_local": "management.tcp.ip = 127.0.0.1"}, "reach": "Network", "url": "http://localhost:15672"},
+  {"is": "a database that a browser can talk to", "row": {"port": 9200, "local": "127.0.0.1:9200", "framework": "Elasticsearch"}, "reach": "Localhost", "url": "http://127.0.0.1:9200"},
+  {"is": "a database that talks to its own kind", "row": {"port": 9300, "local": "192.0.2.7:9300", "framework": "Elasticsearch", "keep_local": "transport.host: _local_"}, "reach": "Network", "url": null},
+  {"is": "a port that is usually a database's", "row": {"port": 5432, "local": "*:5432"}, "reach": "Network", "url": null},
+  {"is": "a web server at such a port", "row": {"port": 5432, "local": "*:5432", "framework": "Vite"}, "reach": "Network", "url": "http://localhost:5432"},
+
+  {"is": "a forward to a web server from such a port", "row": {"port": 5432, "local": "127.0.0.1:5432", "forward": {"kind": "ssh", "target_port": 80}}, "reach": "Localhost", "url": "http://127.0.0.1:5432"},
+  {"is": "a forward to a shell", "row": {"port": 8080, "local": "127.0.0.1:8080", "forward": {"kind": "ssh", "target_port": 22}}, "reach": "Localhost", "url": null},
+  {"is": "a forward to nobody knows where", "row": {"port": 8080, "local": "*:8080", "forward": {"kind": "ssh"}}, "reach": "Network", "url": "http://localhost:8080"},
+  {"is": "a forward to wherever its client wants", "row": {"port": 1080, "local": "127.0.0.1:1080", "forward": {"kind": "socks"}}, "reach": "Localhost", "url": null},
+  {"is": "a forward to a web server by another tool", "row": {"port": 8080, "local": "127.0.0.1:8080", "relay": {"kind": "Cloud Run"}}, "reach": "Localhost", "url": "http://127.0.0.1:8080"},
+  {"is": "a forward to a database", "row": {"port": 8080, "local": "127.0.0.1:8080", "relay": {"kind": "Cloud SQL"}}, "reach": "Localhost", "url": null},
+  {"is": "a forward to another database", "row": {"port": 8080, "local": "127.0.0.1:8080", "relay": {"kind": "AlloyDB"}}, "reach": "Localhost", "url": null},
+
+  {"is": "a server at a port for TLS", "row": {"port": 8443, "local": "*:8443"}, "reach": "Network", "url": "https://localhost:8443"},
+  {"is": "a forward to a port for TLS", "row": {"port": 9000, "local": "*:9000", "forward": {"kind": "kubectl", "target_port": 443}}, "reach": "Network", "url": "https://localhost:9000"},
+  {"is": "a forward from a port for TLS to another", "row": {"port": 443, "local": "127.0.0.1:443", "forward": {"kind": "kubectl", "target_port": 8000}}, "reach": "Localhost", "url": "http://127.0.0.1:443"}
+]

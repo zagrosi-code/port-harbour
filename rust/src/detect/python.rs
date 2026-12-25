@@ -2,7 +2,8 @@
 
 use std::path::PathBuf;
 
-use super::{plain, split_options, Launch, Program, Runtime};
+use super::{split_options, Launch, Runtime};
+use crate::program::{plain, Program};
 
 // Options of the debugger that VS Code uses, with the next word as their value.
 const DEBUGGER_VALUED: &[&str] = &[

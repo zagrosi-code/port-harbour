@@ -14,9 +14,20 @@ export interface SocketRow {
   project_root?: string;
   /** Set when the process belongs to a container engine, such as "docker", and not to one server. */
   container_engine?: string;
+  /** Tells a socket without a known process from the next one at its address. Only Linux has such numbers. */
+  inode?: number;
   ipv6: boolean;
   clients?: number;
-  forward?: { kind: "ssh" | "socks" | "kubectl" | "marked"; target_port?: number };
+  /** The scene has a yacht for each kind. A `tool` other than ssh and kubectl sails as one that somebody marked. */
+  forward?: { kind: "ssh" | "socks" | "kubectl" | "marked"; tool?: string; target_port?: number };
+  /** On the wire only, because extensions up to 0.3.0 drop a frame with another kind of `forward` than theirs. */
+  relay?: { kind: string; target_port?: number };
+  /** The tool whose tunnel opens this listener to the internet, as far as its arguments say so. */
+  internet?: string;
+  /** Set where a process keeps a tunnel open, or a forward that the row does not show: the tool. Both end with it. */
+  tunnel?: string;
+  /** The setting that closes this database or queue to the network. It is only there if the network can reach it. */
+  keep_local?: string;
   /** When its process started, in Unix milliseconds, exact to the second. */
   started_at?: number;
   /** What its process holds in memory. It can be some seconds old. */
@@ -41,12 +52,19 @@ export function parseSnapshot(text: string): Snapshot | undefined {
   for (const row of snapshot.conns) {
     // Windows reports long-path names, which terminals and windows do not accept.
     row.project_root &&= row.project_root.replace(/^\\\\\?\\(UNC\\)?/, (_, share) => (share ? "\\\\" : ""));
+    if (row.relay) row.forward = { ...row.relay, kind: "marked", tool: row.relay.kind };
+    delete row.relay;
   }
   return snapshot;
 }
 
 function validPort(port: number) {
   return Number.isInteger(port) && port >= 0 && port <= 65535;
+}
+
+/** Only a TCP listener can be a forward. */
+function validForward(row: SocketRow, { target_port }: { target_port?: number }) {
+  return isListener(row) && (target_port === undefined || (validPort(target_port) && target_port > 0));
 }
 
 export function validSnapshot(value: unknown): value is Snapshot {
@@ -59,17 +77,21 @@ export function validSnapshot(value: unknown): value is Snapshot {
       && (row.pid === null || (Number.isInteger(row.pid) && row.pid >= 0 && row.pid <= 0xffffffff))
       && typeof row.ipv6 === "boolean"
       && ["proto", "state", "process", "user", "local", "remote", "service"].every((k) => typeof row[k] === "string")
-      && ["project", "project_root", "framework", "container_engine"].every((k) => row[k] == null || typeof row[k] === "string")
-      && ["started_at", "memory_bytes"].every((k) => row[k] === undefined || (Number.isSafeInteger(row[k]) && row[k] > 0))
+      && ["project", "project_root", "framework", "container_engine", "internet", "tunnel", "keep_local"].every((k) => row[k] == null || typeof row[k] === "string")
+      && ["started_at", "memory_bytes", "inode"].every((k) => row[k] === undefined || (Number.isSafeInteger(row[k]) && row[k] > 0))
       && ["lastConnected", "marked", "leftover"].every((k) => row[k] === undefined)
       && (row.clients === undefined || (isListener(row) && Number.isSafeInteger(row.clients) && row.clients >= 0))
-      && (row.forward === undefined || (isListener(row) && row.forward
-        && ["ssh", "socks", "kubectl"].includes(row.forward.kind)
-        && (row.forward.target_port === undefined || (validPort(row.forward.target_port) && row.forward.target_port > 0)))));
+      && (row.forward === undefined || (["ssh", "socks", "kubectl"].includes(row.forward?.kind) && validForward(row, row.forward)))
+      && (row.relay === undefined || (row.relay?.kind && typeof row.relay.kind === "string" && validForward(row, row.relay))));
 }
 
 export function isListener(row: SocketRow) {
   return row.proto === "TCP" && row.state === "LISTEN";
+}
+
+/** The address that it is bound to, without the port. IPv6 comes in brackets. */
+export function rowHost({ local }: SocketRow) {
+  return local.slice(0, local.lastIndexOf(":"));
 }
 
 /** The rows that share a key, in the order they come. */
@@ -106,8 +128,8 @@ export function rowRef({ proto, ipv6, local, remote, pid, process, user }: Socke
 }
 
 /** The same process on the same socket. A running scanner keeps the first name it saw, so the next may read another. */
-function identity({ ipv6, local, pid }: SocketRow) {
-  return JSON.stringify([ipv6, local, pid]);
+function identity({ ipv6, local, pid, inode }: SocketRow) {
+  return JSON.stringify([ipv6, local, pid, inode]);
 }
 
 /** Looks up the row a webview message points at. Everything else about it comes from the snapshot. */
@@ -124,7 +146,7 @@ export function setForwardMark(snapshot: Snapshot, message: Record<string, unkno
     row.forward ??= { kind: "marked" };
   } else {
     delete row.marked;
-    if (row.forward?.kind === "marked") delete row.forward;
+    if (row.forward?.kind === "marked" && !row.forward.tool) delete row.forward;
   }
   return true;
 }

@@ -4,8 +4,10 @@ use anyhow::Result;
 
 use super::{complain, printable, say, Outcome};
 use crate::cli::Query;
+use crate::conn::Conn;
 use crate::filter::match_filter;
-use crate::scan::{Conn, Scanner};
+use crate::reach;
+use crate::scan::Scanner;
 use crate::snapshot::Snapshot;
 use crate::units;
 
@@ -41,7 +43,8 @@ pub fn run(query: Option<&Query>, json: bool) -> Result<Outcome> {
 fn table(conns: &[Conn], now: u64) -> String {
     let unknown = || "-".to_owned();
     let mut rows = vec![[
-        "PORT", "PROTO", "PID", "PROCESS", "SERVICE", "PROJECT", "AGE", "MEMORY", "ADDRESS",
+        "PORT", "PROTO", "PID", "PROCESS", "SERVICE", "PROJECT", "AGE", "MEMORY", "REACH",
+        "ADDRESS",
     ]
     .map(str::to_owned)];
     rows.extend(conns.iter().map(|c| {
@@ -55,11 +58,12 @@ fn table(conns: &[Conn], now: u64) -> String {
             c.started_at
                 .map_or_else(unknown, |at| units::age(now.saturating_sub(at))),
             c.memory_bytes.map_or_else(unknown, units::size),
+            reach::of(c).map_or_else(unknown, |reach| reach.label().into()),
             c.local.clone(),
         ]
         .map(|cell| printable(&cell))
     }));
-    let widths: [usize; 9] = std::array::from_fn(|column| {
+    let widths: [usize; 10] = std::array::from_fn(|column| {
         let cells = rows.iter().map(|row| row[column].chars().count());
         cells.max().unwrap_or(0)
     });
@@ -77,7 +81,7 @@ fn table(conns: &[Conn], now: u64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::scan::sample::listener;
+    use crate::conn::sample::listener;
 
     #[test]
     fn table_lines_up_and_shows_what_is_known() {
@@ -85,10 +89,13 @@ mod tests {
         (web.pid, web.started_at, web.memory_bytes) = (Some(41), Some(1_000), Some(182_400_000));
         let mut other = listener(53570, None, "", "");
         (other.ipv6, other.process) = (true, "evil\u{1b}[2J".into());
+        let mut datagrams = listener(53571, None, "", "");
+        (datagrams.proto, datagrams.local) = ("UDP", "*:53571".into());
         let expected = "
-PORT   PROTO  PID  PROCESS   SERVICE  PROJECT  AGE  MEMORY  ADDRESS
-3000   TCP    41   node      Next.js  shop     2h   182MB   127.0.0.1:3000
-53570  TCP6   -    evil\u{fffd}[2J  -        -        -    -       127.0.0.1:53570";
-        assert_eq!(table(&[web, other], 7_201_000), expected[1..]);
+PORT   PROTO  PID  PROCESS   SERVICE  PROJECT  AGE  MEMORY  REACH      ADDRESS
+3000   TCP    41   node      Next.js  shop     2h   182MB   Localhost  127.0.0.1:3000
+53570  TCP6   -    evil\u{fffd}[2J  -        -        -    -       Localhost  127.0.0.1:53570
+53571  UDP    -    node      -        -        -    -       -          *:53571";
+        assert_eq!(table(&[web, other, datagrams], 7_201_000), expected[1..]);
     }
 }

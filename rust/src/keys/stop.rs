@@ -6,10 +6,9 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use super::{action, Action, LineAction};
 use crate::app::App;
-use crate::scan::Conn;
+use crate::conn::Conn;
 use crate::terminate::{
-    owns_forward, refusal, terminate, KillTarget, CONTAINER_NOTICE, FORWARD_NOTICE,
-    TERMINATION_LABEL,
+    keeper_notice, refusal, terminate, KillTarget, CONTAINER_NOTICE, TERMINATION_LABEL,
 };
 
 pub const UNKNOWN: &str = "The process on this row is not known. It may belong to another user";
@@ -17,8 +16,8 @@ pub const UNKNOWN: &str = "The process on this row is not known. It may belong t
 /// The process that serves `c`, or why it cannot be stopped.
 pub fn target(app: &App, c: &Conn) -> Result<KillTarget, &'static str> {
     let pid = c.pid.ok_or(UNKNOWN)?;
-    if owns_forward(&app.conns, pid) {
-        return Err(FORWARD_NOTICE);
+    if let Some(notice) = keeper_notice(&app.conns, pid) {
+        return Err(notice);
     }
     let mut rows = app.conns.iter().filter(|c| c.pid == Some(pid));
     if rows.any(|c| c.container_engine.is_some()) {
@@ -78,12 +77,13 @@ pub fn answer(app: &mut App, k: KeyEvent) {
 pub mod tests {
     use super::*;
     use crate::app::{Entry, Line};
-    use crate::forward::undeclared;
+    use crate::conn::sample::listener;
+    use crate::forward::Forward;
     use crate::keys::handle_key;
-    use crate::scan::{sample::listener, Scanner};
+    use crate::scan::Scanner;
     use crate::scans::Scan;
     use crate::server::{turn, Server, BUSY, SERVE};
-    use crate::terminate::{CONTAINER_NOTICE, FORWARD_NOTICE};
+    use crate::terminate::{FORWARD_NOTICE, TUNNEL_NOTICE};
 
     /// The start time is wrong, so that a test that fails stops nothing.
     pub fn question(pid: u32) -> KillTarget {
@@ -141,15 +141,22 @@ pub mod tests {
     }
 
     #[test]
-    fn a_forward_is_left_alone_on_every_row() {
+    fn a_forward_and_a_tunnel_are_left_alone_on_every_row() {
         let pid = std::process::id();
         let mut connection = listener(9000, None, "", "");
         connection.pid = Some(pid);
         let mut forward = connection.clone();
-        forward.forward = undeclared("ssh", &[]);
-        let mut app = App::new();
-        app.conns = vec![connection, forward];
-        assert_left_alone(app, pid, FORWARD_NOTICE);
+        forward.forward = Some(Forward {
+            kind: "ssh",
+            target_port: None,
+        });
+        let mut tunnel = connection.clone();
+        tunnel.tunnel = Some("ngrok");
+        for (other, notice) in [(forward, FORWARD_NOTICE), (tunnel, TUNNEL_NOTICE)] {
+            let mut app = App::new();
+            app.conns = vec![connection.clone(), other];
+            assert_left_alone(app, pid, notice);
+        }
     }
 
     #[test]

@@ -1,8 +1,9 @@
 //! What keys do.
 
 use super::*;
+use crate::app::Line;
+use crate::conn::sample::listener;
 use crate::keys::stop::tests::question;
-use crate::scan::sample::listener;
 use crate::scans::Scan;
 
 #[test]
@@ -66,7 +67,7 @@ fn labelled_keys() -> Vec<(KeyEvent, &'static str)> {
         (KeyCode::Char(' '), "Space"),
     ];
     let named = named.map(|(code, name)| (KeyEvent::from(code), name));
-    let letters = "Kj/ocfkysSarp+-dgb?q".split_inclusive(|_| true);
+    let letters = "Kj/ocfkysSaerp+-dgb?q".split_inclusive(|_| true);
     let letters = letters.map(|name| {
         let letter = name.chars().next().unwrap();
         let shift = if letter.is_uppercase() {
@@ -163,6 +164,34 @@ fn a_part_of_the_window_can_be_hidden_and_asked_for() {
     // The wish is kept for a larger window.
     app.window.height = 24;
     assert!(ui::is_drawn(&app, Part::Details));
+}
+
+#[test]
+fn e_leaves_what_others_can_reach() {
+    let mut app = App::new();
+    let mut rows = [3000, 5432, 8080, 5353, 50000].map(|port| listener(port, None, "", ""));
+    rows[1].local = "*:5432".into();
+    rows[2].internet = Some("ngrok");
+    (rows[3].proto, rows[3].local) = ("UDP", "*:5353".into());
+    (rows[4].state, rows[4].local) = ("ESTABLISHED".into(), "192.0.2.7:50000".into());
+    app.conns = rows.into();
+    let ports = |app: &mut App, key| {
+        press(app, key, KeyModifiers::NONE);
+        let port = |line: &Line| match line {
+            Line::Header(_) => None,
+            Line::Entry(entry) => Some(app.conns[entry.first].port),
+        };
+        app.lines.iter().filter_map(port).collect::<Vec<_>>()
+    };
+    let (open, all) = ([5432, 8080], [3000, 5353, 5432, 8080, 50000]);
+    assert_eq!(ports(&mut app, 'e'), open);
+    assert_eq!(ports(&mut app, 'e'), all);
+    // The key of the other scopes leads out of this one too.
+    for listening_only in [false, true] {
+        assert_eq!(ports(&mut app, 'e'), open);
+        assert_eq!(ports(&mut app, 'a'), all);
+        assert_eq!(app.listening_only, listening_only);
+    }
 }
 
 #[test]

@@ -75,7 +75,13 @@ fn perform(app: &mut App, action: Action) {
         }
         Action::Scope => {
             app.listening_only = !app.listening_only;
+            app.network_only = false;
+            app.apply_filter_and_sort();
             app.rescan(Duration::ZERO);
+        }
+        Action::Network => {
+            app.network_only = !app.network_only;
+            app.apply_filter_and_sort();
         }
         Action::Scan => app.rescan(Duration::ZERO),
         Action::Pause => app.paused = !app.paused,

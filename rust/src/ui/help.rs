@@ -10,11 +10,14 @@ use crate::app::App;
 use crate::keys::KEYS;
 
 /// What the list says in few characters.
-const SIGNS: [(&str, &str); 4] = [
+const SIGNS: [(&str, &str); 7] = [
     ("◆ ● ○", "port <1024, <49152, above"),
     ("~Vite", "a guess by the port"),
     ("idle, 2", "no client, 2 clients"),
     ("TCP46", "on IPv4 and IPv6"),
+    ("Localhost", "this computer only"),
+    ("Network", "others, unless firewalled"),
+    ("Internet", "anyone, by a tunnel"),
 ];
 
 pub fn draw(f: &mut Frame, app: &mut App) {

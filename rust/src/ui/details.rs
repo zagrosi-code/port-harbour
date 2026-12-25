@@ -9,7 +9,8 @@ use ratatui::Frame;
 
 use super::{neon_block, palette as p, text};
 use crate::app::{plain_path, App, Entry, Group, Line as Shown, Project};
-use crate::scan::{well_known, Conn};
+use crate::conn::Conn;
+use crate::services::well_known;
 use crate::{pages, units};
 
 pub const LINES: u16 = 5;
@@ -71,6 +72,7 @@ fn listener(app: &App, entry: Entry) -> [Fields; LINES as usize] {
         c.container_engine.map(|engine| format!("part of {engine}")),
     ];
     let process = process.into_iter().flatten().collect::<Vec<_>>().join(", ");
+    let tunnel = app.sockets(entry).find_map(|c| c.internet);
     let age = |at| units::age(app.scanned_at.saturating_sub(at));
     let activity = match app.clients(entry) {
         Some(0) => Some(("Clients", "none".into())),
@@ -79,13 +81,22 @@ fn listener(app: &App, entry: Entry) -> [Fields; LINES as usize] {
         None => None,
     };
     [
-        [Some(("Address", address(app, entry))), None, None],
+        [
+            Some(("Address", address(app, entry))),
+            None,
+            app.reach(entry)
+                .map(|reach| ("Reach", reach.label().into())),
+        ],
         [
             Some(("Process", process)).filter(|(_, text)| !text.is_empty()),
             None,
             known(&c.user).map(|user| ("User", user)),
         ],
-        [service(c).map(|text| ("Service", text)), None, None],
+        [
+            service(c).map(|text| ("Service", text)),
+            None,
+            tunnel.map(|tool| ("Tunnel", tool.into())),
+        ],
         [
             c.started_at.map(|at| ("Age", age(at))),
             c.memory_bytes.map(|size| ("Memory", units::size(size))),
@@ -136,7 +147,11 @@ fn service(c: &Conn) -> Option<String> {
         name => Some(format!("usually {name}")),
     };
     let Some(forward) = c.forward else {
-        return c.identity.framework.map(str::to_owned).or(usual);
+        let known = c.identity.framework.map(|name| match c.keep_local {
+            Some(setting) => format!("{name}, keep it local: {setting}"),
+            None => name.to_owned(),
+        });
+        return known.or(usual);
     };
     let kind = match forward.kind {
         "ssh" => "SSH",

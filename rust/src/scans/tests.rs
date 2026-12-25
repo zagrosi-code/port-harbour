@@ -5,8 +5,8 @@ use std::sync::{Arc, Mutex};
 use crossterm::event::KeyCode;
 
 use super::*;
+use crate::conn::sample::listener;
 use crate::keys::handle_key;
-use crate::scan::sample::listener;
 
 /// A view whose scans end when the test says so.
 struct Bench {

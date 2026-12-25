@@ -4,7 +4,7 @@ mod walk;
 
 use super::*;
 use crate::app::SortKey;
-use crate::scan::sample::listener;
+use crate::conn::sample::listener;
 
 /// Two projects and a listener without one: shop 3000 and 3001, tea 4000 and 4001,
 /// and 9000.

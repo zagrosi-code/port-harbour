@@ -13,7 +13,8 @@ use std::time::{Duration, Instant};
 use anyhow::{anyhow, Result};
 
 use crate::app::App;
-use crate::scan::{Conn, Scanner};
+use crate::conn::Conn;
+use crate::scan::Scanner;
 use crate::snapshot::Snapshot;
 
 /// What one scan found.
@@ -33,7 +34,8 @@ impl Scan {
         let Snapshot { ts, conns, .. } = Snapshot::take(scanner, listening_only)?;
         let starts = conns.iter().filter_map(|c| {
             let pid = c.pid?;
-            Some((pid, scanner.observed_process_start(pid, &c.process)?))
+            let start = scanner.processes.observed_process_start(pid, &c.process)?;
+            Some((pid, start))
         });
         Ok(Self {
             ts,

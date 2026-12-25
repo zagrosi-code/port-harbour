@@ -4,8 +4,8 @@ export type ServerKind = "frontend" | "api" | "database";
 
 const LABELS: [ServerKind, string[]][] = [
   ["frontend", [
-    "Angular", "Astro", "Next.js", "Nuxt", "React", "React (Vite)", "Remix", "Storybook", "SvelteKit", "Vite",
-    "webpack-dev-server"
+    "Angular", "Astro", "Next.js", "Nuxt", "React", "React (Vite)", "React Router", "Remix", "Storybook", "SvelteKit",
+    "Vite", "webpack-dev-server"
   ]],
   ["api", [
     "ASP.NET", "Bun", "Deno", "Django", "Express", "FastAPI", "Fastify", "Flask", "Go", "Gunicorn", "Jupyter",
@@ -34,6 +34,7 @@ export function isDevelopmentServer(framework = "") {
 
 /** Says which servers are left over, for whoever finds none. */
 export function leftoverRule(started: string) {
-  return `A development server counts as one if its project is not open in this window, it started ${started}, and Port `
-    + "Harbour has seen no client of its project. Where several processes share a port, as with uvicorn --reload, it cannot tell.";
+  return `A development server counts as one if its project is not open in this window, it started ${started}, no tunnel `
+    + "opens it, and Port Harbour has seen no client of its project. Where several processes share a port, as with uvicorn "
+    + "--reload, it cannot tell.";
 }

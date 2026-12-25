@@ -1,11 +1,13 @@
 import type { Published } from "../../../src/docker";
 import { rowRef } from "../../../src/listeners";
+import { localMapping, reachNote, reachOf } from "../../../src/reach";
 import { ACTION_LABELS, protectedBy, rowActions, type RowAction } from "../../../src/rows";
 import { activityLabel, ageLabel, routeLabel, type Conn } from "../types";
 import { vscode } from "../vscode";
 import { NEON, portColor, stateColor } from "./colors";
 import { progressLabel } from "./containers";
 import { ActionButton, DetailRow, Section, btnStyle } from "./controls";
+import { REACH_COLORS } from "./sockets";
 
 export function SelectedSocket({ conn, conns, now, published, onClear }: {
   conn: Conn;
@@ -18,6 +20,9 @@ export function SelectedSocket({ conn, conns, now, published, onClear }: {
   const actions = rowActions(conn, conns, published);
   const harmless = actions.filter((action) => action !== "stop" && action !== "stopContainer");
   const guard = protectedBy(conn, conns);
+  const reach = reachOf(conn, published);
+  const note = reachNote(conn, published);
+  const mapping = localMapping(conn, published);
   const route = routeLabel(conn, published);
   const container = published?.container;
   const age = ageLabel(conn.started_at, now);
@@ -31,6 +36,14 @@ export function SelectedSocket({ conn, conns, now, published, onClear }: {
         </div>
       )}
       <DetailRow label="port" value={String(conn.port)} color={portColor(conn.port)} />
+      {reach && <DetailRow label="reach" value={reach} color={REACH_COLORS[reach]} />}
+      {note && (
+        <p style={{ color: NEON.dim, margin: "4px 0 8px", overflowWrap: "anywhere" }}>
+          {note}
+          {conn.keep_local && <> Keep it local with <span style={{ color: NEON.text }}>{conn.keep_local}</span>.</>}
+          {mapping && <> Publish it as <span style={{ color: NEON.text }}>{mapping}</span> to keep it local.</>}
+        </p>
+      )}
       {container && <DetailRow label="container" value={container.name} color={NEON.cyan} />}
       {container && <DetailRow label="image" value={container.image} />}
       {route && <DetailRow label="route" value={route} color={NEON.cyan} />}
@@ -68,6 +81,7 @@ export function SelectedSocket({ conn, conns, now, published, onClear }: {
         </button>
       )}
       {guard === "forward" && <p style={{ color: NEON.dim }}>Stop forwarding in the original tool or VS Code’s Ports view.</p>}
+      {guard === "tunnel" && <p style={{ color: NEON.dim }}>This process keeps a forward or a tunnel open. Stop it in the tool that started it.</p>}
       {guard === "engine" && !container && (
         <p style={{ color: NEON.dim }}>This process runs every container, so it cannot be stopped here.</p>
       )}

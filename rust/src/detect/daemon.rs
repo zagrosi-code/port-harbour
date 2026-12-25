@@ -1,6 +1,6 @@
 //! Servers known by their own executable.
 
-use super::Program;
+use crate::program::Program;
 
 pub fn label(program: &Program) -> Option<&'static str> {
     let args = program.args();

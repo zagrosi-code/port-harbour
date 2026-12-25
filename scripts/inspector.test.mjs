@@ -80,7 +80,7 @@ test("the list of sockets shows a port under its container's name and finds it b
   const list = (filterText, rows = [publishedRow, listener()]) => text(createElement(SocketsTab, {
     snapshot: { conns: rows }, containers: [web], selected: null, filterText, setFilterText() {}, onSelect() {}
   }));
-  assert.match(list(""), /8080TCPshop-web-1Container → 80Idle/);
+  assert.match(list(""), /8080TCPshop-web-1NetworkContainer → 80Idle/);
   assert.match(list("shop-web"), /SOCKETS \(1\)/);
   assert.match(list("container →"), /SOCKETS \(1\)/);
   assert.match(list("backend"), /SOCKETS \(1\)/, "the process still finds it");
@@ -99,12 +99,12 @@ const tab = (conns, filterText = "") => text(createElement(SocketsTab, {
 }));
 
 test("a row says how old its process is, and that it was left over", () => {
-  assert.match(tab([leftover]), /5190TCPnode · old-shopLeftover3 days old · Idle/);
+  assert.match(tab([leftover]), /5190TCPnode · old-shopLocalhostLeftover3 days old · Idle/);
   for (const [started_at, clients, expected] of [
     [NOW - 30_000, 0, "under 1 min old · Idle"], [NOW - HOUR + 1, 2, "59 min old · Connected · 2"],
     [NOW - 47.9 * HOUR, undefined, "47 h old · Unknown"], [NOW - 48 * HOUR, 0, "2 days old · Idle"],
     [undefined, 0, "Idle"], [NOW + 60_000, 0, "Idle"]
-  ]) assert.ok(tab([listener({ started_at, clients })]).endsWith(`3000TCPnode${expected}`), expected);
+  ]) assert.ok(tab([listener({ started_at, clients })]).endsWith(`3000TCPnodeLocalhost${expected}`), expected);
   assert.match(tab([listener({ proto: "UDP", clients: undefined, started_at: NOW - HOUR })]), /UDPnode1 h old$/);
 });
 

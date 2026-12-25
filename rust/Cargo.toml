@@ -16,10 +16,15 @@ authors = ["zagrosi-code"]
 name = "portharbour"
 path = "src/main.rs"
 
+# Not an example of anything: the tests start it under the names of other tools.
+[[example]]
+name = "stand-in"
+path = "tests/support/stand_in.rs"
+
 [dependencies]
 ratatui = "0.29"
 crossterm = "0.28"
-sysinfo = { version = "0.32", default-features = false, features = ["system", "user"] }
+sysinfo = { version = "0.32", default-features = false, features = ["network", "system", "user"] }
 netstat2 = "0.11"
 anyhow = "1"
 clap = { version = "4", features = ["derive"] }

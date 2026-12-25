@@ -1,6 +1,7 @@
 //! Programs on the Erlang virtual machine.
 
-use super::{plain, Launch, Program, Runtime};
+use super::{Launch, Runtime};
+use crate::program::{plain, Program};
 
 pub fn launch(program: &Program) -> Option<(Runtime, Launch)> {
     if !["beam.smp", "erl", "werl"]

@@ -1,7 +1,7 @@
 // What the host and the inspector both say about a row. Nothing here touches VS Code or the page.
 import { mayServePages, pageUrl, reachableAddress } from "./addresses";
 import { containerActions, containersAt, type DockerContainer, type Published } from "./docker";
-import { findRow, isListener, type Snapshot, type SocketRow } from "./listeners";
+import { findRow, isListener, rowHost, type Snapshot, type SocketRow } from "./listeners";
 
 export const ACTION_LABELS = {
   open: "Open in browser",
@@ -14,8 +14,10 @@ export const ACTION_LABELS = {
 
 export type RowAction = keyof typeof ACTION_LABELS;
 
-// A browser cannot talk to these detected servers.
-const NOT_WEB = new Set(["PostgreSQL", "MySQL", "MariaDB", "MongoDB", "Redis", "Memcached", "Kafka", "RabbitMQ"]);
+// A browser cannot talk to these detected servers, nor through the two proxies for databases.
+export const NOT_WEB = new Set([
+  "PostgreSQL", "MySQL", "MariaDB", "MongoDB", "Redis", "Memcached", "Kafka", "RabbitMQ", "Cloud SQL", "AlloyDB"
+]);
 
 /** The inspector offers exactly these, and the host runs nothing else. */
 export function rowActions(row: SocketRow, rows: readonly SocketRow[], published?: Published): RowAction[] {
@@ -46,6 +48,7 @@ export type RowRequest = NonNullable<ReturnType<typeof resolveAction>>;
 function servesPages(row: SocketRow, published?: Published) {
   // SOCKS is not HTTP, and a link-local address needs a network interface that a URL cannot name.
   if (row.forward?.kind === "socks" || row.local.startsWith("[fe80:")) return false;
+  if (row.forward?.tool && NOT_WEB.has(row.forward.tool)) return false;
   const port = answeringPort(row, published);
   // RabbitMQ serves its management page from the broker's own process.
   if (port === 15672) return true;
@@ -59,16 +62,17 @@ function answeringPort(row: SocketRow, published?: Published) {
   return row.forward?.target_port ?? published?.port ?? row.port;
 }
 
-/** Why its process must not be stopped. One may run every container, or own many forwards of a shared editor session. */
+/** Why its process must not be stopped. One may run every container, or keep a tunnel or many forwards open. */
 export function protectedBy(row: SocketRow, rows: readonly SocketRow[]) {
   // Rows without a known owner need not share one.
   const own = row.pid === null ? [row] : rows.filter(({ pid }) => pid === row.pid);
   if (own.some((row) => row.container_engine)) return "engine";
-  return own.some((row) => row.forward) ? "forward" : undefined;
+  if (own.some((row) => row.forward)) return "forward";
+  return own.some((row) => row.tunnel) ? "tunnel" : undefined;
 }
 
 export function rowAddress(row: SocketRow) {
-  return reachableAddress(row.local.slice(0, row.local.lastIndexOf(":")), row.port);
+  return reachableAddress(rowHost(row), row.port);
 }
 
 export function rowUrl(row: SocketRow, published?: Published) {
@@ -94,10 +98,10 @@ export function ageLabel(since = NaN, now = NaN) {
   return hours < 48 ? `${hours} h` : `${Math.floor(hours / 24)} days`;
 }
 
-export function forwardLabel(row: SocketRow) {
-  if (!row.forward) return "";
-  const label = { ssh: "SSH", socks: "SOCKS", kubectl: "kubectl", marked: "Marked" }[row.forward.kind];
-  return label + " forward" + (row.forward.target_port ? " → " + row.forward.target_port : "");
+export function forwardLabel({ forward }: SocketRow) {
+  if (!forward) return "";
+  const label = forward.tool ?? { ssh: "SSH", socks: "SOCKS", kubectl: "kubectl", marked: "Marked" }[forward.kind];
+  return label + " forward" + (forward.target_port ? " → " + forward.target_port : "");
 }
 
 /** Where a connection to this port goes on to. */

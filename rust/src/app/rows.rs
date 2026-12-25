@@ -4,8 +4,9 @@ use std::cmp::Ordering;
 
 use super::entries::pair;
 use super::{App, Line};
+use crate::conn::Conn;
 use crate::filter::match_filter;
-use crate::scan::Conn;
+use crate::reach::Reach;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SortKey {
@@ -51,6 +52,7 @@ impl App {
         let f = self.filter.trim().to_lowercase();
         let mut entries = pair(&self.conns);
         entries.retain(|e| f.is_empty() || self.sockets(*e).any(|c| match_filter(c, &f)));
+        entries.retain(|e| !self.network_only || self.reach(*e) > Some(Reach::Localhost));
         entries.sort_by(|a, b| {
             let (a, b) = (&self.conns[a.first], &self.conns[b.first]);
             let ord = match self.sort_key {
@@ -85,7 +87,7 @@ fn address(c: &Conn) -> (u16, &str, Option<u32>, &str, &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::scan::sample::listener;
+    use crate::conn::sample::listener;
 
     /// The ports on the list, without the headers.
     fn ports(app: &App) -> Vec<u16> {

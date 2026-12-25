@@ -12,8 +12,8 @@ use std::time::{Duration, Instant};
 use anyhow::Result;
 use ratatui::layout::Rect;
 
+use crate::conn::Conn;
 use crate::desktop::Desktop;
-use crate::scan::Conn;
 use crate::scans::{Running, Scan};
 use crate::terminate::KillTarget;
 
@@ -59,6 +59,8 @@ pub struct App {
 
     pub paused: bool,
     pub listening_only: bool,
+    /// Shows only what others than this computer can reach.
+    pub network_only: bool,
     /// By `Part`.
     pub parts: [Show; 3],
     pub show_help: bool,
@@ -114,6 +116,7 @@ impl App {
             chosen: None,
             paused: false,
             listening_only: true,
+            network_only: false,
             parts: [Show::IfRoom; 3],
             show_help: false,
             help_offset: 0,
@@ -195,9 +198,9 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::conn::sample::listener;
     use crate::filter::match_filter;
-    use crate::scan::sample::listener;
-    use crate::terminate::owns_forward;
+    use crate::terminate::keeper_notice;
 
     #[test]
     fn shared_forward_remains_protected_when_filtered_out() {
@@ -217,8 +220,8 @@ mod tests {
         app.filter = "other".into();
         app.apply_filter_and_sort();
         assert!(app.lines.is_empty());
-        assert!(owns_forward(&app.conns, 71));
-        assert!(!owns_forward(&app.conns, 70));
+        assert!(keeper_notice(&app.conns, 71).is_some());
+        assert_eq!(keeper_notice(&app.conns, 70), None);
     }
 
     #[test]

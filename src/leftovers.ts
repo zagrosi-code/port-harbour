@@ -52,7 +52,8 @@ export class Leftovers {
       const [first] = rows;
       const { pid, user, framework, project_root, started_at = Infinity } = first;
       const isLeft = started_at >= earliest && started_at <= latest && user.toLowerCase() === this.user
-        && isDevelopmentServer(framework) && !this.served.has(pid) && rows.every(({ clients }) => clients === 0)
+        && isDevelopmentServer(framework) && !this.served.has(pid)
+        && rows.every(({ clients, internet }) => clients === 0 && !internet)
         && rowActions(first, conns).includes("stop") && Boolean(project_root && this.projects.isForgotten(project_root));
       for (const row of rows) {
         if (isLeft) row.leftover = true;

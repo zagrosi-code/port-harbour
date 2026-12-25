@@ -62,7 +62,9 @@ pub enum Command {
     /// Find listeners by port or by text.
     ///
     /// A number finds that one port. Other text is looked for where the live
-    /// view's filter looks: process, user, address, project and framework.
+    /// view's filter looks: process, user, address, project, framework and reach. So
+    /// `find network` lists what other computers can reach, unless a firewall is in
+    /// the way, and whatever has this word in a name.
     #[command(after_help = EXIT_CODES)]
     Find {
         /// A port from 1 to 65535, or any text.
@@ -97,9 +99,9 @@ pub enum Command {
     /// Stop the process that listens on a TCP port.
     ///
     /// Asks first. Refuses when the port has several owners, as far as the system
-    /// shows them to this user, and when its owner runs a port forward or belongs to
-    /// a container engine. Sends SIGTERM, or ends the process by force on Windows,
-    /// and does not wait for the end: `wait <PORT> --free` does.
+    /// shows them to this user, and when its owner runs a port forward or a tunnel or
+    /// belongs to a container engine. Sends SIGTERM, or ends the process by force on
+    /// Windows, and does not wait for the end: `wait <PORT> --free` does.
     #[command(after_help = EXIT_CODES)]
     Kill {
         /// A port from 1 to 65535.
