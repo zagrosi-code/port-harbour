@@ -1,6 +1,7 @@
 // Turns what the `docker` command prints into data. All of its text comes from outside.
 import { isIP } from "node:net";
 import type { DockerContainer, DockerEvent, DockerImage, DockerPortMap } from "./docker";
+import { fields, type Fields } from "./fields";
 import { plainText } from "./text";
 
 /** One JSON object per line. Docker looks the labels up by name: in its joined list, a comma in one could pass for another. */
@@ -10,8 +11,6 @@ export const CONTAINER_FORMAT = '{"id":{{json .ID}},"name":{{json .Names}},"imag
   + '"folder":{{json (.Label "com.docker.compose.project.working_dir")}}}';
 
 const HEALTH = ["healthy", "unhealthy", "starting"] as const;
-
-type Json = Record<string, unknown>;
 
 export function parseContainers(text: string): DockerContainer[] {
   return readLines(text, ({ id, name, image, state, status, ports, project, service, folder }) => {
@@ -82,20 +81,16 @@ function eventAction(action: string) {
 }
 
 /** One result per line. A line that cannot be read is left out. */
-function readLines<T>(text: string, read: (raw: Json) => T | undefined): T[] {
+function readLines<T>(text: string, read: (raw: Fields) => T | undefined): T[] {
   return text.split("\n").flatMap((line) => readLine(line, read) ?? []);
 }
 
-function readLine<T>(line: string, read: (raw: Json) => T | undefined): T | undefined {
+function readLine<T>(line: string, read: (raw: Fields) => T | undefined): T | undefined {
   try {
     return read(JSON.parse(line));
   } catch {
     return undefined;
   }
-}
-
-function fields(value: unknown): Json {
-  return value !== null && typeof value === "object" ? value as Json : {};
 }
 
 /** Docker tells the health at the end of the status, as in "Up 2 hours (healthy)" or "Up 3 seconds (health: starting)". */

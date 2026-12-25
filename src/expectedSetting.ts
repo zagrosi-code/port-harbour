@@ -3,6 +3,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import * as path from "node:path";
 import * as vscode from "vscode";
 import { readPort } from "./expected";
+import { hasFields } from "./fields";
 import { withEntries } from "./settingsText";
 import { plainText } from "./text";
 
@@ -50,7 +51,7 @@ export function readExpectations() {
 function readEntries(value: unknown, tell: (fault: string) => void) {
   const entries = new Map<number, string>();
   if (value === undefined || value === null) return entries;
-  if (!isTable(value)) {
+  if (!hasFields(value)) {
     tell(`the value, which has to look like ${EXAMPLE}`);
     return entries;
   }
@@ -63,10 +64,6 @@ function readEntries(value: unknown, tell: (fault: string) => void) {
   return entries;
 }
 
-function isTable(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 /** The value at every level, for one folder or for the whole window. */
 function inspect(folder?: vscode.WorkspaceFolder) {
   return vscode.workspace.getConfiguration("harbour", folder?.uri ?? null).inspect(KEY);
@@ -75,7 +72,7 @@ function inspect(folder?: vscode.WorkspaceFolder) {
 /** Adds ports with their names to the settings of a folder. Whatever stands there stays as it is. */
 export async function addExpectations(folder: vscode.WorkspaceFolder, added: ReadonlyMap<number, string>) {
   const own = inspect(folder)?.workspaceFolderValue ?? {};
-  if (!isTable(own)) throw new Error(`its value has to look like ${EXAMPLE} first`);
+  if (!hasFields(own)) throw new Error(`its value has to look like ${EXAMPLE} first`);
   const missing = new Map([...added].filter(([port]) => typeof own[port] !== "string"));
   if (!missing.size || await addToFile(folder, own, missing)) return;
   await vscode.workspace.getConfiguration("harbour", folder.uri)

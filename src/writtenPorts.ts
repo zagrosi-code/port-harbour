@@ -1,6 +1,7 @@
 // The ports that a package.json or a Compose file names. A stranger may have written it, so this only reads its text: it
 // runs nothing, looks up no variable, and takes no longer than the text is long.
 import { readPort } from "./expected";
+import { fields } from "./fields";
 
 /** A port, and what the project seems to call its server. */
 export interface WrittenPort {
@@ -34,10 +35,6 @@ function parse(text: string): unknown {
   } catch {
     return undefined;
   }
-}
-
-function fields(value: unknown): Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
 }
 
 /** Every port once, as it was named first. */
