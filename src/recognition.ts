@@ -117,6 +117,11 @@ export function isUntold({ row, container, isTold, engine }: Server, { from, lis
   return mayBeContainer(row) && (!container || from === undefined);
 }
 
+/** Whether nobody could tell for so long who this is that it may have given way to another one unseen. */
+export function isDoubtful({ doubt, last }: Server, uptime: number) {
+  return doubt !== undefined && uptime - last > UNSEEN;
+}
+
 /** Whether Docker could tell who listens here now. */
 export function isUnclear({ row, isTold, gone, doubt }: Server) {
   return isListener(row) && !gone && (doubt !== undefined || (mayBeContainer(row) && !isTold));

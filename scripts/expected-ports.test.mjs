@@ -29,6 +29,15 @@ async function seeContainer(host) {
   return host.see(engine());
 }
 
+/** Closes the view, opens it again after this long, and gives the lines from before the first look. */
+function reopenAfter(host, seconds) {
+  host.view.dispose();
+  host.now += seconds * 1000;
+  host.uptime += seconds;
+  host.show();
+  return host.lines();
+}
+
 test("nobody, the project's own server and then nobody again", async (t) => {
   const host = openShop(t, { 3000: "Web app" });
   assert.deepEqual(await host.see(listenerAt(4000)), ["3000 Web app missing"]);
@@ -184,18 +193,47 @@ test("after a time in which nobody looked, nothing from before it is claimed", a
   const host = openShop(t, { 3000: "Web app", 4000: "API" });
   const [own, other] = [serverOf(SHOP, 3000), serverOf(BLOG, 4000)];
   await host.see(own, other);
-  const reopenAfter = (seconds) => {
-    host.view.dispose();
-    host.now += seconds * 1000;
-    host.uptime += seconds;
-    host.show();
-    return host.lines();
-  };
-  assert.deepEqual(reopenAfter(5), ["3000 Web app up", "4000 API taken"]);
+  assert.deepEqual(reopenAfter(host, 5), ["3000 Web app up", "4000 API taken"]);
   host.publish(own, other);
-  assert.deepEqual(reopenAfter(7200), ["3000 Web app", "4000 API"]);
+  assert.deepEqual(reopenAfter(host, 7200), ["3000 Web app", "4000 API"]);
   host.publish(other);
   assert.deepEqual(host.lines(), ["3000 Web app missing", "4000 API taken"], "what the first look misses has gone at some time");
+});
+
+test("whom nobody could tell for a while may be another by now, though somebody listens there all the time", async (t) => {
+  const { settings, docker } = withContainer(SHOP);
+  let answers = true;
+  const host = openShop(t, { 3000: "Web app", 8080: "Web" }, {
+    settings, docker: (args) => { if (!answers) throw new Error("no answer"); return docker(args); }
+  });
+  const known = async () => {
+    answers = true;
+    await seeContainer(host);
+    assert.deepEqual(await host.see(engine(), serverOf(SHOP, 3000)), ["3000 Web app up", "8080 Web up"]);
+    answers = false;
+  };
+  // Linux cannot always read whose socket it is.
+  const unread = listenerAt(3000, { pid: null, process: "?" });
+
+  await known();
+  reopenAfter(host, 7200);
+  host.publish(engine(), unread);
+  assert.deepEqual(host.lines(), ["3000 Web app unclear", "8080 Web unclear"]);
+  assert.deepEqual(host.expected().map(({ now }) => now.by), [{}, {}], "and nobody is named");
+
+  await known();
+  await until(() => {
+    host.publish(engine(), serverOf(SHOP, 3000));
+    return host.view.messages.findLast(({ type }) => type === "docker_snapshot").data.available === false;
+  });
+  const states = Array.from({ length: 20 }, () => {
+    host.now += 1000;
+    host.uptime += 1;
+    host.publish(engine(), serverOf(SHOP, 3000));
+    return host.lines()[1];
+  });
+  assert.deepEqual([...new Set(states)], ["8080 Web up", "8080 Web unclear"], "Docker can be slow, but not for that long");
+  assert.equal(host.lines()[0], "3000 Web app up");
 });
 
 test("without a view nothing runs for an expected port", async (t) => {

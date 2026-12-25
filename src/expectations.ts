@@ -7,6 +7,8 @@ import type { Harbour } from "./harbour";
 import { nameOf, type Sight } from "./identity";
 import { keep } from "./kept";
 import { rowRef } from "./listeners";
+import { isDoubtful } from "./recognition";
+import { uptime } from "./uptime";
 import { Bulletin } from "./views";
 
 const TOLD = "harbour.expectedFaults";
@@ -126,11 +128,14 @@ export class Expectations {
 
   /** The project's own server counts first, and only if all are somebody else's the port is taken. */
   private stateOf(port: number, folder?: vscode.WorkspaceFolder): ExpectedState {
-    const servers = this.serversAt(port).map((server) => ({ server, isOwn: this.isOwn(server, folder) }));
+    const servers = this.serversAt(port).map((server) => {
+      const isKnown = !isDoubtful(server, uptime());
+      return { row: server.row, by: isKnown ? nameOf(server) : {}, isOwn: isKnown ? this.isOwn(server, folder) : undefined };
+    });
     const first = servers.find(({ isOwn }) => isOwn) ?? servers.find(({ isOwn }) => isOwn === undefined) ?? servers[0];
     if (!first) return { is: "missing" };
-    const { server, isOwn } = first;
-    return { is: isOwn ? "up" : isOwn === undefined ? "unclear" : "taken", by: nameOf(server), row: rowRef(server.row) };
+    const { row, by, isOwn } = first;
+    return { is: isOwn ? "up" : isOwn === undefined ? "unclear" : "taken", by, row: rowRef(row) };
   }
 
   /** Whether a server belongs to the folder or, without one, to any of the window. Nothing if nobody can tell. */
