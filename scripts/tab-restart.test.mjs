@@ -38,6 +38,20 @@ test("one behind another tab waits until somebody looks at it, and then takes th
   }
 });
 
+test("a pinned harbour stays pinned where the user works, and nothing else is pinned", () => {
+  const labels = ["readme.txt", HARBOUR];
+  for (const [isWorkedIn, pinned, commands] of [
+    [true, [HARBOUR], [["workbench.action.pinEditor"]]], [true, ["readme.txt"], []], [false, [HARBOUR], []]
+  ]) {
+    const inFront = group(labels, HARBOUR, isWorkedIn, pinned);
+    assert.deepEqual(restart([inFront]).executed, commands);
+    const host = restart([group(labels, "readme.txt", isWorkedIn, pinned)]);
+    assert.deepEqual(host.executed, [], "nobody has looked");
+    host.row.arrange(inFront);
+    assert.deepEqual([host.executed, host.panels.length], [commands, 1]);
+  }
+});
+
 test("a harbour that lives is left alone, however its tab is moved", () => {
   const host = restart([]);
   host.command("harbour.show");

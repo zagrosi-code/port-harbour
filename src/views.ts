@@ -52,8 +52,11 @@ export class Views implements vscode.WebviewViewProvider {
   takeOver(isStarting: boolean) {
     const tab = this.abandoned.find(({ isActive }) => isActive);
     if (!tab) return;
+    const { group, isPinned } = tab;
     // At the start the keyboard may be anywhere. Later it follows whoever has chosen the tab.
-    this.showPanel(tab.group.viewColumn, isStarting || !tab.group.isActive);
+    this.showPanel(group.viewColumn, isStarting || !group.isActive);
+    // This pins whatever is in front where the user works.
+    if (isPinned && group.isActive) void vscode.commands.executeCommand("workbench.action.pinEditor");
     this.events.onShown();
   }
 

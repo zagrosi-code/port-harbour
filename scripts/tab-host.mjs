@@ -4,18 +4,22 @@ class TabInputWebview {
   constructor(viewType) { this.viewType = viewType; }
 }
 
-/** What `tabs` holds: the names of one group's tabs, the one in front, and whether it is the group that is worked in. */
-export const group = (labels, front, isActive = true) => ({ labels, front, isActive });
+/**
+ * What `tabs` holds: the names of one group's tabs, the one in front, whether it is the group that is worked in, and which
+ * of its tabs somebody has pinned.
+ */
+export const group = (labels, front, isActive = true, pinned = []) => ({ labels, front, isActive, pinned });
 
 /** `kinds` gives the kind of the page in a tab, by its name. Every other tab holds a file. */
 export function makeTabs({ groups = [], kinds = {}, close = () => {} } = {}) {
   const listeners = [];
   let all = [];
   const arrange = (groups) => {
-    all = groups.map(({ labels, front, isActive }, index) => {
+    all = groups.map(({ labels, front, isActive, pinned }, index) => {
       const group = { isActive, viewColumn: index + 1 };
       group.tabs = labels.map((label) => ({
-        label, group, isActive: label === front, input: kinds[label] ? new TabInputWebview(kinds[label]) : { uri: label }
+        label, group, isActive: label === front, isPinned: pinned.includes(label),
+        input: kinds[label] ? new TabInputWebview(kinds[label]) : { uri: label }
       }));
       return group;
     });
