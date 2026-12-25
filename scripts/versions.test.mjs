@@ -18,7 +18,7 @@ test("every file that says which version this is says the same", () => {
     ["webview-ui/package-lock.json", /^      "version": "(.+)"/m],
     ["rust/Cargo.toml", /^version = "(.+)"/m],
     ["rust/Cargo.lock", /^name = "portharbour"\r?\nversion = "(.+)"/m],
-    ["CHANGELOG.md", new RegExp(`^## (${RegExp.escape(version)}) `, "m")]
+    ["CHANGELOG.md", /^## (\d\S*)/m]
   ]) assert.equal(fs.readFileSync(file, "utf8").match(place)?.[1], version, `${file}, ${place}`);
 });
 
