@@ -1,0 +1,217 @@
+// Nothing is started twice: not by two clicks, views or ports, not beside a task that runs already, and not after a reload.
+import assert from "node:assert/strict";
+import test from "node:test";
+import { serverOf, until } from "./expected.mjs";
+import { choose, compound, openProject, script, settle } from "./starts.mjs";
+
+const PORTS = { 3000: "Web app", 3001: "API" };
+const tasks = (root) => [script(root, "dev", "vite --port 3000"), script(root, "api", "node api --port 3001")];
+const said = ({ notices }) => notices.filter(([kind]) => kind !== "status").map(([, text]) => text);
+
+/** A project that knows what starts its ports. Nothing runs, and nothing was said. */
+async function remembering(t, { starter = { 3000: "npm: dev", 3001: "npm: dev" }, ...options } = {}) {
+  const host = await openProject(t, { ports: PORTS, tasks, pick: (items, { title }) => choose(starter[/\d+/.exec(title)[0]])(items), ...options });
+  for (const port of Object.keys(starter).map(Number)) {
+    await host.start(port);
+    host.desk.end(host.desk.started.at(-1), 1);
+    await host.look(3);
+  }
+  for (const list of [host.desk.started, host.desk.asked, host.notices, host.offers]) list.length = 0;
+  return host;
+}
+
+/** What a page gets of the starts of both ports. */
+const states = (host) => [3000, 3001].map((port) => host.at(port).start?.is);
+
+test("two clicks, two views and two ports with one task lead to one start, and all wait for it", async (t) => {
+  const host = await remembering(t);
+  host.command("harbour.show");
+  const [panel] = host.panels;
+  for (const port of [3000, 3000, 3001]) {
+    const message = { type: "start", port, starter: "npm: dev" };
+    host.view.webview.send(message);
+    panel.webview.send(message);
+  }
+  await settle();
+  assert.deepEqual(host.desk.startedNames(), ["dev"]);
+  assert.deepEqual(states(host), ["coming", "coming"]);
+  const [run] = host.desk.started;
+  host.desk.begin(run, 77);
+  host.desk.end(run, 1);
+  await host.look(3);
+  assert.deepEqual(said(host), ["npm: dev ended with exit code 1, and nothing listens at ports 3000, 3001."], "one message for all");
+  assert.deepEqual(states(host), ["ended", "ended"]);
+  await host.start();
+  assert.equal(host.desk.started.length, 2, "it can be started again once it has ended");
+});
+
+test("of two ports with one task each is there when its own server is", async (t) => {
+  const host = await remembering(t);
+  await host.start(3000);
+  await host.start(3001);
+  const [run] = host.desk.started;
+  host.desk.begin(run, 77);
+  await host.look(1, serverOf(host.root, 3000));
+  await until(() => host.at(3000).now.is === "up");
+  assert.deepEqual(states(host), [undefined, "coming"]);
+  host.desk.end(run, 1);
+  await host.look(3, serverOf(host.root, 3000));
+  assert.deepEqual(said(host), ["npm: dev ended with exit code 1, and nothing listens at port 3001."]);
+  await host.look(30, serverOf(host.root, 3000));
+  assert.deepEqual(host.at(3001).start, { is: "ended", by: "npm: dev", code: 1 }, "for the other port that stays true");
+});
+
+test("a task that somebody else has started counts, and a click shows its terminal instead", async (t) => {
+  const host = await remembering(t);
+  const { execution, terminal } = host.desk.run(host.desk.tasks[0], 77);
+  await settle();
+  assert.deepEqual(states(host), ["coming", "coming"]);
+  await host.look(70);
+  assert.deepEqual([states(host), host.notices], [["silent", "silent"], []]);
+  await host.start();
+  assert.deepEqual(host.desk.started, []);
+  assert.deepEqual(terminal.shown, [true], "as for a start, the keyboard stays where it is");
+  host.desk.end(execution, 1);
+  await host.look(3);
+  assert.deepEqual(said(host), ["npm: dev ended with exit code 1, and nothing listens at port 3000."], "only the port of the click waits for it");
+});
+
+test("nobody is told of the end of a task that nobody has clicked on here", async (t) => {
+  const host = await remembering(t);
+  const { execution } = host.desk.run(host.desk.tasks[0], 77);
+  host.desk.end(execution, 1);
+  await host.look(100);
+  assert.deepEqual([states(host), host.notices], [["ended", "ended"], []]);
+});
+
+test("a task that runs is not started by picking it in the list either", async (t) => {
+  const host = await openProject(t, { tasks, pick: choose("npm: dev") });
+  const { terminal } = host.desk.run(host.desk.tasks[0], 77);
+  await host.start();
+  assert.equal(host.picks[0].items[0].description, "names port 3000 · runs already");
+  assert.deepEqual([host.desk.started, terminal.shown], [[], [true]]);
+  assert.deepEqual([host.at(3000).starter, host.at(3000).start], ["npm: dev", { is: "coming" }]);
+});
+
+test("where no terminal is known, VS Code shows what runs", async (t) => {
+  const host = await remembering(t, { answer: (_, button) => button });
+  // It ran before Port Harbour did.
+  const again = await openProject(t, { root: host.root, ports: PORTS, tasks, kept: host.kept, answer: (_, button) => button, running: (all) => [all[0]] });
+  await again.start();
+  assert.deepEqual(again.desk.started, []);
+  assert.deepEqual(again.notices, [["info", "npm: dev runs already, and nothing listens at port 3000 yet."]]);
+  assert.deepEqual(again.offers, [["Show Running Tasks"]]);
+  assert.deepEqual(again.executed.at(-1), ["workbench.action.tasks.showTasks"]);
+});
+
+test("a task that only starts others can be started again for those that have ended", async (t) => {
+  const all = (root) => [compound(root, "Everything"), ...tasks(root)];
+  const host = await openProject(t, { tasks: all, pick: choose("Everything") });
+  await host.start();
+  const [run] = host.desk.started;
+  const web = host.desk.run(host.desk.tasks[1], 91);
+  host.desk.run(host.desk.tasks[2], 92);
+  await host.start();
+  assert.equal(host.desk.started.length, 1, "while it is at it");
+  host.desk.drop(run);
+  host.desk.end(web.execution, 1);
+  await host.look(70);
+  await host.start();
+  assert.equal(host.desk.started.length, 2, "VS Code leaves out what runs");
+  // Everything that it needs runs already, so nothing begins for it.
+  host.desk.drop(host.desk.started[1]);
+  await host.look(70);
+  assert.deepEqual(host.at(3000).start, { is: "silent" }, "the other one still runs");
+});
+
+/** The same window after a reload: it has the terminals of these processes, and forgot the tasks. */
+const reload = (t, host, terminals, options) => {
+  host.view.dispose();
+  return openProject(t, { root: host.root, ports: PORTS, tasks, kept: host.kept, uptime: 1000, terminals, ...options });
+};
+
+test("a server that is on its way while the window is reloaded still is, and is not started again", async (t) => {
+  const host = await remembering(t);
+  await host.start();
+  host.desk.begin(host.desk.started[0], 77);
+  await settle();
+  const again = await reload(t, host, [5, 77]);
+  assert.deepEqual(states(again), ["coming", "coming"]);
+  assert.equal(again.at(3000).hasTerminal, true);
+  await again.start();
+  const [other, terminal] = again.desk.open;
+  assert.deepEqual([again.desk.started, other.shown, terminal.shown], [[], [], [true]]);
+  await again.look(1, serverOf(host.root, 3000));
+  await until(() => again.at(3000).now.is === "up");
+  await again.look(70, serverOf(host.root, 3000));
+  assert.deepEqual(states(again), [undefined, "silent"]);
+  // The terminal goes with its process.
+  again.desk.closeTerminal(terminal, 1);
+  await again.look(3, serverOf(host.root, 3000));
+  assert.deepEqual(again.at(3001).start, { is: "ended", by: "npm: dev", code: 1 });
+  await again.start(3001);
+  assert.deepEqual(again.desk.startedNames(), ["dev"]);
+});
+
+test("a terminal that comes back late is known again, and one whose process has ended is none", async (t) => {
+  const host = await remembering(t);
+  await host.start();
+  host.desk.begin(host.desk.started[0], 77);
+  await settle();
+  const again = await reload(t, host, []);
+  assert.deepEqual(states(again), [undefined, undefined]);
+  again.desk.openTerminal(77);
+  await settle();
+  assert.deepEqual(states(again), ["coming", "coming"]);
+
+  // VS Code can leave the terminal open: "press any key to close it".
+  let lives = true;
+  const other = await reload(t, host, [77], { lives: () => lives });
+  assert.deepEqual(states(other), ["coming", "coming"]);
+  lives = false;
+  await other.look(3);
+  await other.look(3);
+  assert.deepEqual(other.at(3000).start, { is: "ended", by: "npm: dev" });
+  await other.start();
+  assert.deepEqual(other.desk.startedNames(), ["dev"]);
+});
+
+test("what ended before the reload, or ran before the computer was started, does not count", async (t) => {
+  const host = await remembering(t);
+  await host.start();
+  host.desk.begin(host.desk.started[0], 77);
+  await settle();
+  const later = await reload(t, host, [77], { uptime: 0 });
+  assert.deepEqual(states(later), [undefined, undefined], "somebody else has that number now");
+  host.desk.end(host.desk.started[0], 1);
+  const again = await reload(t, host, [77]);
+  assert.deepEqual(states(again), [undefined, undefined]);
+});
+
+test("the parts of a task that only starts others outlive a reload, too", async (t) => {
+  const all = (root) => [compound(root, "Everything"), ...tasks(root)];
+  const host = await openProject(t, { ports: PORTS, tasks: all, pick: choose("Everything") });
+  await host.start();
+  host.desk.run(host.desk.tasks[1], 91);
+  host.desk.run(host.desk.tasks[2], 92);
+  await settle();
+  const again = await reload(t, host, [91, 92], { tasks: all });
+  assert.deepEqual(states(again), ["coming", undefined]);
+  await again.start();
+  assert.deepEqual(again.desk.started, [], "VS Code would start both once more");
+});
+
+test("whatever was kept of runs is read as if a stranger had written it", async (t) => {
+  const host = await remembering(t);
+  await host.start();
+  host.desk.begin(host.desk.started[0], 77);
+  await settle();
+  const [run] = JSON.parse(host.kept["harbour.runs"]);
+  for (const kept of [
+    null, 7, {}, [null], [{}], [{ ...run, processes: null }], [{ ...run, processes: [null, 7, {}] }], [{ ...run, processes: [{ name: "x", pid: "77" }] }],
+    [{ ...run, processes: [{ name: "x", pid: -77 }] }], [{ ...run, at: "now" }], [{ ...run, at: Date.now() + 1e9 }], [{ ...run, starter: { task: 7 } }]
+  ]) {
+    const again = await reload(t, host, [77], { kept: { ...host.kept, "harbour.runs": JSON.stringify(kept) } });
+    assert.deepEqual(states(again), [undefined, undefined], JSON.stringify(kept));
+  }
+});

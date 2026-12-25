@@ -2,20 +2,25 @@
 // looks up no variable, and takes no longer than the text is long.
 import { once, publishedPorts, readPorts, withDefaults, type WrittenPort } from "./writtenPorts";
 
+/** A service, and the ports of this computer that it publishes. */
+export interface Service {
+  name: string;
+  ports: number[];
+}
+
 /** One entry of `ports`: a mapping in one line, or a list of fields. */
 interface Entry {
-  service: string;
   mapping?: string;
   published?: string;
   protocol?: string;
 }
 
 /**
- * Reads what a service publishes, in the ways that most people write it. This is no reader for all of YAML: whatever is
- * written in another way is left out.
+ * Reads the services and what they publish, in the ways that most people write it. This is no reader for all of YAML:
+ * whatever is written in another way is left out.
  */
-export function portsInCompose(text: string): WrittenPort[] {
-  const entries: Entry[] = [];
+export function servicesInCompose(text: string): Service[] {
+  const services: { name: string; entries: Entry[] }[] = [];
   let entry: Entry | undefined;
   /** The keys that a line lies in, from the outermost. */
   const keys: { indent: number; name: string }[] = [];
@@ -24,28 +29,35 @@ export function portsInCompose(text: string): WrittenPort[] {
     if (!written && !dash) continue;
     // A list may begin right below its key.
     while (keys.length && keys[keys.length - 1].indent >= (dash ? indent + 1 : indent)) keys.pop();
-    const [services, service, ports] = keys;
     const { name, value } = readField(written);
-    if (keys.length === 3 && services.name === "services" && ports.name === "ports") {
+    const isInside = keys[0]?.name === "services";
+    const service = services[services.length - 1];
+    if (isInside && keys.length === 3 && keys[2].name === "ports") {
       if (dash) {
-        entry = { service: service.name };
-        entries.push(entry);
+        entry = {};
+        service.entries.push(entry);
       }
       if (entry && (name === "published" || name === "protocol")) entry[name] = value;
       else if (entry && dash && name === undefined) entry.mapping = value;
     } else if (!dash && name !== undefined) {
-      if (keys.length === 2 && services.name === "services" && name === "ports" && /^\[.*\]$/.test(value)) {
-        for (const mapping of value.slice(1, -1).split(",")) entries.push({ service: service.name, mapping: unquoted(mapping) });
+      if (isInside && keys.length === 1) services.push({ name, entries: [] });
+      if (isInside && keys.length === 2 && name === "ports" && /^\[.*\]$/.test(value)) {
+        for (const mapping of value.slice(1, -1).split(",")) service.entries.push({ mapping: unquoted(mapping) });
       }
       entry = undefined;
       // What has a value on its own line holds no list below.
       keys.push({ indent, name: value ? "" : name });
     }
   }
-  return once(entries.flatMap(({ service, mapping, published = "", protocol = "tcp" }) => {
-    const ports = mapping !== undefined ? publishedPorts(mapping) : protocol === "tcp" ? readPorts(published) : [];
-    return [...ports].map((port) => ({ port, label: service }));
-  }));
+  return services.map(({ name, entries }) => ({ name, ports: entries.flatMap(portsOf) }));
+}
+
+function portsOf({ mapping, published = "", protocol = "tcp" }: Entry) {
+  return [...(mapping !== undefined ? publishedPorts(mapping) : protocol === "tcp" ? readPorts(published) : [])];
+}
+
+export function portsInCompose(text: string): WrittenPort[] {
+  return once(servicesInCompose(text).flatMap(({ name, ports }) => ports.map((port) => ({ port, label: name }))));
 }
 
 /** A line without its comment, and whether it begins an entry of a list. */
@@ -72,4 +84,21 @@ function unquoted(text: string) {
 /** Such as compose.yaml, docker-compose.yml or compose.dev.yaml. */
 export function isComposeFile(name: string) {
   return /^(docker-)?compose([.-][\w.-]*)?\.ya?ml$/.test(name);
+}
+
+/** Whether Compose allows this name, and nobody can take it for an option. */
+export function isServiceName(name: string) {
+  return /^[\w.][\w.-]*$/.test(name);
+}
+
+/** What Compose looks for where it is told no file, in its own order. It takes the first of each. */
+const USUAL = ["compose.yaml", "compose.yml", "docker-compose.yml", "docker-compose.yaml"];
+const OVERRIDES = ["compose.override.yml", "compose.override.yaml", "docker-compose.override.yml", "docker-compose.override.yaml"];
+
+/** Puts the usual file of a folder together with what overrides it. Every other one stands for itself. */
+export function composeSets(names: readonly string[]): string[][] {
+  const override = OVERRIDES.find((name) => names.includes(name));
+  const usual = override && USUAL.find((name) => names.includes(name));
+  if (!usual) return names.map((name) => [name]);
+  return names.filter((name) => name !== override).map((name) => (name === usual ? [usual, override] : [name]));
 }

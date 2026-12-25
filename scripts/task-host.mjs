@@ -16,25 +16,33 @@ export class ProcessExecution {
   }
 }
 
-/** A line for a shell, or a command with its arguments. */
+/** A line for a shell, or a command with its arguments. What it does not have is there and undefined. */
 export class ShellExecution {
   constructor(command, args, options) {
-    Object.assign(this, Array.isArray(args) ? { command, args, options } : { commandLine: command, options: args });
+    const [commandLine, words] = Array.isArray(args) ? [undefined, { command, args, options }] : [command, { command: undefined, args: undefined, options: args }];
+    Object.assign(this, { commandLine, ...words });
   }
+}
+
+/** Calls off what was begun with its token. */
+class CancellationTokenSource {
+  token = { isCancellationRequested: false };
+  cancel() { this.token.isCancellationRequested = true; }
 }
 
 /**
  * `tasks` are those that VS Code finds, or a function that answers its filter. `terminals` are the process IDs of those
- * that are open from the start, as after a reload. `execute` is what happens when the extension starts a task.
+ * that are open from the start, as after a reload, and `running` gives those of the tasks that run already. `execute` is what
+ * happens when the extension starts a task.
  */
-export function makeTasks({ tasks = [], terminals = [], execute = () => {} } = {}) {
+export function makeTasks({ tasks = [], terminals = [], running: active = () => [], execute = () => {} } = {}) {
   const heard = new Map();
   const on = (name) => (callback) => { heard.set(name, [...(heard.get(name) ?? []), callback]); return { dispose() {} }; };
   const tell = (name, event) => { for (const callback of heard.get(name) ?? []) callback(event); };
-  const running = [];
+  const running = active(tasks).map((task) => ({ task }));
   const open = [];
   const desk = {
-    tasks,
+    tasks, open,
     /** The filter of each time that VS Code was asked for tasks. */
     asked: [],
     /** The runs of all tasks that the extension has started. */
@@ -82,7 +90,7 @@ export function makeTasks({ tasks = [], terminals = [], execute = () => {} } = {
   return {
     desk,
     api: {
-      Task, ProcessExecution, ShellExecution, TaskScope, QuickPickItemKind: { Separator: -1, Default: 0 },
+      Task, ProcessExecution, ShellExecution, TaskScope, CancellationTokenSource, QuickPickItemKind: { Separator: -1, Default: 0 },
       tasks: {
         async fetchTasks(filter) {
           desk.asked.push(filter);

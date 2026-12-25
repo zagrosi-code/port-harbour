@@ -12,6 +12,7 @@ type ScannerMessage =
 
 const run = promisify(execFile);
 const SCAN_SECONDS = 10;
+const SILENT = `the scanner did not answer within ${SCAN_SECONDS} seconds`;
 /** How often it looks while no view is open. */
 const UNSEEN_INTERVAL_MS = 5000;
 const BINARY_MISSING =
@@ -25,8 +26,10 @@ export class Scanner {
   /** The time of the first frame of the running stream. */
   since: number | undefined;
   private child: ChildProcess | undefined;
-  /** Whether a view shows what it finds. */
+  /** Whether somebody looks at what it finds, or waits for it. */
   private isSeen = true;
+  /** Whoever waits for the next word of the stream. */
+  private waiting: ((message: ScannerMessage) => void)[] = [];
 
   /**
    * `judge` marks the rows of every frame. `onChange` also runs without a message, when a stop or restart leaves nothing
@@ -56,6 +59,18 @@ export class Scanner {
     return this.live && this.live !== live ? this.live : (this.known = scanned);
   }
 
+  /** Waits for the next frame of the stream, which has to run or to be started right after this. */
+  next(): Promise<void> {
+    return new Promise((resolve, reject) => {
+      const late = setTimeout(() => reject(new Error(SILENT)), SCAN_SECONDS * 1000);
+      this.waiting.push((message) => {
+        clearTimeout(late);
+        if (message.type === "snapshot") resolve();
+        else reject(new Error(message.message));
+      });
+    });
+  }
+
   /** Scans once, starting now, also while a stream runs. Only the caller sees the result. */
   async scan(...flags: string[]): Promise<Snapshot> {
     const binPath = resolveBinary(this.context);
@@ -64,7 +79,7 @@ export class Scanner {
       // Unlike `timeout`, this also gives up on a scanner that does not end when told to.
       signal: AbortSignal.timeout(SCAN_SECONDS * 1000), maxBuffer: 16 * 1024 * 1024, windowsHide: true
     }).catch((err: Error) => {
-      throw err.name === "AbortError" ? new Error(`the scanner did not answer within ${SCAN_SECONDS} seconds`) : err;
+      throw err.name === "AbortError" ? new Error(SILENT) : err;
     });
     const snapshot = this.read(stdout);
     if (!snapshot) throw new Error("the scanner did not send a snapshot");
@@ -80,7 +95,7 @@ export class Scanner {
     return snapshot;
   }
 
-  /** Lets it run, and look less often if no view shows it. Only a new process has another rhythm. */
+  /** Lets it run, and look less often if nobody sees it. Only a new process has another rhythm. */
   keep(isSeen: boolean) {
     if (this.running && isSeen === this.isSeen) return;
     this.isSeen = isSeen;
@@ -88,7 +103,7 @@ export class Scanner {
   }
 
   start() {
-    this.stop();
+    this.end();
 
     const binPath = resolveBinary(this.context);
     if (!binPath) {
@@ -138,7 +153,13 @@ export class Scanner {
     });
   }
 
+  /** Ends the stream for good, unlike a restart, so whoever waits for its next word gets none. */
   stop() {
+    this.end();
+    this.answer({ type: "info", message: "the scanner was stopped" });
+  }
+
+  private end() {
     const { child: previous, live } = this;
     this.child = undefined;
     this.latest = undefined;
@@ -166,6 +187,11 @@ export class Scanner {
     this.latest = message;
     this.since = message.type === "snapshot" ? this.since ?? message.data.ts : undefined;
     this.onChange(message);
+    this.answer(message);
+  }
+
+  private answer(message: ScannerMessage) {
+    for (const tell of this.waiting.splice(0)) tell(message);
   }
 }
 

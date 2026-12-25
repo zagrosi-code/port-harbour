@@ -5,6 +5,7 @@ import { PassThrough } from "node:stream";
 import { compileFunction } from "node:vm";
 import test from "node:test";
 import { buildSync } from "esbuild";
+import { makeTasks } from "./task-host.mjs";
 
 function load(entry, mocks = {}) {
   const { outputFiles } = buildSync({ entryPoints: [entry], bundle: true, write: false, platform: "node", external: ["vscode"] });
@@ -38,7 +39,9 @@ test("mute follows both views, close releases the scanner, reopening starts exac
   const prompts = [];
   const signals = [];
   const confirm = Promise.withResolvers();
+  const { api, window } = makeTasks();
   const vscode = {
+    ...api,
     ExtensionMode: { Development: 2 }, StatusBarAlignment: { Left: 1 }, ViewColumn: { Active: 1 },
     env: { remoteName: "ssh-remote" }, Uri: { joinPath: () => ({ fsPath: "" }) },
     commands: { registerCommand: (id, callback) => commands.set(id, callback) },
@@ -46,13 +49,13 @@ test("mute follows both views, close releases the scanner, reopening starts exac
       onDidChangeConfiguration() {}, onDidChangeWorkspaceFolders() {},
       getConfiguration: () => ({ get: key => ({ binaryPath: "portharbour", docker: false })[key] })
     },
-    window: {
+    window: Object.assign(window, {
       createStatusBarItem: () => ({ show() {} }),
       registerWebviewViewProvider: (_, value) => { provider = value; },
       createWebviewPanel: () => panel,
       showWarningMessage: (...args) => { prompts.push(args); return confirm.promise; },
       showInformationMessage() {}
-    }
+    })
   };
   const extension = load("src/extension.ts", {
     vscode, process: { kill: pid => signals.push(pid) }, "node:fs": { existsSync: () => false },

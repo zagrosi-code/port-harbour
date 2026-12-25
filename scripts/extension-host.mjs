@@ -89,7 +89,7 @@ export function makeView() {
  * `answer` answers a message with buttons, `save` the dialog that asks where to save, and `write` is what a disk does.
  * `kept` is what VS Code keeps for the open workspace. Another host with the same is this window after a reload.
  * `documents` are the files that VS Code has open. A window that can hold several folders has a `workspaceFile`.
- * `tasks`, `terminals` and `executeTask` are for the tasks of VS Code, which are at the test's `desk`.
+ * `tasks`, `terminals`, `running` and `executeTask` are for the tasks of VS Code, which are at the test's `desk`.
  */
 export function openHost({
   settings = {}, stored = {}, remoteName, extensionMode = 1, exists = () => true, html = "<head></head>",
@@ -97,13 +97,13 @@ export function openHost({
   execute = () => undefined, spawn = () => {}, kill = () => true, lives, folders, home = "/home/dev", account = () => "dev", uptime = 0,
   answer = () => undefined, save = () => undefined, write = () => {}, kept = {},
   workspaceSettings, folderSettings = {}, update = () => {}, listening = () => undefined, documents = [], workspaceFile, disk,
-  tasks, terminals, executeTask
+  tasks, terminals, running, executeTask
 } = {}) {
   const configured = { binaryPath: "portharbour", docker: false, intervalMs: 700, ...settings };
   const commands = new Map();
   const configListeners = [];
   const folderListeners = [];
-  const { desk, api, window } = makeTasks({ tasks, terminals, execute: executeTask });
+  const { desk, api, window } = makeTasks({ tasks, terminals, running, execute: executeTask });
   let published = frame();
   const host = {
     folders, desk,
@@ -173,8 +173,10 @@ export function openHost({
       showInformationMessage: notify("info"),
       showErrorMessage: notify("error"),
       setStatusBarMessage: (text) => { host.notices.push(["status", text]); },
-      showQuickPick: async (items, options) => {
+      showQuickPick: async (items, options, token) => {
         const shown = await items;
+        // A list that is called off before it has anything to show is not seen.
+        if (token?.isCancellationRequested) return undefined;
         host.picks.push({ items: shown, options });
         return pick(shown, options);
       },

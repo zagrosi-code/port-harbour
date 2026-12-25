@@ -2,12 +2,14 @@ import * as vscode from "vscode";
 import { mayBeContainer } from "./docker";
 import type { ExpectedPort, ExpectedState } from "./expected";
 import { SETTING, folderName, openSetting, readExpectations } from "./expectedSetting";
+import type { Fields } from "./fields";
 import { isFree, nextFree } from "./freePort";
 import type { Harbour } from "./harbour";
 import { nameOf, type Sight } from "./identity";
 import { keep } from "./kept";
 import { rowRef } from "./listeners";
 import { isDoubtful } from "./recognition";
+import type { Place } from "./starts";
 import { uptime } from "./uptime";
 import { Bulletin } from "./views";
 
@@ -32,17 +34,31 @@ export class Expectations {
   }
 
   /** In the order of their ports, with who is there if anybody can tell. */
+  get places(): Place[] {
+    const { isLooking } = this.harbour;
+    return this.setting.ports.map((expected) => ({ ...expected, now: isLooking ? this.stateOf(expected.port, expected.folder) : undefined }));
+  }
+
+  /** The same for a page, which knows a folder by its name. */
   get all(): ExpectedPort[] {
-    return this.setting.ports.map(({ port, label, folder }) => {
+    return this.places.map((place) => {
+      const { port, label, folder, now } = place;
       const name = folder && folderName(folder);
-      const now = this.harbour.isLooking ? this.stateOf(port, folder) : undefined;
       const free = now?.is === "taken" ? this.offers.get(port) : undefined;
-      return { port, label, ...(name && { folder: name }), ...(now && { now }), ...(free !== undefined && { free }) };
+      return {
+        port, label, ...(name && { folder: name }), ...(now && { now }), ...(free !== undefined && { free }),
+        ...this.harbour.starts.describe(place)
+      };
     });
   }
 
   get message() {
     return messageOf(this.all);
+  }
+
+  /** The port that a page points at. Its message is untrusted. */
+  find({ port, folder }: Fields): Place | undefined {
+    return this.places.find((place) => place.port === port && ((place.folder && folderName(place.folder)) || undefined) === folder);
   }
 
   /** Whether a port is expected already, by this folder or by the whole window. */

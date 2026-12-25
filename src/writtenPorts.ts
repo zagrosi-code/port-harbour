@@ -25,7 +25,7 @@ export function portsInPackage(text: string, folder: string): WrittenPort[] {
   return once(ports);
 }
 
-function isUsual(script: string) {
+export function isUsual(script: string) {
   return USUAL_SCRIPTS.includes(script);
 }
 
