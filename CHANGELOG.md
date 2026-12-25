@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.4.0 – Unreleased
+
+- Every listening port has a vessel with its number on the hull, and the vessel shows what listens there: a sailing boat for a front end, a ferry for an API, a tanker for a database, a freighter for a container. Port Harbour now recognises 45 frameworks, servers and databases instead of 12, from Astro and FastAPI to Kafka and Ollama.
+- Do something about a port, in its details or from the Command Palette: open it in the browser, copy its address, open its project folder or a terminal there, or stop it. The question before a stop names the program and its project.
+- Note the ports that a project expects in `harbour.expectedPorts`, or pick them with **Port Harbour: Suggest Expected Ports…**. An empty berth waits for each server that is missing. A vessel in the place of another says TAKEN, and you can copy the next free port.
+- Dev servers that you forgot about turn into ghost ships. **Port Harbour: Tidy Up Leftover Servers…** stops the ones that you pick.
+- Watch a port, and VS Code tells you when its server stops, comes back or gives way to another, even with every harbour view closed. The new Log tab lists what started, stopped, restarted or took over a port, and exports it as CSV or JSON.
+- Start, stop and restart containers in the Docker tab and follow their logs. They are grouped by Compose project, show their health and give their names to the ports that they publish.
+- See who can reach a port: `Localhost`, `Network` or `Internet`. More forwards and tunnels are recognised: autossh, socat, cloudflared, ngrok, AWS Session Manager, the Google Cloud proxies, WSL and, on macOS and Windows, VS Code itself.
+- Find your way through the harbour with the arrow keys. It stands still when your system, VS Code or **pause world** asks for that, follows high-contrast themes and draws less while you are busy elsewhere.
+- The terminal view groups ports by project, shows details of the selected row and opens its page, address or folder by key. `portharbour list`, `find`, `wait` and `kill` do single jobs and can answer in JSON. `kill` refuses forwards, tunnels, container engines and ports with several owners.
+- Four things work differently from before. In the terminal view only `y` confirms a stop, and Enter no longer does. Container engines and programs that keep a tunnel open are protected like forwards and cannot be stopped from Port Harbour. Chimes no longer sound for every port at the first scan. `harbour.binaryPath` counts only in your user settings, so that no folder can choose the program that runs.
+
 ## 0.3.0 – Yacht Club – 2026-12-15
 
 - Spot explicit SSH, SOCKS and kubectl forwards. Mark other visible TCP listeners as forwards from the Sockets tab.

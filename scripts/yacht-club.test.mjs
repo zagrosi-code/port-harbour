@@ -9,7 +9,6 @@ test("Yacht Club exposes mute and close even when the inspector is collapsed", (
   for (const id of ["harbour.toggleMute", "harbour.close"]) {
     assert.ok(manifest.contributes.commands.some(({ command }) => command === id), id);
   }
-  assert.equal(manifest.version, "0.3.0");
 });
 
 test("two forwarded ports on one process keep distinct selectable yachts", async () => {
