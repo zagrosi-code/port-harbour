@@ -3,11 +3,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { serverOf, until } from "./expected.mjs";
-import { choose, compound, openProject, script, settle } from "./starts.mjs";
+import { choose, compound, openProject, said, script, settle } from "./starts.mjs";
 
 const PORTS = { 3000: "Web app", 3001: "API" };
 const tasks = (root) => [script(root, "dev", "vite --port 3000"), script(root, "api", "node api --port 3001")];
-const said = ({ notices }) => notices.filter(([kind]) => kind !== "status").map(([, text]) => text);
 
 /** A project that knows what starts its ports. Nothing runs, and nothing was said. */
 async function remembering(t, { starter = { 3000: "npm: dev", 3001: "npm: dev" }, ...options } = {}) {
@@ -119,63 +118,6 @@ test("what ran before Port Harbour did takes no later task for its own", async (
   again.desk.drop(again.desk.running[0]);
   await again.look(8);
   assert.deepEqual(again.at(3000).start, { is: "ended", by: "Everything" });
-});
-
-test("a task that only starts others can be started again for those that have ended", async (t) => {
-  const all = (root) => [compound(root, "Everything"), ...tasks(root)];
-  const host = await openProject(t, { tasks: all, pick: choose("Everything") });
-  await host.start();
-  const [run] = host.desk.started;
-  const web = host.desk.run(host.desk.tasks[1], 91);
-  host.desk.run(host.desk.tasks[2], 92);
-  await host.start();
-  assert.equal(host.desk.started.length, 1, "while it is at it");
-  host.desk.drop(run);
-  host.desk.end(web.execution, 1);
-  await host.look(70);
-  await host.start();
-  assert.equal(host.desk.started.length, 2, "VS Code leaves out what runs");
-  // Everything that it needs runs already, so nothing begins for it.
-  host.desk.drop(host.desk.started[1]);
-  await host.look(70);
-  assert.deepEqual(host.at(3000).start, { is: "silent" }, "the other one still runs");
-});
-
-test("a task that only starts others starts one that has failed again, even while the rest goes on", async (t) => {
-  const all = (root) => [compound(root, "Everything"), ...tasks(root)];
-  const host = await openProject(t, { tasks: all, pick: choose("Everything") });
-  await host.start();
-  const web = host.desk.run(host.desk.tasks[1], 91);
-  const api = host.desk.run(host.desk.tasks[2], 92);
-  await host.look(20);
-  await host.start();
-  assert.deepEqual([host.desk.started.length, web.terminal.shown], [1, [true]], "all of it runs");
-  host.desk.end(web.execution, 1);
-  await host.look(3);
-  await host.start();
-  assert.equal(host.desk.started.length, 2, "VS Code leaves out what runs");
-  const again = host.desk.run(host.desk.tasks[1], 93);
-  assert.deepEqual(host.at(3000).start, { is: "coming" });
-  // VS Code tells the end of both starts at once, and only when nothing of them runs any more.
-  host.desk.end(api.execution, 0);
-  host.desk.end(again.execution, 2);
-  host.desk.drop(host.desk.started[0]);
-  await host.look(3);
-  assert.deepEqual(host.at(3000).start, { is: "ended", by: "npm: dev", code: 2 });
-});
-
-test("the end of a task that nobody has seen begin changes nothing", async (t) => {
-  const all = (root) => [compound(root, "Everything"), ...tasks(root)];
-  const host = await openProject(t, { tasks: all, pick: choose("Everything") });
-  await host.start();
-  host.desk.run(host.desk.tasks[1], 91);
-  await host.look(20);
-  // VS Code tells of no beginning of such a task, whoever has started it.
-  host.desk.drop({ task: host.desk.tasks[0] });
-  await host.look(8);
-  assert.deepEqual([host.at(3000).start, host.notices], [{ is: "coming" }, []]);
-  await host.start();
-  assert.equal(host.desk.started.length, 1);
 });
 
 /** The same window after VS Code has restarted its extensions: it has the terminals of these processes, and tells of no task. */

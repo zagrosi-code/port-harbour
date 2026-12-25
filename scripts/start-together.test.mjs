@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
 import { BLOG, serverOf, until } from "./expected.mjs";
-import { choose, compound, openProject, project, script, settle } from "./starts.mjs";
+import { choose, compound, openProject, project, said, script, settle } from "./starts.mjs";
 
 const PORTS = { 3000: "Web app", 3001: "API", 5432: "", 6379: "Cache" };
 const tasks = (root) => [script(root, "dev", "run both"), script(root, "db", "postgres -p 5432"), script(root, "cache", "redis --port 6379")];
@@ -12,7 +12,6 @@ const kept = (root, starters) => ({
   [KEPT]: JSON.stringify(Object.entries(starters).map(([port, task]) =>
     ({ port: Number(port), folder: `file://${root}`, starter: { task, type: "npm", folder: `file://${root}` } })))
 });
-const said = ({ notices }) => notices.filter(([kind]) => kind !== "status").map(([, text]) => text);
 
 /** Runs the command while the scanner finds these rows. */
 async function startExpected(host, ...rows) {

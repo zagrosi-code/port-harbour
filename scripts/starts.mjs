@@ -37,6 +37,9 @@ export const compound = (root, name) => new Task({ type: "$composite" }, scopeOf
 /** Picks what has this label. */
 export const choose = (label) => (items) => items.find((item) => item.label === label);
 
+/** What the user was told in messages. */
+export const said = ({ notices }) => notices.filter(([kind]) => kind !== "status").map(([, text]) => text);
+
 /** Lets a click, the search of a folder and the start of a task come to their end. The disk may take its time. */
 export async function settle() {
   for (let quiet = 0; quiet < 10; quiet++) {
