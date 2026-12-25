@@ -1,7 +1,7 @@
-// What the picture says of a vessel, to whoever points at it and to whoever hears it.
+// What the picture says in words, to whoever looks or points at it and to whoever hears it.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { listener } from "./scene-harness.mjs";
+import { listener, openHarbour } from "./scene-harness.mjs";
 import { label, open, tooltip } from "./scene-keyboard.mjs";
 
 /** Who can reach the server of each vessel, by its words. */
@@ -26,4 +26,15 @@ test("what Docker tells of a port counts for the words of its vessel too", async
   await update({ docker: { containers: [web], images: [] } });
   await draw();
   assert.deepEqual(reaches(options()), { 80: "Localhost" }, "Lima turns others away");
+});
+
+test("what Docker has just done is in the ticker of the next picture, without any other news", async () => {
+  const { frame, update } = await openHarbour().visit({ snapshot: { conns: [listener(3000, "node")] } });
+  const ticker = () => /fillText\(  •  (.*?)  •  ,/.exec(frame())?.[1];
+  assert.equal(ticker(), undefined);
+  const [started, died] = [{ action: "start", name: "web", id: "c1" }, { action: "die", name: "db", id: "c2" }];
+  await update({ recentEvents: [started] });
+  assert.equal(ticker(), "start web");
+  await update({ recentEvents: [died, started] });
+  assert.equal(ticker(), "die db  •  start web");
 });

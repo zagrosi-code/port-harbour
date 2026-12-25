@@ -38,8 +38,6 @@ export function useHostMessages() {
           break;
         case "docker_event":
           setRecentEvents((prev) => [msg.data, ...prev].slice(0, 20));
-          // The scene draws anew for another snapshot, and the event has to get into its ticker now.
-          setDocker((latest) => latest && { ...latest });
           audio.onDockerEvent(msg.data);
           break;
         case "error":

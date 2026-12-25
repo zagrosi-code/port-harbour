@@ -30,15 +30,15 @@ exports[`Docker 1`] = `
 exports[`Docker events 1`] = `
 {
   "containers and images": "8959 lines, 3a16a2964dde20a5",
-  "a container starts": "28228 lines, 7cf0c134888a1567",
-  "a container is created": "28086 lines, 935632078e0a5a32",
-  "a container dies": "28100 lines, c1eba0f747bb34f8",
-  "a container stops": "27908 lines, 17c945bf0aedf22b",
-  "a container is killed": "27860 lines, 39d7bce6fddc77f0",
-  "a container is paused": "27812 lines, 3913da5e44b48b87",
-  "an image is pulled": "27764 lines, 642527a062de399b",
-  "something else": "27925 lines, 3549addfe9687fd2",
-  "one leaves while another arrives": "8041 lines, 8350d69138ce6b53"
+  "a container starts": "28333 lines, d23259cb660d17aa",
+  "a container is created": "28191 lines, 1993382894defd87",
+  "a container dies": "28205 lines, 7c21d43b4c3e4778",
+  "a container stops": "28013 lines, 23ec66de84143019",
+  "a container is killed": "27965 lines, 1a1bb2cb81817475",
+  "a container is paused": "27917 lines, 1ec5c60ec64308f5",
+  "an image is pulled": "27869 lines, 2c04250f3070f739",
+  "something else": "28030 lines, 4ea02329821b7817",
+  "one leaves while another arrives": "8071 lines, 3ab859328ae685f3"
 }
 `;
 
