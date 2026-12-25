@@ -88,7 +88,9 @@ export function keyAt({ port, now }: ExpectedPort, rows: readonly Conn[]) {
  * berth. The picture knows it by the `key` that comes with it.
  */
 export function chosenAt(key: string | null, rows: readonly Conn[], expected: readonly ExpectedPort[]) {
-  const entry = expected.find(({ port, folder }) => berthKey(port, folder) === key) ?? expected.find(({ port }) => berthKey(port) === key);
+  const entry = expected.find(({ port, folder }) => berthKey(port, folder) === key) ?? expected.find(({ port }) => berthKey(port) === key)
+    // A folder has no name any more once it is the only one of the window.
+    ?? expected.find(({ port, folder }) => !folder && key?.startsWith(`${berthKey(port)}:`));
   const shown = entry ? keyAt(entry, rows) : key;
   const conn = rows.find((row) => connKey(row) === shown);
   return { key: shown, conn, berth: conn ? undefined : entry };
