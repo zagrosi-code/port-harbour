@@ -31,7 +31,7 @@ pub fn run(cli: Cli) -> Result<()> {
             app.parts[part as usize] = Show::Never;
         }
     }
-    app.has_colors = std::env::var_os("NO_COLOR").is_none_or(|value| value.is_empty());
+    app.has_colors = wants_colors();
     let mut scans = Scans::start(|| {
         let mut scanner = Scanner::new();
         move |listening_only| Scan::take(&mut scanner, listening_only)
@@ -55,6 +55,11 @@ pub fn run(cli: Cli) -> Result<()> {
         eprintln!("portharbour error: {e:#}");
     }
     res
+}
+
+/// Whether the user has not turned colors off for all programs.
+pub fn wants_colors() -> bool {
+    std::env::var_os("NO_COLOR").is_none_or(|value| value.is_empty())
 }
 
 /// Asks the terminal to say what was pasted, so that no letter of it acts as a key.

@@ -2,7 +2,6 @@
 
 #[cfg(target_os = "macos")]
 use std::io::ErrorKind;
-use std::thread::sleep;
 use std::time::{Duration, Instant};
 
 use anyhow::Result;
@@ -14,22 +13,14 @@ use netstat2::iterate_sockets_info_without_pids as sockets;
 use netstat2::{AddressFamilyFlags, ProtocolFlags, ProtocolSocketInfo, TcpState};
 use serde_json::json;
 
-use super::{complain, say, Outcome};
+use super::{complain, keep_looking, say, Outcome};
 
 const POLL: Duration = Duration::from_millis(200);
 
 pub fn run(port: u16, free: bool, timeout: Duration, json: bool) -> Result<Outcome> {
     let started = Instant::now();
-    let has_come = || is_open(port).map(|open| open == Some(!free));
-    let mut timed_out = !has_come()?;
-    while timed_out {
-        let left = timeout.saturating_sub(started.elapsed());
-        if left.is_zero() {
-            break;
-        }
-        sleep(left.min(POLL));
-        timed_out = !has_come()?;
-    }
+    let look = || Ok(((), is_open(port)? == Some(!free)));
+    let ((), timed_out) = keep_looking(timeout, POLL, look)?;
     // Without a clear answer, the port counts as what nobody waits for.
     let open = timed_out == free;
     let state = if open { "open" } else { "free" };
@@ -68,7 +59,7 @@ fn is_open(port: u16) -> Result<Option<bool>> {
 
 /// macOS does not show the sockets of other users, so ask such a port itself.
 #[cfg(target_os = "macos")]
-fn answers(port: u16) -> Option<bool> {
+pub fn answers(port: u16) -> Option<bool> {
     use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr, TcpStream};
     let hosts = [
         SocketAddr::from((Ipv4Addr::LOCALHOST, port)),
@@ -101,7 +92,7 @@ fn is_there(failure: ErrorKind) -> Option<bool> {
 }
 
 #[cfg(not(target_os = "macos"))]
-fn answers(_port: u16) -> Option<bool> {
+pub fn answers(_port: u16) -> Option<bool> {
     Some(false)
 }
 
@@ -109,6 +100,7 @@ fn answers(_port: u16) -> Option<bool> {
 mod tests {
     use super::*;
     use std::net::{TcpListener, TcpStream};
+    use std::thread::sleep;
 
     /// A busy computer can answer late, and a process that another test starts holds a copy of
     /// the listener for a moment. So this asks for a while.

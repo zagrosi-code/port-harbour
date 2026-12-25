@@ -2,7 +2,7 @@
 
 use anyhow::Result;
 
-use super::{complain, printable, say, Outcome};
+use super::{align, complain, join, printable, say, Outcome};
 use crate::cli::Query;
 use crate::conn::Conn;
 use crate::filter::match_filter;
@@ -63,19 +63,8 @@ fn table(conns: &[Conn], now: u64) -> String {
         ]
         .map(|cell| printable(&cell))
     }));
-    let widths: [usize; 10] = std::array::from_fn(|column| {
-        let cells = rows.iter().map(|row| row[column].chars().count());
-        cells.max().unwrap_or(0)
-    });
-    let lines: Vec<String> = rows
-        .iter()
-        .map(|row| {
-            let cells = row.iter().zip(widths);
-            let padded: Vec<String> = cells.map(|(cell, n)| format!("{cell:<n$}")).collect();
-            padded.join("  ").trim_end().to_owned()
-        })
-        .collect();
-    lines.join("\n")
+    align(&mut rows);
+    join(&rows)
 }
 
 #[cfg(test)]

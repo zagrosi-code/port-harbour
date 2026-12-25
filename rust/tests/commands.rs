@@ -2,31 +2,24 @@
 
 #[path = "support/commands.rs"]
 mod commands;
+#[path = "support/start.rs"]
+mod start;
 mod support;
 
 use std::net::{TcpListener, UdpSocket};
-use std::process::{Child, Command, Stdio};
 use std::time::Duration;
 
 use commands::{code, free_port, text, SECRET};
 use serde_json::{json, Value};
+use start::start;
 use support::server::{turn, Server, SERVE};
 use support::{rows_on, scanner};
-
-fn start(args: &[&str]) -> Child {
-    Command::new(env!("CARGO_BIN_EXE_portharbour"))
-        .args(args)
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap()
-}
 
 #[test]
 fn help_names_the_commands_and_their_exit_codes() {
     let _turn = turn();
     let help = text(&scanner(&["--help"]).stdout);
-    for command in ["list", "find", "wait", "kill"] {
+    for command in ["list", "find", "wait", "check", "kill"] {
         assert!(help.contains(&format!("\n  {command} ")), "{help}");
         let output = scanner(&[command, "--help"]);
         assert_eq!(code(&output), Some(0));
@@ -52,6 +45,9 @@ fn wrong_usage_ends_with_2_and_prints_nothing() {
         vec!["wait", "http"],
         vec!["wait", "80", "--timeout", "-1"],
         vec!["wait", "80", "--timeout", "NaN"],
+        vec!["check", ".", "--timeout", "5"],
+        vec!["check", ".", "--wait", "--timeout", "-1"],
+        vec!["check", ".", ".."],
         vec!["kill"],
         vec!["kill", "70000"],
         vec!["kill", "80", "443"],

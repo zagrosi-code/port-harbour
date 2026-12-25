@@ -109,34 +109,42 @@ pub mod sample {
     pub fn cases() -> Vec<(Conn, Value)> {
         let cases = include_str!("../tests/listeners.json");
         let cases: Vec<Value> = serde_json::from_str(cases).unwrap();
+        let cases = cases.into_iter();
+        cases.map(|case| (row(&case["row"]), case)).collect()
+    }
+
+    /// A listener as the shared tables write it, which is as the extension gets it.
+    pub fn row(row: &Value) -> Conn {
         let text = |value: &Value| value.as_str().map(str::to_owned);
         let name = |value: &Value| text(value).map(|name| &*name.leak());
         let number = |value: &Value| value.as_u64().map(|port| port as u16);
-        let row = |case: Value| {
-            let row = &case["row"];
-            let forward = row.get("forward").or(row.get("relay"));
-            let framework = name(&row["framework"]).unwrap_or_default();
-            let tool = name(&row["internet"]).or(name(&row["opened_by"]));
-            let asks = |guests: &Guests| json!(guests.word()) == row["opened_to"];
-            let guests = GUESTS.into_iter().find(asks).unwrap();
-            let usual = listener(number(&row["port"]).unwrap(), None, "", framework);
-            let c = Conn {
-                proto: name(&row["proto"]).unwrap_or(usual.proto),
-                state: text(&row["state"]).unwrap_or(usual.state),
-                local: text(&row["local"]).unwrap(),
-                remote: text(&row["remote"]).unwrap_or(usual.remote),
-                ipv6: row["ipv6"] == true,
-                forward: forward.map(|forward| Forward {
-                    kind: name(&forward["kind"]).unwrap(),
-                    target_port: number(&forward["target_port"]),
-                }),
-                opening: tool.map(|tool| Opening { guests, tool }),
-                tunnel: name(&row["tunnel"]),
-                ..usual
-            };
-            (c, case)
-        };
-        cases.into_iter().map(row).collect()
+        let forward = row.get("forward").or(row.get("relay"));
+        let tool = name(&row["internet"]).or(name(&row["opened_by"]));
+        let asks = |guests: &Guests| json!(guests.word()) == row["opened_to"];
+        let guests = GUESTS.into_iter().find(asks).unwrap();
+        let usual = listener(
+            number(&row["port"]).unwrap_or(3000),
+            row["project_root"].as_str(),
+            row["project"].as_str().unwrap_or_default(),
+            name(&row["framework"]).unwrap_or_default(),
+        );
+        Conn {
+            proto: name(&row["proto"]).unwrap_or(usual.proto),
+            state: text(&row["state"]).unwrap_or(usual.state),
+            pid: row["pid"].as_u64().map(|pid| pid as u32),
+            process: text(&row["process"]).unwrap_or(usual.process),
+            local: text(&row["local"]).unwrap_or(usual.local),
+            remote: text(&row["remote"]).unwrap_or(usual.remote),
+            ipv6: row["ipv6"] == true,
+            forward: forward.map(|forward| Forward {
+                kind: name(&forward["kind"]).unwrap(),
+                target_port: number(&forward["target_port"]),
+            }),
+            opening: tool.map(|tool| Opening { guests, tool }),
+            tunnel: name(&row["tunnel"]),
+            container_engine: name(&row["container_engine"]),
+            ..usual
+        }
     }
 
     /// A tunnel that lets anybody in.

@@ -7,6 +7,7 @@ mod commands;
 mod conn;
 mod desktop;
 mod detect;
+mod expected;
 mod filter;
 mod forward;
 mod keys;
