@@ -1,6 +1,7 @@
 // What is ticked gets into the settings of a folder, and everything else in that file stays, its comments too.
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import { open } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import ts from "typescript";
@@ -42,22 +43,27 @@ test("new entries come after the others, and nothing else in the file changes", 
       lines("{", `  "x": { "${KEY}": { "1": "x" } },`, `  "y": "${KEY}",`, `  "${KEY}": {`, '    "odd": [1, { "a": null, }, ],', '    "4000": "api",', '    "5432": "the \\"db\\""', "  }", "}")]
   ]) {
     const known = read(before.replace("\uFEFF", ""))[KEY];
-    const changed = withEntries(before, KEY, known, ADDED);
+    const changed = withEntries(before, KEY, ADDED);
     assert.equal(changed, after, what);
     assert.deepEqual(read(changed.replace("\uFEFF", "")), { ...read(before.replace("\uFEFF", "")), [KEY]: { ...known, ...NEW } }, what);
   }
 });
 
-test("a file that says something else than VS Code has read is left to VS Code", () => {
-  const known = { 3000: "web" };
+test("a file that cannot be extended with certainty is left to VS Code", () => {
   for (const [what, text] of [
     ["no such setting", '{ "a": 1 }'], ["nothing", ""], ["another kind of value", `{ "${KEY}": ["3000"] }`],
-    ["a change since", `{ "${KEY}": { "3000": "web app" } }`], ["no end", `{ "${KEY}": { "3000": "web"`],
+    ["no end", `{ "${KEY}": { "3000": "web"`], ["something wrong elsewhere", `{ "${KEY}": { "3000": "web" } "b": 1 }`],
     ["a text without an end", `{ "${KEY}": { "3000": "web" }, "b": "c }`], ["a comment without an end", `{ "${KEY}": { "3000": "web" } } /* and`],
-    ["the setting twice", `{ "${KEY}": { "8000": "x" }, "${KEY}": { "3000": "web" } }`], ["not at the top", `{ "a": { "${KEY}": { "3000": "web" } } }`]
-  ]) assert.equal(withEntries(text, KEY, known, ADDED), undefined, what);
-  const odd = `{ "${KEY}": { "3000": "web", "4000": 5 } }`;
-  assert.equal(withEntries(odd, KEY, { 3000: "web", 4000: 5 }, ADDED), undefined, "a port that stands there already gets no second entry");
+    ["the setting twice", `{ "${KEY}": { "8000": "x" }, "${KEY}": { "3000": "web" } }`],
+    ["the same twice", `{ "${KEY}": {}, "a": 2, "${KEY}": {} }`], ["nothing after all", `{ "${KEY}": {}, "${KEY}": null }`],
+    ["not at the top", `{ "a": { "${KEY}": { "3000": "web" } } }`], ["a port with something else than a name", `{ "${KEY}": { "4000": 5 } }`]
+  ]) assert.equal(withEntries(text, KEY, ADDED), undefined, what);
+});
+
+test("a port that has a name in the file keeps it, and gets no second entry", () => {
+  const own = `{ "${KEY}": { "4000": "My API" } }`;
+  assert.equal(withEntries(own, KEY, ADDED), `{ "${KEY}": { "4000": "My API", "5432": "the \\"db\\"" } }`);
+  assert.equal(withEntries(own, KEY, new Map([[4000, "api"]])), own);
 });
 
 const NOTED = `{\n  "${KEY}": {\n    // Why this port\n    "3000": "web"\n  }\n}\n`;
@@ -90,7 +96,7 @@ test("a ticked port joins the entries in the file of its folder, and their comme
 test("VS Code writes the setting itself where that loses nothing, or where it has to say what is wrong", async (t) => {
   const known = { 3000: "web" };
   for (const [what, settings, expectedPorts, options] of [
-    ["no file", undefined, undefined], ["no such setting", '{ "a": 1 } // x', undefined], ["another text", NOTED.replace("web", "old"), known],
+    ["no file", undefined, undefined], ["no such setting", '{ "a": 1 } // x', undefined],
     ["no UTF-8", Buffer.concat([Buffer.from(NOTED), Buffer.from([0x2f, 0x2f, 0xff])]), known],
     ["unsaved changes", NOTED, known, (file) => ({ documents: [{ uri: { fsPath: file }, isDirty: true }] })],
     ["a port with something else than a name", `{ "${KEY}": { "4000": 5 } }`, { 4000: 5 }]
@@ -103,6 +109,26 @@ test("VS Code writes the setting itself where that loses nothing, or where it ha
   const { root, file } = project("a folder in place of the file");
   fs.mkdirSync(file);
   assert.equal((await tick(t, [root], known)).updates.length, 1);
+});
+
+test("what is new in the file stays, though VS Code has not read it yet", async (t) => {
+  const newer = NOTED.replace('"web"', '"Shop",\n    "8000": "Docs"');
+  const { root, file } = project("newer", newer);
+  const host = await tick(t, [root], { 3000: "web" });
+  assert.equal(fs.readFileSync(file, "utf8"), newer.replace('"Docs"', '"Docs",\n    "4000": "api"'));
+  assert.deepEqual(host.updates, []);
+});
+
+test("a write that fails is told, and leaves neither an empty file nor one for VS Code to write on", async (t) => {
+  // As on a full disk: the file can be opened, but nothing more gets into it.
+  const writeFile = async (file, _, { flag = "w" } = {}) => {
+    await (await open(file, flag)).close();
+    throw new Error("ENOSPC: no space left on device, write");
+  };
+  const { root, file } = project("full", NOTED);
+  const host = await tick(t, [root], { 3000: "web" }, { disk: { writeFile } });
+  assert.equal(fs.readFileSync(file, "utf8"), NOTED);
+  assert.deepEqual([host.updates, host.notices], [[], [["error", `${KEY} was not changed: ENOSPC: no space left on device, write`]]]);
 });
 
 test("a port that has been written meanwhile is not written again", async (t) => {

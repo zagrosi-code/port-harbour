@@ -1,5 +1,6 @@
 // Adds to the text of a settings file, and leaves everything else in it as it is.
 import { isDeepStrictEqual } from "node:util";
+import { fields } from "./fields";
 
 /** A bracket, a colon, a comma, a text in quotes, a number or a word. */
 interface Token {
@@ -11,15 +12,19 @@ interface Token {
 }
 
 /**
- * Adds entries to the object at `key`. VS Code would write that object anew, and lose the comments in it. There is no
- * answer if the text does not say there what VS Code has read, `known`, or if a port stands there already.
+ * Adds entries to the object at `key`, but for ports that have a name there. VS Code would write that object anew, and
+ * lose the comments in it. There is no answer if it is not certain that the longer text says just this and what the text
+ * said before.
  */
-export function withEntries(text: string, key: string, known: object, added: ReadonlyMap<number, string>): string | undefined {
+export function withEntries(text: string, key: string, added: ReadonlyMap<number, string>): string | undefined {
   const tokens = tokensOf(text);
+  const before = fields(valueOf(tokens));
+  const known = fields(before[key]);
+  const missing = [...added].filter(([port]) => typeof known[port] !== "string");
   const open = tokens.findIndex(({ mark, depth }, i) => depth === 1 && mark === "{" && tokens[i - 2]?.mark === JSON.stringify(key));
   const close = tokens.findIndex(({ depth }, i) => i > open && depth === 1);
-  if (open < 0 || close < 0 || !isDeepStrictEqual(valueOf(tokens.slice(open, close + 1)), known)) return undefined;
-  if ([...added.keys()].some((port) => port in known)) return undefined;
+  if (open < 0 || close < 0 || missing.some(([port]) => port in known)) return undefined;
+  if (!missing.length) return text;
 
   const isEmpty = close === open + 1;
   const last = tokens[close - 1];
@@ -28,9 +33,12 @@ export function withEntries(text: string, key: string, known: object, added: Rea
   const end = tokens[open].end + inside.trimEnd().length;
   const [indent] = /^[ \t]*/.exec(text.slice(0, last.start).split(/[\r\n]/).at(-1) ?? "") ?? [""];
   const lineBreak = /[\r\n]/.test(inside) && (text.includes("\r\n") ? "\r\n" : "\n") + indent.repeat(isEmpty ? 2 : 1);
-  const entries = [...added].map(([port, name]) => `"${port}": ${JSON.stringify(name)}`).join("," + (lineBreak || " "));
-  return text.slice(0, last.end) + (isEmpty || last.mark === "," ? "" : ",") + text.slice(last.end, end)
+  const entries = missing.map(([port, name]) => `"${port}": ${JSON.stringify(name)}`).join("," + (lineBreak || " "));
+  const longer = text.slice(0, last.end) + (isEmpty || last.mark === "," ? "" : ",") + text.slice(last.end, end)
     + (lineBreak || (isEmpty ? "" : " ")) + entries + text.slice(end);
+  // Where the key stands twice, only the last one counts.
+  const wanted = { ...before, [key]: { ...known, ...Object.fromEntries(missing) } };
+  return isDeepStrictEqual(valueOf(tokensOf(longer)), wanted) ? longer : undefined;
 }
 
 /** None if something in the text makes no sense. */

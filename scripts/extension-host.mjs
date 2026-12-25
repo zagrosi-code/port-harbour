@@ -1,5 +1,6 @@
 // A stand-in for VS Code that loads the bundled extension and records what it asks for.
 import { EventEmitter } from "node:events";
+import * as fsPromises from "node:fs/promises";
 import { createRequire } from "node:module";
 import { isIP } from "node:net";
 import path from "node:path";
@@ -81,7 +82,9 @@ export function makeView() {
  * the computer is up for `uptime` seconds.
  * `settings` are the user's, `workspaceSettings` those in the file of a workspace, and `folderSettings` those of every
  * folder, by its path. `update` is what happens when one of them is to be written.
- * `listening` tells who is at a port that no row shows: somebody who "answers" there, or who only keeps it "busy".
+ * `listening` tells who is at a port that no row shows: somebody who "answers" there, or who only keeps it "busy". Where
+ * nobody is, a "silent" port gives no answer at all, and "nowhere" is an address that this computer does not have.
+ * `disk` replaces functions of `node:fs/promises`.
  * `answer` answers a message with buttons, `save` the dialog that asks where to save, and `write` is what a disk does.
  * `kept` is what VS Code keeps for the open workspace. Another host with the same is this window after a reload.
  * `documents` are the files that VS Code has open. A window that can hold several folders has a `workspaceFile`.
@@ -91,7 +94,7 @@ export function openHost({
   confirm = () => undefined, pick = () => undefined, scan, docker = () => "", external = (uri) => uri,
   execute = () => undefined, spawn = () => {}, kill = () => true, lives, folders, home = "/home/dev", account = () => "dev", uptime = 0,
   answer = () => undefined, save = () => undefined, write = () => {}, kept = {},
-  workspaceSettings, folderSettings = {}, update = () => {}, listening = () => undefined, documents = [], workspaceFile
+  workspaceSettings, folderSettings = {}, update = () => {}, listening = () => undefined, documents = [], workspaceFile, disk
 } = {}) {
   const configured = { binaryPath: "portharbour", docker: false, intervalMs: 700, ...settings };
   const commands = new Map();
@@ -253,6 +256,7 @@ export function openHost({
         (who) => who !== "answers" && "ECONNREFUSED")
     },
     "node:fs": { existsSync: exists, readFileSync: () => html },
+    "node:fs/promises": { ...fsPromises, ...disk },
     "node:timers/promises": { setTimeout: async (ms) => { host.waited += ms; } },
     "node:os": { homedir: () => home, userInfo: () => ({ username: account() }), uptime: () => host.uptime },
     "node:child_process": {
