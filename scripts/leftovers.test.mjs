@@ -178,9 +178,12 @@ test("a project that is linked into an open folder is worked on there", async ()
 
 test("the worktrees of one repository belong together", async () => {
   const main = folder("home", "work", "main");
+  // An empty file, because Git for Windows cannot open what Node calls the null device there.
+  const settings = path.join(place, "gitconfig");
+  fs.writeFileSync(settings, "");
   const git = (...args) => execFileSync("git", args, {
     cwd: main, stdio: "pipe",
-    env: { ...process.env, GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_NOSYSTEM: "1", GIT_DIR: undefined, GIT_WORK_TREE: undefined }
+    env: { ...process.env, GIT_CONFIG_GLOBAL: settings, GIT_CONFIG_NOSYSTEM: "1", GIT_DIR: undefined, GIT_WORK_TREE: undefined }
   });
   git("init", "-q");
   git("-c", "user.name=dev", "-c", "user.email=dev@example.invalid", "commit", "-q", "--allow-empty", "-m", "first");
