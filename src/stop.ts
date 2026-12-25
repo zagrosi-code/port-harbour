@@ -22,6 +22,15 @@ export interface Result {
 /** How long a process has to end after its signal. */
 export const PATIENCE_SECONDS = 5;
 
+/** Everywhere else a process is asked to end, and can clean up first or stay. */
+const ENDS_AT_ONCE = process.platform === "win32";
+
+/** What to know before a yes, on a system that gives a process no time. */
+export const STOP_WARNING = ENDS_AT_ONCE ? "Windows ends a process at once, so it cannot save or clean up first." : undefined;
+
+/** What has been done to a process that goes on. */
+export const STOP_ORDER = ENDS_AT_ONCE ? "Windows was told to end it" : "SIGTERM";
+
 /** Stops processes after asking, and only if a scan made after the yes still shows the owner that was asked about. */
 export class ProcessStopper {
   /** Whom the open questions are about. A modal can outlive several scans, and any observed gap takes an owner out. */
@@ -43,14 +52,14 @@ export class ProcessStopper {
     const owner = { ...row };
     this.asked.add(owner);
     try {
-      const name = serverLabel(nameOf({ row }));
-      if (!(await this.questions.ask(`Send SIGTERM to ${name} (PID ${pid})?`, "Kill", { answered }))) return;
+      const question = `${ENDS_AT_ONCE ? "Kill" : "Send SIGTERM to"} ${serverLabel(nameOf({ row }))} (PID ${pid})?`;
+      if (!(await this.questions.ask(question, "Kill", { detail: STOP_WARNING, answered }))) return;
       if (!(await this.look(owner))) {
         vscode.window.showInformationMessage(`PID ${pid} changed since confirmation opened. Refresh and try again.`);
         return;
       }
       process.kill(pid, "SIGTERM");
-      vscode.window.showInformationMessage(`SIGTERM sent to PID ${pid}`);
+      vscode.window.showInformationMessage(ENDS_AT_ONCE ? `Killed PID ${pid}` : `SIGTERM sent to PID ${pid}`);
     } catch (err) {
       vscode.window.showErrorMessage(`Kill failed: ${(err as Error).message}`);
     } finally {

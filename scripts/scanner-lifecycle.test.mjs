@@ -67,7 +67,7 @@ function openExtension({ binaryPath = "portharbour", extensionMode = 1, exists =
   execFile[promisify.custom] = async (binary) => ({ stdout: binary === "docker" ? "" : JSON.stringify(snapshot) });
   const extension = load(extensionModule, {
     vscode,
-    process: { platform: process.platform, arch: process.arch, kill: (...args) => { kills.push(args); return kill(); } },
+    process: { platform: "linux", arch: process.arch, kill: (...args) => { kills.push(args); return kill(); } },
     "node:fs": { existsSync: exists, readFileSync: () => html },
     "node:child_process": {
       execFile,

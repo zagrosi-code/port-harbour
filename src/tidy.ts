@@ -5,7 +5,7 @@ import { groupRows, type Snapshot, type SocketRow } from "./listeners";
 import { pickSeveral, scanning } from "./palette";
 import { ageLabel, projectName } from "./rows";
 import { leftoverRule } from "./servers";
-import { PATIENCE_SECONDS, type Outcome, type Result } from "./stop";
+import { PATIENCE_SECONDS, STOP_ORDER, STOP_WARNING, type Outcome, type Result } from "./stop";
 import { plainText, portsLabel } from "./text";
 
 /** Lists the servers that were forgotten from earlier work, and stops those that the user picks and confirms. */
@@ -33,7 +33,9 @@ export async function tidyUp(harbour: Harbour, answered?: () => void) {
   }, answered);
   if (!picked.length) return;
   const [title, them] = picked.length === 1 ? ["Stop 1 leftover server?", "it"] : [`Stop ${picked.length} leftover servers?`, "them"];
-  const detail = [...picked.map(({ line }) => line), "", `Make sure that no other window still needs ${them}.`].join("\n");
+  const detail = [
+    ...picked.map(({ line }) => line), "", `Make sure that no other window still needs ${them}.`, ...(STOP_WARNING ? [STOP_WARNING] : [])
+  ].join("\n");
   tell(await stopper.stopLeftovers(picked.map(({ rows }) => rows), title, { detail, answered }));
 }
 
@@ -68,7 +70,7 @@ function nameOf(rows: SocketRow[]) {
 /** In the order they are told, because a long message may be cut off. */
 const SAID: Record<Outcome, string> = {
   failed: "Failed",
-  running: `Still running ${PATIENCE_SECONDS} seconds after SIGTERM`,
+  running: `Still running ${PATIENCE_SECONDS} seconds after ${STOP_ORDER}`,
   closed: "Closed its port, but has not ended yet",
   replaced: "Ended, but its port is in use again",
   changed: "Left alone, may have changed since you chose",
