@@ -47,6 +47,7 @@ export class Starts {
   readonly picks: Picks;
   private readonly runs: TaskRuns;
   private clicks: Click[] = [];
+  /** Whether anybody still waited at the last answer. After that the scanner may rest. */
   private wasWaiting = false;
   /** For each port, when somebody was there last, and the run that has nothing more to say. */
   private readonly served = new Map<string, number>();
