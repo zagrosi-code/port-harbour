@@ -75,7 +75,7 @@ export function terminalOf(run: Run): vscode.Terminal | undefined {
 
 /** Whether there is a way to what a run says. */
 export function canShow(run: Run) {
-  return run.rest === undefined || terminalOf(run) !== undefined || hasNotBegun(run);
+  return run.rest === undefined || terminalOf(run) !== undefined || isUnlaunched(run);
 }
 
 /**
@@ -83,12 +83,12 @@ export function canShow(run: Run) {
  * that it has shown last, which is the one of a program that it could not launch.
  */
 export async function showRun(run: Run) {
-  const terminal = hasNotBegun(run) ? undefined : terminalOf(run);
+  const terminal = isUnlaunched(run) ? undefined : terminalOf(run);
   if (terminal) terminal.show();
   else if (run.rest === undefined) await vscode.commands.executeCommand("workbench.action.tasks.showTasks");
   else if (canShow(run)) await vscode.commands.executeCommand("workbench.action.terminal.focus");
 }
 
-function hasNotBegun(run: Run) {
+function isUnlaunched(run: Run) {
   return failureOf(run)?.neverBegan === true;
 }

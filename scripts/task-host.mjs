@@ -32,8 +32,8 @@ class CancellationTokenSource {
 
 /**
  * `tasks` are those that VS Code finds, or a function that answers its filter. `terminals` are the process IDs of those
- * that are open from the start, as after a reload, and `running` gives those of the tasks that run already. `execute` is what
- * happens when the extension starts a task.
+ * that are open from the start, as after a restart of the extensions, and `running` gives those of the tasks that run
+ * already. `execute` is what happens when the extension starts a task.
  */
 export function makeTasks({ tasks = [], terminals = [], running: active = () => [], execute = () => {} } = {}) {
   const heard = new Map();

@@ -1,5 +1,5 @@
-// Nothing is started twice: not by two clicks, views or ports, not beside a task that runs already, and not
-// after VS Code has restarted its extensions.
+// Nothing is started twice: not by two clicks, views or ports, not beside a task that runs already, and not after VS Code
+// has restarted its extensions.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { serverOf, until } from "./expected.mjs";
