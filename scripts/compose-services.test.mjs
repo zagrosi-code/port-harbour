@@ -56,11 +56,16 @@ test("docker is the one on the PATH, and no project can bring its own", async (t
     return { ...host, program: host.desk.started[0]?.task.execution.process };
   };
   const programs = path.dirname(PROGRAM);
-  // On another drive of Windows there is no such way.
-  const near = [path.relative("", programs), path.relative("", root)].filter((folder) => !path.isAbsolute(folder));
-  for (const folders of [[], [""], ["."], ["", ".", "bin", ...near]]) {
-    const { program, picks } = await start(...folders);
-    assert.deepEqual([program, picks], [undefined, []], folders.join());
+  const before = process.cwd();
+  // From here such an entry leads to the docker of the project.
+  process.chdir(root);
+  try {
+    for (const folders of [[], [""], ["."], ["", ".", "bin"]]) {
+      const { program, picks } = await start(...folders);
+      assert.deepEqual([program, picks], [undefined, []], folders.join());
+    }
+  } finally {
+    process.chdir(before);
   }
   // Neither a folder of that name is the program nor a file that nobody may run, which Windows does not know.
   const others = ["folder", ...(process.platform === "win32" ? [] : ["locked"])].map((name) => path.join(root, name));

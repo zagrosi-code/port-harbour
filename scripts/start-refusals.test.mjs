@@ -140,12 +140,13 @@ test("a start that VS Code calls off without a word leaves the port as it was, a
   await host.look(8);
   await host.start();
   assert.equal(host.desk.started.length, 1, "it may begin at any moment");
+  // Whoever gives up on it starts another one by hand, which has nothing to do with it, and neither has its end.
+  const { execution } = host.desk.run(host.desk.tasks[1], 92);
   await host.look(12);
   assert.deepEqual([host.at(3000).start, host.at(3000).hasTerminal, host.notices], [undefined, undefined, []]);
-  // Whoever gives up on it starts another one by hand, which has nothing to do with it.
-  host.desk.run(host.desk.tasks[1], 92);
-  await host.look(1);
-  assert.equal(host.at(3000).start, undefined);
+  host.desk.end(execution, 1);
+  await host.look(6);
+  assert.deepEqual([host.at(3000).start, host.notices], [undefined, []]);
   await host.start();
   assert.equal(host.desk.started.length, 2);
   assert.deepEqual(host.at(3000).start, { is: "coming" });
