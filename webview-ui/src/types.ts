@@ -18,7 +18,9 @@ export type HostMessage =
   | { type: "info"; message: string };
 
 export type WebviewMessage =
-  | { type: "ready" | "syncControls" | "close" | "reopen" | "tidyUp" | "suggestPorts" | "openExpected" }
+  | { type: "ready" | "syncControls" | "close" | "reopen" | "tidyUp" | "suggestPorts" | "openExpected" | "startMissing" }
+  | { type: "start"; port: number; folder?: string; starter?: string }
+  | { type: "chooseStart" | "showTerminal"; port: number; folder?: string }
   | { type: "mute"; muted: boolean }
   | { type: "copyFree"; port: number }
   | ({ type: "markForward"; marked: boolean } & RowRef)

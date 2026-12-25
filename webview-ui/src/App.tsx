@@ -1,5 +1,6 @@
 import "./controls.css";
 import { useEffect, useState } from "react";
+import { BerthBar } from "./BerthBar";
 import { Harbor } from "./Harbor";
 import { HarbourControls } from "./HarbourControls";
 import { HelpDialog } from "./HelpDialog";
@@ -11,6 +12,7 @@ import type { HostMessage, Selection } from "./types";
 import { useAmbientSound } from "./useAmbientSound";
 import { useFocusReturn } from "./useFocusReturn";
 import { useHostMessages } from "./useHostMessages";
+import { useStartNews } from "./useStartNews";
 import { loadPersistedState, savePersistedState, vscode } from "./vscode";
 
 type Controls = Extract<HostMessage, { type: "controls" }>;
@@ -92,6 +94,7 @@ function Harbour({ muted, remote, dockerEnabled, toggleMute }: {
   useEffect(() => audio.applySettings(audioSettings), [audioSettings]);
   useAmbientSound();
   const still = useStill(sceneSettings.paused);
+  const news = useStartNews(expected);
 
   const toggleJukebox = () => {
     audio.prime();
@@ -126,6 +129,8 @@ function Harbour({ muted, remote, dockerEnabled, toggleMute }: {
           jukeboxSeen={jukeboxSeen}
           onToggleJukebox={toggleJukebox}
         />
+        <BerthBar snapshot={snapshot} expected={expected} selection={selection} />
+        <p className="unseen" role="status">{news}</p>
       </main>
       <Sidebar
         snapshot={snapshot}

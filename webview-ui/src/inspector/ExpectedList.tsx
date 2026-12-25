@@ -9,6 +9,15 @@ import { RowButton } from "./RowButton";
 const STATE_COLORS: Record<NonNullable<ExpectedPort["now"]>["is"], string> = {
   up: NEON.green, unclear: NEON.text, taken: NEON.orange, missing: NEON.dim
 };
+const START_COLORS: Record<NonNullable<ExpectedPort["start"]>["is"], string> = {
+  coming: NEON.yellow, silent: NEON.yellow, ended: NEON.orange
+};
+
+/** How the words on whoever is there or on the way are coloured. */
+export function presenceColor({ now, start }: ExpectedPort) {
+  if (!now) return NEON.dim;
+  return start ? START_COLORS[start.is] : STATE_COLORS[now.is];
+}
 
 /** Those whose port, name, folder or state contains lower-case `query`. */
 function filterExpected(expected: readonly ExpectedPort[], query: string) {
@@ -17,7 +26,7 @@ function filterExpected(expected: readonly ExpectedPort[], query: string) {
 }
 
 /** What a project calls its port, and which project that is where the window has several. */
-function namesOf({ label, folder }: ExpectedPort) {
+export function namesOf({ label, folder }: ExpectedPort) {
   return [label, folder].filter(Boolean).join(" · ");
 }
 
@@ -27,8 +36,23 @@ export function ExpectedSection({ expected, query, ...list }: ListProps & { quer
   const present = countPresent(expected);
   return shown.length > 0 && (
     <Section title={`EXPECTED (${present === undefined ? "" : `${present} of `}${expected.length})`} color={NEON.cyan}>
+      <StartMissing expected={expected} />
       <div role="group" aria-label="Expected ports"><ExpectedList expected={shown} {...list} /></div>
     </Section>
+  );
+}
+
+/** Opens a list in VS Code, where each port can be ticked. */
+function StartMissing({ expected }: { expected: readonly ExpectedPort[] }) {
+  const missing = expected.filter(({ now }) => now?.is === "missing");
+  return missing.length > 0 && (
+    <div className="row-actions">
+      <ActionButton
+        label="Start missing…"
+        disabled={missing.every(({ start }) => start?.is === "coming")}
+        onClick={() => vscode().postMessage({ type: "startMissing" })}
+      />
+    </div>
   );
 }
 
@@ -92,7 +116,7 @@ export function ExpectedList({ expected, conns, selectedKey, chosenRef, onSelect
                   {label}{folder && <span style={{ color: NEON.dim }}>{label && " · "}{folder}</span>}
                 </span>
               )}
-              <span style={{ color: now ? STATE_COLORS[now.is] : NEON.dim }}>{presenceLabel(entry)}</span>
+              <span style={{ color: presenceColor(entry) }}>{presenceLabel(entry)}</span>
             </span>
           </RowButton>
         );

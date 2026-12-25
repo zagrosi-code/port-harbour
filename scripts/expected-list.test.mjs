@@ -49,7 +49,7 @@ function list(expected, props) {
 
 test("the sockets begin with what is expected, and say of each port who listens there", () => {
   const shown = tab();
-  assert.match(shown, /EXPECTED \(2 of 4\) 3000 Web app Listening 4000 API Taken by Next\.js · blog\. 4001 is free 5432 PostgreSQL listens 6379 Cache Nothing listens SOCKETS \(3\)/);
+  assert.match(shown, /EXPECTED \(2 of 4\) Start missing… 3000 Web app Listening 4000 API Taken by Next\.js · blog\. 4001 is free 5432 PostgreSQL listens 6379 Cache Nothing listens SOCKETS \(3\)/);
   assert.doesNotMatch(tab({ expected: [] }), /EXPECTED/);
 });
 
@@ -119,23 +119,23 @@ test("what is chosen is a listener, or the berth that waits for one", () => {
   }
 });
 
-test("the details of an empty berth say what is expected, and offer nothing that would act on a process", () => {
+test("the details of an empty berth say what is expected, offer to start it, and nothing that would act on a process", () => {
   const { SelectedBerth, buttons, labels, posted, text } = inspector();
   const expected = [{ port: 6379, label: "Cache", folder: "shop", now: { is: "missing" } }, { port: 6379, label: "", folder: "blog", now: { is: "missing" } }];
   const details = SelectedBerth({ entry: expected[0], expected: [...EXPECTED.slice(0, 3), ...expected], onClear() {} });
   assert.match(text(details), /port6379.*expectedCache · shop.*expectedblog.*Nothing listens/);
-  assert.deepEqual(labels(details), ["Open setting", "Clear"]);
+  assert.deepEqual(labels(details), ["Start…", "Start…", "Open setting", "Clear"]);
   posted.length = 0;
-  buttons(details)[0].props.onClick();
+  buttons(details)[2].props.onClick();
   assert.deepEqual(posted, [{ type: "openExpected" }]);
   const untold = { port: 6379, label: "Cache" };
   const unknown = text(SelectedBerth({ entry: untold, expected: [untold], onClear() {} }));
   assert.match(unknown, /Not known right now\./);
-  assert.doesNotMatch(unknown, /Nothing listens|start/, "without a scan, nobody knows whether it has to be started");
+  assert.doesNotMatch(unknown, /Nothing listens|start/i, "without a scan, nobody knows whether it has to be started");
   // Its row has gone from the last scan, but one that misses a server does not count yet.
   const going = text(SelectedBerth({ entry: EXPECTED[0], expected: EXPECTED, onClear() {} }));
   assert.match(going, /Listening\./);
-  assert.doesNotMatch(going, /start this one/);
+  assert.doesNotMatch(going, /start/i);
 });
 
 test("the details of whoever has taken a port offer what may be done with that server, and the free port", () => {
@@ -187,14 +187,14 @@ async function openInspector(t, rows, expected) {
 
 test("the page shows what the host tells of the ports, and whoever has taken one gets the free port copied", async (t) => {
   const { press, details, panel, posted, tell } = await openInspector(t, conns, EXPECTED);
-  assert.match(textOf(panel), /EXPECTED \(2 of 4\)3000Web appListening4000APITaken by Next\.js · blog\. 4001 is free/);
+  assert.match(textOf(panel), /EXPECTED \(2 of 4\)Start missing…3000Web appListening4000APITaken by Next\.js · blog\. 4001 is free/);
   await press("4000APITaken by Next.js · blog. 4001 is free");
   assert.match(details(), /Taken: API is expected here\. 4001 is free\./);
   posted.length = 0;
   await press("Copy free port 4001");
   assert.deepEqual(posted.map((message) => ({ ...message })), [{ type: "copyFree", port: 4000 }]);
   await press("6379CacheNothing listens");
-  assert.match(details(), /Nothing listens\. Port Harbour starts no servers/);
+  assert.match(details(), /Nothing listens\..*Start…/);
   await tell(conns, []);
   assert.equal(details(), "", "nobody expects that port any more");
   assert.doesNotMatch(textOf(panel), /EXPECTED/);
