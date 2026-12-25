@@ -258,7 +258,7 @@ export function openHost({
         (who) => who !== "answers" && "ECONNREFUSED")
     },
     "node:fs": { existsSync: exists, readFileSync: () => html },
-    "node:fs/promises": { ...fsPromises, ...disk },
+    ...(disk && { "node:fs/promises": { ...fsPromises, ...disk } }),
     "node:timers/promises": { setTimeout: async (ms) => { host.waited += ms; } },
     "node:os": { homedir: () => home, userInfo: () => ({ username: account() }), uptime: () => host.uptime },
     "node:child_process": {
