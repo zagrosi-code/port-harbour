@@ -319,6 +319,16 @@ test("however much lies there, only so much is read", async (t) => {
   assert.equal(read, 100);
 });
 
+test("the storage can lie on a network drive, where only the address of a file leads", async (t) => {
+  const desk = openDesk(t);
+  const astray = folder("astray");
+  const host = desk.open([SHOP], {
+    storage: { scheme: "vscode-userdata", fsPath: astray, with: ({ scheme }) => ({ fsPath: scheme === "file" ? path.dirname(desk.windows) : astray }) }
+  });
+  await until(() => host.written);
+  assert.deepEqual([desk.names().length, fs.readdirSync(astray)], [1, []]);
+});
+
 test("without a storage that works everything is as if no other window were there", async (t) => {
   const said = t.mock.method(console, "error", () => {});
   const desk = openDesk(t);

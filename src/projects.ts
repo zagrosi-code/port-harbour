@@ -34,7 +34,8 @@ export class Projects {
 
   /** All windows of the user have the same `storage`. `onLook` runs whenever something new may be known. */
   constructor(storage: vscode.Uri | undefined, private readonly onLook: () => void) {
-    if (storage?.scheme === "file") this.otherWindows = new OtherWindows(storage.fsPath);
+    // On a desktop its address has a scheme of its own, and only that of a file leads to a network drive.
+    if (storage) this.otherWindows = new OtherWindows(storage.with({ scheme: "file" }).fsPath);
   }
 
   /** Where the folders of this window are, as long as that can be told of each. */

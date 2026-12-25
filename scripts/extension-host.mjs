@@ -95,7 +95,8 @@ export function makeView() {
  * `tasks`, `terminals`, `running` and `executeTask` are for the tasks of VS Code, which are at the test's `desk`. `tabs`
  * are for those of the editor, which are at its `row`.
  * `env` are the variables of the extension's own process, `pid` is its number, and `platform` is the system that it runs
- * on. `storage` is the folder on the disk that VS Code gives to the extension in all windows. Without one it has none.
+ * on. `storage` is the folder on the disk that VS Code gives to the extension in all windows, or an address that leads to
+ * it. Without one it has none.
  * `wait` is what happens while the extension waits.
  */
 export function openHost({
@@ -316,7 +317,10 @@ export function openHost({
   });
   module.exports.activate({
     subscriptions: [], extensionUri: { fsPath: "." }, extensionPath: ".", extensionMode,
-    globalStorageUri: storage && { scheme: "file", ...uri(`file://${storage}`, storage) },
+    // Unlike that of a remote window, the one of a desktop is not the address of a file.
+    globalStorageUri: typeof storage !== "string" ? storage : {
+      ...uri(`vscode-userdata:${storage}`, storage), scheme: "vscode-userdata", with: () => uri(`file://${storage}`, storage)
+    },
     globalState: { get: (key) => stored[key], update: async (key, value) => { stored[key] = value; } },
     // Unlike the other, this one keeps what a file could: the text of a value.
     workspaceState: {

@@ -83,7 +83,7 @@ export function useView() {
       const wrapper = wrapperRef.current;
       if (wrapper) panTo(panX - right * wrapper.clientWidth / 8, panY - down * wrapper.clientHeight / 8);
     },
-    /** The part of the scene that is in view now, in whole pixels. As many of the page as something covers at its right do not count. */
+    /** The part of the scene that is in view now, in whole pixels, without what is covered at the right edge of the page. */
     seen(covered = 0): Area | undefined {
       const canvas = canvasRef.current;
       const wrapper = wrapperRef.current;
