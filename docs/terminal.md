@@ -2,12 +2,14 @@
 
 The scanner behind the harbour is a program of its own. Without a command it opens a live list of ports. With one it does a single job and ends, which is what scripts want.
 
+With Rust 1.88 or later:
+
 ```sh
-cd rust && cargo build --release
-./target/release/portharbour
+cargo install --locked --git https://github.com/zagrosi-code/port-harbour
+portharbour
 ```
 
-The rest of this page calls it `portharbour`. To do the same, put it on your `PATH` with `cargo install --locked --path rust`, run from the top folder of the repository.
+If you have the repository already, `cargo install --locked --path rust` does the same from its top folder.
 
 ![The terminal view: numbers, history and the busiest programs on top, then the ports grouped by project, the details of the selected one and the keys](screenshots/terminal.png)
 
@@ -18,7 +20,7 @@ The rest of this page calls it `portharbour`. To do the same, put it on your `PA
 
 ## Read the list
 
-Listening ports are grouped by project, and the selected row has its details below the list. What Port Harbour does not recognise stays in the list too.
+Listening ports are grouped by project, and the selected row has its details below the list. What Port Harbour does not recognise stays in the list too. Ports of other users may lack their process, and on macOS they do not appear at all.
 
 | Sign | Meaning |
 | --- | --- |
@@ -28,9 +30,9 @@ Listening ports are grouped by project, and the selected row has its details bel
 | `ssh→5432` | A forward and its target port |
 | `LISTEN idle`, `LISTEN 2` | No clients, two clients |
 | `TCP46` | One server on IPv4 and IPv6 |
-| `Localhost` | This computer only |
+| `Localhost` | This computer only, unless there is a tunnel that Port Harbour cannot see |
 | `Network` | Others too, unless a firewall keeps them out |
-| `Internet` | Anyone, by a tunnel |
+| `Internet` | Anyone, through a tunnel |
 
 `NO_COLOR` turns the colours off.
 
@@ -38,7 +40,7 @@ Listening ports are grouped by project, and the selected row has its details bel
 
 | Key | What it does |
 | --- | --- |
-| <kbd>↑</kbd> or <kbd>K</kbd>, <kbd>↓</kbd> or <kbd>j</kbd> | Row up, row down |
+| <kbd>↑</kbd> or <kbd>Shift</kbd>+<kbd>K</kbd>, <kbd>↓</kbd> or <kbd>j</kbd> | Row up, row down |
 | <kbd>PgUp</kbd> <kbd>PgDn</kbd> | Ten rows |
 | <kbd>Home</kbd> <kbd>End</kbd> | First, last |
 | <kbd>Space</kbd> | Fold or unfold the project |
@@ -48,7 +50,8 @@ Listening ports are grouped by project, and the selected row has its details bel
 | <kbd>k</kbd> | Stop the process, after a question that only <kbd>y</kbd> confirms |
 | <kbd>y</kbd> | Copy the PID |
 | <kbd>/</kbd> | Filter. `idle`, `connected`, `forward` and `network` work as well as names and numbers. |
-| <kbd>Esc</kbd> | Leave the filter or close a box |
+| <kbd>Enter</kbd> | Keep the filter and go back to the list |
+| <kbd>Esc</kbd> | Clear the filter or close a box |
 | <kbd>s</kbd> <kbd>S</kbd> | Next sort key, reverse |
 | <kbd>a</kbd> | Listening ports or all sockets |
 | <kbd>e</kbd> | Only what others can reach |
@@ -75,21 +78,22 @@ These options open the live list in another way:
 | `portharbour list` | Lists the ports that something listens on |
 | `portharbour find 3000` | Lists who has this one port |
 | `portharbour find vite` | Looks for text in processes, users, addresses, projects, frameworks and reach |
-| `portharbour wait 3000` | Waits until something listens there, for 30 seconds or as long as `--timeout <SECONDS>` says |
+| `portharbour wait 3000` | Waits until something listens there, at most 30 seconds or `--timeout <SECONDS>` |
 | `portharbour wait 3000 --free` | Waits until nobody does |
 | `portharbour kill 3000` | Stops the process there, after a question |
 | `portharbour kill 3000 --yes` | Does not ask, for scripts |
 
 Every command takes `--json`. The exit code is `0` when it is done, `1` when nothing was found or the time ran out, and `2` when it was refused, failed or was used the wrong way.
 
-`kill` refuses a port with several owners, a process that it cannot verify, container engines, and whatever keeps a forward or a tunnel open. After the question it looks again whether the same process is still there. It does not wait for the end, but `portharbour wait 3000 --free` does.
+`kill` refuses a port with several owners, a process that it cannot verify, container engines, and whatever keeps a forward or a tunnel open. After the question it checks that the same process is still there. It does not wait for the end, but `portharbour wait 3000 --free` does.
 
-So a script can start a server, wait for it and stop it again:
+So a script can start a server, wait for it, test it and stop it again, unless somebody else is on its port:
 
 ```sh
+portharbour wait 3000 --free --timeout 0 || exit
 npm run dev &
+trap 'portharbour kill 3000 --yes' EXIT
 portharbour wait 3000 --timeout 60 && npm test
-portharbour kill 3000 --yes
 ```
 
 ## JSON
@@ -123,10 +127,10 @@ And these if there is something to say:
 | `forward` | `kind` is `ssh`, `socks` or `kubectl`. `target_port` is optional. |
 | `relay` | The same for any other tool that forwards, such as `socat` or `AWS SSM` |
 | `internet` | The tool whose tunnel opens this port to the internet |
-| `tunnel` | The tool, if the process keeps a tunnel or a forward open that this row does not show |
+| `tunnel` | The tool, if the process also keeps a tunnel or another forward open, which would end with it |
 | `keep_local` | The setting that closes a database or a queue to the network |
 | `container_engine` | The engine that the process belongs to, such as `docker` |
-| `inode` | Number of the socket, on Linux only |
+| `inode` | Number of the socket, on Linux only and only if `pid` is `null` |
 
 Forward data never contains destination hosts or command lines.
 

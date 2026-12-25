@@ -150,7 +150,7 @@
           "type": "string",
           "scope": "machine",
           "default": "",
-          "description": "Absolute path to the portharbour scanner binary. Leave empty to use the bundled binary, or 'portharbour' to use the one on PATH. Only your user settings count, not those of a folder."
+          "description": "Absolute path to the portharbour scanner binary. Leave empty to use the bundled binary, or 'portharbour' to use the one on PATH. The settings of a folder cannot change it."
         },
         "harbour.intervalMs": {
           "type": "number",

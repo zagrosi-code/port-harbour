@@ -18,7 +18,7 @@ test("every file that says which version this is says the same", () => {
     ["webview-ui/package-lock.json", /^      "version": "(.+)"/m],
     ["rust/Cargo.toml", /^version = "(.+)"/m],
     ["rust/Cargo.lock", /^name = "portharbour"\r?\nversion = "(.+)"/m],
-    ["CHANGELOG.md", /^## (\S+)/m]
+    ["CHANGELOG.md", new RegExp(`^## (${RegExp.escape(version)}) `, "m")]
   ]) assert.equal(fs.readFileSync(file, "utf8").match(place)?.[1], version, `${file}, ${place}`);
 });
 
@@ -29,5 +29,5 @@ test("the scanner in bin/ is of this version", (t) => {
 
 test("the scanner in bin/ names no folder of the computer that built it", () => {
   const homes = new Set(fs.readFileSync(SCANNER, "latin1").match(/\/Users\/\w+/g));
-  assert.equal(homes.size, 0, `A package made here leaves its own in that place. "git checkout ${SCANNER}" takes it back.`);
+  assert.equal(homes.size, 0, `A package made here leaves its own in that place. "git checkout ${SCANNER}" brings it back.`);
 });

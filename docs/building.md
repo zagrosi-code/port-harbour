@@ -4,7 +4,7 @@ Needs Node 24 and Rust 1.88 or later.
 
 ## Run from source
 
-1. Run `npm ci` and `npm ci --prefix webview-ui` from the repository root. Open this folder in VS Code.
+1. Clone the repository and open its folder in VS Code. Run `npm ci` and `npm ci --prefix webview-ui` there.
 2. Press <kbd>F5</kbd> to build the local scanner and extension.
 3. In the new window: <kbd>⌘⇧P</kbd> or <kbd>Ctrl+Shift+P</kbd> → **Port Harbour: Open in Editor**.
 
@@ -26,7 +26,7 @@ npm test
 
 ## The scanner in `bin/`
 
-`bin/portharbour-darwin-arm64` is part of the repository. Packaging on a Mac with Apple silicon replaces it with your own build, which contains paths of your computer, and then `npm test` complains. `git checkout bin/portharbour-darwin-arm64` takes the old one back.
+`bin/portharbour-darwin-arm64` is part of the repository. Packaging on a Mac with Apple silicon replaces it with your own build, which contains paths of your computer, and then `npm test` complains. `git checkout bin/portharbour-darwin-arm64` brings the old one back.
 
 To renew it for a release, build it without those paths:
 

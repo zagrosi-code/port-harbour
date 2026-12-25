@@ -25,14 +25,20 @@ Your dev servers get boats. Forwarded ports get long, double-deck yachts. Your D
 
 ## Ask the harbour master
 
-- **Who has port 3000?** Click its boat to see the project, the framework, the process and how long it has been there. Open its page, copy its address, go to its project folder. Or stop it: Port Harbour asks first and names what it would end.
-- **Is everybody here?** Note the ports that your project expects. An empty berth waits for each server that is missing. If somebody else has taken the place, the vessel there says TAKEN and you can copy the next free port.
-- **Who forgot that one?** A dev server that has been up for half a day without a visitor, for a project that you do not have open, turns into a ghost ship. Tidy up the ones that you pick.
-- **Did something just stop?** Watch a port, and VS Code tells you when its server stops, comes back or gives way to another. A log keeps who came and went.
-- **Who else can get in?** `Localhost` means this computer only. `Network` means others too, unless a firewall keeps them out. `Internet` means everybody, through a tunnel.
-- **What about the containers?** Start, stop and restart them, and follow their logs. This one needs Docker. Everything else works without.
+- **Who has port 3000?** Open the inspector with the arrow on the right and click the boat. You see its project, framework and process, and how long it has been there. Open its page, copy its address, go to its project folder. Or stop it: Port Harbour asks first and names what it would end.
+- **Is everybody here?** List the ports that your project expects. An empty berth waits for each server that is missing. If somebody else has taken the place, the vessel there says TAKEN and you can copy the next free port.
+- **Who forgot that one?** A dev server half a day old, with no visitor in sight and its project not open in this window, turns into a ghost ship. You pick which ones to stop.
+- **Did something just stop?** Watch a port, and VS Code tells you when its server stops, comes back or gives way to another. A log notes who came and went.
+- **Who else can get in?** `Localhost` means this computer only. `Network` means others too, unless a firewall keeps them out. `Internet` means everybody, through a tunnel, but Port Harbour cannot see every tunnel.
+- **What about the containers?** Start, stop and restart them, and follow their logs. This one needs Docker. The rest works without it.
 
-No telemetry, no account. [Everything in the harbour](docs/harbour.md) has the details, with all commands, settings and keys.
+<div align="center">
+
+![At night a ferry with port 5000 is selected and wears a TAKEN board. Beside it the inspector offers what you can do with the port, says that Search is expected here and that 5001 is free, and warns that the network can reach it.](docs/screenshots/selected-port.png)
+
+</div>
+
+No telemetry, no account, no drawing while hidden. [Everything in the harbour](docs/harbour.md) has the details, with all commands, settings and keys.
 
 ## Who sails what
 
@@ -41,13 +47,13 @@ No telemetry, no account. [Everything in the harbour](docs/harbour.md) has the d
 | Sailing boat | A front end, such as Next.js or Vite |
 | Ferry | An API or another web server |
 | Tanker | A database or a queue |
-| Freighter | A container |
+| Freighter | A container, whatever is in it |
 | Yacht | A port forward |
 | Ghost ship | A dev server that you may have forgotten |
 | Trawler | Any other program |
 | Empty berth | Nobody, although your project expects somebody |
 
-The number on the hull is the port. A wake means that somebody is connected.
+The number on the hull is the port. A wake means that somebody is connected. On Linux, a Docker that runs as root sends trawlers instead of freighters.
 
 ## Yacht Club
 
@@ -59,7 +65,7 @@ Thanks to [OrcaCl](https://github.com/zagrosi-code/port-harbour/discussions/1) f
 
 ## Install
 
-Install from the [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=zagrosi-code.port-harbour), or search for **Port Harbour** in the VS Code Extensions view. There are packages for macOS, for Linux on x64 and for Windows on x64.
+Install from the [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=zagrosi-code.port-harbour), or search for **Port Harbour** in the VS Code Extensions view. There are packages for macOS, for recent Linux systems on x64 and for Windows on x64.
 
 After installing, open it from the Port Harbour Activity Bar icon, the **Port Harbour** status bar item, or the command palette command **Port Harbour: Open in Editor**. The arrow on the right opens the inspector.
 
@@ -73,11 +79,13 @@ After installing, open it from the Port Harbour Activity Bar icon, the **Port Ha
 - 🍾 A bottle drifting past with a love note
 - 🌈 Konami code → CRT mode
 
-## No VS Code? There's a TUI
+## No VS Code? There’s a TUI
+
+With Rust 1.88 or later:
 
 ```sh
-cd rust && cargo build --release
-./target/release/portharbour
+cargo install --locked --git https://github.com/zagrosi-code/port-harbour
+portharbour
 ```
 
 <kbd>q</kbd> quit · <kbd>/</kbd> filter · <kbd>s</kbd> sort · <kbd>k</kbd> kill PID · <kbd>?</kbd> help.
