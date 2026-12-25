@@ -203,6 +203,7 @@ export function Harbor({
       musicOn,
       jukeboxSeen,
       colors: hoverColors,
+      left: view.seen()?.x ?? 0,
       ...paintStillLayers(buildings, sky, tod, sceneSettings.theme, still)
     }).map((hit) => ({ ...hit, reach: hit.conn && reaches.get(hit.conn) }));
     keyboard.see(shipsRef.current, allScenicHits(), snapshot?.ts);

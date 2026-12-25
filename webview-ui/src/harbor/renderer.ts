@@ -67,6 +67,8 @@ interface SceneState {
   jukeboxSeen: boolean;
   /** What a high-contrast theme asks for. */
   colors?: TooltipColors;
+  /** Where the part of the harbour in view begins. The counts and the small map go along with it. */
+  left: number;
   bgCache: HTMLCanvasElement;
   buildingsCache: HTMLCanvasElement;
 }
@@ -158,10 +160,10 @@ export function drawScene(
   if (s.crtMode) drawCrt(ctx);
 
   // The heads-up display
-  drawMiniMap(ctx, front, vessels, s.runningContainers.length);
+  drawMiniMap(ctx, s.left, front, vessels, s.runningContainers.length);
   drawTicker(ctx, s.tickerEvents, still);
   if (s.dockerNotice) drawDockerNotice(ctx, s.dockerNotice, still);
-  drawHud(ctx, s.listenConns.length, s.total, s.runningContainers.length, s.expected);
+  drawHud(ctx, s.left, s.listenConns.length, s.total, s.runningContainers.length, s.expected);
 
   ctx.restore();
   return ships;

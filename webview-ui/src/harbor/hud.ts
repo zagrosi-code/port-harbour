@@ -3,14 +3,16 @@ import { PIXEL_W } from "./palette";
 import type { Building } from "./skyline";
 import type { VesselHit } from "./vessel";
 
+/** `left` is where the part of the harbour in view begins. */
 export function drawMiniMap(
   ctx: CanvasRenderingContext2D,
+  left: number,
   front: Building[],
   vessels: VesselHit[],
   containers: number
 ) {
   // Top-left mini-map overview (60x16).
-  const mx = 6;
+  const mx = left + 6;
   const my = 18;
   const mw = 80;
   const mh = 14;
@@ -46,6 +48,7 @@ export function drawMiniMap(
 
 export function drawHud(
   ctx: CanvasRenderingContext2D,
+  left: number,
   listen: number,
   clients: string,
   containers: number,
@@ -53,7 +56,7 @@ export function drawHud(
 ) {
   const present = countPresent(expected);
   ctx.fillStyle = "rgba(36,26,16,0.55)";
-  ctx.fillRect(4, 4, present === undefined ? 200 : 260, 12);
+  ctx.fillRect(left + 4, 4, present === undefined ? 200 : 260, 12);
   ctx.fillStyle = "#fffbe6";
   ctx.font = "6px monospace";
   ctx.textBaseline = "top";
@@ -61,7 +64,7 @@ export function drawHud(
   ctx.fillText(
     `Port Harbour${present === undefined ? "" : `  expected=${present}/${expected.length}`}`
       + `  listen=${listen}  clients=${clients}  containers=${containers}`,
-    8,
+    left + 8,
     7
   );
 }

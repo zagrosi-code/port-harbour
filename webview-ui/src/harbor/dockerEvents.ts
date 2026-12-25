@@ -97,7 +97,8 @@ export function drawDockerNotice(ctx: CanvasRenderingContext2D, notice: DockerNo
   ctx.textBaseline = "top";
   const tw = Math.min(PIXEL_W - 220, ctx.measureText(notice.text).width + 18);
   const x = Math.floor((PIXEL_W - tw) / 2);
-  const y = 22;
+  // Below the small map, which can be anywhere from left to right
+  const y = 34;
   ctx.fillStyle = `rgba(36,26,16,${(0.82 * alpha).toFixed(2)})`;
   ctx.fillRect(x, y, tw, 11);
   ctx.fillStyle = notice.color;
