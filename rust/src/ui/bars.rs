@@ -12,11 +12,11 @@ use crate::expected::count_present;
 use crate::keys::{is_offered, Action, LineAction, KEYS};
 
 const BANNER: [&str; 5] = [
-    "█▀█ █▀█ █▀█ ▀█▀   █ █ █ ▀█",
-    "█▀▀ █▄█ █▀▄  █    ▀▄▀ █ █▄",
-    "                          ",
-    "  ░▒▓ live port radar ▓▒░ ",
-    "                          ",
+    "█▀█ █▀█ █▀█ ▀█▀   █ █ ▄▀▄ █▀█ █▀▄ █▀█ █ █ █▀█",
+    "█▀▀ █▄█ █▀▄  █    █▀█ █▀█ █▀▄ █▄█ █▄█ █▄█ █▀▄",
+    "",
+    "░▒▓ live port radar ▓▒░",
+    "",
 ];
 
 const SCAN_GLYPHS: [&str; 4] = ["◢", "◣", "◤", "◥"];
