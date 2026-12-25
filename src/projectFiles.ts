@@ -10,17 +10,14 @@ const MOST_BYTES = 256 * 1024;
 /** What a project keeps there was written by others or by a program. Hidden folders are passed over, too. */
 const PASSED_OVER = new Set(["node_modules", "bower_components", "vendor", "venv", "dist", "build", "out", "target", "coverage"]);
 
-interface ProjectFile {
-  /** From the top of the project, with slashes. */
-  path: string;
-  text: string;
-}
-
 /**
- * The text of all files whose names are wanted, those nearest to the top first. `isPartial` tells that something was left
- * out: beyond the limits, unreadable, or not there before `end`, a time of `performance.now()`.
+ * Reads all files whose names are wanted, those nearest to the top first. `take` gets the text of each and its path from
+ * the top, with slashes. Tells whether something was left out: beyond the limits, unreadable, or not there before `end`,
+ * a time of `performance.now()`.
  */
-export async function projectFiles(root: string, isWanted: (name: string) => boolean, end: number) {
+export async function readProject(
+  root: string, isWanted: (name: string) => boolean, end: number, take: (file: string, text: string) => void
+): Promise<boolean> {
   const late = new Promise<undefined>((resolve) => { setTimeout(() => resolve(undefined), Math.max(0, end - performance.now())).unref(); });
   let isPartial = false;
   const read = async <T>(task: () => Promise<T | undefined>) => {
@@ -28,16 +25,19 @@ export async function projectFiles(root: string, isWanted: (name: string) => boo
     isPartial ||= found === undefined;
     return found;
   };
-  const files: ProjectFile[] = [];
+  let files = 0;
   const folders = [""];
   // The folders that are found on the way join the end of the row.
   for (const folder of folders) {
     const found = await read(() => entriesOf(path.join(root, folder), isWanted, end));
     for (const name of found?.files ?? []) {
       const file = path.posix.join(folder, name);
-      const text = files.length < MOST_FILES ? await read(() => readText(path.join(root, file))) : undefined;
+      const text = files < MOST_FILES ? await read(() => readText(path.join(root, file))) : undefined;
       if (text === undefined) isPartial = true;
-      else files.push({ path: file, text });
+      else {
+        files++;
+        take(file, text);
+      }
     }
     if (folder.split("/").length >= DEEPEST) continue;
     for (const name of found?.folders ?? []) {
@@ -45,7 +45,7 @@ export async function projectFiles(root: string, isWanted: (name: string) => boo
       else isPartial = true;
     }
   }
-  return { files, isPartial };
+  return isPartial;
 }
 
 /** The wanted files and the folders in one, by their names. A link is neither. */

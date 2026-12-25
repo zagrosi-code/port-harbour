@@ -2,7 +2,8 @@ import * as path from "node:path";
 import * as vscode from "vscode";
 import { LONGEST_NAME, SETTING, addExpectations, foldersOrHint, openSetting } from "./expectedSetting";
 import type { Harbour } from "./harbour";
-import { DEEPEST, projectFiles } from "./projectFiles";
+import { pickSeveral } from "./palette";
+import { DEEPEST, readProject } from "./projectFiles";
 import { counted, plainText } from "./text";
 import { isComposeFile, portsInCompose, portsInPackage } from "./writtenPorts";
 
@@ -34,16 +35,17 @@ export async function suggestPorts({ expectations }: Harbour, answered?: () => v
     if (answer) await openSetting();
     return;
   }
-  const picked = await vscode.window.showQuickPick(news.map(({ port, label, folder, files }) => ({
+  const picked = await pickSeveral(news.map(({ port, label, folder, files }) => ({
     label: String(port), detail: plainText(files.join(", ")), port, name: label, folder,
     description: [label, folders.length > 1 && plainText(folder.name, LONGEST_NAME)].filter(Boolean).join(" · ")
   })), {
     title: "Suggest expected ports",
     placeHolder: `Choose the ports that you expect. They were read from package scripts and Compose files, up to ${DEEPEST} folders deep.`
       + (isPartial ? " Some files were left out." : ""),
-    canPickMany: true, matchOnDescription: true, matchOnDetail: true
-  });
-  if (picked?.length) await expect(picked);
+    matchOnDescription: true, matchOnDetail: true
+  }, answered);
+  if (!picked.length) return;
+  await expect(picked);
   answered?.();
 }
 
@@ -55,7 +57,8 @@ async function expect(picked: readonly { port: number; name: string; folder: vsc
       await addExpectations(folder, ports);
       added += ports.size;
     } catch (err) {
-      vscode.window.showErrorMessage(`${SETTING} was not changed: ${(err as Error).message}`);
+      // VS Code names the folder in it, and a stranger may have named that.
+      vscode.window.showErrorMessage(`${SETTING} was not changed: ${plainText((err as Error).message, 500)}`);
     }
   }
   if (added) vscode.window.setStatusBarMessage(`Expecting ${counted(added, "more port")}`, 3000);
@@ -70,9 +73,7 @@ async function suggestionsIn(folders: readonly vscode.WorkspaceFolder[]) {
     // Only the disk of this computer is looked at.
     if (folder.uri.scheme !== "file") continue;
     const found = new Map<number, Suggestion>();
-    const project = await projectFiles(folder.uri.fsPath, (name) => name === "package.json" || isComposeFile(name), end);
-    isPartial ||= project.isPartial;
-    for (const { path: file, text } of project.files) {
+    const take = (file: string, text: string) => {
       const { dir, base } = path.posix.parse(file);
       const ports = base === "package.json" ? portsInPackage(text, path.posix.basename(dir) || folder.name) : portsInCompose(text);
       isPartial ||= ports.length > MOST_IN_FILE;
@@ -81,7 +82,8 @@ async function suggestionsIn(folders: readonly vscode.WorkspaceFolder[]) {
         if (known) known.files.push(file);
         else found.set(port, { port, label: plainText(label, LONGEST_NAME), folder, files: [file] });
       }
-    }
+    };
+    if (await readProject(folder.uri.fsPath, (name) => name === "package.json" || isComposeFile(name), end, take)) isPartial = true;
     all.push(...found.values());
   }
   return { suggestions: all.sort((a, b) => a.port - b.port || a.folder.name.localeCompare(b.folder.name)), isPartial };

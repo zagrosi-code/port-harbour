@@ -6,7 +6,7 @@ import { nameOf, serverOf, serversIn, type Sight } from "./identity";
 import { keep } from "./kept";
 import { isListener, type Snapshot, type SocketRow } from "./listeners";
 import { serverLabel } from "./log";
-import { scanning } from "./palette";
+import { pickSeveral, scanning } from "./palette";
 import { portsLabel } from "./text";
 import { Bulletin } from "./views";
 import { Watches, readWatches, reportText, stateLabel, type Report, type WatchedPort } from "./watches";
@@ -155,9 +155,9 @@ export async function endWatches({ lookout }: Harbour, ports: readonly number[] 
     vscode.window.showInformationMessage("No port is watched. Choose Watch Port… to begin.");
     return;
   }
-  const picked = await vscode.window.showQuickPick(all.map(({ port, name, now }) => ({
+  const picked = await pickSeveral(all.map(({ port, name, now }) => ({
     label: String(port), description: [serverLabel(name), now && stateLabel(now, name)].filter(Boolean).join(" · "),
     port, picked: all.length === 1 || ports.includes(port)
-  })), { title: "End watches", placeHolder: "Choose the ports that you need no messages about", canPickMany: true, matchOnDescription: true });
-  if (picked?.length) lookout.end(picked.map(({ port }) => port));
+  })), { title: "End watches", placeHolder: "Choose the ports that you need no messages about", matchOnDescription: true });
+  if (picked.length) lookout.end(picked.map(({ port }) => port));
 }

@@ -2,9 +2,10 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
+import * as fsPromises from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
-import { folder, loadModule, openShop, until } from "./expected.mjs";
+import { BLOG, folder, loadModule, openShop, serverOf, until } from "./expected.mjs";
 import { flush } from "./extension-host.mjs";
 
 const WORKSPACE_FOLDER = 3;
@@ -98,6 +99,15 @@ test("a setting that holds something else is not written over, and a write that 
   assert.match(host.notices.at(-1).join(), /^error,.*EACCES: permission denied/);
 });
 
+test("the words of VS Code about a write that failed make no link, though they name the folder", async (t) => {
+  const said = "Please open the '[Fix it](command:x) $(alert)' folder settings to correct errors/warnings in it and try again.";
+  const host = await suggest(t, [project("broken", SHOP)], { tick: () => true, update: () => { throw new Error(said); } });
+  const [kind, text] = host.notices.at(-1);
+  assert.equal(kind, "error");
+  assert.match(text, /harbour\.expectedPorts was not changed: Please open the .*Fix it.* and try again\.$/);
+  assert.doesNotMatch(text, /\]\(|\$\(/);
+});
+
 test("several folders get their own suggestions and settings", async (t) => {
   const [shop, blog] = [project("one/shop", SHOP), project("one/blog", { "package.json": dev(3000) })];
   const host = await suggest(t, [shop, blog], { tick: ({ label }) => label === "3000" });
@@ -174,15 +184,33 @@ test("a project is read four folders deep, as the list says", async (t) => {
   assert.match(shown.placeHolder, /4 folders deep/);
 });
 
-test("a disk that takes too long is not waited for", async () => {
-  const { projectFiles } = await loadModule("src/projectFiles.ts");
-  const root = project("slow", SHOP);
-  const read = async (until) => {
-    const { files, isPartial } = await projectFiles(root, (name) => name === "package.json", until);
-    return [files.map(({ path }) => path), isPartial];
-  };
-  assert.deepEqual(await read(performance.now() + 60_000), [["package.json", "apps/api/package.json"], false]);
-  assert.deepEqual(await read(performance.now() - 1), [[], true]);
+/** Reads the package files of a project until `end`, and gives their names and whether something was left out. */
+async function read({ end, take = () => {}, disk }) {
+  const { readProject } = await loadModule("src/projectFiles.ts", { "node:fs/promises": { ...fsPromises, ...disk } });
+  const names = [];
+  const isPartial = await readProject(project("slow", SHOP), (name) => name === "package.json", end, (file, text) => {
+    names.push(file);
+    take(text);
+  });
+  return [names, isPartial];
+}
+
+test("a disk that does not answer is waited for only until the time is over", async () => {
+  assert.deepEqual(await read({ end: performance.now() + 60_000 }), [["package.json", "apps/api/package.json"], false]);
+  const never = () => new Promise(() => {});
+  // The extension's own timer keeps no process running.
+  const alive = setTimeout(() => {}, 60_000);
+  for (const disk of [{ opendir: never }, { open: never }]) {
+    assert.deepEqual(await read({ end: performance.now() + 50, disk }), [[], true], Object.keys(disk).join());
+  }
+  clearTimeout(alive);
+});
+
+test("the time for a project also counts what it takes to make sense of its files", async (t) => {
+  let clock = 0;
+  t.mock.method(performance, "now", () => clock);
+  assert.deepEqual(await read({ end: 5000, take: () => { clock += 4000; } }), [["package.json", "apps/api/package.json"], false]);
+  assert.deepEqual(await read({ end: 9000, take: () => { clock += 4000; } }), [["package.json"], true]);
 });
 
 test("nothing that a project calls itself makes an icon, a link or a second line", async (t) => {
@@ -202,4 +230,24 @@ test("the inspector opens the same list", async (t) => {
   const host = openShop(t, undefined, { folders: [project("inspected", SHOP)] });
   await host.send({ type: "suggestPorts" });
   await until(() => host.picks.length === 1);
+});
+
+test("a list that another one takes the place of leaves the keyboard to it", async (t) => {
+  const root = project("twice", SHOP);
+  const old = serverOf(BLOG, 4000, { started_at: 1 });
+  for (const first of ["tidyUp", "suggestPorts"]) {
+    const lists = [Promise.withResolvers(), Promise.withResolvers()];
+    const host = openShop(t, undefined, { folders: [root], uptime: 1e6, pick: () => lists[host.picks.length - 1].promise });
+    host.now = 1e9;
+    host.publish(old);
+    for (const [i, type] of [first, "suggestPorts"].entries()) {
+      await host.send({ type });
+      await until(() => host.picks.length === i + 1);
+    }
+    lists[0].resolve();
+    await flush();
+    assert.equal(host.view.shown, undefined, first);
+    lists[1].resolve();
+    await until(() => host.view.shown);
+  }
 });
