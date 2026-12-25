@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { SECOND, lookOut, other, published } from "./changes.mjs";
-import { container, dockerWith, listenerAt, printed } from "./extension-host.mjs";
+import { CONTAINER_ID, container, dockerWith, flush, listenerAt, makeView, openHost, printed } from "./extension-host.mjs";
 import { steady, watching } from "./watches.mjs";
 import { loadWebview } from "./webview.mjs";
 
@@ -87,4 +87,77 @@ test("a container of Podman offers what one of Docker does, whichever words its 
   assert.deepEqual(containerActions(read("Up 3 hours ago")), ["open", "logs", "restart", "stop"]);
   assert.deepEqual(containerActions(read("Exited (0) 2 days ago")), ["start", "logs"]);
   for (const word of ["removing", "Removing", "dead", "Unknown", ""]) assert.deepEqual(containerActions(read(word)), [], word);
+});
+
+/** What a terminal shows of a log that Docker writes in these pieces, line by line. */
+async function logged(t, ...pieces) {
+  const host = openHost({ settings: { docker: true }, docker: dockerWith([container()]) });
+  t.after(host.deactivate);
+  const view = makeView();
+  host.sidebar.provider.resolveWebviewView(view);
+  await flush();
+  view.webview.send({ type: "containerAction", action: "logs", id: CONTAINER_ID });
+  await flush();
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { pty } = host.terminals.at(-1).options;
+  let shown = "";
+  pty.onDidWrite((text) => { shown += text; });
+  pty.open();
+  const docker = host.dockerChildren.at(-1);
+  for (const piece of pieces) {
+    docker.stdout.write(piece);
+    await flush();
+    // A log that pours has to wait for the terminal.
+    t.mock.timers.tick(50);
+  }
+  docker.stdout.end();
+  await flush();
+  docker.emit("close", 0, null);
+  t.mock.timers.reset();
+  return shown.split("\r\n").slice(0, -2);
+}
+
+/** What `docker logs --timestamps` prints of a line: at most 16 KB of it at a time, each part behind the time. */
+function printedByDocker(line, time = "2026-06-16T12:00:00.000000000Z") {
+  const bytes = Buffer.from(line);
+  const parts = Array.from({ length: Math.floor(bytes.length / 16_384) + 1 }, (_, nth) => bytes.subarray(nth * 16_384, (nth + 1) * 16_384));
+  return Buffer.concat(parts.flatMap((part) => [Buffer.from(`${time} `), part]));
+}
+const ended = (bytes) => Buffer.concat([bytes, Buffer.from("\n")]);
+
+test("a long line of a log is one line, without the times that Docker puts into it", async (t) => {
+  for (const line of [
+    "x".repeat(16_383), "x".repeat(16_384), "x".repeat(16_385), "x".repeat(16_384 * 5 + 7),
+    // A character of two or four bytes can lie across the end of a part.
+    "a" + "é".repeat(20_000), "ab" + "🚢".repeat(10_000)
+  ]) {
+    for (const time of [undefined, "2026-06-16T14:00:00.000000000+02:00"]) {
+      const bytes = ended(printedByDocker(line, time));
+      assert.deepEqual(await logged(t, bytes, ended(printedByDocker("next", time))), [line, "next"]);
+      // Its pieces can end anywhere, also within a time.
+      for (const at of [10, 16_384 + 20, 16_384 + 31, 16_384 + 45]) {
+        assert.deepEqual(await logged(t, bytes.subarray(0, at), bytes.subarray(at)), [line], `cut at ${at}`);
+      }
+    }
+  }
+});
+
+test("a time that the program itself has written stays in its line", async (t) => {
+  const own = "2026-06-16T12:00:00.000000000Z ";
+  for (const line of [`${own}started`, `before ${own}after`, "x".repeat(16_000) + own + "y".repeat(1000), `${own}${"x".repeat(20_000)}${own}`]) {
+    assert.deepEqual(await logged(t, ended(printedByDocker(line))), [line]);
+  }
+});
+
+test("a line that does not end is shown in pieces, and nothing of it is lost", async (t) => {
+  const line = "a" + "é".repeat(200_000);
+  const bytes = printedByDocker(line);
+  const pieces = Array.from({ length: Math.ceil(bytes.length / 65_536) }, (_, nth) => bytes.subarray(nth * 65_536, (nth + 1) * 65_536));
+  const shown = await logged(t, ...pieces);
+  assert.ok(shown.length > 2 && shown.every((piece) => piece.length < 100_000), "not all of it at once");
+  assert.equal(shown.join(""), line);
+
+  // Podman cuts its lines elsewhere, or not at all.
+  const uncut = Buffer.from(`2026-06-16T12:00:00Z ${line}`);
+  assert.equal((await logged(t, uncut.subarray(0, 120_000), uncut.subarray(120_000))).join(""), line);
 });

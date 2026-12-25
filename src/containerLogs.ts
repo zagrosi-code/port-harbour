@@ -1,12 +1,15 @@
 import type { Readable } from "node:stream";
+import { StringDecoder } from "node:string_decoder";
 import * as vscode from "vscode";
 import type { DockerContainer } from "./docker";
 import { followLogs, whyFailed } from "./dockerCli";
 
 /** Lines wait this long for the other stream, which may hold earlier ones. */
 const GATHER_MS = 50;
-/** Characters per write. VS Code cannot slow an extension's terminal down, so a log that pours has to wait. */
+/** Bytes per write. VS Code cannot slow an extension's terminal down, so a log that pours has to wait. */
 const MOST_WAITING = 100_000;
+/** Docker cuts a longer line after so many bytes. */
+const PART = 16_384;
 
 /** The logs that are followed, each in a terminal of its own. */
 export class ContainerLogs {
@@ -70,15 +73,23 @@ class LogTerminal implements vscode.Pseudoterminal {
   }
 
   private read(stream: Readable) {
+    const decoder = new StringDecoder();
+    const add = (parts: string[], goesOn = false) => {
+      const bytes = Buffer.from(parts.map((part) => part.slice(stampOf(part).length)).join(""), "latin1");
+      this.add(stampOf(parts[0]).trimEnd(), goesOn ? decoder.write(bytes) : decoder.end(bytes));
+    };
     let rest = "";
-    stream.setEncoding("utf8");
+    // Docker counts bytes, and its cut can go through a character. So each one stands for a byte until the line is whole.
+    stream.setEncoding("latin1");
     stream.on("data", (text: string) => {
       const lines = (rest + text).split("\n");
       rest = lines.pop() ?? "";
-      for (const line of lines) this.add(line);
+      for (const line of lines) add(partsOf(line));
       if (rest.length > MOST_WAITING) {
-        this.add(rest);
-        rest = "";
+        const parts = partsOf(rest);
+        // The next piece begins where Docker has cut, or else anywhere.
+        rest = parts.length > 1 ? parts.pop() ?? "" : "";
+        add(parts, true);
       }
       this.waiting += text.length;
       if (this.waiting > MOST_WAITING) {
@@ -88,15 +99,14 @@ class LogTerminal implements vscode.Pseudoterminal {
       this.timer ??= setTimeout(() => this.write(), GATHER_MS);
     });
     stream.on("end", () => {
-      if (rest) this.add(rest);
+      if (rest) add(partsOf(rest));
     });
   }
 
-  /** Every line of a log starts with its time. What has none is Docker's own word on what came before. */
-  private add(line: string) {
-    const [stamp = "", time = this.newest] = /^(\d{4}-\d\d-\d\dT[\d:.]+\S*) ?/.exec(line) ?? [];
+  /** What has no time is Docker's own word on what came before, or goes on with a line. */
+  private add(time: string, text: string) {
     if (time > this.newest) this.newest = time;
-    this.lines.push({ time, text: colourOnly(line.slice(stamp.length)) });
+    this.lines.push({ time: time || this.newest, text: colourOnly(text) });
   }
 
   private write() {
@@ -116,6 +126,18 @@ class LogTerminal implements vscode.Pseudoterminal {
     this.write();
     this.writer.fire(`\x1b[0;2m${why}\x1b[0m\r\n`);
   }
+}
+
+/** The time that Docker puts before every line, and before each part of a long one. */
+function stampOf(line: string) {
+  return /^\d{4}-\d\d-\d\dT[\d:.]+\S* ?/.exec(line)?.[0] ?? "";
+}
+
+/** The parts into which Docker has cut a line. A time anywhere else was written by the program itself. */
+function partsOf(line: string): string[] {
+  const end = stampOf(line).length + PART;
+  const next = line.slice(end);
+  return stampOf(next) ? [line.slice(0, end), ...partsOf(next)] : [line];
 }
 
 /** A log may colour its text. Anything more could rename the terminal, erase it or fill the clipboard. */
