@@ -1,14 +1,16 @@
 //! The processes that hold the sockets.
 
+mod quiet;
+
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsString;
 use std::net::IpAddr;
 use std::time::{Duration, Instant};
 
 use netstat2::SocketInfo;
-use sysinfo::{
-    Networks, Pid, Process, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind, Users,
-};
+use sysinfo::{Networks, Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind, Users};
+
+use quiet::Quiet;
 
 use crate::detect::{container, detect, Identity};
 use crate::forward::{self, Forwards};
@@ -40,8 +42,7 @@ pub struct Processes {
     /// Whoever holds a socket, or may keep a tunnel without one. A process in a container has a
     /// network of its own, so its sockets are not among those of this computer.
     holders: HashSet<Pid>,
-    /// Those without a socket, and when all processes were looked through for them.
-    quiet: Option<(Instant, Vec<Pid>)>,
+    quiet: Quiet,
     users: Users,
     pid_cache: HashMap<u32, (String, String)>,
     pub identities: HashMap<Pid, CachedIdentity>,
@@ -54,7 +55,7 @@ impl Processes {
         Self {
             sys,
             holders: HashSet::new(),
-            quiet: None,
+            quiet: Quiet::default(),
             users,
             pid_cache: HashMap::new(),
             identities: HashMap::new(),
@@ -82,19 +83,11 @@ impl Processes {
         if cfg!(windows) {
             self.sys
                 .refresh_processes_specifics(ProcessesToUpdate::All, true, kind);
-            self.holders.extend(quiet_ones(&self.sys));
+            self.holders.extend(quiet::among(&self.sys));
         } else {
             // Looking through all processes takes time, so it is done as seldom as project
             // files are read.
-            let is_old = |(looked_at, _): &(Instant, _)| looked_at.elapsed() >= IDENTITY_TTL;
-            if self.quiet.as_ref().is_none_or(is_old) {
-                let mut all = System::new();
-                let names = ProcessRefreshKind::new();
-                all.refresh_processes_specifics(ProcessesToUpdate::All, true, names);
-                self.quiet = Some((Instant::now(), quiet_ones(&all)));
-            }
-            self.holders
-                .extend(self.quiet.iter().flat_map(|(_, quiet)| quiet));
+            self.holders.extend(self.quiet.within(IDENTITY_TTL));
             self.sys = System::new();
             let holders: Vec<_> = self.holders.iter().copied().collect();
             self.sys
@@ -222,16 +215,6 @@ impl Processes {
             }
         }
     }
-}
-
-/// The processes that may keep a tunnel without a socket.
-fn quiet_ones(all: &System) -> Vec<Pid> {
-    let is_quiet = |process: &&Process| {
-        // Linux lists threads too.
-        process.thread_kind().is_none() && tunnel::is_quiet(&process.name().to_string_lossy())
-    };
-    let quiet = all.processes().values().filter(is_quiet);
-    quiet.map(Process::pid).collect()
 }
 
 /// Whether `ip` is an address of this computer. On Windows, those of interfaces without a
