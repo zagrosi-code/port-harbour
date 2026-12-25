@@ -6,16 +6,6 @@ import { pathToFileURL } from "node:url";
 import { hostVsixTarget, platformTargets } from "./platforms.mjs";
 import { stagePlatformBinary } from "./stage-platform-binary.mjs";
 
-/**
- * Writes the list of what goes into a package: the files that .vscodeignore names, and the scanner of one system. Those
- * of other systems may lie beside it.
- */
-export function writeFileList({ root, folder, scanner }) {
-  const list = path.join(folder, ".vscodeignore");
-  fs.writeFileSync(list, `${fs.readFileSync(path.join(root, ".vscodeignore"), "utf8")}\n!bin/${scanner}\n`);
-  return list;
-}
-
 export function packagePlatformVsix({ root = process.cwd(), target } = {}) {
   if (!target) {
     throw new Error(`Missing target. Expected one of: ${platformTargets.join(", ")}`);
@@ -31,7 +21,10 @@ export function packagePlatformVsix({ root = process.cwd(), target } = {}) {
   fs.mkdirSync(outDir, { recursive: true });
   const tempDir = fs.mkdtempSync(path.join(outDir, ".package-"));
   try {
-    const ignoreFile = writeFileList({ root, folder: tempDir, scanner: path.basename(destinationPath) });
+    // The files that .vscodeignore names, and the scanner of one system. Those of others may lie beside it.
+    const ignoreFile = path.join(tempDir, ".vscodeignore");
+    const list = fs.readFileSync(path.join(root, ".vscodeignore"), "utf8");
+    fs.writeFileSync(ignoreFile, `${list}\n!bin/${path.basename(destinationPath)}\n`);
     const archive = path.join(tempDir, path.basename(outputPath));
     const result = spawnSync(process.execPath, [
       vsce, "package", "--no-dependencies", "--target", target, "--ignoreFile", ignoreFile, "-o", archive
