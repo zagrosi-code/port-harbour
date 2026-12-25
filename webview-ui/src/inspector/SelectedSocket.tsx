@@ -64,7 +64,7 @@ export function SelectedSocket({ conn, conns, expected, now, published, onClear 
             ? new Date(conn.lastConnected).toLocaleString() : "None observed"} />
           <p style={{ color: NEON.dim, margin: "4px 0 8px" }}>
             {conn.clients === undefined ? "Client count unavailable." : conn.leftover
-              ? "Leftover: its project is not open in this window, and no client was seen since Port Harbour began to watch."
+              ? "Leftover: its project is not open in any window with Port Harbour, and no client was seen since it began to watch."
               : "Idle means no open TCP connections were seen on this scan."}
           </p>
         </>

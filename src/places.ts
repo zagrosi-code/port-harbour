@@ -22,7 +22,7 @@ export async function attempt<T>(look: () => Promise<T>): Promise<T | undefined>
 }
 
 /** For what may be missing. Any other error means that nobody can tell. */
-function unlessMissing(err: NodeJS.ErrnoException): undefined {
+export function unlessMissing(err: NodeJS.ErrnoException): undefined {
   if (err.code !== "ENOENT" && err.code !== "ENOTDIR") throw err;
 }
 

@@ -22,6 +22,8 @@ export function activate(context: vscode.ExtensionContext) {
   // Ports that were watched before a reload still are.
   active.tend();
   active.takeOver(true);
+  // Other windows are to know what is open here, whether or not anybody looks at this harbour.
+  void active.projects.lookUp();
 
   context.subscriptions.push(
     vscode.commands.registerCommand("harbour.show", () => active.showPanel()),
@@ -43,7 +45,10 @@ export function activate(context: vscode.ExtensionContext) {
       if (change.affectsConfiguration("harbour.docker")) active.applyDockerSetting();
       if (change.affectsConfiguration(SETTING)) active.expectations.read();
     }),
-    vscode.workspace.onDidChangeWorkspaceFolders(() => active.expectations.read()),
+    vscode.workspace.onDidChangeWorkspaceFolders(() => {
+      active.expectations.read();
+      void active.projects.lookUp();
+    }),
     vscode.window.tabGroups.onDidChangeTabs(() => active.takeOver()),
     vscode.window.registerWebviewViewProvider(SIDEBAR_VIEW_ID, active.views, {
       webviewOptions: { retainContextWhenHidden: true }

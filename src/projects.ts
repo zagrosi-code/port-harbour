@@ -1,6 +1,7 @@
 import { realpath } from "node:fs/promises";
 import * as os from "node:os";
 import * as vscode from "vscode";
+import { OtherWindows } from "./otherWindows";
 import { areServedTogether, attempt, belongTogether, isInstalled, placeOf, placesOf, type Place } from "./places";
 
 interface Project extends Place {
@@ -17,6 +18,8 @@ interface Survey {
   open: Map<string, Place[] | undefined>;
   /** A project that cannot be looked up has no place. */
   projects: Map<string, Project | undefined>;
+  /** Where the folders of other windows are. */
+  elsewhere: Place[];
 }
 
 const MINUTE = 60_000;
@@ -27,9 +30,12 @@ export class Projects {
   private readonly seen = new Map<string, boolean>();
   private survey: Survey | undefined;
   private looking: Promise<void> | undefined;
+  private readonly otherWindows: OtherWindows | undefined;
 
-  /** `onLook` runs whenever something new may be known. */
-  constructor(private readonly onLook: () => void) {}
+  /** All windows of the user have the same `storage`. `onLook` runs whenever something new may be known. */
+  constructor(storage: vscode.Uri | undefined, private readonly onLook: () => void) {
+    if (storage?.scheme === "file") this.otherWindows = new OtherWindows(storage.fsPath);
+  }
 
   /** Where the folders of this window are, as long as that can be told of each. */
   get open(): Place[] | undefined {
@@ -54,12 +60,12 @@ export class Projects {
     return places.every((known) => known?.length) ? false : undefined;
   }
 
-  /** Whether a project is neither open in this window nor in use. What is not known speaks against it. */
+  /** Whether a project is neither open nor in use, as far as the windows know. What this one cannot tell speaks against it. */
   isForgotten(root: string): boolean {
     const survey = this.current();
     const { seen, open } = this;
     const project = survey && workIn(survey, root);
-    if (!survey || !open || !project || open.some((folder) => belongTogether(folder, project))) return false;
+    if (!survey || !open || !project || [...open, ...survey.elsewhere].some((folder) => belongTogether(folder, project))) return false;
     return [...seen].every(([each, isUsed]) => {
       const other = workIn(survey, each);
       return !isUsed || (survey.projects.has(each) && !(other && areServedTogether(other, project)));
@@ -68,14 +74,17 @@ export class Projects {
 
   /** What is known about the folders that are open now. What is old or missing is looked up beside, for the next time. */
   private current(): Survey | undefined {
-    const survey = this.survey?.folders === openFolders() ? this.survey : undefined;
-    const isFresh = survey && performance.now() - survey.at < MINUTE
-      && [...this.seen.keys()].every((each) => survey.projects.has(each));
-    if (!isFresh) void this.lookUp();
-    return survey;
+    const { survey } = this;
+    if (!survey || !this.isWhole(survey) || performance.now() - survey.at >= MINUTE) void this.lookUp();
+    return survey?.folders === openFolders() ? survey : undefined;
   }
 
-  /** Looks everything up anew, or waits for a look that is under way. */
+  /** Whether a survey has all that is open and all that was seen. */
+  private isWhole({ folders, projects }: Survey) {
+    return folders === openFolders() && [...this.seen.keys()].every((each) => projects.has(each));
+  }
+
+  /** Looks everything up anew, or waits for a look that is under way. The other windows learn what is open here. */
   lookUp(): Promise<void> {
     return this.looking ??= this.look().finally(() => { this.looking = undefined; });
   }
@@ -85,20 +94,30 @@ export class Projects {
     this.survey = undefined;
   }
 
+  dispose() {
+    this.otherWindows?.dispose();
+  }
+
   /** One at a time and one after the other, so that a drive that does not answer blocks one thread of VS Code's, not all. */
   private async look() {
     const at = performance.now();
     const folders = openFolders();
     const open = new Map<string, Place[] | undefined>();
     for (const { uri } of vscode.workspace.workspaceFolders ?? []) open.set(uri.toString(), await attempt(() => placesOf(uri)));
+    this.otherWindows?.tell([...open.values()]);
     const home = await attempt(async () => realpath(os.homedir()).catch(() => os.homedir()));
     const projects = new Map<string, Project | undefined>();
     for (const root of [...this.seen.keys()]) {
       const place = await attempt(() => placeOf(root));
       projects.set(root, place && { ...place, isInstalled: home === undefined || isInstalled(place, home) });
     }
-    this.survey = { at, folders, open, projects };
+    // The others come last, because Tidy Up looks right before it stops anything.
+    const elsewhere = await this.otherWindows?.ask() ?? [];
+    const survey = { at, folders, open, projects, elsewhere };
+    this.survey = survey;
     this.onLook();
+    // Whoever came while it looked waits for this look, and may have opened a folder or seen a project since it began.
+    if (!this.isWhole(survey)) await this.look();
   }
 }
 

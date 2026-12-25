@@ -197,7 +197,7 @@
           "type": "number",
           "default": 12,
           "minimum": 1,
-          "description": "How many hours ago a development server must have started to count as left over. It also needs a project that is not open in this window, and no client. Nothing is stopped without asking you."
+          "description": "How many hours ago a development server must have started to count as left over. It also needs a project that is not open in any window with Port Harbour, and no client. Nothing is stopped without asking you."
         },
         "harbour.expectedPorts": {
           "type": "object",

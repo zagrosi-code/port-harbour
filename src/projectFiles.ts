@@ -32,7 +32,7 @@ export async function readProject(
     const found = await read(() => entriesOf(path.join(root, folder), isWanted, end));
     for (const name of found?.files ?? []) {
       const file = path.posix.join(folder, name);
-      const text = files < MOST_FILES ? await read(() => readText(path.join(root, file))) : undefined;
+      const text = files < MOST_FILES ? await read(() => readText(path.join(root, file), MOST_BYTES)) : undefined;
       if (text === undefined) isPartial = true;
       else {
         files++;
@@ -60,13 +60,13 @@ async function entriesOf(folder: string, isWanted: (name: string) => boolean, en
   return { files: files.sort(), folders: folders.sort() };
 }
 
-/** Whoever puts a link or a pipe in place of the file at this moment gets nowhere either. */
-async function readText(file: string) {
+/** The text of a file that is not too large. Whoever puts a link or a pipe in its place at this moment gets nowhere either. */
+export async function readText(file: string, most: number) {
   // Windows has no such links and pipes, and node no such flags there.
   const handle = await open(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   try {
     const found = await handle.stat();
-    return found.isFile() && found.size <= MOST_BYTES ? await handle.readFile("utf8") : undefined;
+    return found.isFile() && found.size <= most ? await handle.readFile("utf8") : undefined;
   } finally {
     await handle.close();
   }

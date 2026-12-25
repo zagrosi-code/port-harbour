@@ -39,7 +39,8 @@ export async function tidyUp(harbour: Harbour, answered?: () => void) {
   }
   const [title, them] = picked.length === 1 ? ["Stop 1 leftover server?", "it"] : [`Stop ${picked.length} leftover servers?`, "them"];
   const detail = [
-    ...picked.map(({ line }) => line), "", `Make sure that no other window still needs ${them}.`, ...(STOP_WARNING ? [STOP_WARNING] : [])
+    ...picked.map(({ line }) => line), "", `Make sure that no other editor and no window without Port Harbour still needs ${them}.`,
+    ...(STOP_WARNING ? [STOP_WARNING] : [])
   ].join("\n");
   tell(await stopper.stopLeftovers(picked.map(({ rows }) => rows), title, { detail, answered }));
 }

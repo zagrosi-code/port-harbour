@@ -62,7 +62,7 @@ test("Tidy up lists the leftovers with nothing ticked, and asks once for all tha
   assert.deepEqual(host.prompts, [["Stop 2 leftover servers?", {
     modal: true,
     detail: "old-admin (PID 200) · port 5190 · started 13 h ago\nold-api (PID 201) · port 5191 · started 37 h ago\n\n"
-      + "Make sure that no other window still needs them."
+      + "Make sure that no other editor and no window without Port Harbour still needs them."
   }, "Stop"]]);
   assert.deepEqual(host.kills, [[200, "SIGTERM"], [201, "SIGTERM"]]);
   assert.deepEqual(host.scans.map(({ args }) => args.slice(1)), [[], ["--all"], ["--all"], ["--all"]]);

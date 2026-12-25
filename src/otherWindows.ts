@@ -1,0 +1,167 @@
+import { randomUUID } from "node:crypto";
+import { rmSync } from "node:fs";
+import { mkdir, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
+import * as path from "node:path";
+import { fields, isText } from "./fields";
+import { attempt, unlessMissing, type Place } from "./places";
+import { readText } from "./projectFiles";
+import { isRunning } from "./stop";
+import { uptime } from "./uptime";
+
+const MINUTE = 60_000;
+/** How long the file of a window that crashed stays there. */
+const KEPT = 60 * MINUTE;
+/** Another version may leave word in another way. */
+const FORMAT = 1;
+
+// Whatever lies there can be from anybody, so it is read within limits.
+const NAME = /^[\da-f-]{36}\.(json|tmp)$/;
+const MOST_WINDOWS = 100;
+const MOST_PLACES = 200;
+const MOST_BYTES = 64 * 1024;
+
+/** What a window has left for the others. */
+interface Word {
+  pid: number;
+  /** When, by the computer's uptime. That is the same for all processes, and nobody can set it. */
+  at: number;
+  places: Place[];
+}
+
+/**
+ * What the windows of one user on one computer know of each other: where their folders are. Each leaves word of that in
+ * the extension's own storage, renews it every minute and takes it back when it closes. An older Port Harbour leaves
+ * none, and another editor has a storage of its own.
+ */
+export class OtherWindows {
+  private readonly folder: string;
+  /** Not the number of the process, which can be the same in two containers that share a home. */
+  private readonly name = randomUUID();
+  private places: readonly Place[] = [];
+  /**
+   * The last times at which this window has renewed its word, the oldest first. A word from before them is one that nobody
+   * renews any more. No window renews any while the computer sleeps, so sleep makes none old.
+   */
+  private turns: readonly number[];
+  private readonly timer: NodeJS.Timeout;
+  /** One word is written after the other. */
+  private writing = Promise.resolve();
+  private isClosed = false;
+  private readonly faults = new Set<string>();
+
+  constructor(storage: string) {
+    this.folder = path.join(storage, "windows");
+    const now = uptime();
+    this.turns = [now - 2 * MINUTE, now - MINUTE, now];
+    this.timer = setInterval(() => {
+      this.turns = [...this.turns.slice(1), uptime()];
+      this.renew();
+    }, MINUTE);
+    this.timer.unref();
+  }
+
+  /** Leaves word of where the folders of this window are, each with what is linked into it, as far as that is known. */
+  tell(folders: readonly (readonly Place[] | undefined)[]) {
+    const known = folders.flatMap((places) => (places ? [places] : []));
+    // If there is no room for all, a link is left out first.
+    this.places = [...known.flatMap((places) => places.slice(0, 1)), ...known.flatMap((places) => places.slice(1))];
+    this.renew();
+  }
+
+  /** Where the folders of all the others are, as far as anybody can tell. */
+  async ask(): Promise<Place[]> {
+    const places: Place[] = [];
+    for (const file of await this.list()) {
+      const word = await attempt(() => readWord(file));
+      if (!word || !isRunning(word.pid)) await attempt(() => clear(file));
+      else if (word.at >= this.turns[0] && word.at <= uptime() + MINUTE) places.push(...word.places);
+    }
+    return places;
+  }
+
+  /** A window that closes waits for no disk. */
+  dispose() {
+    clearInterval(this.timer);
+    this.isClosed = true;
+    this.takeBack();
+  }
+
+  private async list(): Promise<string[]> {
+    try {
+      const entries = await readdir(this.folder, { withFileTypes: true }).catch(unlessMissing) ?? [];
+      return entries.filter((entry) => entry.isFile() && NAME.test(entry.name) && !entry.name.startsWith(this.name))
+        .slice(0, MOST_WINDOWS).map(({ name }) => path.join(this.folder, name));
+    } catch (err) {
+      this.report("look for other windows", err);
+      return [];
+    }
+  }
+
+  private renew() {
+    this.writing = this.writing.then(() => this.write()).catch((err) => this.report("leave word for other windows", err));
+  }
+
+  private async write() {
+    if (this.isClosed) return;
+    const [file, draft] = this.files;
+    if (!this.places.length) {
+      await rm(file, { force: true });
+      return;
+    }
+    await mkdir(this.folder, { recursive: true, mode: 0o700 });
+    // The file takes its place as a whole, so nobody reads half a word.
+    await writeFile(draft, wordOf(this.places), { mode: 0o600 });
+    await rename(draft, file);
+    if (this.isClosed) this.takeBack();
+  }
+
+  private takeBack() {
+    try {
+      for (const file of this.files) rmSync(file, { force: true });
+    } catch (err) {
+      this.report("take back the word for other windows", err);
+    }
+  }
+
+  private get files() {
+    return ["json", "tmp"].map((ending) => path.join(this.folder, `${this.name}.${ending}`));
+  }
+
+  /** Tells of each fault once, and only its code, because the text of the error names a folder. */
+  private report(what: string, err: unknown) {
+    const fault = `[harbour] failed to ${what}: ${(err as NodeJS.ErrnoException).code}`;
+    if (!this.faults.has(fault)) console.error(fault);
+    this.faults.add(fault);
+  }
+}
+
+/** Leaves out the last places until the rest has room. */
+function wordOf(places: readonly Place[]): string {
+  const told = places.map(({ path, repository }) => ({ path, repository }));
+  const text = JSON.stringify({ format: FORMAT, pid: process.pid, at: uptime(), places: told });
+  return Buffer.byteLength(text) <= MOST_BYTES ? text : wordOf(places.slice(0, places.length / 2));
+}
+
+/** Its paths are only compared and never opened, so a false one can spare a server and do nothing else. */
+async function readWord(file: string): Promise<Word | undefined> {
+  const { format, pid, at, places } = fields(JSON.parse(await readText(file, MOST_BYTES) ?? "null"));
+  const isWord = format === FORMAT && typeof pid === "number" && Number.isInteger(pid) && pid > 0 && typeof at === "number"
+    && Array.isArray(places);
+  return isWord ? { pid, at, places: places.slice(0, MOST_PLACES).flatMap(placeIn) } : undefined;
+}
+
+function placeIn(value: unknown): Place[] {
+  const { path: at, repository } = fields(value);
+  const isPlace = isPath(at) && (repository === undefined || isPath(repository));
+  return isPlace ? [{ path: at, repository }] : [];
+}
+
+function isPath(value: unknown): value is string {
+  return isText(value) && path.isAbsolute(value);
+}
+
+/** Removes what a window has left that crashed some time ago. */
+async function clear(file: string) {
+  const { mtimeMs } = await stat(file);
+  if (Date.now() - mtimeMs > KEPT) await rm(file, { force: true });
+}

@@ -1,0 +1,367 @@
+// Tidy Up in one window while others of the same user are open on the same computer. They share a storage on the disk,
+// and each is a process of its own there. Here each is a stand-in.
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import fsPromises from "node:fs/promises";
+import path from "node:path";
+import test from "node:test";
+import { until } from "./expected.mjs";
+import { makeView } from "./extension-host.mjs";
+import { NOW, OLD_SHOP, SHOP, folder, forgotten, openWindow } from "./leftovers.mjs";
+
+const HOUR = 60;
+const LEAVE = "[harbour] failed to leave word for other windows: EACCES";
+const LOOK = "[harbour] failed to look for other windows: EACCES";
+
+let desks = 0;
+
+/** A desk for several windows with one storage and one clock. Every window finds the same servers. */
+function openDesk(t, servers = [forgotten()]) {
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  const storage = path.join(folder(`desk-${++desks}`), "port-harbour");
+  const windows = path.join(storage, "windows");
+  /** The numbers of all processes that run. */
+  const running = new Set(servers.map(({ pid }) => pid));
+  /** The windows that renew their word. */
+  const awake = new Set();
+  let uptime = 30 * 24 * 3600;
+  let pid = 7000;
+
+  const names = () => (fs.existsSync(windows) ? fs.readdirSync(windows) : []);
+  /** The file that a window has left there. */
+  const fileOf = (host) => names().map((name) => path.join(windows, name)).find((file) => JSON.parse(fs.readFileSync(file)).pid === host.pid);
+  /** Leaves a word there, as a window with the old shop does whose process runs. Gives its file. */
+  const leave = (change, name = `${String(names().length).padStart(36, "0")}.json`) => {
+    const word = { format: 1, pid: servers[0].pid, at: uptime * 1000, places: [{ path: OLD_SHOP }], ...change };
+    const file = path.join(windows, name);
+    fs.mkdirSync(windows, { recursive: true });
+    fs.writeFileSync(file, typeof change === "string" ? change : JSON.stringify(word));
+    return file;
+  };
+  /** Lets the time pass while the computer sleeps. */
+  const sleep = (minutes) => {
+    uptime += minutes * 60;
+    for (const host of awake) host.uptime = uptime;
+  };
+  /** Stops a window where it stands. Its word stays there, and gives no sign of that. */
+  const stall = (host) => {
+    const word = fs.readFileSync(fileOf(host), "utf8");
+    host.deactivate();
+    awake.delete(host);
+    return leave(word);
+  };
+
+  return {
+    windows, running, names, fileOf, leave, sleep, stall,
+    /** Opens a window. `written` tells how often it has left word, so that nobody has to look into a file meanwhile. */
+    open(folders, { disk, ...options } = {}) {
+      const host = Object.assign(openWindow(servers, {
+        folders, storage, pid: ++pid, uptime, lives: (each) => running.has(each) && !host.ended.has(each), pick: () => [],
+        disk: {
+          ...disk,
+          async rename(...args) {
+            await fsPromises.rename(...args);
+            host.written++;
+          }
+        },
+        ...options
+      }), { pid, written: 0 });
+      running.add(pid);
+      awake.add(host);
+      t.after(host.deactivate);
+      return host;
+    },
+    /** Opens a window, and waits until the others can know of it. */
+    async openHeard(...args) {
+      const host = this.open(...args);
+      await until(() => host.written);
+      return host;
+    },
+    close(host) {
+      host.deactivate();
+      awake.delete(host);
+      running.delete(host.pid);
+    },
+    /** Ends the process of a window, which takes nothing back. */
+    crash(host) {
+      running.delete(host.pid);
+      return stall(host);
+    },
+    /** In each of these minutes every window has its turn. */
+    async pass(minutes) {
+      for (; minutes; minutes--) {
+        const before = new Map([...awake].map((host) => [host, host.written]));
+        sleep(1);
+        t.mock.timers.tick(60_000);
+        await until(() => [...before].every(([host, written]) => host.written > written));
+      }
+    }
+  };
+}
+
+/** What Tidy Up lists in a window. */
+async function leftIn(host) {
+  const before = host.picks.length;
+  const [notice] = await host.tidyUp();
+  if (host.picks.length > before) return host.picks.at(-1).items.map(({ label }) => label);
+  assert.match(notice[1], /^No leftover servers\./);
+  return [];
+}
+
+test("a server whose project is open in another window is no leftover until that window closes", async (t) => {
+  const desk = openDesk(t);
+  const host = await desk.openHeard([SHOP]);
+  assert.deepEqual(await leftIn(host), ["old-shop"], "alone");
+  const other = await desk.openHeard([OLD_SHOP]);
+  assert.deepEqual(await leftIn(host), [], "with a harbour there that nobody has opened");
+  other.command("harbour.show");
+  other.command("harbour.close");
+  await desk.pass(5);
+  assert.deepEqual(await leftIn(host), [], "with a harbour there that is closed");
+  desk.close(other);
+  assert.equal(desk.names().length, 1, "it takes its word back");
+  assert.deepEqual(await leftIn(host), ["old-shop"]);
+});
+
+test("a harbour marks no such server either, a minute later at the latest", async (t) => {
+  const desk = openDesk(t);
+  const host = await desk.openHeard([SHOP]);
+  const view = makeView();
+  host.sidebar.provider.resolveWebviewView(view);
+  host.now = NOW;
+  const isMarked = () => {
+    host.publish(forgotten());
+    return view.messages.at(-1).data.conns[0].leftover === true;
+  };
+  await until(isMarked);
+  await desk.openHeard([OLD_SHOP]);
+  const start = performance.now();
+  t.mock.method(performance, "now", () => start + 61_000);
+  await until(() => !isMarked());
+});
+
+test("a window that crashes protects nothing, and what it has left goes after an hour", async (t) => {
+  const desk = openDesk(t);
+  const host = await desk.openHeard([SHOP]);
+  const other = await desk.openHeard([OLD_SHOP]);
+  const file = desk.crash(other);
+  assert.deepEqual(await leftIn(host), ["old-shop"], "at once");
+  desk.running.add(other.pid);
+  await desk.pass(2);
+  assert.deepEqual(await leftIn(host), [], "another process has its number, which nobody can tell yet");
+  await desk.pass(1);
+  assert.deepEqual(await leftIn(host), ["old-shop"], "nobody has renewed its word for three turns");
+  desk.running.delete(other.pid);
+
+  const now = Date.now() / 1000;
+  for (const [age, isThere] of [[3500, true], [3700, false]]) {
+    fs.utimesSync(file, now - age, now - age);
+    await leftIn(host);
+    assert.equal(fs.existsSync(file), isThere, `after ${age} seconds`);
+  }
+});
+
+test("a computer that has slept makes nobody's word old", async (t) => {
+  const desk = openDesk(t);
+  const host = await desk.openHeard([SHOP]);
+  const file = desk.stall(await desk.openHeard([OLD_SHOP]));
+  desk.sleep(8 * HOUR);
+  fs.utimesSync(file, 0, 0);
+  assert.deepEqual(await leftIn(host), [], "before any window had a turn");
+  await desk.pass(2);
+  assert.deepEqual(await leftIn(host), [], "before the other one had its turn");
+  assert.ok(fs.existsSync(file));
+});
+
+test("a folder that another window opens while the question stands there protects its servers", async (t) => {
+  const desk = openDesk(t);
+  const host = await desk.openHeard([SHOP], {
+    pick: (items) => items,
+    async confirm() {
+      await desk.openHeard([OLD_SHOP]);
+      return "Stop";
+    }
+  });
+  assert.deepEqual(await host.tidyUp(), [["warning", "Left alone, may be in use again: old-shop (5190)."]]);
+  assert.deepEqual(host.kills, []);
+});
+
+test("a window protects all that belongs to its folders, and nothing beside them", async (t) => {
+  const main = folder("home", "main");
+  const tree = folder("home", ".agents", "tree");
+  const git = folder("home", "main", ".git", "worktrees", "tree");
+  fs.writeFileSync(path.join(git, "commondir"), "../..\n");
+  fs.writeFileSync(path.join(tree, ".git"), `gitdir: ${git}\n`);
+  const linked = folder("home", "linked");
+  fs.symlinkSync(OLD_SHOP, path.join(linked, "old-shop"));
+
+  const server = (pid, project_root) => forgotten({
+    pid, port: pid, local: `127.0.0.1:${pid}`, project: path.basename(project_root), project_root
+  });
+  const desk = openDesk(t, [server(5190, OLD_SHOP), server(5191, main), server(5192, tree)]);
+  const host = await desk.openHeard([SHOP]);
+  for (const [folders, left] of [
+    [[OLD_SHOP], ["main", "tree"]],
+    [[folder("home", "old-shop", "web")], ["main", "tree"]],
+    [[folder("home", "old-shop-2")], ["main", "old-shop", "tree"]],
+    [[linked], ["main", "tree"]],
+    [[main], ["old-shop"]],
+    [[tree], ["old-shop"]],
+    [[tree, OLD_SHOP], []]
+  ]) {
+    const other = await desk.openHeard(folders);
+    assert.deepEqual(await leftIn(host), left, folders.join());
+    desk.close(other);
+  }
+});
+
+test("a word follows the folders of its window, and without a folder on this computer there is none", async (t) => {
+  const desk = openDesk(t);
+  const host = await desk.openHeard([SHOP]);
+  const other = await desk.openHeard([SHOP]);
+  assert.deepEqual(await leftIn(host), ["old-shop"]);
+  // The second change comes while the first is still looked up.
+  other.openFolders(SHOP, OLD_SHOP);
+  other.openFolders(OLD_SHOP);
+  await until(() => other.written === 3);
+  assert.deepEqual(await leftIn(host), []);
+  other.openFolders({ scheme: "vscode-vfs", fsPath: OLD_SHOP, toString: () => "vscode-vfs://github/old-shop" });
+  await until(() => desk.names().length === 1);
+  assert.deepEqual(await leftIn(host), ["old-shop"]);
+});
+
+test("a window with more links than there is room for still tells of all its folders", async (t) => {
+  const many = folder("home", "many");
+  const long = folder("home", "x".repeat(200));
+  for (let i = 0; i < 300; i++) fs.symlinkSync(long, path.join(many, `link-${i}`));
+  const desk = openDesk(t);
+  const host = await desk.openHeard([SHOP]);
+  const other = await desk.openHeard([many, OLD_SHOP]);
+  assert.ok(fs.statSync(desk.fileOf(other)).size <= 65_536);
+  assert.deepEqual(await leftIn(host), []);
+});
+
+test("only a sound word is believed, and none is in the way of another", async (t) => {
+  const desk = openDesk(t);
+  const host = await desk.openHeard([SHOP]);
+  const now = host.uptime * 1000;
+  const good = { path: OLD_SHOP };
+  // For the system, 0 and what is negative stand for several processes.
+  for (const pid of [0, -200, 0.5]) desk.running.add(pid);
+  // On Windows the two can be on different drives, where nothing leads from one to the other.
+  const way = path.relative(".", OLD_SHOP);
+  for (const change of [
+    "", "{", "null", "[]", "7", { format: 2 }, { format: undefined }, { pid: undefined }, { pid: 0 }, { pid: -200 }, { pid: 0.5 }, { pid: "200" },
+    { at: undefined }, { at: String(now) }, { at: now - 121_000 }, { at: now + 61_000 }, { places: undefined }, { places: good },
+    { places: [null, OLD_SHOP, [OLD_SHOP], { path: "" }, { path: 7 }, { path: path.isAbsolute(way) ? "old-shop" : way }, { ...good, repository: 7 }] },
+    { places: [...Array(200).fill({ path: SHOP }), good] }, { more: "x".repeat(65_536) }
+  ]) {
+    desk.leave(change);
+    assert.deepEqual(await leftIn(host), ["old-shop"], JSON.stringify(change).slice(0, 80));
+  }
+  for (const name of ["word.json", `${"0".repeat(36)}.txt`, `${"A".repeat(36)}.json`]) desk.leave({}, name);
+  fs.mkdirSync(path.join(desk.windows, `${"1".repeat(36)}.json`));
+  fs.symlinkSync(desk.leave({}, "elsewhere"), path.join(desk.windows, `${"2".repeat(36)}.json`));
+  assert.deepEqual(await leftIn(host), ["old-shop"], "nor what is no file of ours");
+  desk.leave({});
+  assert.deepEqual(await leftIn(host), []);
+});
+
+test("a word counts also while it is renewed", async (t) => {
+  const desk = openDesk(t);
+  const host = await desk.openHeard([SHOP]);
+  const held = Promise.withResolvers();
+  let isHeard = false;
+  let isHalf = false;
+  await desk.openHeard([OLD_SHOP], {
+    disk: {
+      async writeFile(file, text, how) {
+        if (isHeard) {
+          await fsPromises.writeFile(file, text.slice(0, 20), how);
+          isHalf = true;
+          await held.promise;
+        }
+        return fsPromises.writeFile(file, text, how);
+      }
+    }
+  });
+  isHeard = true;
+  t.mock.timers.tick(60_000);
+  await until(() => isHalf);
+  assert.deepEqual(await leftIn(host), []);
+  held.resolve();
+});
+
+test("a window does not take its own word for that of another", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const desk = openDesk(t);
+  let isFull = false;
+  const host = await desk.openHeard([SHOP, OLD_SHOP], {
+    disk: {
+      async writeFile(...args) {
+        if (isFull) throw Object.assign(new Error("ENOSPC: no space left on device"), { code: "ENOSPC" });
+        return fsPromises.writeFile(...args);
+      }
+    }
+  });
+  assert.deepEqual(await leftIn(host), []);
+  isFull = true;
+  host.openFolders(SHOP);
+  assert.deepEqual(await leftIn(host), ["old-shop"], "the disk still has what it wrote before");
+});
+
+test("however much lies there, only so much is read", async (t) => {
+  const desk = openDesk(t);
+  let read = 0;
+  const host = await desk.openHeard([SHOP], { disk: { open(...args) { read++; return fsPromises.open(...args); } } });
+  for (let i = 0; i < 150; i++) desk.leave({ places: [] });
+  await leftIn(host);
+  assert.equal(read, 100);
+});
+
+test("without a storage that works everything is as if no other window were there", async (t) => {
+  const said = t.mock.method(console, "error", () => {});
+  const desk = openDesk(t);
+  await desk.openHeard([OLD_SHOP]);
+  let tries = 0;
+  const refuse = async (at) => { throw Object.assign(new Error(`EACCES: permission denied, '${at}'`), { code: "EACCES" }); };
+  const host = desk.open([SHOP], {
+    disk: {
+      mkdir(at) { tries++; return refuse(at); },
+      readdir: (at, how) => (at === desk.windows ? refuse : fsPromises.readdir)(at, how)
+    }
+  });
+  assert.deepEqual(await leftIn(host), ["old-shop"]);
+  for (let turn = 1; turn <= 3; turn++) {
+    t.mock.timers.tick(60_000);
+    await until(() => tries > turn);
+  }
+  await leftIn(host);
+  assert.deepEqual(said.mock.calls.map(({ arguments: args }) => args).sort(), [[LEAVE], [LOOK]], "each once, and without a folder");
+});
+
+test("only the user can read what a window has left", { skip: process.platform === "win32" && "Windows keeps it in the user's own folder" }, async (t) => {
+  const desk = openDesk(t);
+  const file = desk.fileOf(await desk.openHeard([SHOP]));
+  assert.deepEqual([file, desk.windows].map((at) => (fs.statSync(at).mode & 0o777).toString(8)), ["600", "700"]);
+});
+
+test("a window that closes while it writes leaves nothing behind", async (t) => {
+  const desk = openDesk(t);
+  const held = Promise.withResolvers();
+  let isWriting = false;
+  const host = desk.open([SHOP], {
+    disk: {
+      async writeFile(...args) {
+        isWriting = true;
+        await held.promise;
+        return fsPromises.writeFile(...args);
+      }
+    }
+  });
+  await until(() => isWriting);
+  desk.close(host);
+  held.resolve();
+  await until(() => host.written);
+  assert.deepEqual(desk.names(), []);
+});

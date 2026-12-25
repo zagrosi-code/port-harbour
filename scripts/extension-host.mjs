@@ -1,5 +1,6 @@
 // A stand-in for VS Code that loads the bundled extension and records what it asks for.
 import { EventEmitter } from "node:events";
+import { rmSync } from "node:fs";
 import * as fsPromises from "node:fs/promises";
 import { createRequire } from "node:module";
 import { isIP } from "node:net";
@@ -93,7 +94,8 @@ export function makeView() {
  * `documents` are the files that VS Code has open. A window that can hold several folders has a `workspaceFile`.
  * `tasks`, `terminals`, `running` and `executeTask` are for the tasks of VS Code, which are at the test's `desk`. `tabs`
  * are for those of the editor, which are at its `row`.
- * `env` are the variables of the extension's own process, and `platform` is the system that it runs on.
+ * `env` are the variables of the extension's own process, `pid` is its number, and `platform` is the system that it runs
+ * on. `storage` is the folder on the disk that VS Code gives to the extension in all windows. Without one it has none.
  * `wait` is what happens while the extension waits.
  */
 export function openHost({
@@ -102,7 +104,8 @@ export function openHost({
   execute = () => undefined, spawn = () => {}, kill = () => true, lives, folders, home = "/home/dev", account = () => "dev", uptime = 0,
   answer = () => undefined, save = () => undefined, write = () => {}, kept = {},
   workspaceSettings, folderSettings = {}, update = () => {}, listening = () => undefined, documents = [], workspaceFile, disk,
-  tasks, terminals, running, executeTask, env = {}, platform = "linux", read = () => undefined, wait = () => {}, tabs
+  tasks, terminals, running, executeTask, env = {}, platform = "linux", read = () => undefined, wait = () => {}, tabs,
+  pid = 1000, storage
 } = {}) {
   const configured = { binaryPath: "portharbour", docker: false, intervalMs: 700, ...settings };
   const commands = new Map();
@@ -279,7 +282,7 @@ export function openHost({
       connect: (at) => tryPort(Object.assign(new EventEmitter(), { destroy() {} }), "connect", at,
         (who) => who !== "answers" && "ECONNREFUSED")
     },
-    "node:fs": { existsSync: exists, readFileSync: (file) => read(file) ?? html },
+    "node:fs": { existsSync: exists, readFileSync: (file) => read(file) ?? html, rmSync },
     ...(disk && { "node:fs/promises": { ...fsPromises, ...disk } }),
     "node:timers/promises": { setTimeout: async (ms) => { host.waited += ms; wait(); } },
     "node:os": { homedir: () => home, userInfo: () => ({ username: account() }), uptime: () => host.uptime },
@@ -298,7 +301,7 @@ export function openHost({
   };
   const module = { exports: {} };
   run(module, (id) => mocks[id] ?? require(id), {
-    platform, arch: "x64", env,
+    pid, platform, arch: "x64", env,
     kill(pid, signal) {
       // Signal 0 only asks whether the process is there.
       if (signal === 0) {
@@ -313,6 +316,7 @@ export function openHost({
   });
   module.exports.activate({
     subscriptions: [], extensionUri: { fsPath: "." }, extensionPath: ".", extensionMode,
+    globalStorageUri: storage && { scheme: "file", ...uri(`file://${storage}`, storage) },
     globalState: { get: (key) => stored[key], update: async (key, value) => { stored[key] = value; } },
     // Unlike the other, this one keeps what a file could: the text of a value.
     workspaceState: {

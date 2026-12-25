@@ -25,8 +25,8 @@ const CLOSED = "harbour.closed";
 /** One window's harbour: up to two views and some watches over one scanner, one quay of containers and one mute switch. */
 export class Harbour {
   readonly views: Views;
-  readonly projects = new Projects(() => this.showExpected());
-  readonly leftovers = new Leftovers(this.projects);
+  readonly projects: Projects;
+  readonly leftovers: Leftovers;
   readonly changes = new Changes();
   readonly log = new Logbook(this.changes, (message) => this.views.broadcast(message));
   readonly lookout: Lookout;
@@ -55,6 +55,8 @@ export class Harbour {
   ) {
     this.closed = context.workspaceState?.get<boolean>(CLOSED) ?? false;
     this.muted = context.globalState?.get<boolean>("harbour.muted") ?? false;
+    this.projects = new Projects(context.globalStorageUri, () => this.showExpected());
+    this.leftovers = new Leftovers(this.projects);
     this.views = new Views(context.extensionUri, {
       onMessage: (view, message) => onMessage(this, view, message),
       onShown: () => this.tend(),
@@ -229,6 +231,7 @@ export class Harbour {
     this.views.dispose();
     this.tend();
     this.quay.dispose();
+    this.projects.dispose();
   }
 
   /** Finds out what is new in a frame, for the log, the chimes and the watches. */

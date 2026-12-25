@@ -6,7 +6,7 @@ import { after } from "node:test";
 import { frame, listenerAt, openHost } from "./extension-host.mjs";
 
 const HOUR = 3_600_000;
-const NOW = Date.UTC(2026, 5, 16, 12);
+export const NOW = Date.UTC(2026, 5, 16, 12);
 
 const place = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "left-over-")));
 after(() => fs.rmSync(place, { recursive: true }));

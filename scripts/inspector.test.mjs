@@ -121,7 +121,7 @@ test("a row says how old its process is, and that it was left over", () => {
 
 test("the details of a socket name its age, and why it counts as left over", () => {
   const details = (conn) => text(SelectedSocket({ conn, conns: [conn], expected: [], now: NOW, onClear() {} }));
-  assert.match(details(leftover), /started3 days ago.*Leftover: its project is not open in this window/);
+  assert.match(details(leftover), /started3 days ago.*Leftover: its project is not open in any window with Port Harbour/);
   assert.doesNotMatch(details({ ...leftover, leftover: undefined }), /leftover/i);
   assert.doesNotMatch(details(listener()), /started/);
 });

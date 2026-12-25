@@ -8,7 +8,7 @@ const FLEET: Record<VesselKind, [name: string, meaning: string]> = {
   database: ["Tanker", "a database or a queue, such as PostgreSQL or Kafka"],
   container: ["Freighter", "a container’s port"],
   forward: ["Yacht", "a forward, moored while it has no clients and with a party aboard while it has some"],
-  ghost: ["Ghost ship", "a development server left over from earlier work, without clients and from a project that is not open in this window"],
+  ghost: ["Ghost ship", "a development server left over from earlier work, without clients and from a project that is not open in any window with Port Harbour"],
   plain: ["Trawler", "any other process"]
 };
 
