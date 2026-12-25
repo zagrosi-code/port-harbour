@@ -92,7 +92,7 @@ So a script can start a server, wait for it, test it and stop it again, unless s
 ```sh
 portharbour wait 3000 --free --timeout 0 || exit
 npm run dev &
-trap 'portharbour kill 3000 --yes' EXIT
+trap 'portharbour kill 3000 --yes || kill $!' EXIT
 portharbour wait 3000 --timeout 60 && npm test
 ```
 
@@ -127,7 +127,7 @@ And these if there is something to say:
 | `forward` | `kind` is `ssh`, `socks` or `kubectl`. `target_port` is optional. |
 | `relay` | The same for any other tool that forwards, such as `socat` or `AWS SSM` |
 | `internet` | The tool whose tunnel opens this port to the internet |
-| `tunnel` | The tool, if the process also keeps a tunnel or another forward open, which would end with it |
+| `tunnel` | The tool, if this row is no forward itself but its process keeps a tunnel or a forward open, which would end with it |
 | `keep_local` | The setting that closes a database or a queue to the network |
 | `container_engine` | The engine that the process belongs to, such as `docker` |
 | `inode` | Number of the socket, on Linux only and only if `pid` is `null` |

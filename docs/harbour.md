@@ -24,7 +24,7 @@ Open the harbour from its icon in the Activity Bar, from the **Port Harbour** it
 
 **Mute** silences both harbour views in this VS Code window and remembers the preference. **Close** stops the harbour and its scanners, closes the editor tab and leaves an **Open Harbour** button in the Activity Bar view. Your services keep running.
 
-With every harbour view closed and no port watched, nothing scans.
+A harbour that you have opened goes on scanning while it is out of sight, such as behind the Explorer. **Close** ends that. Without an open harbour only a watched port keeps the scanner running.
 
 ## Read the picture
 
@@ -33,9 +33,9 @@ With every harbour view closed and no port watched, nothing scans.
 - A wake means that somebody is connected. On a yacht there is a party instead.
 - Buildings are the programs that own the ports. The red palazzo is Docker: each lit window is a running container, and the crates in front of it are the others. There are 20 windows and room for 8 crates, and the sign counts them all.
 - An empty berth is a port that your project expects and nobody listens on. **TAKEN** hangs from a vessel that lies where your project expects another server. In a crowd there is only room for a small cross beside its number.
-- The line at the top counts, and of the containers only those that run: `expected=2/4  listen=10  clients=10  containers=2`. The small map below it shows the vessels as green dots.
+- The line at the top shows the numbers: `expected=2/4  listen=10  clients=10  containers=2`. Of the containers it counts only those that run. The small map below it shows the vessels as green dots.
 
-Point at anything to see what it is. Click a vessel or a berth, and the open inspector shows its details.
+Point at anything to see what it is. Click a vessel or a berth, and the **Sockets** tab of the open inspector shows its details.
 
 ## Which project owns this port?
 
@@ -63,17 +63,17 @@ Select a vessel or a socket, or run **Port Harbour: Find Port…** from the Comm
 
 ![At night a ferry with port 5000 is selected and wears a TAKEN board. Beside it the inspector offers what you can do with the port, says that Search is expected here and that 5001 is free, and warns that the network can reach it.](screenshots/selected-port.png)
 
-Some things cannot be stopped from here: a process with a forward or a tunnel that Port Harbour recognises or that you have marked, and a container engine, which runs every container. **Port Harbour: Stop Process or Container on Port…** lists only what you can stop.
+Some things cannot be stopped from here: a process with a forward or a tunnel that Port Harbour recognises or that you have marked, and a container engine, which runs every container. **Port Harbour: Stop Process or Container on Port…** leaves these out.
 
 ## Who can reach it
 
 | Reach | Meaning |
 | --- | --- |
-| `Localhost` | Programs on this computer, unless there is a tunnel that Port Harbour cannot see |
+| `Localhost` | Only programs on this computer, unless there is a tunnel that Port Harbour cannot see |
 | `Network` | Others on the network too, unless a firewall keeps them out |
 | `Internet` | Everybody, through a tunnel that `cloudflared` or `ngrok` keeps open to this port |
 
-This is known for TCP ports only. Port Harbour reads the port of a tunnel from the command that started it. It cannot see where a tunnel leads that is set up in a file, and it does not recognise others, such as `ssh -R` or Tailscale Funnel. A port behind one of those still says `Localhost`.
+This is known for TCP ports only. Port Harbour reads the port of a tunnel from the command that started it. If a file or the provider’s website says where a tunnel leads, it cannot see that, and it does not recognise others, such as `ssh -R` or Tailscale Funnel. A port behind one of those says `Localhost` or `Network`, as it would without a tunnel.
 
 If the network can reach a database or a queue, the details usually say how to keep it local.
 
@@ -124,17 +124,17 @@ In a window with several folders each folder can expect its own ports. There can
 A development server is a front end or an API, but never Jupyter, nginx or Ollama. It turns into a ghost ship when all of this is true:
 
 - it runs under your user name
-- its project folder is known, and is not one for installed programs, such as `/opt` or a hidden folder in your home
+- its project folder is known, and is not one for installed programs, such as `/opt` or a hidden folder in your home (for a Git worktree the place of its repository counts)
 - its project is not open in this window
 - it started more than 12 hours ago (`harbour.leftoverHours` changes that)
 - no tunnel is known to open it
 - Port Harbour has seen no client of its project since it began to look
 
-**Port Harbour: Tidy Up Leftover Servers…** lists them with nothing ticked. It asks once, looks at each server again and then stops the ones that you picked. Without an open folder nothing counts as left over. Where several processes share a port, as with `uvicorn --reload`, Port Harbour cannot tell and leaves them alone.
+**Port Harbour: Tidy Up Leftover Servers…** lists them with nothing ticked. It asks once, looks at each server again and then stops the ones that you picked. Without an open folder nothing counts as left over. Where several processes share a port, as with `uvicorn --reload`, or a server has a UDP port too, Port Harbour cannot tell and leaves them alone.
 
 ## Watches and the log
 
-**Watch port** brings a message when the server there stops, comes back or gives way to another. A change counts once it has lasted ten seconds, so a quick restart is no news. After a message the next one about that port waits for a minute or longer. A watch goes on after a reload and with every harbour view closed, and then Port Harbour scans every five seconds at most. The status bar shows an eye with the number of watched ports. The **Close** button pauses the watches until you open the harbour again.
+**Watch port** brings a message when the server there stops, comes back or gives way to another. A change counts once it has lasted ten seconds, so a quick restart is no news. After a message the next one about that port waits for a minute or longer. A watch goes on after a reload and without an open harbour, and then Port Harbour scans at most once every five seconds. The status bar shows an eye with the number of watched ports. The **Close** button pauses the watches until you open the harbour again.
 
 The **Log** tab lists what started, stopped, restarted or took over a port while a harbour view was open or a port was watched. It keeps the last 500 entries, and only in memory: they are gone when you reload or close the window. **Export…** saves them as CSV or JSON.
 
