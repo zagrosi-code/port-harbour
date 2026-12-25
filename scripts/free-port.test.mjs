@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import net from "node:net";
 import test from "node:test";
 import { BLOG, SHOP, loadModule, openShop, serverOf, until } from "./expected.mjs";
-import { flush, listenerAt } from "./extension-host.mjs";
+import { flush, frame, listenerAt } from "./extension-host.mjs";
 
 const HOSTS = ["127.0.0.1", "::1"];
 const taken = (port, extra) => serverOf(BLOG, port, extra);
@@ -39,6 +39,12 @@ test("the next port is offered where nobody answers and one can listen", async (
 test("somebody whom no row shows is noticed, whether he answers or only keeps the port", async (t) => {
   const listening = (port, at) => ({ 3001: at === "::1" && "answers", 3002: "answers", 3003: at === "127.0.0.1" && "busy", 3004: at === "::1" && "busy" })[port] || undefined;
   assert.equal((await openTaken(t, 3000, { listening })).free(), 3005);
+});
+
+test("a port that gives no answer is nobody's, and an address that this computer lacks is in nobody's way", async (t) => {
+  assert.equal((await openTaken(t, 3000, { listening: () => "silent" })).free(), 3001);
+  const listening = (port, at) => (at === "::1" ? "nowhere" : port === 3001 ? "busy" : undefined);
+  assert.equal((await openTaken(t, 3000, { listening })).free(), 3002);
 });
 
 test("a port that somebody lists, expects or was offered already is passed over without a trial", async (t) => {
@@ -89,6 +95,17 @@ test("nothing is tried for a port that nobody, the project itself or somebody un
   await host.see(serverOf(SHOP, 4000), listenerAt(5432, { process: "postgres" }));
   await settle();
   assert.deepEqual(host.tried, []);
+});
+
+test("a watch alone looks for no free port, for nobody would see it", async (t) => {
+  const host = openShop(t, { 3000: "Web app" }, { isShown: false, scan: () => frame(taken(3000)), pick: ([first]) => first });
+  await host.command("harbour.watchPort");
+  await host.see(taken(3000));
+  await settle();
+  assert.deepEqual([host.children.length, host.tried], [1, []]);
+  host.show();
+  host.publish(taken(3000));
+  await until(() => host.free() === 3001);
 });
 
 test("the free port is tried once more before it is copied, and only that number is", async (t) => {

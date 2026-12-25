@@ -237,7 +237,9 @@ export function openHost({
   const tryPort = (emitter, event, { port, host: at }, failure) => {
     host.tried.push([event, port, at]);
     setImmediate(() => {
-      const code = failure(listening(port, at));
+      const who = listening(port, at);
+      if (event === "connect" && who === "silent") return;
+      const code = who === "nowhere" ? "EADDRNOTAVAIL" : failure(who);
       if (code) emitter.emit("error", Object.assign(new Error(`${event} ${code}`), { code }));
       else emitter.emit(event);
     });
