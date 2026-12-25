@@ -105,6 +105,13 @@ test("of two folders that expect one port only the first is ticked", async (t) =
   await startExpected(host);
   assert.deepEqual(host.picks[0].items.map(({ label, description, picked }) => [label, description, picked]),
     [["3000", "blog", true], ["3000", "shop", false], ["4000", "blog", false]]);
+  await host.start(3000, "npm: dev");
+  assert.deepEqual(host.desk.started, [], "a port alone names none of them");
+  await host.send({ type: "start", port: 3000, folder: "blog", starter: "npm: dev" });
+  await settle();
+  await startExpected(host);
+  assert.deepEqual(host.picks[1].items.map(({ label, description, picked }) => [label, description, picked]),
+    [["3000", "shop", false], ["4000", "blog", false]], "the server of the other one is on its way");
 });
 
 test("without a view the command looks at the ports first, and tells how it went", async (t) => {

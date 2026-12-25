@@ -217,10 +217,26 @@ test("whatever was kept is read as if a stranger had written it", async (t) => {
 });
 
 test("a project without tasks and services gets a hint where to write one down", async (t) => {
-  const host = await openProject(t, { answer: (_, button) => button });
+  const host = await openProject(t, { ...DOCKER, answer: (_, button) => button });
   await host.start();
   assert.deepEqual(host.picks, []);
   assert.deepEqual(host.notices, [["info", "Nothing was found that could start port 3000: no task of VS Code and no service in a Compose file."]]);
   assert.deepEqual(host.offers, [["Configure Tasks"]]);
   assert.deepEqual(host.executed.at(-1), ["workbench.action.tasks.configureTaskRunner"]);
+});
+
+test("a project that has only services is told why they do not count", async (t) => {
+  for (const [options, why] of [[{ ...DOCKER, env: {} }, "The docker command was not found"], [{}, "harbour.docker is off"]]) {
+    const host = await openProject(t, { files: { "compose.yaml": COMPOSE }, ...options });
+    await host.start();
+    assert.deepEqual(host.notices.map(([, text]) => text),
+      [`Nothing was found that could start port 3000: no task of VS Code. ${why}, so Compose files were not read.`]);
+
+    const before = await openProject(t, { ...DOCKER, root: host.root, pick: choose("compose: web") });
+    await before.start();
+    const again = await openProject(t, { root: host.root, kept: before.kept, ...options });
+    await again.start();
+    assert.deepEqual(again.notices.map(([, text]) => text),
+      [`${why}, so compose: web cannot start. Nothing was found that could start port 3000: no task of VS Code.`], "it is said once");
+  }
 });

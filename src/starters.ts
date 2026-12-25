@@ -34,6 +34,12 @@ export class Search {
     this.docker = usesDocker ? findDocker() : Promise.resolve(undefined);
   }
 
+  /** Why no service can start, if that is so. */
+  async lack(): Promise<string | undefined> {
+    if (await this.docker) return undefined;
+    return this.usesDocker ? "The docker command was not found" : "harbour.docker is off";
+  }
+
   /** All that can start something in these folders. A task of the whole window can do so in each. */
   async all(folders: readonly vscode.WorkspaceFolder[]): Promise<Starter[]> {
     const [tasks, ...services] = await Promise.all([this.tasksOf(), ...folders.map((folder) => this.servicesIn(folder))] as const);
@@ -45,7 +51,8 @@ export class Search {
     const name = starterName(key);
     const isIt = (starter: Starter) => isSameStarter(starter.key, key);
     if ("service" in key) {
-      if (!await this.docker) return `${this.usesDocker ? "The docker command was not found" : "harbour.docker is off"}, so ${name} cannot start.`;
+      const lack = await this.lack();
+      if (lack) return `${lack}, so ${name} cannot start.`;
       const folder = folderOf(key, folders);
       const { found, isPartial } = folder ? await this.servicesIn(folder) : NONE;
       return found.find(isIt) ?? `${name} ${isPartial ? "was not found, but not every file could be read" : "is gone"}.`;

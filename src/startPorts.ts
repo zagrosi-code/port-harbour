@@ -69,14 +69,15 @@ export async function startExpected(harbour: Harbour, answered?: () => void) {
 
 async function pickPlaces({ expectations, starts }: Harbour, answered?: () => void): Promise<Place[]> {
   const missing = expectations.places.filter(({ now }) => now?.is === "missing");
-  const places = missing.filter((place) => !starts.isUnderWay(place));
+  const started = missing.filter((place) => starts.isUnderWay(place));
+  const places = missing.filter((place) => !started.includes(place));
   if (!places.length) {
     vscode.window.showInformationMessage(missing.length
       ? "Everything that is missing has been started already." : "Nothing is missing. Somebody listens at every port that is expected here.");
     return [];
   }
   /** Two folders can expect one port, but only one of them can have it. */
-  const ticked = new Set<number>();
+  const ticked = new Set(started.map(({ port }) => port));
   const picked = await pickSeveral(places.map((place) => {
     const { port, label, folder } = place;
     const { starter } = starts.describe(place);
@@ -101,7 +102,7 @@ async function findStarter({ starts }: Harbour, search: Search, place: Place, ke
   );
   if (typeof found === "object") return found;
   const before = starts.picks.of(place);
-  const picked = await pickStarter(search.all(folders), place, {
+  const picked = await pickStarter(search, folders, place, {
     why: found, isBefore: ({ key }) => before !== undefined && isSameStarter(key, before), isRunning: ({ key }) => starts.isRunning(key)
   }, answered);
   if (!picked) return undefined;
@@ -118,10 +119,12 @@ interface Hints {
 }
 
 /** Lists what can start a server, with what mentions its port first. The list is there at once and fills when all is found. */
-async function pickStarter(search: Promise<Starter[]>, place: Expectation, hints: Hints, answered?: () => void) {
+async function pickStarter(
+  search: Search, folders: readonly vscode.WorkspaceFolder[], place: Expectation, hints: Hints, answered?: () => void
+) {
   const { port, label, folder } = place;
   const empty = new vscode.CancellationTokenSource();
-  const items = search.then((starters) => {
+  const items = search.all(folders).then((starters) => {
     if (!starters.length) empty.cancel();
     return listOf(starters, place, hints);
   });
@@ -131,7 +134,12 @@ async function pickStarter(search: Promise<Starter[]>, place: Expectation, hints
     title: `Start port ${port}${name ? ` of ${name}` : ""}${label ? `: ${label}` : ""}`, placeHolder: why + CHOOSE,
     matchOnDescription: true, matchOnDetail: true
   }, empty.token), answered);
-  if (empty.token.isCancellationRequested) void hintAtTasks(`${why}Nothing was found that could start port ${port}: no task of VS Code and no service in a Compose file.`);
+  if (empty.token.isCancellationRequested) {
+    const lack = await search.lack();
+    const services = lack ? `. ${lack}, so Compose files were not read` : " and no service in a Compose file";
+    const isSaid = lack !== undefined && why.startsWith(lack);
+    void hintAtTasks(`${why}Nothing was found that could start port ${port}: no task of VS Code${isSaid ? "" : services}.`);
+  }
   return picked?.starter;
 }
 
