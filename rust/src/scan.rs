@@ -11,25 +11,26 @@ use crate::processes::Processes;
 use crate::program::Program;
 use crate::reach::keep_local;
 use crate::services::well_known;
+use crate::sockets::Sockets;
 use anyhow::Result;
-use netstat2::{get_sockets_info, AddressFamilyFlags, ProtocolFlags, ProtocolSocketInfo, TcpState};
+use netstat2::{ProtocolSocketInfo, TcpState};
 use sysinfo::Pid;
 
 pub struct Scanner {
     pub processes: Processes,
+    sockets: Sockets,
 }
 
 impl Scanner {
     pub fn new() -> Self {
         Self {
             processes: Processes::new(),
+            sockets: Sockets::default(),
         }
     }
 
     pub fn scan(&mut self, listening_only: bool) -> Result<Vec<Conn>> {
-        let af = AddressFamilyFlags::IPV4 | AddressFamilyFlags::IPV6;
-        let proto = ProtocolFlags::TCP | ProtocolFlags::UDP;
-        let mut sockets = get_sockets_info(af, proto)?;
+        let mut sockets = self.sockets.read()?;
         // Processes that share a socket come in any order. The oldest one, which
         // usually has the lowest number, speaks for them.
         for socket in &mut sockets {
