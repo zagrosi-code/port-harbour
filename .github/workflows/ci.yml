@@ -57,6 +57,8 @@ jobs:
         with:
           workspaces: rust
       - run: cargo build --locked --release --verbose
+      - if: runner.os == 'Linux'
+        run: objdump -p target/release/portharbour | sed -n '/Version References/,/^$/p'
       - run: cargo test --locked --verbose
       - if: runner.os == 'Linux'
         run: cargo test --locked --no-default-features
