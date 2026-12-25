@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.4.0 – Unreleased
+## 0.4.0 – Ghost Ships – 2026-12-25
 
 - Every listening port has a vessel with its number on the hull, and the vessel shows what listens there: a sailing boat for a front end, a ferry for an API, a tanker for a database, a freighter for a container. Port Harbour now recognises more than 40 frameworks, servers and databases instead of 12, from Astro and FastAPI to Kafka and Ollama.
 - Do something about a port, in its details or from the Command Palette: open it in the browser, copy its address, open its project folder or a terminal there, or stop it. The question before a stop names the program and its project.
