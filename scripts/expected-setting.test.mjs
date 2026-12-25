@@ -145,6 +145,11 @@ test("two folders of one name are told apart, wherever their names are shown", a
   await host.command("harbour.suggestPorts");
   await until(() => host.picks.length === 1);
   assert.deepEqual(host.picks[0].items.map(({ description }) => description), ["app · app", "app · app (2)"]);
+
+  const more = [folder("work", "third", "app (2)"), folder("work", "fourth", "app")];
+  const all = [...folders, ...more];
+  const crowded = openShop(t, undefined, { folders: all, folderSettings: Object.fromEntries(all.map((at) => [at, { expectedPorts: { 3000: "" } }])) });
+  assert.equal(new Set(crowded.lines()).size, 4, `one of them is called like that: ${crowded.lines()}`);
 });
 
 test("what the user or the workspace expects holds for the whole window, and a folder goes first", async (t) => {

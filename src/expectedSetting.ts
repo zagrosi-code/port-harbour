@@ -108,13 +108,18 @@ async function overwrite(file: string, bytes: Uint8Array) {
   await truncate(file, bytes.length);
 }
 
-/** What a folder is called where the window has several. The second one of a name is "app (2)". */
-export function folderName({ name, index }: vscode.WorkspaceFolder) {
+/** What a folder is called where the window has several. The second one of a name is "app (2)", if no other is called that. */
+export function folderName({ index }: vscode.WorkspaceFolder) {
   const folders = vscode.workspace.workspaceFolders ?? [];
   if (folders.length < 2) return "";
-  const shown = plainText(name, LONGEST_NAME);
-  const nth = folders.slice(0, index + 1).filter((folder) => plainText(folder.name, LONGEST_NAME) === shown).length;
-  return nth > 1 ? `${shown} (${nth})` : shown;
+  const names: string[] = [];
+  for (const folder of folders.slice(0, index + 1)) {
+    const shown = plainText(folder.name, LONGEST_NAME);
+    let name = shown;
+    for (let nth = 2; names.includes(name); nth++) name = `${shown} (${nth})`;
+    names.push(name);
+  }
+  return names[index];
 }
 
 /** The folders of this window. Without one it says that there is no place for the setting. */
