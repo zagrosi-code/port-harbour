@@ -1,8 +1,8 @@
 import * as vscode from "vscode";
 import { fields } from "./fields";
 import { keep } from "./kept";
-import { failureOf, isBusy, processesOf, terminalOf, type Process, type Run } from "./run";
-import { COMPOUND, isSameStarter, keyOf, readKey, starterName, type StarterKey } from "./starterKey";
+import { failureOf, goesOn, isBusy, isExpecting, processesOf, terminalOf, type Process, type Run } from "./run";
+import { isCompound, isSameStarter, keyOf, readKey, starterName, type StarterKey } from "./starterKey";
 import type { Starter } from "./starters";
 import { isRunning } from "./stop";
 import { plainText } from "./text";
@@ -32,16 +32,18 @@ export class TaskRuns {
     for (const execution of vscode.tasks.taskExecutions) this.runOf(execution, "earlier");
     context.subscriptions.push(
       vscode.tasks.onDidStartTask(({ execution }) => {
-        this.runOf(execution).hasBegun = true;
+        Object.assign(this.runOf(execution), { hasBegun: true, began: uptime() });
         this.changed();
       }),
       vscode.tasks.onDidStartTaskProcess(({ execution, processId }) => this.begun(this.runOf(execution), processId)),
       vscode.tasks.onDidEndTaskProcess(({ execution, exitCode }) => {
-        const run = this.runOf(execution);
-        run.own ??= { name: starterName(run.key) };
-        Object.assign(run.own, { hasEnded: true, code: exitCode });
+        const run = this.known(execution);
+        if (run) finish(run.own ??= processOf(run), exitCode);
       }),
-      vscode.tasks.onDidEndTask(({ execution }) => this.end(this.runOf(execution))),
+      vscode.tasks.onDidEndTask(({ execution }) => {
+        const run = this.known(execution);
+        if (run) this.end(run);
+      }),
       vscode.window.onDidOpenTerminal((terminal) => this.meet(terminal)),
       vscode.window.onDidCloseTerminal((terminal) => this.lose(terminal))
     );
@@ -73,7 +75,7 @@ export class TaskRuns {
   look() {
     for (const run of this.runs) {
       if (run.from === "kept") {
-        for (const part of run.parts) part.hasEnded ||= !isRunning(part.pid ?? null);
+        for (const part of run.parts) if (!part.hasEnded && !isRunning(part.pid ?? null)) finish(part);
       }
       run.looks = run.rest === undefined ? 0 : run.looks + 1;
     }
@@ -82,14 +84,19 @@ export class TaskRuns {
     if (this.runs.some((run) => run.looks < 3 && processesOf(run).some(({ terminal }) => !terminal))) this.meetAll();
   }
 
-  /** Finds the run that VS Code speaks of, or takes note of one that somebody else has begun. */
-  private runOf(execution: vscode.TaskExecution, from: "elsewhere" | "earlier" = "elsewhere"): Run {
+  /** Finds the run that VS Code speaks of. */
+  private known(execution: vscode.TaskExecution): Run | undefined {
     const key = keyOf(execution.task);
     const run = this.runs.find((each) => each.execution === execution)
-      ?? this.runs.find((each) => each.from === "here" && !each.execution && !each.hasEnded && isSameStarter(each.key, key))
-      ?? this.add(key, from, isCompound(execution.task));
-    run.execution = execution;
+      ?? this.runs.find((each) => each.from === "here" && !each.execution && !each.hasEnded && isSameStarter(each.key, key));
+    if (run) run.execution = execution;
     return run;
+  }
+
+  /** The same, or takes note of one that somebody else has begun. */
+  private runOf(execution: vscode.TaskExecution, from: "elsewhere" | "earlier" = "elsewhere"): Run {
+    const { task } = execution;
+    return this.known(execution) ?? Object.assign(this.add(keyOf(task), from, isCompound(task)), { execution });
   }
 
   private add(key: StarterKey, from: Run["from"], isCompound: boolean) {
@@ -106,15 +113,15 @@ export class TaskRuns {
     this.changed();
   }
 
-  /** VS Code has no number for a process that it could not launch, whatever its types say. */
+  /**
+   * A program that VS Code could not launch has no number, whatever its types say. What an extension does by itself has one
+   * below zero.
+   */
   private begun(run: Run, pid: number | undefined) {
-    const own: Process = { name: starterName(run.key), ...(pid === undefined ? { neverBegan: true } : { pid }) };
+    const own: Process = { ...processOf(run), ...(pid === undefined ? { neverBegan: true } : pid > 0 && { pid }) };
     run.own = own;
-    // Whatever VS Code starts by itself is for a task that waits for it.
-    for (const each of run.from === "here" ? [] : this.runs) {
-      const waits = (each.isCompound || !each.hasBegun) && !each.hasEnded;
-      if (waits && each !== run && (each.from === "here" || each.from === "elsewhere")) each.parts.push(own);
-    }
+    // Nobody tells whether VS Code has started it for another task, or somebody by hand.
+    if (run.from !== "here") for (const each of this.runs.filter(isExpecting)) each.parts.push(own);
     // VS Code can take up again what was kept, and tells of it from then on.
     this.runs = this.runs.filter(({ from, parts }) => from !== "kept" || !parts.some((part) => part.pid === pid));
     this.missed = this.missed.filter(({ parts }) => !parts.some((part) => part.pid === pid));
@@ -125,7 +132,8 @@ export class TaskRuns {
   /** A task that never began leaves nothing to tell, as when somebody closes a question of VS Code. */
   private end(run: Run) {
     run.hasEnded = true;
-    if (run.hasBegun || run.own || run.isCompound || failureOf(run)) this.changed();
+    const hasParts = run.isCompound && run.parts.length > 0;
+    if (run.hasBegun || run.from === "earlier" || hasParts || failureOf(run)) this.changed();
     else this.drop(run);
   }
 
@@ -169,7 +177,7 @@ export class TaskRuns {
         if (process.terminal !== terminal) continue;
         delete process.terminal;
         // Nobody else tells of its end.
-        if (run.from === "kept") Object.assign(process, { hasEnded: true, code: terminal.exitStatus?.code });
+        if (run.from === "kept") finish(process, terminal.exitStatus?.code);
       }
     }
     this.changed();
@@ -177,10 +185,7 @@ export class TaskRuns {
 
   /** Finds out what has come to its end, and keeps what goes on. */
   private settle() {
-    for (const run of this.runs) {
-      const goesOn = isBusy(run) || (run.isCompound && run.parts.some(({ hasEnded }) => !hasEnded));
-      run.rest = goesOn ? undefined : run.rest ?? uptime();
-    }
+    for (const run of this.runs) run.rest = goesOn(run) ? undefined : run.rest ?? uptime();
     const going = [...this.missed, ...this.runs].map((run) => ({
       starter: run.key, at: run.at, processes: processesOf(run).filter(({ hasEnded }) => !hasEnded).map(({ name, pid }) => ({ name, pid }))
     })).filter(({ processes }) => processes.length).slice(-MOST_KEPT);
@@ -195,8 +200,13 @@ export class TaskRuns {
   }
 }
 
-function isCompound({ definition }: vscode.Task) {
-  return definition.type === COMPOUND;
+/** The process of a task that begins now. */
+function processOf({ key, execution }: Run): Process {
+  return { name: starterName(key), at: uptime(), isBackground: execution?.task.isBackground };
+}
+
+function finish(process: Process, code?: number) {
+  Object.assign(process, { hasEnded: true, code, at: uptime() });
 }
 
 /** Anybody may have written what was kept. A run from before the computer was started has ended, whoever has its number. */
@@ -206,11 +216,12 @@ function readRuns(kept: unknown): Run[] {
     const { starter, at, processes } = fields(entry);
     const key = readKey(starter);
     if (!key || typeof at !== "number" || !(at <= now && now - at < uptime()) || !Array.isArray(processes)) return [];
+    const began = uptime() - (now - at);
     const parts = processes.flatMap((process: unknown): Process[] => {
       const { name: written, pid } = fields(process);
       const name = plainText(written);
-      return name && typeof pid === "number" && Number.isInteger(pid) && pid > 0 && isRunning(pid) ? [{ name, pid }] : [];
+      return name && typeof pid === "number" && Number.isInteger(pid) && pid > 0 && isRunning(pid) ? [{ name, pid, at: began }] : [];
     });
-    return parts.length ? [{ key, at, began: uptime() - (now - at), from: "kept" as const, isCompound: true, parts, looks: 0 }] : [];
+    return parts.length ? [{ key, at, began, from: "kept" as const, isCompound: true, parts, looks: 0 }] : [];
   });
 }

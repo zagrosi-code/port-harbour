@@ -89,7 +89,8 @@ export function makeTasks({ tasks = [], terminals = [], running: active = () => 
     },
     /** A task ends of which no process is known. */
     drop(execution) {
-      running.splice(running.indexOf(execution), 1);
+      const at = running.indexOf(execution);
+      if (at >= 0) running.splice(at, 1);
       tell("endTask", { execution });
     }
   };
@@ -104,11 +105,12 @@ export function makeTasks({ tasks = [], terminals = [], running: active = () => 
           const found = typeof desk.tasks === "function" ? await desk.tasks(filter) : desk.tasks;
           return found.filter(({ definition }) => !filter?.type || definition.type === filter.type);
         },
-        /** It is known to run before anything of it has begun. */
+        /** It is known to run before anything of it has begun. Until VS Code tells its end, every start of it is the same. */
         async executeTask(task) {
           await execute(task);
-          const execution = { task };
-          running.push(execution);
+          const known = running.find((each) => each.task === task);
+          const execution = known ?? { task };
+          if (!known) running.push(execution);
           desk.started.push(execution);
           return execution;
         },

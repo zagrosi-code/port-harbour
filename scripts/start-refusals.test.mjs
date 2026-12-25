@@ -132,6 +132,46 @@ test("a page can only point at a port that is expected, and what runs is what it
   }
 });
 
+test("a start that VS Code calls off without a word leaves the port as it was, and can be repeated", async (t) => {
+  // It shows what is wrong by itself, such as a setting that the task needs, and tells no extension.
+  const host = await openProject(t, { tasks: (root) => [...tasks(root), script(root, "start", "vite")], pick: choose("npm: dev") });
+  await host.start();
+  await host.look(8);
+  await host.start();
+  assert.equal(host.desk.started.length, 1, "it may begin at any moment");
+  await host.look(12);
+  assert.deepEqual([host.at(3000).start, host.at(3000).hasTerminal, host.notices], [undefined, undefined, []]);
+  // Whoever gives up on it starts another one by hand, which has nothing to do with it.
+  host.desk.run(host.desk.tasks[1], 92);
+  await host.look(1);
+  assert.equal(host.at(3000).start, undefined);
+  await host.start();
+  assert.equal(host.desk.started.length, 2);
+  assert.deepEqual(host.at(3000).start, { is: "coming" });
+
+  // The same after a task that it had to wait for.
+  const other = await openProject(t, { tasks: (root) => [...tasks(root), script(root, "build", "vite build")], pick: choose("npm: dev") });
+  await other.start();
+  other.desk.end(other.desk.run(other.desk.tasks[1], 91).execution, 0);
+  await other.look(20);
+  assert.deepEqual([other.at(3000).start, other.notices], [undefined, []]);
+  await other.start();
+  assert.equal(other.desk.started.length, 2);
+});
+
+test("a view that is closed while the task is looked for does not call the start off", async (t) => {
+  const host = await remembering(t);
+  const search = Promise.withResolvers();
+  const found = host.desk.tasks;
+  host.desk.tasks = () => search.promise;
+  await host.start();
+  host.view.dispose();
+  assert.equal(host.children.at(-1).signal, undefined, "whether the port is missing still has to be known");
+  search.resolve(found);
+  await settle();
+  assert.deepEqual([host.desk.startedNames(), host.notices], [["dev"], []]);
+});
+
 test("a task that VS Code does not start is told, and can be started again", async (t) => {
   let fails = true;
   const host = await openProject(t, { tasks, pick: choose("npm: dev"), executeTask: () => { if (fails) throw new Error("Task not found $(alert)"); } });

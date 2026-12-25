@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { folder, loadModule } from "./expected.mjs";
-import { choose, openProject, project } from "./starts.mjs";
+import { choose, openProject, project, PROGRAM, script } from "./starts.mjs";
 
 const DOCKER = { settings: { docker: true } };
 const web = (extra = "") => `services:\n  web:\n    image: shop\n    ports: ['3000:80']\n${extra}`;
@@ -37,13 +37,40 @@ test("a service is started by docker alone, in fixed words and with the whole pa
   await host.start();
   assert.equal(host.picks[0].items[0].detail, "docker compose -f infra/dev stack/compose.yaml up -d web");
   const [{ task }] = host.desk.started;
-  assert.equal(task.execution.process, "docker");
+  assert.equal(task.execution.process, PROGRAM);
   assert.deepEqual(task.execution.args, ["compose", "-f", path.join(host.root, "infra", "dev stack", "compose.yaml"), "up", "-d", "web"]);
-  // VS Code looks for a program that is nowhere else in the folder of its task, where a stranger could have put one.
-  assert.deepEqual(task.execution.options, { cwd: "/home/dev" });
+  // In the file, ${PWD} is where its task runs. That has to be the folder that Compose goes by, and never a wider one.
+  assert.deepEqual(task.execution.options, { cwd: path.join(host.root, "infra", "dev stack") });
   assert.equal(task.scope.uri.fsPath, host.root);
   assert.deepEqual([task.source, task.name], ["compose", "web"]);
   assert.deepEqual(host.dockerRuns.filter(([command]) => command === "compose"), [], "Port Harbour runs none of it by itself");
+});
+
+test("docker is the one on the PATH, and no project can bring its own", async (t) => {
+  const root = project({ "compose.yaml": web(), docker: "", "bin/docker": "", "folder/docker/readme": "", "locked/docker": "" });
+  for (const own of ["docker", "bin/docker"]) fs.chmodSync(path.join(root, own), 0o755);
+  const start = async (...folders) => {
+    const env = folders.length ? { PATH: folders.join(path.delimiter) } : {};
+    const host = await openProject(t, { ...DOCKER, root, env, pick: choose("compose: web") });
+    await host.start();
+    return { ...host, program: host.desk.started[0]?.task.execution.process };
+  };
+  const programs = path.dirname(PROGRAM);
+  // On another drive of Windows there is no such way.
+  const near = [path.relative("", programs), path.relative("", root)].filter((folder) => !path.isAbsolute(folder));
+  for (const folders of [[], [""], ["."], ["", ".", "bin", ...near]]) {
+    const { program, picks } = await start(...folders);
+    assert.deepEqual([program, picks], [undefined, []], folders.join());
+  }
+  // Neither a folder of that name is the program nor a file that nobody may run, which Windows does not know.
+  const others = ["folder", ...(process.platform === "win32" ? [] : ["locked"])].map((name) => path.join(root, name));
+  assert.equal((await start("", ...others, programs)).program, PROGRAM);
+
+  const { kept } = await start(programs);
+  const again = await openProject(t, { ...DOCKER, root, env: {}, kept, tasks: () => [script(root, "dev", "vite")] });
+  await again.start();
+  assert.equal(again.picks[0].options.placeHolder, "The docker command was not found, so compose: web cannot start. Choose what starts it, this time and from now on.");
+  assert.deepEqual([again.lists(), again.desk.started], [[["npm: dev"]], []]);
 });
 
 test("two services never count as one task for VS Code", async (t) => {

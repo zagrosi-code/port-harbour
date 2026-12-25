@@ -1,12 +1,12 @@
 // What can start a server of a project: the tasks of VS Code, and the services of its Compose files. A stranger may have
 // written both. This only looks for them and runs nothing.
-import * as os from "node:os";
 import * as path from "node:path";
 import * as vscode from "vscode";
 import { composeSets, isComposeFile, isServiceName, servicesInCompose } from "./composeFile";
+import { findDocker } from "./dockerCli";
 import { groupRows } from "./listeners";
 import { readProject } from "./projectFiles";
-import { COMPOSE, COMPOUND, isSameStarter, keyOf, starterName, type StarterKey } from "./starterKey";
+import { COMPOSE, isCompound, isSameStarter, keyOf, starterName, type StarterKey } from "./starterKey";
 
 const LOOKUP_MS = 5000;
 /** A file with more is none that people have written. */
@@ -26,15 +26,18 @@ export interface Starter {
 export class Search {
   /** By their type. Those of any type have none. */
   private readonly tasks = new Map<string | undefined, Promise<Starter[]>>();
-  private readonly services = new Map<string, Promise<Starter[]>>();
+  private readonly services = new Map<string, Promise<Services>>();
+  /** Without it there are no services. */
+  private readonly docker: Promise<string | undefined>;
 
-  /** Without Docker there are no services. */
-  constructor(private readonly hasDocker: boolean) {}
+  constructor(private readonly usesDocker: boolean) {
+    this.docker = usesDocker ? findDocker() : Promise.resolve(undefined);
+  }
 
   /** All that can start something in these folders. A task of the whole window can do so in each. */
   async all(folders: readonly vscode.WorkspaceFolder[]): Promise<Starter[]> {
-    const found = await Promise.all([this.tasksOf(), ...folders.map((folder) => this.servicesIn(folder))]);
-    return found.flat().filter(({ key }) => key.folder === undefined || folderOf(key, folders));
+    const [tasks, ...services] = await Promise.all([this.tasksOf(), ...folders.map((folder) => this.servicesIn(folder))] as const);
+    return [...tasks.filter(({ key }) => key.folder === undefined || folderOf(key, folders)), ...services.flatMap(({ found }) => found)];
   }
 
   /** Finds again what was picked before, or says why it cannot start. */
@@ -42,9 +45,10 @@ export class Search {
     const name = starterName(key);
     const isIt = (starter: Starter) => isSameStarter(starter.key, key);
     if ("service" in key) {
-      if (!this.hasDocker) return `harbour.docker is off, so ${name} cannot start.`;
+      if (!await this.docker) return `${this.usesDocker ? "The docker command was not found" : "harbour.docker is off"}, so ${name} cannot start.`;
       const folder = folderOf(key, folders);
-      return (folder && (await this.servicesIn(folder)).find(isIt)) ?? `${name} is gone.`;
+      const { found, isPartial } = folder ? await this.servicesIn(folder) : NONE;
+      return found.find(isIt) ?? `${name} ${isPartial ? "was not found, but not every file could be read" : "is gone"}.`;
     }
     // Whatever offers tasks can take seconds to name them, so at first only the one is asked that had this one.
     const own = key.type ? (await this.tasksOf(key.type)).filter(isIt) : [];
@@ -60,7 +64,7 @@ export class Search {
 
   private servicesIn(folder: vscode.WorkspaceFolder) {
     const address = folder.uri.toString();
-    const found = this.services.get(address) ?? (this.hasDocker ? readServices(folder) : Promise.resolve([]));
+    const found = this.services.get(address) ?? this.docker.then((docker) => readServices(folder, docker));
     this.services.set(address, found);
     return found;
   }
@@ -79,8 +83,9 @@ async function fetchTasks(filter?: vscode.TaskFilter): Promise<Starter[]> {
   });
 }
 
-function commandOf({ definition, execution }: vscode.Task) {
-  if (!execution) return definition.type === COMPOUND ? "Starts other tasks" : "";
+function commandOf(task: vscode.Task) {
+  const { execution } = task;
+  if (!execution) return isCompound(task) ? "Starts other tasks" : "";
   if ("process" in execution) return [execution.process, ...execution.args].join(" ");
   if (!("commandLine" in execution)) return "";
   const { commandLine, command, args = [] } = execution;
@@ -96,33 +101,47 @@ function isNamed(port: number, text: string) {
   return new RegExp(`(?<![\\d.])${port}(?!\\w|\\.\\d)`).test(text);
 }
 
+interface Services {
+  found: Starter[];
+  /** Whether something was left out, as where the disk is slow. */
+  isPartial: boolean;
+}
+
+const NONE: Services = { found: [], isPartial: false };
+
 /** The services of all Compose files that the search for ports to suggest would read, too. */
-async function readServices(folder: vscode.WorkspaceFolder): Promise<Starter[]> {
+async function readServices(folder: vscode.WorkspaceFolder, docker?: string): Promise<Services> {
   // Only the disk of this computer is looked at.
-  if (folder.uri.scheme !== "file") return [];
+  if (!docker || folder.uri.scheme !== "file") return NONE;
   const texts = new Map<string, string>();
-  await readProject(folder.uri.fsPath, isComposeFile, performance.now() + LOOKUP_MS, (file, text) => { texts.set(file, text); });
-  return [...groupRows([...texts.keys()], path.posix.dirname)].flatMap(([place, files]) =>
+  const isPartial = await readProject(
+    folder.uri.fsPath, isComposeFile, performance.now() + LOOKUP_MS, (file, text) => { texts.set(file, text); }
+  );
+  const found = [...groupRows([...texts.keys()], path.posix.dirname)].flatMap(([place, files]) =>
     composeSets(files.map((file) => path.posix.basename(file))).flatMap((names) => {
       const set = names.map((name) => path.posix.join(place, name));
       const services = groupRows(set.flatMap((file) => servicesInCompose(texts.get(file) ?? "")), ({ name }) => name);
       return [...services].filter(([name]) => isServiceName(name)).slice(0, MOST_SERVICES)
-        .flatMap(([name, parts]) => serviceStarter(folder, set, name, parts.flatMap(({ ports }) => ports)) ?? []);
+        .flatMap(([name, parts]) => serviceStarter(folder, docker, set, name, parts.flatMap(({ ports }) => ports)) ?? []);
     }));
+  return { found, isPartial };
 }
 
 /**
  * What starts one service. The program is docker and nothing else, no shell reads a word of it, and what comes from the
  * file is one name that can be no option.
  */
-function serviceStarter(folder: vscode.WorkspaceFolder, files: readonly string[], service: string, ports: readonly number[]): Starter | undefined {
+function serviceStarter(
+  folder: vscode.WorkspaceFolder, docker: string, files: readonly string[], service: string, ports: readonly number[]
+): Starter | undefined {
   const args = (paths: readonly string[]) => ["compose", ...paths.flatMap((file) => ["-f", file]), "up", "-d", service];
   const paths = files.map((file) => path.join(folder.uri.fsPath, file));
   // VS Code would put something else in its place, and could run a command for it.
   if (paths.some((file) => file.includes("${"))) return undefined;
   const key = { service, file: files[0], folder: folder.uri.toString() };
-  // A program that is nowhere on the PATH is looked for in the folder of its task, where the project could have one.
-  const execution = new vscode.ProcessExecution("docker", args(paths), { cwd: os.homedir() });
+  // In the file, ${PWD} is the folder of the task, so that is the one that Compose goes by for all else. A bare name would
+  // be looked for there, too, where the project could have a program of its own.
+  const execution = new vscode.ProcessExecution(docker, args(paths), { cwd: path.dirname(paths[0]) });
   return {
     key, task: new vscode.Task({ type: COMPOSE, ...key }, folder, service, "compose", execution),
     command: ["docker", ...args(files)].join(" "),

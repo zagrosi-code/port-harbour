@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
 import { BLOG, serverOf, until } from "./expected.mjs";
-import { choose, compound, openProject, script, settle } from "./starts.mjs";
+import { choose, compound, openProject, project, script, settle } from "./starts.mjs";
 
 const PORTS = { 3000: "Web app", 3001: "API", 5432: "", 6379: "Cache" };
 const tasks = (root) => [script(root, "dev", "run both"), script(root, "db", "postgres -p 5432"), script(root, "cache", "redis --port 6379")];
@@ -77,6 +77,37 @@ test("a port whose list is closed is left out, and the others start", async (t) 
   assert.deepEqual(host.desk.startedNames().sort(), ["cache", "dev"]);
 });
 
+test("whoever comes while a list is open keeps the port and is named, and the others start", async (t) => {
+  const { root } = await openProject(t, { ports: {} });
+  const list = Promise.withResolvers();
+  const host = await openProject(t, {
+    root, ports: PORTS, tasks, kept: kept(root, { 3000: "npm: dev", 6379: "npm: cache" }),
+    pick: (items, options) => options.canPickMany ? ticking(3000, 5432, 6379)(items, options) : list.promise
+  });
+  const done = startExpected(host);
+  await until(() => host.picks.length === 2);
+  assert.equal(host.picks[1].options.placeHolder, "Choose what starts it, this time and from now on.", "it starts only after the last list");
+  await host.look(1, serverOf(BLOG, 3000));
+  await until(() => host.at(3000).now.is === "taken");
+  list.resolve(host.picks[1].items[0]);
+  await done;
+  assert.deepEqual(host.desk.startedNames().sort(), ["cache", "db"]);
+  assert.deepEqual(said(host), ["The others are on their way. Port 3000: Taken by Vite · blog."]);
+});
+
+test("of two folders that expect one port only the first is ticked", async (t) => {
+  const [shop, blog] = ["shop", "blog"].map((name) => project({}, `twice/${name}`));
+  const both = { ...kept(shop, { 3000: "npm: dev" }) };
+  both[KEPT] = JSON.stringify([shop, blog].flatMap((root) => JSON.parse(kept(root, { 3000: "npm: dev" })[KEPT])));
+  const host = await openProject(t, {
+    root: shop, ports: { 3000: "" }, folders: [shop, blog], folderSettings: { [blog]: { expectedPorts: { 3000: "", 4000: "" } } }, kept: both,
+    workspaceFile: "/work/all.code-workspace", tasks: () => [script(shop, "dev", "vite"), script(blog, "dev", "astro")]
+  });
+  await startExpected(host);
+  assert.deepEqual(host.picks[0].items.map(({ label, description, picked }) => [label, description, picked]),
+    [["3000", "blog", true], ["3000", "shop", false], ["4000", "blog", false]]);
+});
+
 test("without a view the command looks at the ports first, and tells how it went", async (t) => {
   const { root } = await openProject(t, { ports: {} });
   const host = await openProject(t, { root, ports: { 3000: "Web app" }, tasks, kept: kept(root, { 3000: "npm: dev" }), isShown: false, pick: ticking(3000) });
@@ -93,6 +124,16 @@ test("without a view the command looks at the ports first, and tells how it went
   await until(() => host.notices.length);
   assert.deepEqual(host.notices, [["status", "Port 3000: Listening"]]);
   assert.equal(host.children[0].signal, "SIGTERM", "nobody waits any more");
+});
+
+test("a scanner that has ended is started again for the command, whoever has a view open", async (t) => {
+  const host = await openProject(t, { ports: { 3000: "" }, tasks });
+  host.children.at(-1).emit("close", 1, null);
+  void host.command("harbour.startExpected");
+  await settle();
+  assert.deepEqual([host.children.length, host.picks.length], [2, 0]);
+  await host.look(1);
+  assert.deepEqual(host.lists(), [["3000"]]);
 });
 
 test("the scanner rests again after a list that was closed, and after one that cannot be shown", async (t) => {
@@ -114,6 +155,18 @@ test("the scanner rests again after a list that was closed, and after one that c
   assert.deepEqual(host.notices.at(-1), ["error", "Scan failed: the scanner was stopped"]);
 });
 
+test("while somebody waits for a server, the command need not look at the ports once more", async (t) => {
+  const { root } = await openProject(t, { ports: {} });
+  const host = await openProject(t, {
+    root, ports: { 3000: "", 3001: "" }, tasks, kept: kept(root, { 3000: "npm: dev" }), isShown: false, pick: ticking(3000)
+  });
+  await startExpected(host);
+  void host.command("harbour.startExpected");
+  await settle();
+  assert.deepEqual(host.lists().at(-1), ["3001"]);
+  assert.equal(host.children.length, 1);
+});
+
 test("a task that only starts others does not take one for its own that was started beside it", async (t) => {
   const { root } = await openProject(t, { ports: {} });
   const all = () => [compound(root, "Everything"), script(root, "api", "node api"), script(root, "dev", "vite")];
@@ -121,7 +174,8 @@ test("a task that only starts others does not take one for its own that was star
     root, ports: { 3000: "", 3001: "" }, tasks: all, pick: (items) => items, kept: kept(root, { 3000: "Everything", 3001: "npm: dev" })
   });
   await startExpected(host);
-  const [everything, dev] = host.desk.started;
+  assert.deepEqual(host.desk.startedNames(), ["dev", "Everything"], "VS Code leaves out of the last one what runs already");
+  const [dev, everything] = host.desk.started;
   host.desk.begin(dev, 77);
   const api = host.desk.run(host.desk.tasks[1], 91);
   host.desk.drop(everything);

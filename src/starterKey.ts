@@ -15,7 +15,7 @@ export type StarterKey =
 /** The type of the tasks that Port Harbour makes for services. */
 export const COMPOSE = "harbour-compose";
 /** The type of a task that only starts others. */
-export const COMPOUND = "$composite";
+const COMPOUND = "$composite";
 /** VS Code does not find them by their type. */
 const UNTYPED = ["shell", "process", COMPOUND];
 const LONGEST_NAME = 80;
@@ -39,6 +39,11 @@ export function keyOf({ definition, name, scope, source }: vscode.Task): Starter
     ...(!UNTYPED.includes(definition.type) && { type: definition.type }),
     ...(typeof scope === "object" && { folder: scope.uri.toString() })
   };
+}
+
+/** Whether a task only starts others. */
+export function isCompound({ definition }: vscode.Task) {
+  return definition.type === COMPOUND;
 }
 
 /** For people, wherever a start is offered or told. */

@@ -13,7 +13,7 @@ type ScannerMessage =
 const run = promisify(execFile);
 const SCAN_SECONDS = 10;
 const SILENT = `the scanner did not answer within ${SCAN_SECONDS} seconds`;
-/** How often it looks while no view is open. */
+/** How often it looks while no view is open and nobody waits for a server. */
 const UNSEEN_INTERVAL_MS = 5000;
 const BINARY_MISSING =
   "Port Harbour binary not found. Build it with `cargo build --release` in the `rust/` folder, or set `harbour.binaryPath` in settings.";
@@ -95,7 +95,7 @@ export class Scanner {
     return snapshot;
   }
 
-  /** Lets it run, and look less often if nobody sees it. Only a new process has another rhythm. */
+  /** Lets it run, and look less often if nobody sees it or waits for it. Only a new process has another rhythm. */
   keep(isSeen: boolean) {
     if (this.running && isSeen === this.isSeen) return;
     this.isSeen = isSeen;

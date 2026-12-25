@@ -2,12 +2,22 @@
 import * as vscode from "vscode";
 import type { TaskEnd } from "./expected";
 import { starterName, type StarterKey } from "./starterKey";
+import { uptime } from "./uptime";
+
+/** VS Code begins a task, or the next one of those that another one needs, within this time. */
+const SOON_MS = 15_000;
+/** It needs longer if it asks the user something first, or waits until a task in the background is ready. */
+const LATER_MS = 120_000;
 
 /** The process of a task, in a terminal of VS Code. */
 export interface Process {
   name: string;
-  /** Missing if it never began, and if nobody saw it begin. */
+  /** When it began or, after that, when it ended, by the uptime of the computer. */
+  at: number;
+  /** Missing if it never began, if nobody saw it begin, and if an extension does the work of the task by itself. */
   pid?: number;
+  /** Whether others wait until it is ready, and not for its end. */
+  isBackground?: boolean;
   /** Whether VS Code could not launch it. A terminal says why, but nobody can tell which one. */
   neverBegan?: boolean;
   /** Missing until it is found, and once it was closed or serves another task. */
@@ -19,9 +29,10 @@ export interface Process {
 
 export interface Run {
   readonly key: StarterKey;
-  /** When it began, by the clock and by the uptime of the computer. */
+  /** When it was started, by the clock. */
   readonly at: number;
-  readonly began: number;
+  /** When VS Code has begun it or, until then, when it was started. By the uptime of the computer. */
+  began: number;
   /**
    * Whether it was begun from here or by somebody else, ran before anybody could see it begin, or is kept from before VS
    * Code restarted its extensions. Of the last ones it tells nothing, not even their ends.
@@ -41,9 +52,40 @@ export interface Run {
   looks: number;
 }
 
-/** Whether it is there twice if somebody starts it now. Of a compound, VS Code leaves out those parts that it knows. */
-export function isBusy({ from, hasEnded, parts }: Run) {
-  return from === "kept" ? parts.some((part) => !part.hasEnded) : !hasEnded;
+/** Whether anything of it runs, or may begin at any moment. */
+export function goesOn(run: Run) {
+  const { from, isCompound, hasBegun, hasEnded, parts } = run;
+  const hasLiving = parts.some((part) => !part.hasEnded);
+  if (from === "kept" || hasEnded) return isCompound && hasLiving;
+  return hasLiving || hasBegun || from !== "here" || hasNews(run, SOON_MS);
+}
+
+/** Whether it is there twice if somebody starts it now. Of a compound, VS Code starts only those parts that do not run. */
+export function isBusy(run: Run) {
+  if (run.from === "kept") return goesOn(run);
+  return !run.hasEnded && goesOn(run) && !(run.isCompound && failureOf(run));
+}
+
+/**
+ * Whether nobody can tell if it will ever begin. VS Code may wait for an answer of the user. It may also have called it off,
+ * as for want of a setting, and then it tells the user why, but no extension.
+ */
+export function isInDoubt(run: Run) {
+  const { from, hasBegun, hasEnded, rest } = run;
+  return rest !== undefined && from === "here" && !hasBegun && !hasEnded && !failureOf(run);
+}
+
+/** Whether the next task that VS Code begins by itself can be one that this one needs. */
+export function isExpecting(run: Run) {
+  const { from, isCompound, hasBegun, hasEnded, parts } = run;
+  const last = parts.at(-1);
+  const isLater = last ? last.isBackground : isCompound;
+  return from === "here" && !hasEnded && (isCompound || !hasBegun) && hasNews(run, isLater ? LATER_MS : SOON_MS);
+}
+
+/** Whether it was started within this time, or something of it has begun or ended. */
+function hasNews({ began, parts }: Run, within: number) {
+  return uptime() - Math.max(began, ...parts.map(({ at }) => at)) < within;
 }
 
 export function processesOf({ own, parts }: Run) {
@@ -52,7 +94,7 @@ export function processesOf({ own, parts }: Run) {
 
 /** What went wrong first, for all that can be told. */
 export function failureOf(run: Run): Process | undefined {
-  return processesOf(run).find(({ hasEnded, code }) => hasEnded && code !== 0);
+  return processesOf(run).filter(({ hasEnded, code }) => hasEnded && code !== 0).sort((a, b) => a.at - b.at).at(0);
 }
 
 /**

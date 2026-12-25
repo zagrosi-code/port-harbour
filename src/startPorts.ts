@@ -6,12 +6,13 @@ import type { Harbour } from "./harbour";
 import { pick, pickSeveral } from "./palette";
 import { isSameStarter, starterName, type StarterKey } from "./starterKey";
 import { Search, type Starter } from "./starters";
-import { refuse, type Place } from "./starts";
+import { refuse, type Choice, type Place } from "./starts";
 import { suggestPorts } from "./suggestions";
 import { plainText } from "./text";
 import { isUsual } from "./writtenPorts";
 
-const CHOOSE = "Choose what starts it, at once and from now on.";
+/** What is chosen starts right away or, of several, after the last list. */
+const CHOOSE = "Choose what starts it, this time and from now on.";
 
 /**
  * Starts the server of a port that a page points at. `starter` is what its button named. If that is not what the user has
@@ -31,13 +32,13 @@ export async function choosePort(harbour: Harbour, message: Fields, answered: ()
 async function startAt(harbour: Harbour, place: Place | undefined, key: StarterKey | undefined, answered: () => void) {
   if (!place) return;
   if (place.now?.is !== "missing") {
-    refuse(place, place);
+    refuse([{ place, found: place }]);
     return;
   }
-  await telling(async () => {
+  await harbour.looking(() => telling(async () => {
     const starter = await findStarter(harbour, new Search(harbour.quay.enabled), place, key, answered);
     if (starter) harbour.starts.launch([{ place, starter }]);
-  });
+  }));
 }
 
 /** Lists what is missing, and starts all that the user ticks. */
@@ -56,7 +57,7 @@ export async function startExpected(harbour: Harbour, answered?: () => void) {
   await harbour.looking(() => telling(async () => {
     const places = await pickPlaces(harbour, answered);
     const search = new Search(harbour.quay.enabled);
-    const chosen: { place: Place; starter: Starter }[] = [];
+    const chosen: Choice[] = [];
     for (const place of places) {
       const starter = await findStarter(harbour, search, place, harbour.starts.picks.of(place));
       if (starter) chosen.push({ place, starter });
@@ -74,12 +75,16 @@ async function pickPlaces({ expectations, starts }: Harbour, answered?: () => vo
       ? "Everything that is missing has been started already." : "Nothing is missing. Somebody listens at every port that is expected here.");
     return [];
   }
+  /** Two folders can expect one port, but only one of them can have it. */
+  const ticked = new Set<number>();
   const picked = await pickSeveral(places.map((place) => {
     const { port, label, folder } = place;
     const { starter } = starts.describe(place);
+    const isTicked = starter !== undefined && !ticked.has(port);
+    if (isTicked) ticked.add(port);
     return {
       label: String(port), description: [label, folder && folderName(folder)].filter(Boolean).join(" · "),
-      detail: starter ?? "You pick what starts it", picked: starter !== undefined, place
+      detail: starter ?? "You pick what starts it", picked: isTicked, place
     };
   }), {
     title: "Start expected servers", placeHolder: "Choose the ports whose servers are to start now.",

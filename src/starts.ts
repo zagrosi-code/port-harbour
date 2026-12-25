@@ -3,8 +3,9 @@ import { endLabel, presenceLabel, type ExpectedPort, type ExpectedState, type St
 import type { Expectation } from "./expectedSetting";
 import type { Harbour } from "./harbour";
 import { Picks } from "./picks";
-import { canShow, failureOf, resultOf, showRun, terminalOf, type Run } from "./run";
-import { starterName, type StarterKey } from "./starterKey";
+import type { Look } from "./recognition";
+import { canShow, failureOf, isInDoubt, resultOf, showRun, terminalOf, type Run } from "./run";
+import { isCompound, starterName, type StarterKey } from "./starterKey";
 import type { Starter } from "./starters";
 import { TaskRuns } from "./taskRuns";
 import { plainText, portsLabel } from "./text";
@@ -21,6 +22,12 @@ const UNCLEAR_MS = 5000;
 
 /** An expected port, with who is there if anybody can tell. */
 export type Place = Expectation & { now?: ExpectedState };
+
+/** A port, and what the user has chosen to start its server. */
+export interface Choice {
+  place: Expectation;
+  starter: Starter;
+}
 
 /** Somebody who has clicked and waits for an answer. */
 interface Click {
@@ -40,9 +47,12 @@ export class Starts {
   readonly picks: Picks;
   private readonly runs: TaskRuns;
   private clicks: Click[] = [];
+  private wasWaiting = false;
   /** For each port, when somebody was there last, and the run that has nothing more to say. */
   private readonly served = new Map<string, number>();
   private readonly over = new Map<string, Run>();
+  /** How long the computer has slept, and until when. A server can do nothing in that time. */
+  private readonly sleeps: { until: number; ms: number }[] = [];
 
   constructor(context: vscode.ExtensionContext, private readonly harbour: Harbour) {
     this.picks = new Picks(context);
@@ -51,7 +61,10 @@ export class Starts {
 
   /** Whether somebody waits for a first word or, after an end, for whether a server is there. */
   get isWaiting() {
-    return this.clicks.some(({ isTold, key }) => !isTold || this.runs.of(key)?.rest !== undefined);
+    return this.clicks.some(({ isTold, key }) => {
+      const run = this.runs.of(key);
+      return run !== undefined && !isInDoubt(run) && (!isTold || run.rest !== undefined);
+    });
   }
 
   /** What a page is told of a port beside who is there. */
@@ -78,10 +91,13 @@ export class Starts {
    * Starts what was chosen for some ports, each task once. Nothing pauses between the question whether it is needed and the
    * start, because two clicks, views or ports can want the same.
    */
-  launch(chosen: readonly { place: Expectation; starter: Starter }[]) {
+  launch(chosen: readonly Choice[]) {
     const places = this.placesById();
-    const wanted = chosen.filter(({ place }) => places.get(idOf(place))?.now?.is === "missing");
-    if (!wanted.length && chosen.length) refuse(chosen[0].place, places.get(idOf(chosen[0].place)));
+    const isWanted = ({ place }: Choice) => places.get(idOf(place))?.now?.is === "missing";
+    const late = chosen.filter((choice) => !isWanted(choice)).map(({ place }) => ({ place, found: places.get(idOf(place)) }));
+    if (late.length) refuse(late, late.length === chosen.length);
+    // VS Code leaves out of a task that only starts others whatever it has been told to start before.
+    const wanted = chosen.filter(isWanted).sort((a, b) => Number(isCompound(a.starter.task)) - Number(isCompound(b.starter.task)));
     for (const { place, starter } of wanted) {
       const { key } = starter;
       const running = this.runs.running(key);
@@ -103,23 +119,23 @@ export class Starts {
     if (run) void showRun(run);
   }
 
-  /** Takes note of who is at the ports. Every look counts once. */
-  look() {
+  /** Takes note of who is at the ports. Every look counts once, and `isFirst` tells that nobody has looked right before. */
+  look({ ts, uptime: until, from }: Look, isFirst: boolean) {
+    if (from !== undefined && !isFirst) this.sleeps.push({ until, ms: ts - from });
     this.runs.look();
     for (const place of this.harbour.expectations.places) {
       if (!place.now || place.now.is === "missing") continue;
       this.served.set(idOf(place), uptime());
       const starter = this.picks.of(place);
       const run = starter && this.runs.of(starter);
-      // One that is seen for the last time just after the end is the server that has ended.
-      if (run && run.looks > SETTLED) this.over.set(idOf(place), run);
+      // What is seen just after the end of a task is the server that has ended. That of a service only begins there.
+      if (run && ("service" in run.key || run.looks > SETTLED)) this.over.set(idOf(place), run);
     }
   }
 
   /** Answers the clicks of which the outcome is known by now. */
   answer() {
     if (!this.clicks.length || !this.harbour.isLooking) return;
-    const wasWaiting = this.isWaiting;
     const places = this.placesById();
     const ended = new Map<Run, number[]>();
     const silent = new Map<Run, number[]>();
@@ -129,6 +145,7 @@ export class Starts {
       if (!place?.now || !run) return false;
       if (place.now.is !== "missing") return !hasArrived(click, place);
       delete click.came;
+      if (isInDoubt(run)) return true;
       const state = this.stateOf(run, place)?.is;
       if (state === "ended") note(ended, run, place);
       if (state === "silent" && !click.isTold) {
@@ -139,9 +156,11 @@ export class Starts {
       return state === "coming" || (state === "silent" && !isLeft(run));
     });
     for (const [run, ports] of ended) void this.tellEnd(run, ports);
-    // A view that is open shows it.
-    for (const [run, ports] of this.harbour.isSeen ? [] : silent) void this.tellSilence(run, ports);
-    if (wasWaiting && !this.isWaiting) this.harbour.tend();
+    // Whoever has a view before his eyes sees it there.
+    for (const [run, ports] of this.harbour.isInSight ? [] : silent) void this.tellSilence(run, ports);
+    const { wasWaiting, isWaiting } = this;
+    this.wasWaiting = isWaiting;
+    if (wasWaiting && !isWaiting) this.harbour.tend();
   }
 
   /** From now on nobody waits for an answer. What runs goes on. */
@@ -155,13 +174,14 @@ export class Starts {
 
   private stateOf(run: Run, place: Expectation): StartState | undefined {
     const { began, rest, looks } = run;
-    if (this.over.get(idOf(place)) === run) return undefined;
+    if (this.over.get(idOf(place)) === run || isInDoubt(run)) return undefined;
     const now = uptime();
     if (rest !== undefined && !isLeft(run) && looks >= SETTLED && (failureOf(run) || now - rest >= LEFT_MS)) {
       return { is: "ended", ...resultOf(run).end };
     }
     const since = Math.max(began, this.served.get(idOf(place)) ?? 0, (isLeft(run) && rest) || 0);
-    return { is: now - since < SILENT_MS ? "coming" : "silent" };
+    const slept = this.sleeps.filter(({ until }) => until > since).reduce((sum, { ms }) => sum + ms, 0);
+    return { is: now - since - slept < SILENT_MS ? "coming" : "silent" };
   }
 
   private showRunning(run: Run, { port }: Expectation) {
@@ -210,10 +230,11 @@ function hasArrived(click: Click, { port, now }: Place) {
   return true;
 }
 
-/** Tells why a click came to nothing: somebody is there, nobody can tell, or the port is not expected any more. */
-export function refuse({ port }: Expectation, place?: Place) {
-  const why = place ? `: ${presenceLabel({ now: place.now })}` : " is not expected here any more";
-  vscode.window.showInformationMessage(`Nothing was started. Port ${port}${why}.`);
+/** Tells why nothing was started for some ports: somebody is there, nobody can tell, or a port is expected no more and not found. */
+export function refuse(late: readonly { place: Expectation; found?: Place }[], isAll = true) {
+  const why = late.map(({ place: { port }, found }) =>
+    `Port ${port}${found ? `: ${presenceLabel({ now: found.now })}` : " is not expected here any more"}.`);
+  vscode.window.showInformationMessage([isAll ? "Nothing was started." : "The others are on their way.", ...new Set(why)].join(" "));
 }
 
 async function tellRunning(run: Run, port: number) {

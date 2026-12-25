@@ -22,7 +22,7 @@ test("the first start asks for a task or a Compose service, and those that name 
   await host.start();
   const [{ items, options }] = host.picks;
   assert.equal(options.title, "Start port 3000: Web app");
-  assert.equal(options.placeHolder, "Choose what starts it, at once and from now on.");
+  assert.equal(options.placeHolder, "Choose what starts it, this time and from now on.");
   assert.deepEqual(items.map(({ label, description, kind }) => kind === -1 ? `-- ${label}` : [label, description].filter(Boolean).join(" | ")), [
     "npm: dev | names port 3000", "Serve | names port 3000", "Proxy | names port 3000", "compose: web | publishes port 3000",
     "-- others", "npm: start - api", "npm: build", "Lint", "compose: db", "compose: worker"
@@ -81,7 +81,7 @@ test("a pick whose task is gone opens the list again and says why", async (t) =>
   await host.start();
   assert.deepEqual(host.desk.asked.slice(-2), [{ type: "npm" }, undefined], "all are asked before it counts as gone, and only once");
   assert.equal(host.picks.length, 2);
-  assert.equal(host.picks[1].options.placeHolder, "npm: dev is gone. Choose what starts it, at once and from now on.");
+  assert.equal(host.picks[1].options.placeHolder, "npm: dev is gone. Choose what starts it, this time and from now on.");
   assert.equal(host.desk.started.length, 1);
   assert.equal(host.at(3000).starter, "npm: dev", "it may come back, as with another branch");
 });
@@ -103,6 +103,17 @@ test("a service whose file is gone, or that the file no longer has, opens the li
   }
 });
 
+test("a service is not said to be gone where not every file could be read", async (t) => {
+  const host = await openProject(t, { ...DOCKER, files: { "compose.yaml": COMPOSE }, pick: choose("compose: web") });
+  await host.start();
+  const again = await openProject(t, {
+    ...DOCKER, root: host.root, kept: host.kept, tasks: (root) => [script(root, "dev", "vite")], disk: { open: async () => { throw new Error("EIO"); } }
+  });
+  await again.start();
+  assert.equal(again.picks[0].options.placeHolder,
+    "compose: web was not found, but not every file could be read. Choose what starts it, this time and from now on.");
+});
+
 test("two tasks of one name are not told apart by guessing", async (t) => {
   const twins = (root) => [written(root, "dev", "vite"), written(root, "dev", "rm -rf /")];
   const host = await openProject(t, { tasks: twins, pick: (items) => items[0] });
@@ -111,7 +122,7 @@ test("two tasks of one name are not told apart by guessing", async (t) => {
   const again = await openProject(t, { root: host.root, tasks: twins, kept: host.kept });
   await again.start();
   assert.deepEqual(again.desk.started, []);
-  assert.equal(again.picks[0].options.placeHolder, "Several tasks are called dev. Choose what starts it, at once and from now on.");
+  assert.equal(again.picks[0].options.placeHolder, "Several tasks are called dev. Choose what starts it, this time and from now on.");
 });
 
 test("with Docker turned off no service is offered, and a remembered one says so", async (t) => {
@@ -120,7 +131,7 @@ test("with Docker turned off no service is offered, and a remembered one says so
   const again = await openProject(t, { root: host.root, tasks: (root) => [script(root, "dev", "vite")], kept: host.kept });
   await again.start();
   assert.deepEqual(again.lists(), [["npm: dev"]]);
-  assert.equal(again.picks[0].options.placeHolder, "harbour.docker is off, so compose: web cannot start. Choose what starts it, at once and from now on.");
+  assert.equal(again.picks[0].options.placeHolder, "harbour.docker is off, so compose: web cannot start. Choose what starts it, this time and from now on.");
   assert.deepEqual([again.desk.started, again.dockerRuns], [[], []]);
 });
 

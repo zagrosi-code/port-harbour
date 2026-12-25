@@ -84,6 +84,11 @@ export class Harbour {
     return !this.closed && this.views.mounted.length > 0;
   }
 
+  /** Whether the user has a view before his eyes. One behind another tab only goes on. */
+  get isInSight(): boolean {
+    return !this.closed && this.views.mounted.some(({ visible }) => visible);
+  }
+
   /** Whether anybody can tell who listens now. */
   get isLooking(): boolean {
     return this.scanner.running && this.changes.isCurrent(uptime());
@@ -174,10 +179,10 @@ export class Harbour {
 
   /** Runs a task that needs to know who listens, from its first moment to its end and also while no view is open. */
   async looking(task: () => Promise<void>) {
+    const isReadyNow = (this.isSeen || this.isAwaited) && this.scanner.live !== undefined;
     this.lookers++;
     try {
-      const isReady = await scanning(async () => {
-        if (this.isSeen && this.scanner.live) return true;
+      const isReady = isReadyNow || await scanning(async () => {
         const next = this.scanner.next();
         this.tend();
         await next;
@@ -218,7 +223,7 @@ export class Harbour {
     this.log.add(news.changes);
     if (news.chimes.length) this.views.broadcast({ type: "chimes", chimes: news.chimes });
     this.lookout.look(news);
-    this.starts.look();
+    this.starts.look(news.look, this.scanner.since === snapshot.ts);
     // Docker is polled only for a view. Without one, this look finds the names for the next frame.
     if (news.asksDocker && !this.isSeen) void this.quay.current();
   }

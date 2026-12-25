@@ -1,6 +1,8 @@
 // Every docker command that Port Harbour runs. The arguments are fixed words, and at most the full ID of a container
 // that Docker itself listed. No other text from outside becomes one, and no shell reads them.
 import { execFile, spawn } from "node:child_process";
+import { access, constants, stat } from "node:fs/promises";
+import * as path from "node:path";
 import { promisify } from "node:util";
 import type { ContainerChange, DockerContainer, DockerImage } from "./docker";
 import { CONTAINER_FORMAT, isElsewhere, parseContainers, parseImages } from "./dockerOutput";
@@ -53,6 +55,25 @@ export function followLogs(id: string) {
   return spawn("docker", ["logs", "--follow", "--timestamps", "--tail", "1000", id], {
     stdio: ["ignore", "pipe", "pipe"], windowsHide: true
   });
+}
+
+/** Where the command is, for whoever runs it elsewhere. A relative entry of the PATH would lead into the project there. */
+export async function findDocker(): Promise<string | undefined> {
+  const name = process.platform === "win32" ? "docker.exe" : "docker";
+  for (const folder of (process.env.PATH ?? "").split(path.delimiter)) {
+    const file = path.join(folder, name);
+    if (path.isAbsolute(folder) && await isProgram(file)) return file;
+  }
+  return undefined;
+}
+
+async function isProgram(file: string) {
+  try {
+    await access(file, constants.X_OK);
+    return (await stat(file)).isFile();
+  } catch {
+    return false;
+  }
 }
 
 /** Unlike `timeout`, `signal` also gives up on a command that does not end when told to. */

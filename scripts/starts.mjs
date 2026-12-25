@@ -5,6 +5,10 @@ import { flush } from "./extension-host.mjs";
 import { folder, openShop } from "./expected.mjs";
 import { ShellExecution, Task, TaskScope } from "./task-host.mjs";
 
+/** A docker that nobody runs. A service is offered only if there is one on the PATH. */
+export const PROGRAM = path.join(folder("programs"), "docker");
+fs.writeFileSync(PROGRAM, "", { mode: 0o755 });
+
 let projects = 0;
 
 /** Makes a folder with these files, whose texts are given by their paths. */
@@ -46,10 +50,10 @@ export async function settle() {
  * `tasks` makes the tasks of a folder.
  */
 export async function openProject(t, {
-  ports = { 3000: "Web app" }, files, root = project(files), tasks = () => [], folderSettings, ...options
+  ports = { 3000: "Web app" }, files, root = project(files), tasks = () => [], folderSettings, env = { PATH: path.dirname(PROGRAM) }, ...options
 } = {}) {
   const host = openShop(t, {}, {
-    folders: [root], folderSettings: { [root]: { expectedPorts: ports }, ...folderSettings }, tasks: tasks(root), ...options
+    folders: [root], folderSettings: { [root]: { expectedPorts: ports }, ...folderSettings }, tasks: tasks(root), env, ...options
   });
   Object.assign(host, {
     root,

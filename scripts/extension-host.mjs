@@ -90,6 +90,7 @@ export function makeView() {
  * `kept` is what VS Code keeps for the open workspace. Another host with the same is this window after a reload.
  * `documents` are the files that VS Code has open. A window that can hold several folders has a `workspaceFile`.
  * `tasks`, `terminals`, `running` and `executeTask` are for the tasks of VS Code, which are at the test's `desk`.
+ * `env` are the variables of the extension's own process.
  */
 export function openHost({
   settings = {}, stored = {}, remoteName, extensionMode = 1, exists = () => true, html = "<head></head>",
@@ -97,7 +98,7 @@ export function openHost({
   execute = () => undefined, spawn = () => {}, kill = () => true, lives, folders, home = "/home/dev", account = () => "dev", uptime = 0,
   answer = () => undefined, save = () => undefined, write = () => {}, kept = {},
   workspaceSettings, folderSettings = {}, update = () => {}, listening = () => undefined, documents = [], workspaceFile, disk,
-  tasks, terminals, running, executeTask
+  tasks, terminals, running, executeTask, env = {}
 } = {}) {
   const configured = { binaryPath: "portharbour", docker: false, intervalMs: 700, ...settings };
   const commands = new Map();
@@ -283,7 +284,7 @@ export function openHost({
   };
   const module = { exports: {} };
   run(module, (id) => mocks[id] ?? require(id), {
-    platform: "linux", arch: "x64",
+    platform: "linux", arch: "x64", env,
     kill(pid, signal) {
       // Signal 0 only asks whether the process is there.
       if (signal === 0) {
