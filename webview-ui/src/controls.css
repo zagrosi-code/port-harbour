@@ -87,7 +87,7 @@ main { container-type: inline-size; }
 .berth-bar > div + div { margin-top: 6px; }
 .berth-bar p { margin: 0; overflow-wrap: anywhere; }
 .berth-bar .row-actions { display: flex; flex-wrap: wrap; margin: 0; }
-.berth-bar button { flex: 1 0 auto; max-width: 100%; padding-inline: 8px; }
+.berth-bar .row-actions button { flex: 1 0 auto; max-width: 100%; padding-inline: 8px; }
 @container (max-width: 140px) {
   .berth-bar { display: none; }
 }

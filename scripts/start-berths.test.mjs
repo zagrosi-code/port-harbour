@@ -184,11 +184,17 @@ test("the harbour master holds up a lantern as long as a server is on its way", 
 
   const { scene } = openHarbour();
   const front = scene.buildSkyline(town(6), "mediterranean").filter((building) => !building.back);
-  const at = (frame, still, isAwaited) => {
+  const drawn = (frame, still, isAwaited) => {
     const paper = openPaper();
     scene.drawPortMaster(paper.ctx, front, frame, still, isAwaited);
-    return pixelsOf({ paper });
+    return paper;
   };
+  const at = (...given) => pixelsOf({ paper: drawn(...given) });
   assert.notEqual(at(0, false, true), at(0, false, false));
   assert.ok(new Set(Array.from({ length: 40 }, (_, i) => at(i * 10, false, true))).size > new Set(Array.from({ length: 40 }, (_, i) => at(i * 10, false, false))).size, "it swings");
+  // His usual post is behind the jukebox, where nobody would see it.
+  const paper = drawn(0, false, true);
+  const before = [...paper.pixels];
+  scene.drawJukebox(paper.ctx, 0, false, true);
+  assert.deepEqual(before.filter(([spot, color]) => paper.pixels.get(spot) !== color), []);
 });

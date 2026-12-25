@@ -15,8 +15,9 @@ type MasterPhase =
   | "rising"
   | "returning";
 
-/** His usual post, near the lighthouse. */
+/** His usual post, near the lighthouse, and where the jukebox does not hide him. */
 const POST_X = 90;
+const LOOKOUT_X = 104;
 
 /** Where the harbour master is in his story. A click on the princess begins it. */
 const portMaster: { phase: MasterPhase; phaseStart: number } = {
@@ -31,8 +32,8 @@ export function triggerPortMasterRomance() {
 }
 
 /**
- * In a still harbour he does not walk, and is at once where he was going. At his post he holds up a lantern as long as a
- * server is on its way.
+ * In a still harbour he does not walk, and is at once where he was going. As long as a server is on its way he looks out
+ * for it with a lantern, unless he is in love.
  */
 export function drawPortMaster(
   ctx: CanvasRenderingContext2D,
@@ -44,7 +45,7 @@ export function drawPortMaster(
   const y = ZONE.seawallTop;
   const cathedral = front.find((b) => b.isCathedralAnchor);
   if (isAwaiting && (!cathedral || portMaster.phase === "idle")) {
-    drawMasterWaiting(ctx, y, frame);
+    drawLookout(ctx, y, frame);
     return;
   }
   if (!cathedral) return;
@@ -143,11 +144,11 @@ export function drawPortMaster(
   if (!hidden) drawMasterSprite(ctx, Math.floor(x), y, frame, bouquet, fainted, facingRight);
 }
 
-function drawMasterWaiting(ctx: CanvasRenderingContext2D, y: number, frame: number) {
-  drawMasterSprite(ctx, POST_X, y, frame, false, false, true);
+function drawLookout(ctx: CanvasRenderingContext2D, y: number, frame: number) {
+  drawMasterSprite(ctx, LOOKOUT_X, y, frame, false, false, true);
   const pixel: Pixel = (left, top, w, h, color) => {
     ctx.fillStyle = color;
-    ctx.fillRect(POST_X + left, y + top, w, h);
+    ctx.fillRect(LOOKOUT_X + left, y + top, w, h);
   };
   // His arm, and what he holds up
   pixel(2, -5, 1, 1, COAT.background);
