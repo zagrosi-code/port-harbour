@@ -92,6 +92,7 @@ export function makeView() {
  * `documents` are the files that VS Code has open. A window that can hold several folders has a `workspaceFile`.
  * `tasks`, `terminals`, `running` and `executeTask` are for the tasks of VS Code, which are at the test's `desk`.
  * `env` are the variables of the extension's own process, and `platform` is the system that it runs on.
+ * `wait` is what happens while the extension waits.
  */
 export function openHost({
   settings = {}, stored = {}, remoteName, extensionMode = 1, exists = () => true, html = "<head></head>",
@@ -99,7 +100,7 @@ export function openHost({
   execute = () => undefined, spawn = () => {}, kill = () => true, lives, folders, home = "/home/dev", account = () => "dev", uptime = 0,
   answer = () => undefined, save = () => undefined, write = () => {}, kept = {},
   workspaceSettings, folderSettings = {}, update = () => {}, listening = () => undefined, documents = [], workspaceFile, disk,
-  tasks, terminals, running, executeTask, env = {}, platform = "linux", read = () => undefined
+  tasks, terminals, running, executeTask, env = {}, platform = "linux", read = () => undefined, wait = () => {}
 } = {}) {
   const configured = { binaryPath: "portharbour", docker: false, intervalMs: 700, ...settings };
   const commands = new Map();
@@ -120,6 +121,8 @@ export function openHost({
     updates: [], tried: [],
     /** How many milliseconds the extension has waited. No test waits for them. */
     waited: 0,
+    /** What the conditions of key bindings can ask for. */
+    context: {},
     /** The processes that a signal has ended. */
     ended: new Set(),
     children: [], scans: [], executed: [], prompts: [], notices: [], picks: [], terminals: [], copied: [], kills: [],
@@ -157,7 +160,13 @@ export function openHost({
     },
     commands: {
       registerCommand: (name, callback) => commands.set(name, callback),
-      executeCommand: async (...args) => { host.executed.push(args); return execute(...args); }
+      async executeCommand(...args) {
+        if (args[0] === "setContext") host.context[args[1]] = args[2];
+        else {
+          host.executed.push(args);
+          return execute(...args);
+        }
+      }
     },
     window: Object.assign(window, {
       createStatusBarItem: (...args) => Object.assign(host.statusBarItem, { args }),
@@ -268,7 +277,7 @@ export function openHost({
     },
     "node:fs": { existsSync: exists, readFileSync: (file) => read(file) ?? html },
     ...(disk && { "node:fs/promises": { ...fsPromises, ...disk } }),
-    "node:timers/promises": { setTimeout: async (ms) => { host.waited += ms; } },
+    "node:timers/promises": { setTimeout: async (ms) => { host.waited += ms; wait(); } },
     "node:os": { homedir: () => home, userInfo: () => ({ username: account() }), uptime: () => host.uptime },
     "node:child_process": {
       execFile,

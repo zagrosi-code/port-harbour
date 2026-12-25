@@ -122,6 +122,19 @@
         "icon": "$(layout-sidebar-left)"
       }
     ],
+    "keybindings": [
+      {
+        "key": "escape",
+        "when": "inQuickOpen && harbour.isListOpen",
+        "command": "runCommands",
+        "args": {
+          "commands": [
+            "workbench.action.closeQuickOpen",
+            "harbour.leaveList"
+          ]
+        }
+      }
+    ],
     "viewsContainers": {
       "activitybar": [
         {

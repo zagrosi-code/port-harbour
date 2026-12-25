@@ -1,4 +1,5 @@
 import * as vscode from "vscode";
+import { leaveList } from "./errand";
 import { SETTING } from "./expectedSetting";
 import { Harbour } from "./harbour";
 import { endWatches, watchPort } from "./lookout";
@@ -35,6 +36,8 @@ export function activate(context: vscode.ExtensionContext) {
     vscode.commands.registerCommand("harbour.startExpected", () => startExpected(active)),
     vscode.commands.registerCommand("harbour.showLog", () => active.show()),
     vscode.commands.registerCommand("harbour.exportLog", () => active.log.export()),
+    // Only our key binding for Escape runs this.
+    vscode.commands.registerCommand("harbour.leaveList", leaveList),
     vscode.workspace.onDidChangeConfiguration((change) => {
       if (change.affectsConfiguration("harbour.docker")) active.applyDockerSetting();
       if (change.affectsConfiguration(SETTING)) active.expectations.read();

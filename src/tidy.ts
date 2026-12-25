@@ -1,8 +1,9 @@
 import * as vscode from "vscode";
+import { Errand } from "./errand";
 import type { Harbour } from "./harbour";
 import { leftoverHours } from "./leftovers";
 import { groupRows, type Snapshot, type SocketRow } from "./listeners";
-import { pickSeveral, scanning } from "./palette";
+import { scanning } from "./palette";
 import { ageLabel, projectName } from "./rows";
 import { leftoverRule } from "./servers";
 import { PATIENCE_SECONDS, STOP_ORDER, STOP_WARNING, type Outcome, type Result } from "./stop";
@@ -25,13 +26,17 @@ export async function tidyUp(harbour: Harbour, answered?: () => void) {
     return;
   }
   const watched = ageLabel(scanner.since, found.ts);
-  const picked = await pickSeveral(servers, {
+  const errand = new Errand(answered);
+  const picked = await errand.pickSeveral(servers, {
     title: "Tidy up leftover servers",
     placeHolder: "Choose which to stop. "
       + (watched ? `No client seen since Port Harbour began to watch, ${watched} ago.` : "None has a client right now."),
     ignoreFocusOut: true, matchOnDescription: true, matchOnDetail: true
-  }, answered);
-  if (!picked.length) return;
+  });
+  if (!picked.length) {
+    errand.end();
+    return;
+  }
   const [title, them] = picked.length === 1 ? ["Stop 1 leftover server?", "it"] : [`Stop ${picked.length} leftover servers?`, "them"];
   const detail = [
     ...picked.map(({ line }) => line), "", `Make sure that no other window still needs ${them}.`, ...(STOP_WARNING ? [STOP_WARNING] : [])

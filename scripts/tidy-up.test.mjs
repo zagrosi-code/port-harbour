@@ -259,13 +259,15 @@ test("a list that another takes the place of leaves the keyboard to it", async (
   lists[0].resolve();
   await flush();
   assert.equal(view.shown, undefined);
+  host.command("harbour.leaveList");
   lists[1].resolve();
   await until(() => view.shown);
 });
 
 test("the inspector starts it too, and gets the keyboard back after the list and after the question", async () => {
-  for (const [options, kills] of [[{ pick: () => undefined }, 0], [{ confirm: () => undefined }, 0], [{}, 1]]) {
-    const host = open([admin], options);
+  let host;
+  for (const [options, kills] of [[{ pick: () => host.command("harbour.leaveList") }, 0], [{ confirm: () => undefined }, 0], [{}, 1]]) {
+    host = open([admin], options);
     const view = makeView();
     host.sidebar.provider.resolveWebviewView(view);
     host.now = NOW;
