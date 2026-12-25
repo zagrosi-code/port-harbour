@@ -75,8 +75,8 @@ main { container-type: size; }
   position: absolute;
   inset: auto 8px 8px;
   width: fit-content;
-  /* It ends below the zoom buttons. */
-  max-height: calc(100% - 102px);
+  /* It ends below the zoom buttons, even where these are below the small map. */
+  max-height: calc(83% - 52px);
   margin-inline: auto;
   padding: 6px 8px;
   overflow-y: auto;
@@ -187,9 +187,10 @@ input::placeholder { color: var(--placeholder); }
 /* The picture has every colour. Against each of them, one of these two stands out. */
 .sights [role="option"]:focus { outline: 2px solid #ffde3c; outline-offset: 1px; box-shadow: 0 0 0 5px #000000; }
 
-.zoom-controls { top: 8px; }
+/* The counts and the small map grow with the height of the picture. Where they leave no room beside them, the buttons go below. */
+.zoom-controls { --least: 8px; top: clamp(var(--least), (17.8cqh + 100px - 100cqw) * 999, 17cqh + 4px); }
 @media (max-width: 450px) {
-  .zoom-controls { top: 54px; }
+  .zoom-controls { --least: 54px; }
 }
 @container (max-height: 300px) {
   .zoom-controls { top: 8px; }

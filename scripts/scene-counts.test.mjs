@@ -4,6 +4,8 @@ import test from "node:test";
 import { missing } from "./berths.mjs";
 import { town } from "./scene-fleet.mjs";
 import { openHarbour } from "./scene-harness.mjs";
+import { container } from "./scene-keyboard.mjs";
+import { zoomButtons } from "./view-styles.mjs";
 
 const conns = town(12);
 const expected = [missing(4000), missing(5000)];
@@ -59,8 +61,11 @@ test("they do not tremble while somebody drags the picture", async () => {
 /** The first box of this colour: from the left, from the top, how wide and how high. */
 const boxAfter = (picture, color) => picture.split(`fillStyle = ${color}\n`)[1].match(/fillRect\((.*?)\)/)[1].split(",").map(Number);
 
-test("a view of any width shows every count, beside the zoom buttons and above the small map", async () => {
-  for (const size of [[300, 900], [240, 800], [300, 700], [360, 820], [700, 1000], [1280, 820]]) {
+test("a view of any size shows every count, with nothing on it: neither the zoom buttons nor the small map", async () => {
+  for (const size of [
+    [142, 500], [142, 900], [172, 600], [180, 900], [197, 1100], [242, 760], [240, 900], [272, 800], [272, 1300], [300, 700], [300, 900], [360, 820],
+    [440, 1300], [700, 1000], [1280, 820], [150, 300], [300, 300]
+  ]) {
     for (const given of [{}, { expected: [] }]) {
       const { follow, left } = await openNarrow(given, size);
       const picture = await follow(conns[7]);
@@ -68,18 +73,33 @@ test("a view of any width shows every count, beside the zoom buttons and above t
       const counts = lines.flatMap(({ words }) => words.replace("Port Harbour  ", "").split("  "));
       assert.deepEqual(counts, [...(given.expected ? [] : ["expected=0/2"]), "listen=12", "clients=9+", "containers=0"], `${size}`);
       const [plate, map] = ["rgba(36,26,16,0.55)", "rgba(20,12,40,0.75)"].map((color) => boxAfter(picture, color));
-      // The buttons take 92 pixels of the page.
-      const end = left() + (size[0] - 92) / (size[1] / 360);
       for (const { words, x, y } of lines) {
-        assert.ok(x + words.length * 3.7 <= Math.min(end, plate[0] + plate[2]), `${words} at ${x} of ${plate}, before ${end}`);
-        assert.ok(y >= plate[1] && y + 6 <= plate[1] + plate[3], `${words} at ${y} of ${plate}`);
+        // Where a character can only be some whole pixels wide, as in Chromium on Linux, it is four.
+        assert.ok(x >= plate[0] + 4 && x + words.length * 4 <= plate[0] + plate[2], `${words} at ${x} of ${plate} in ${size}`);
+        assert.ok(y >= plate[1] && y + 6 <= plate[1] + plate[3], `${words} at ${y} of ${plate} in ${size}`);
       }
       assert.equal(new Set(lines.map(({ y }) => Math.floor(y / 9))).size, lines.length, "no line lies on another");
-      assert.ok(map[1] > plate[1] + plate[3], `the plate ${plate}, the map ${map}`);
+      assert.ok(map[1] > plate[1] + plate[3], `the plate ${plate}, the map ${map} in ${size}`);
+      const buttons = zoomButtons(size);
+      for (const [x, y, width, height] of [plate, map]) {
+        const scale = size[1] / 360;
+        const isBeside = (x - left() + width) * scale <= buttons.left;
+        assert.ok(isBeside || (y + height) * scale <= buttons.top, `${[x - left(), y, width, height]} and the buttons at ${JSON.stringify(buttons)} in ${size}`);
+      }
       const isNamed = picture.includes("(Port Harbour  ");
       assert.ok(isNamed ? lines.length === 1 : size[0] < 1280, "the name stands only where there is room for all of it");
     }
   }
+});
+
+test("in a wide view all counts stand on one line after the name, however large they are", async () => {
+  const containers = Array.from({ length: 100 }, (_, i) => ({ ...container, id: `c${i}` }));
+  const { frame } = await openNarrow({ snapshot: { conns: town(150) }, expected: [], docker: { containers, images: [] } }, [1280, 820]);
+  const picture = frame();
+  const [, line] = picture.match(/fillText\((.*listen=.*),8,7\)/);
+  assert.match(line, /^Port Harbour  listen=150  clients=\S+  containers=100$/);
+  const [x, , width] = boxAfter(picture, "rgba(36,26,16,0.55)");
+  assert.ok(8 + line.length * 3.7 <= x + width, `${line.length} characters on ${width} pixels`);
 });
 
 test("the word of a Docker event does not lie on the small map", async () => {

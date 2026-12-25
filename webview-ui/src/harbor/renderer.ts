@@ -163,7 +163,7 @@ export function drawScene(
 
   // The heads-up display. The small map can be anywhere from left to right, and so nothing stands beside it.
   const counts = layOutCounts(s.room, s.listenConns.length, s.total, s.runningContainers.length, s.expected);
-  drawMiniMap(ctx, s.left, counts.height + 6, front, vessels, s.runningContainers.length);
+  drawMiniMap(ctx, s.left, counts, front, vessels, s.runningContainers.length);
   drawTicker(ctx, s.tickerEvents, still);
   if (s.dockerNotice) drawDockerNotice(ctx, s.dockerNotice, counts.height + 22, still);
   drawCounts(ctx, s.left, counts);

@@ -10,6 +10,9 @@ interface Counts {
   height: number;
 }
 
+/** In whole pixels, as Chromium on Linux may round it. Elsewhere it is a little less. */
+const CHARACTER_W = 4;
+
 /** Where they do not fit on one line after the name, they stand without it, on as many lines as they need. */
 export function layOutCounts(
   room: number,
@@ -19,34 +22,34 @@ export function layOutCounts(
   expected: readonly ExpectedPort[]
 ): Counts {
   const present = countPresent(expected);
-  const width = Math.min(present === undefined ? 200 : 260, Math.max(60, room));
-  // No font of this size has wider characters.
-  const fits = (line: string) => line.length * 3.7 + 8 <= width;
   const counts = [
     ...(present === undefined ? [] : [`expected=${present}/${expected.length}`]),
     `listen=${listen}`, `clients=${clients}`, `containers=${containers}`
   ];
   const all = ["Port Harbour", ...counts].join("  ");
+  const most = Math.max(60, room - 4);
+  // A line begins four pixels after its plate.
+  const fits = (line: string) => 4 + line.length * CHARACTER_W <= most;
   const lines = fits(all) ? [all] : counts.reduce<string[]>((lines, count) => {
     const longer = [...lines.slice(-1), count].join("  ");
     return fits(longer) ? [...lines.slice(0, -1), longer] : [...lines, count];
   }, []);
+  const width = Math.min(most, Math.max(present === undefined ? 200 : 260, all.length * CHARACTER_W));
   return { lines, width, height: 3 + lines.length * 9 };
 }
 
-/** `left` is where the part of the harbour in view begins, and `top` is below the counts. */
+/** Stands below the counts and is no wider than they are. `left` is where the part of the harbour in view begins. */
 export function drawMiniMap(
   ctx: CanvasRenderingContext2D,
   left: number,
-  top: number,
+  counts: Counts,
   front: Building[],
   vessels: VesselHit[],
   containers: number
 ) {
-  // Top-left mini-map overview (60x16).
   const mx = left + 6;
-  const my = top;
-  const mw = 80;
+  const my = counts.height + 6;
+  const mw = Math.min(80, counts.width - 2);
   const mh = 14;
   ctx.fillStyle = "rgba(20,12,40,0.75)";
   ctx.fillRect(mx, my, mw, mh);
