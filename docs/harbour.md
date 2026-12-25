@@ -1,0 +1,195 @@
+# Everything in the harbour
+
+The long version of the [README](../README.md), for the VS Code extension. The [terminal view](terminal.md) has a page of its own.
+
+- [Come in, go out](#come-in-go-out)
+- [Read the picture](#read-the-picture)
+- [Which project owns this port?](#which-project-owns-this-port)
+- [What you can do with a port](#what-you-can-do-with-a-port)
+- [Who can reach it](#who-can-reach-it)
+- [Forwards](#forwards)
+- [Expected ports](#expected-ports)
+- [Leftover servers](#leftover-servers)
+- [Watches and the log](#watches-and-the-log)
+- [Docker](#docker)
+- [Without a mouse](#without-a-mouse)
+- [Motion, sound and weather](#motion-sound-and-weather)
+- [Remote windows](#remote-windows)
+- [Commands](#commands)
+- [Settings](#settings)
+
+## Come in, go out
+
+Open the harbour from its icon in the Activity Bar, from the **Port Harbour** item in the status bar or with **Port Harbour: Open in Editor**. The arrow on the right opens the inspector. The **?** in the bottom left corner explains the picture.
+
+**Mute** silences both harbour views in this VS Code window and remembers the preference. **Close** stops the harbour and its scanners, closes the editor tab and leaves an **Open Harbour** button in the Activity Bar view. Your services keep running.
+
+## Read the picture
+
+- Every listening port is a vessel, and its number is on the hull. The [README](../README.md#who-sails-what) says which vessel stands for what. That follows from the program and never from the port number.
+- A wake means that somebody is connected. On a yacht there is a party instead.
+- Buildings are the programs that own the ports. The red palazzo is Docker: each lit window is a running container, and the crates in front of it are stopped ones.
+- An empty berth is a port that your project expects and nobody listens at. **TAKEN** hangs from a vessel that lies where your project expects another server.
+- The line at the top counts: `expected=2/4  listen=10  clients=10  containers=2`.
+
+Point at anything to see what it is. Click a vessel or a berth to select it, and the inspector shows its details.
+
+## Which project owns this port?
+
+**Sockets** groups the listening ports by project. Services in the same Git checkout or supported JavaScript workspace appear together, so a React front end and an Express API can share one group and still keep their package names. Search by port, project, framework, process or container, or filter for `Network`, `Forwards`, `Connected`, `Idle` or `Leftover`.
+
+Port Harbour looks at the process that listens and at the project files near it, so it also recognises a server on an unusual port:
+
+- **Front ends:** Angular, Astro, Next.js, Nuxt, React (also with Vite), React Router, Remix, Storybook, SvelteKit, Vite, webpack-dev-server
+- **APIs and other web servers:** ASP.NET, Bun, Deno, Django, Express, FastAPI, Fastify, Flask, Go, Gunicorn, Jupyter, Laravel, NestJS, nginx, Ollama, PHP, Phoenix, Puma, Rails, Rust, Spring Boot, Streamlit, Uvicorn
+- **Databases and queues:** Elasticsearch, Kafka, MariaDB, Memcached, MinIO, MongoDB, MySQL, PostgreSQL, RabbitMQ, Redis
+
+A **port hint** such as Flask on 5000 is only what usually has that port. Ports of other users may lack their process, and on macOS they do not appear at all.
+
+**Connected** shows how many established TCP connections the scanner could match to that listener. **Idle** means none were observed in the latest scan. An open connection can be quiet, and short connections can fall between scans. **Unknown** means the scanner could not attribute a count. A total of **?** means no count was available, and **3+** means at least three clients were observed and some counts were unavailable.
+
+## What you can do with a port
+
+Select a vessel or a socket, or run **Port Harbour: Find Port…**. You are offered what makes sense for it:
+
+- **Open in browser**, for a port that can have a page
+- **Copy address**
+- **Open project folder** and **Open terminal** in it
+- **Watch port** and **End watch**
+- **Stop process** or **Stop container**. Port Harbour asks first and names what it would end. A process gets SIGTERM, so it can clean up. On Windows it ends at once.
+
+Some things cannot be stopped from here: a process that keeps a forward or a tunnel open, and one that belongs to a container engine and runs every container. **Port Harbour: Stop Process or Container on Port…** lists only what you can stop.
+
+## Who can reach it
+
+| Reach | Meaning |
+| --- | --- |
+| `Localhost` | Programs on this computer |
+| `Network` | Others on the network too, unless a firewall keeps them out |
+| `Internet` | Everybody, through a tunnel that `cloudflared` or `ngrok` keeps open to this port |
+
+Port Harbour reads the port from the command that started the tunnel. A tunnel that is set up in a file does not say where it leads, so its port is not marked.
+
+If the network can reach a database or a queue, the details usually say how to keep it local.
+
+## Forwards
+
+Recognised by the program that keeps them open:
+
+- SSH with `-L` and `-D`, or from its configuration, also when `autossh` runs it
+- `kubectl port-forward`
+- `socat`
+- `cloudflared access`
+- AWS Session Manager
+- the Google Cloud proxies for Cloud SQL, AlloyDB and Cloud Run, and `gcloud compute start-iap-tunnel`
+- the ports that Windows opens for WSL
+- the forwards of VS Code’s remote windows, on macOS and Windows
+
+The arrow shows the target port if the command line names one. Destination hosts and command lines are never shown.
+
+To label another one yourself, select its TCP listener under **All** and choose **Mark as forward**. The mark lasts until the listener disappears or the window closes. **Unmark forward** removes it at once.
+
+To stop a forward, use the tool that created it, such as VS Code’s **Ports** view.
+
+## Expected ports
+
+Note the ports that a project needs, each with a name:
+
+```json
+"harbour.expectedPorts": {
+  "3000": "Web app",
+  "5432": "Database"
+}
+```
+
+In `.vscode/settings.json` everybody who works on the project has them. **Port Harbour: Suggest Expected Ports…** finds candidates in `package.json` scripts and Compose files and lets you pick. It never opens an `.env` file and starts nothing.
+
+The inspector then lists each of them:
+
+- **Listening**, if the server belongs to this project. If nobody can tell, it only says who listens.
+- **Nothing listens**
+- **Taken by** somebody else, with the next free port and a button that copies it. Port Harbour tries that port again before it copies it.
+
+On a Mac, AirPlay takes ports 5000 and 7000 by itself and counts as somebody else.
+
+In a window with several folders each folder can expect its own ports. There can be up to 50 in all, with names of up to 40 characters.
+
+## Leftover servers
+
+A development server is a front end or an API, but never Jupyter, nginx or Ollama. It turns into a ghost ship when all of this is true:
+
+- its project is not open in this window
+- it started more than 12 hours ago, or as many as `harbour.leftoverHours` says
+- no tunnel opens it
+- Port Harbour has seen no client of its project since it began to look
+
+**Port Harbour: Tidy Up Leftover Servers…** lists them with nothing ticked. It asks once, looks at each server again and then stops the ones that you picked. Without an open folder nothing counts as left over. Where several processes share a port, as with `uvicorn --reload`, Port Harbour cannot tell and leaves them alone.
+
+## Watches and the log
+
+**Watch port** brings a message when the server there stops, comes back or gives way to another. A change counts once it has lasted ten seconds, so a quick restart is no news. A watch goes on after a reload and with every harbour view closed, and then Port Harbour scans every five seconds at most. The status bar shows an eye with the number of watched ports. **Close** gives the watches a rest until you open the harbour again.
+
+**Log** lists what started, stopped, restarted or took over a port while a harbour view was open or a port was watched. It keeps the last 500 entries, and only in memory: they are gone when you reload or close the window. **Export…** saves them as CSV or JSON.
+
+## Docker
+
+Needs the `docker` command. **Docker** groups your containers by Compose project and shows their health. Unfold one to open its page, start, stop or restart it, or follow its logs in a terminal. In **Sockets**, a port that a container publishes has the container’s name.
+
+With `harbour.docker` turned off, Port Harbour runs no `docker` command.
+
+## Without a mouse
+
+| Key | In the picture |
+| --- | --- |
+| <kbd>Tab</kbd> | leads there |
+| <kbd>←</kbd> <kbd>→</kbd> | from vessel to vessel, then to the buildings and the scenery |
+| <kbd>↑</kbd> <kbd>↓</kbd> | to the nearest one in the next row |
+| <kbd>Home</kbd> <kbd>End</kbd> | first and last |
+| <kbd>Enter</kbd> or <kbd>Space</kbd> | does what a click does |
+| <kbd>Esc</kbd> | on to the inspector |
+| <kbd>+</kbd> <kbd>-</kbd> | zoom |
+| <kbd>0</kbd> | usual size |
+| <kbd>Shift</kbd> with an arrow | moves the view |
+
+Screen readers hear the same words that the mouse finds.
+
+## Motion, sound and weather
+
+The harbour stands still when your system or VS Code asks for less motion, or when you turn on **pause world** under **Settings**. In a high-contrast theme its labels and the inspector take the colours of that theme. It draws less often while neither the keyboard nor the mouse is on it, and not at all while it is hidden.
+
+Sounds wait for your first click, because browsers gate Web Audio. Hidden views stop playing and wait for another one. Click the jukebox on the quay for retro music. **Settings** has a switch for each kind of sound.
+
+There you also find four themes and four kinds of weather. The heat map lights up busy buildings, the network graph draws lines between the vessels. You can take a screenshot, and export the look and the sounds as a profile.
+
+## Remote windows
+
+In a remote window, check which host runs the extension. Only sockets visible there can appear. VS Code forwards `localhost` and `127.0.0.1` by itself when you open a page. For any other address Port Harbour asks first.
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| **Port Harbour: Open in Editor** | Opens the harbour in a tab |
+| **Port Harbour: Show in Activity Bar** | Opens it in the side bar |
+| **Port Harbour: Close Harbour** | Stops the harbour, but none of your services |
+| **Port Harbour: Toggle Mute** | Turns all sounds off or on |
+| **Port Harbour: Find Port…** | Finds a port, project, framework, container or process and offers what you can do with it |
+| **Port Harbour: Stop Process or Container on Port…** | Stops what you pick, after a question |
+| **Port Harbour: Tidy Up Leftover Servers…** | Stops the [leftover servers](#leftover-servers) that you pick |
+| **Port Harbour: Suggest Expected Ports…** | Finds [ports to expect](#expected-ports) in the files of the project |
+| **Port Harbour: Watch Port…** | Begins a [watch](#watches-and-the-log) |
+| **Port Harbour: End Watch…** | Ends one or more |
+| **Port Harbour: Show Log** | Opens the log |
+| **Port Harbour: Export Log…** | Saves all of it as CSV or JSON |
+
+## Settings
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `harbour.intervalMs` | `1000` | Time between two scans in milliseconds, from 200 to 10000 |
+| `harbour.showAll` | `false` | Shows all sockets and not only the listening ones |
+| `harbour.docker` | `true` | Shows Docker containers and names the ports that they publish |
+| `harbour.dockerIntervalMs` | `3000` | Time between two looks at Docker in milliseconds |
+| `harbour.leftoverHours` | `12` | Age in hours from which a server can count as [left over](#leftover-servers), at least 1 |
+| `harbour.expectedPorts` | `{}` | The [ports that a project expects](#expected-ports), each with a name |
+| `harbour.binaryPath` | empty | Path of another scanner to use, or `portharbour` for the one on your `PATH`. Only your user settings count, not those of a folder. |
