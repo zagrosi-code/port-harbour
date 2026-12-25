@@ -70,7 +70,7 @@
 }
 
 /* Over the foot of the picture. Where the sidebar leaves no room for it, the details have the same controls. */
-main { container-type: inline-size; }
+main { container-type: size; }
 .berth-bar {
   position: absolute;
   inset: auto 8px 8px;
@@ -88,6 +88,10 @@ main { container-type: inline-size; }
 .berth-bar p { margin: 0; overflow-wrap: anywhere; }
 .berth-bar .row-actions { display: flex; flex-wrap: wrap; margin: 0; }
 .berth-bar .row-actions button { flex: 1 0 auto; max-width: 100%; padding-inline: 8px; }
+/* The berths of a low picture lie at its foot, and its sky is free. */
+@container (max-height: 300px) {
+  .berth-bar { inset: 28px 8px auto; max-height: calc(100% - 36px); }
+}
 @container (max-width: 140px) {
   .berth-bar { display: none; }
 }
