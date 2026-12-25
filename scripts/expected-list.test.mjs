@@ -117,6 +117,10 @@ test("the details of an empty berth say what is expected, and offer nothing that
   const unknown = text(SelectedBerth({ port: 6379, expected: [{ port: 6379, label: "Cache" }], onClear() {} }));
   assert.match(unknown, /Not known right now\./);
   assert.doesNotMatch(unknown, /Nothing listens|start/, "without a scan, nobody knows whether it has to be started");
+  // Its row has gone from the last scan, but one that misses a server does not count yet.
+  const going = text(SelectedBerth({ port: 3000, expected: EXPECTED, onClear() {} }));
+  assert.match(going, /Listening\./);
+  assert.doesNotMatch(going, /start this one/);
 });
 
 test("the details of whoever has taken a port offer what may be done with that server, and the free port", () => {

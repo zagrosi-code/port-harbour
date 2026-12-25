@@ -263,6 +263,9 @@ test("what is expected of a port stands in the words of its vessel", async () =>
   assert.deepEqual(await words(held("taken", conn)), ["Taken. Expected here: Web app"]);
   assert.deepEqual(await words({ ...held("taken", conn, "Blog"), folder: "blog" }, { ...held("up", conn, "Shop"), folder: "shop" }),
     ["Taken. Expected here by blog: Blog", "Expected here by shop: Shop"]);
+  // One scan has missed it, which does not count yet.
+  const { options } = await open([], { expected: [held("taken", conn)] });
+  assert.ok(options().map(label).includes("port 3000, Expected here: Web app, Nothing listens"));
 });
 
 test("the keyboard reaches an empty berth in its place among the vessels, and chooses it", async () => {

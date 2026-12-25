@@ -20,7 +20,8 @@ export function SelectedBerth({ port, expected, onClear }: {
       <ExpectedHere port={port} expected={expected} />
       {entry && (
         <p style={{ color: NEON.dim, margin: "4px 0 8px" }}>
-          {presenceLabel(entry)}.{entry.now && " Port Harbour starts no servers, so start this one the way you always do."}
+          {presenceLabel(entry)}.
+          {entry.now?.is === "missing" && " Port Harbour starts no servers, so start this one the way you always do."}
         </p>
       )}
       <div style={{ marginTop: 8, display: "flex", gap: 6 }}>

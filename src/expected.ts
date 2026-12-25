@@ -36,8 +36,8 @@ export function presenceLabel({ now, free }: ExpectedPort) {
 }
 
 /** What a port is for, for whoever points at its berth or at a vessel there. */
-export function purposeLabel({ label, folder, now }: ExpectedPort) {
-  return `${now?.is === "taken" ? "Taken. " : ""}Expected here${folder ? ` by ${folder}` : ""}${label ? `: ${label}` : ""}`;
+export function purposeLabel({ label, folder }: ExpectedPort) {
+  return `Expected here${folder ? ` by ${folder}` : ""}${label ? `: ${label}` : ""}`;
 }
 
 /** How many of them have a server. One of which nobody can tell may well be it. Nothing as long as nobody looks. */
