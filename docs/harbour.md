@@ -88,7 +88,7 @@ A forward brings a port from somewhere else to this computer. Port Harbour recog
 - AWS Session Manager
 - the Google Cloud proxies for Cloud SQL, AlloyDB and Cloud Run, and `gcloud compute start-iap-tunnel`
 - the ports that Windows opens for WSL
-- the forwards of VS Code’s remote windows, on macOS and Windows. On Linux mark them yourself, or a stop can end VS Code.
+- the forwards of VS Code’s remote windows, on macOS and Windows. On Linux mark them yourself, because stopping one would hit VS Code itself.
 
 A label such as **SSH forward → 5432** shows the target port, if the command line names one, and never the destination host. No command line is shown anywhere. With `harbour.showAll`, though, every connection is a row of its own, with the address at its other end.
 

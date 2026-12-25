@@ -65,7 +65,7 @@ Thanks to [OrcaCl](https://github.com/zagrosi-code/port-harbour/discussions/1) f
 
 ## Install
 
-Install from the [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=zagrosi-code.port-harbour), or search for **Port Harbour** in the VS Code Extensions view. There are packages for macOS, for recent Linux systems on x64 and for Windows on x64.
+Install from the [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=zagrosi-code.port-harbour), or search for **Port Harbour** in the VS Code Extensions view. There are packages for macOS, for Windows on x64 and for Linux on x64 with glibc 2.34 or later, such as Ubuntu 22.04.
 
 After installing, open it from the Port Harbour Activity Bar icon, the **Port Harbour** status bar item, or the command palette command **Port Harbour: Open in Editor**. The arrow on the right opens the inspector.
 

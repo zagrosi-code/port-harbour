@@ -61,7 +61,7 @@ Listening ports are grouped by project, and the selected row has its details bel
 | <kbd>?</kbd> | Help |
 | <kbd>q</kbd> or <kbd>Ctrl</kbd>+<kbd>C</kbd> | Quit |
 
-Stopping sends SIGTERM, so that the process can clean up. On Windows it ends at once. Container engines and processes that keep a forward or a tunnel open cannot be stopped here.
+Stopping sends SIGTERM, so that the process can clean up. On Windows it ends at once. Container engines, and the forwards and tunnels that Port Harbour recognises, cannot be stopped here.
 
 These options open the live list in another way:
 
@@ -85,7 +85,7 @@ These options open the live list in another way:
 
 Every command takes `--json`. The exit code is `0` when it is done, `1` when nothing was found or the time ran out, and `2` when it was refused, failed or was used the wrong way.
 
-`kill` refuses a port with several owners, a process that it cannot verify, container engines, and whatever keeps a forward or a tunnel open. After the question it checks that the same process is still there. It does not wait for the end, but `portharbour wait 3000 --free` does.
+`kill` refuses a port with several owners, a process that it cannot verify, container engines, and the forwards and tunnels that it recognises. After the question it checks that the same process is still there. It does not wait for the end, but `portharbour wait 3000 --free` does.
 
 So a script can start a server, wait for it, test it and stop it again, unless somebody else is on its port:
 
