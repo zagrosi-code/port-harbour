@@ -235,9 +235,9 @@ export function recordScenes(part) {
     };
     await tell(t, part, {}, async ({ scene, canvas, createCanvas, update, move, leave, frame, find, moment }) => {
       for (const [name, conn] of Object.entries(vessels)) {
-        // A lone vessel lies in the middle of the harbour.
+        // A lone vessel lies beside the lighthouse.
         await update({ snapshot: { conns: [conn] } });
-        await move(273, 262);
+        await move(69, 262);
         frame();
         moment(name);
       }

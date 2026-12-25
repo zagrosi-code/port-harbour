@@ -20,6 +20,9 @@ const LAYOUTS = [
 ];
 // How much of a row its berths may take, so that there is water left to drift on.
 const FULL = 0.8;
+// How much room a berth of two rows has for its width, if the harbour is wide enough for that. So a few lie where the view
+// opens, and stay where they are when one more is needed.
+const AIRY = 1.4;
 
 // More vessels than that share this much water, from near the quay down to where the Docker events pass.
 const CROWD = { top: 8, depth: 78, rows: 4, mostRows: 12 };
@@ -118,10 +121,12 @@ function sideBySide() {
   const total = berths.reduce((sum, { width }) => sum + width, 0);
   const layout = LAYOUTS.find(({ span, rows }) => total <= FULL * span * rows.length);
   if (!layout) return;
-  const { rows, top, pitch, left, span, inset } = layout;
+  const { rows, top, pitch, left, inset } = layout;
+  const span = Math.min(layout.span, total * AIRY);
+  const start = Math.min(ROCKS.right, left + layout.span - span);
   let before = 0;
   const places = berths.map(({ width }, berth): Place => {
-    const middle = left + ((before + width / 2 - inset) / (total - 2 * inset)) * span;
+    const middle = start + ((before + width / 2 - inset) / (total - 2 * inset)) * span;
     before += width;
     const row = rows[berth % rows.length];
     return {

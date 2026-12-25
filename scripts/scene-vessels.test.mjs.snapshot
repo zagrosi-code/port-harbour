@@ -29,16 +29,16 @@ exports[`Docker 1`] = `
 
 exports[`Docker events 1`] = `
 {
-  "containers and images": "467 lines, 92619753c0e7cac1",
-  "a container starts": "3269 lines, b38d66f31be5e44e",
-  "a container is created": "3269 lines, aebd9bc1219307b4",
-  "a container dies": "3269 lines, fd98cb7ac6794fc2",
-  "a container stops": "3269 lines, 4c0934307f3ea345",
-  "a container is killed": "3269 lines, 755968dddbd20757",
-  "a container is paused": "3269 lines, 542fc0444e1c2e32",
-  "an image is pulled": "3269 lines, b52147b494d1fe14",
-  "something else": "3269 lines, 488090799c8b5de0",
-  "one leaves while another arrives": "934 lines, b169b21af8419d2d"
+  "containers and images": "467 lines, 4b498769f4b5631a",
+  "a container starts": "3269 lines, 30eb5102b0f475ae",
+  "a container is created": "3269 lines, 3a4669133f9982fe",
+  "a container dies": "3269 lines, a331fb382daf8ff4",
+  "a container stops": "3269 lines, c860fbb558dbd636",
+  "a container is killed": "3269 lines, 2490d85e1e574082",
+  "a container is paused": "3269 lines, 34459bd2d14d4a3d",
+  "an image is pulled": "3269 lines, be0861bc8e7fe806",
+  "something else": "3269 lines, 238c7e1296aa906c",
+  "one leaves while another arrives": "934 lines, e5d44cb5ec558014"
 }
 `;
 
@@ -187,13 +187,13 @@ exports[`every hour, theme and weather 1`] = `
 
 exports[`new processes 1`] = `
 {
-  "nothing is new at first": "467 lines, 0f9f9c3c862688ef",
-  "cranes after another 100 ms": "766 lines, 669a52a45ba093fc",
-  "cranes after another 3000 ms": "766 lines, c2428ed865799679",
-  "cranes after another 3900 ms": "766 lines, 8ef7722087d2ce3b",
-  "cranes after another 700 ms": "766 lines, f8a6f1eed0340fb3",
-  "one process gone again": "609 lines, acefe9b5f5b11ba4",
-  "the cranes gone": "609 lines, 909e24e7d758e01e"
+  "nothing is new at first": "467 lines, 7a8bad3127a4d2d0",
+  "cranes after another 100 ms": "766 lines, 1f329c95206f6836",
+  "cranes after another 3000 ms": "766 lines, 7e905eef15a1ad95",
+  "cranes after another 3900 ms": "766 lines, 38c55a80fba98a56",
+  "cranes after another 700 ms": "766 lines, 0a5aaa863df49964",
+  "one process gone again": "609 lines, cd33e4f55450b8b0",
+  "the cranes gone": "609 lines, 88dd83f35808bb35"
 }
 `;
 
@@ -208,8 +208,8 @@ exports[`overlays 1`] = `
     "targets": "221 lines, 4ff64760bfcedf6c"
   },
   "network graph of a village": {
-    "drawn": "491 lines, 947bf5a2c465fa57",
-    "targets": "55 lines, 1c420724c591e9a6"
+    "drawn": "491 lines, 11d866af237d2331",
+    "targets": "55 lines, 4b5a596f96802fb9"
   },
   "CRT": {
     "drawn": "2005 lines, e8ce3ad19dd1dabc",
@@ -236,10 +236,10 @@ exports[`overlays 1`] = `
 
 exports[`port history 1`] = `
 {
-  "one sample": "341 lines, de8e7d7dacaa3450",
-  "more samples than are kept": "372 lines, 7a2cb5c6d6f09283",
-  "selected": "389 lines, 8eb5612d70658350",
-  "back after closing": "356 lines, efcb3afec9dc50fc"
+  "one sample": "341 lines, d99930b847d09070",
+  "more samples than are kept": "372 lines, bb7b52062326b9e1",
+  "selected": "389 lines, 352f620eee3d5fd8",
+  "back after closing": "356 lines, 1b1747da5f11e88d"
 }
 `;
 
@@ -307,8 +307,8 @@ exports[`the calendar 1`] = `
     "targets": "224 lines, 39c72fb5309dd9d6"
   },
   "the 13th without a cathedral": {
-    "drawn": "467 lines, 8f11e4068ad3a985",
-    "targets": "55 lines, 1c420724c591e9a6"
+    "drawn": "467 lines, 979d4ed601af4b50",
+    "targets": "55 lines, 4b5a596f96802fb9"
   },
   "3 AM": {
     "drawn": "2057 lines, eaad559a4b1996d3",
@@ -380,51 +380,51 @@ exports[`the harbour master's story > a crowded town 1`] = `
 
 exports[`the harbour master's story > a small town 1`] = `
 {
-  "at his post": "615 lines, 619bb161661198a3",
-  "after 1 seconds": "3075 lines, f12da8dc6f536258",
-  "after 2 seconds": "3075 lines, 3308734f3db36f52",
-  "after 3 seconds": "3075 lines, c926113cc55096e8",
-  "after 4 seconds": "3075 lines, 11f3b0b1eab9caf5",
-  "after 5 seconds": "3075 lines, 869c5fd838b2cfd7",
-  "after 6 seconds": "3075 lines, 7c52ac259a67ec50",
-  "after 7 seconds": "3075 lines, 8e3ab23785f98412",
-  "after 8 seconds": "3075 lines, 1b183c460eb263d4",
-  "after 9 seconds": "3075 lines, 392d34101df37c74",
-  "after 10 seconds": "3075 lines, 7b2cb27efb70fe0b",
-  "after 11 seconds": "3075 lines, e0dbb9b81e6d87c4",
-  "after 12 seconds": "3075 lines, 0b6ee12d269018d9",
-  "after 13 seconds": "3075 lines, 05af60a4b22fe4f8",
-  "after 14 seconds": "3075 lines, 4f9a3495fabac3fb",
-  "after 15 seconds": "3075 lines, 82a8e214a56855cc",
-  "after 16 seconds": "3075 lines, c67a3aeee360d642",
-  "after 17 seconds": "3075 lines, 2331884bd38c9b44",
-  "after 18 seconds": "3075 lines, 98fb5343854a989a",
-  "after 19 seconds": "3075 lines, d9ea2fade27b262b"
+  "at his post": "615 lines, 96a5025248c90eac",
+  "after 1 seconds": "3075 lines, 70dd12a6762435b0",
+  "after 2 seconds": "3075 lines, 02b125528252d796",
+  "after 3 seconds": "3075 lines, aabe8e5d383be60c",
+  "after 4 seconds": "3075 lines, a301f847a67d45d6",
+  "after 5 seconds": "3075 lines, e2c6a3249690063c",
+  "after 6 seconds": "3075 lines, 67c645870f47c88f",
+  "after 7 seconds": "3075 lines, b22210301154c25a",
+  "after 8 seconds": "3075 lines, 137f1968d6516c1c",
+  "after 9 seconds": "3075 lines, e0afe2044148891f",
+  "after 10 seconds": "3075 lines, 34ddbd4a4bb18fab",
+  "after 11 seconds": "3075 lines, bf285bbb46fb222c",
+  "after 12 seconds": "3075 lines, c33fb30408cb42d8",
+  "after 13 seconds": "3075 lines, 3e4afb4629c524a6",
+  "after 14 seconds": "3075 lines, 5f84bec3117b9772",
+  "after 15 seconds": "3075 lines, 7843b6da132cfdbb",
+  "after 16 seconds": "3075 lines, 8f2b59381f4aec73",
+  "after 17 seconds": "3075 lines, 2b86f96cc7bfd0ea",
+  "after 18 seconds": "3075 lines, fbe3aae9b53fd821",
+  "after 19 seconds": "3075 lines, 59c8cc0b65ac40aa"
 }
 `;
 
 exports[`the harbour master's story > a town of one 1`] = `
 {
-  "at his post": "313 lines, 9f2cc89711bf599f",
-  "after 1 seconds": "1565 lines, c576a52e83a5f328",
-  "after 2 seconds": "1565 lines, 2d4b805dd6112ad4",
-  "after 3 seconds": "1565 lines, ed6f70d58acce7c4",
-  "after 4 seconds": "1565 lines, 9ed0e2533f78e0b5",
-  "after 5 seconds": "1565 lines, 267a2094e874a0ff",
-  "after 6 seconds": "1565 lines, f885854456764ced",
-  "after 7 seconds": "1565 lines, 1efb5f85ec890994",
-  "after 8 seconds": "1565 lines, f4ad8e8bff055ae4",
-  "after 9 seconds": "1565 lines, 358a8466e9f34a7f",
-  "after 10 seconds": "1565 lines, 604bd84f03749db1",
-  "after 11 seconds": "1565 lines, dc692d6db96eb22d",
-  "after 12 seconds": "1565 lines, dd8036ace6e7c329",
-  "after 13 seconds": "1565 lines, 4b446d980442f796",
-  "after 14 seconds": "1565 lines, 3c456da9cd5b387a",
-  "after 15 seconds": "1565 lines, 87d8e4067116ad06",
-  "after 16 seconds": "1565 lines, 79ca2b3fb83a4a5e",
-  "after 17 seconds": "1565 lines, 21ea10a2e72dedf8",
-  "after 18 seconds": "1565 lines, e0f7dc335b47d9df",
-  "after 19 seconds": "1565 lines, 60fdeb8ff003ba36"
+  "at his post": "313 lines, 3422ad3f0c2a33b1",
+  "after 1 seconds": "1565 lines, ba3ad7f8dad1a797",
+  "after 2 seconds": "1565 lines, d8d00ecde4f22673",
+  "after 3 seconds": "1565 lines, 56bf3f15cd44700e",
+  "after 4 seconds": "1565 lines, 2750d617ea338584",
+  "after 5 seconds": "1565 lines, 77fc425a109893f7",
+  "after 6 seconds": "1565 lines, e97b9909e4c780c9",
+  "after 7 seconds": "1565 lines, b296fb200dd5befc",
+  "after 8 seconds": "1565 lines, 85119042ade725ed",
+  "after 9 seconds": "1565 lines, 286f7125bc8a0125",
+  "after 10 seconds": "1565 lines, a3b37ede845ab64b",
+  "after 11 seconds": "1565 lines, b2af99fe1bea595e",
+  "after 12 seconds": "1565 lines, 4af7701492686bb0",
+  "after 13 seconds": "1565 lines, 8a810a46fba7c5bb",
+  "after 14 seconds": "1565 lines, 6cea8c9bb6362f91",
+  "after 15 seconds": "1565 lines, b20c765bdfbfc7ef",
+  "after 16 seconds": "1565 lines, 72a9f83423c67424",
+  "after 17 seconds": "1565 lines, c2c6e6ca4640d479",
+  "after 18 seconds": "1565 lines, 3ba0397e1b900363",
+  "after 19 seconds": "1565 lines, 0418b5513051264f"
 }
 `;
 
@@ -433,23 +433,23 @@ exports[`the still layers are painted again only when they change 1`] = `
   "an empty harbour": "12 lines, 61c0a7342c93deae",
   "a town at the stroke of noon": "2005 lines, 7d0c1f00b1df6f9c",
   "the same buildings with more clients": "2326 lines, effc3078fe367df7",
-  "a village": "475 lines, a51185cf5340652d",
+  "a village": "475 lines, f53573808297117f",
   "small houses squeezed between large ones": "14803 lines, c96bf4073fb3fa5b"
 }
 `;
 
 exports[`tooltips 1`] = `
 {
-  "a server": "202 lines, 9b005d34a82b0ed5",
-  "a server in a long folder": "171 lines, 6c1c94db7818bbde",
-  "a known port": "180 lines, 91a7f9d4aa2db942",
-  "a forward": "246 lines, a2dc0147cfcba9bb",
-  "a forward without a target": "154 lines, a099d7f80cfd26f9",
-  "a datagram socket": "170 lines, fab8a58ab3f0bf0b",
-  "bldg mdns": "151 lines, 8f66c21c4351b526",
-  "lighthouse": "151 lines, 4f1051c3291bfdbb",
-  "whale": "151 lines, 9459549fba1bcf95",
-  "nothing": "151 lines, a5b51e1ff632fdc9",
+  "a server": "202 lines, f374d9f90f63912d",
+  "a server in a long folder": "171 lines, 2951439bd15d7b15",
+  "a known port": "180 lines, 169947818cdea374",
+  "a forward": "246 lines, 46f600188454b341",
+  "a forward without a target": "154 lines, 2ee66b9bfeb173a1",
+  "a datagram socket": "170 lines, 0961121cd8cb3cf8",
+  "bldg mdns": "151 lines, 1c02e852aff7c776",
+  "lighthouse": "151 lines, 91fd7ea09825d494",
+  "whale": "151 lines, fe4ef8e334adb379",
+  "nothing": "151 lines, b847a6a5aaf7f7d2",
   "in the open": "23 lines, 972b692d610f223b",
   "at the right edge": "23 lines, 7b89f455f282fe44",
   "at the top": "23 lines, e0d7ce7f24e3e361"
@@ -463,20 +463,20 @@ exports[`towns of every size 1`] = `
     "targets": "1 lines, 3d227163b1aae714"
   },
   "one listener": {
-    "drawn": "131 lines, 9f7645c5ff93b77a",
-    "targets": "19 lines, a44e816edefeacd3"
+    "drawn": "131 lines, 78bf93b8609faf1d",
+    "targets": "19 lines, 210c9e9d017e596b"
   },
   "one busy process": {
-    "drawn": "1091 lines, 6a822cc4b5bb676b",
-    "targets": "109 lines, 1f7347e66de688b2"
+    "drawn": "1091 lines, 213ff05fd616c52a",
+    "targets": "109 lines, c684c2302c02d1b9"
   },
   "a village": {
-    "drawn": "467 lines, ce09462d17cc3ab5",
-    "targets": "55 lines, db932bd7b351fd7b"
+    "drawn": "467 lines, 41852351e029bc12",
+    "targets": "55 lines, 60d49093c98198bf"
   },
   "a village at night": {
-    "drawn": "479 lines, 5dec808dbf0d8c41",
-    "targets": "55 lines, db932bd7b351fd7b"
+    "drawn": "479 lines, d7362028f82e2728",
+    "targets": "55 lines, 60d49093c98198bf"
   },
   "a metropolis": {
     "drawn": "4323 lines, e965f9ad3cfc029b",
