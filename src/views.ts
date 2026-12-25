@@ -3,11 +3,15 @@ import * as vscode from "vscode";
 
 export const SIDEBAR_VIEW_ID = "harbour.sidebar";
 
+const PANEL = { type: "harbour.panel", title: "Port Harbour" };
+/** VS Code gives the type of a panel back with a word of its own in front. */
+const GIVEN_TYPE = /^(mainThreadWebview-)?harbour\.panel$/;
+
 export type HarbourView = vscode.WebviewPanel | vscode.WebviewView;
 
 interface ViewEvents {
   onMessage(view: HarbourView, message: unknown): void;
-  /** The sidebar mounted or came back into sight. */
+  /** A view mounted without a command, or the sidebar came back into sight. */
   onShown(): void;
   onVisibility(view: HarbourView): void;
   onGone(): void;
@@ -24,12 +28,13 @@ export class Views implements vscode.WebviewViewProvider {
     return [this.panel, this.sidebar].filter((view) => view !== undefined);
   }
 
-  showPanel() {
+  showPanel(viewColumn: vscode.ViewColumn = vscode.ViewColumn.Active, preserveFocus = false) {
     if (this.panel) {
       this.panel.reveal(vscode.ViewColumn.Active);
       return;
     }
-    const panel = vscode.window.createWebviewPanel("harbour.panel", "Port Harbour", vscode.ViewColumn.Active, {
+    const { abandoned } = this;
+    const panel = vscode.window.createWebviewPanel(PANEL.type, PANEL.title, { viewColumn, preserveFocus }, {
       ...this.webviewOptions(),
       retainContextWhenHidden: true
     });
@@ -40,6 +45,16 @@ export class Views implements vscode.WebviewViewProvider {
       this.panel = undefined;
       this.events.onGone();
     });
+    this.closeTabs(abandoned);
+  }
+
+  /** Puts a new panel into the place of an abandoned one, as soon as that is in front. */
+  takeOver(isStarting: boolean) {
+    const tab = this.abandoned.find(({ isActive }) => isActive);
+    if (!tab) return;
+    // At the start the keyboard may be anywhere. Later it follows whoever has chosen the tab.
+    this.showPanel(tab.group.viewColumn, isStarting || !tab.group.isActive);
+    this.events.onShown();
   }
 
   async showSidebar() {
@@ -81,14 +96,31 @@ export class Views implements vscode.WebviewViewProvider {
     if (view === this.sidebar) this.sidebar.show();
   }
 
+  /** Closes the panel, or what is left of one. */
   closePanel() {
-    this.panel?.dispose();
+    if (this.panel) this.panel.dispose();
+    else this.closeTabs(this.abandoned);
   }
 
   dispose() {
-    this.closePanel();
+    this.panel?.dispose();
     this.panel = undefined;
     this.sidebar = undefined;
+  }
+
+  /** The tabs that stay open when VS Code restarts its extensions. Nobody answers the pages in them any more. */
+  private get abandoned(): vscode.Tab[] {
+    // Our own tab looks just like them.
+    if (this.panel) return [];
+    return vscode.window.tabGroups.all.flatMap(({ tabs }) => tabs).filter(({ label, input }) =>
+      label === PANEL.title && input instanceof vscode.TabInputWebview && GIVEN_TYPE.test(input.viewType));
+  }
+
+  private closeTabs(tabs: vscode.Tab[]) {
+    if (!tabs.length) return;
+    vscode.window.tabGroups.close(tabs, true).then(undefined, (err) => {
+      console.error("[harbour] failed to close an old tab", err);
+    });
   }
 
   /** Listens before the page loads, so its first message is not lost. */

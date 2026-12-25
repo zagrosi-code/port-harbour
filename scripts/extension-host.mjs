@@ -8,6 +8,7 @@ import { PassThrough } from "node:stream";
 import { promisify } from "node:util";
 import { compileFunction } from "node:vm";
 import { buildSync } from "esbuild";
+import { makeTabs } from "./tab-host.mjs";
 import { makeTasks } from "./task-host.mjs";
 
 const require = createRequire(import.meta.url);
@@ -90,7 +91,8 @@ export function makeView() {
  * `answer` answers a message with buttons, `save` the dialog that asks where to save, and `write` is what a disk does.
  * `kept` is what VS Code keeps for the open workspace. Another host with the same is this window after a reload.
  * `documents` are the files that VS Code has open. A window that can hold several folders has a `workspaceFile`.
- * `tasks`, `terminals`, `running` and `executeTask` are for the tasks of VS Code, which are at the test's `desk`.
+ * `tasks`, `terminals`, `running` and `executeTask` are for the tasks of VS Code, which are at the test's `desk`. `tabs`
+ * are for those of the editor, which are at its `row`.
  * `env` are the variables of the extension's own process, and `platform` is the system that it runs on.
  * `wait` is what happens while the extension waits.
  */
@@ -100,16 +102,17 @@ export function openHost({
   execute = () => undefined, spawn = () => {}, kill = () => true, lives, folders, home = "/home/dev", account = () => "dev", uptime = 0,
   answer = () => undefined, save = () => undefined, write = () => {}, kept = {},
   workspaceSettings, folderSettings = {}, update = () => {}, listening = () => undefined, documents = [], workspaceFile, disk,
-  tasks, terminals, running, executeTask, env = {}, platform = "linux", read = () => undefined, wait = () => {}
+  tasks, terminals, running, executeTask, env = {}, platform = "linux", read = () => undefined, wait = () => {}, tabs
 } = {}) {
   const configured = { binaryPath: "portharbour", docker: false, intervalMs: 700, ...settings };
   const commands = new Map();
   const configListeners = [];
   const folderListeners = [];
   const { desk, api, window } = makeTasks({ tasks, terminals, running, execute: executeTask });
+  const { row, tabGroups, TabInputWebview } = makeTabs(tabs);
   let published = frame();
   const host = {
-    folders, desk,
+    folders, desk, row,
     /** The scanner's clock for the frames to come. */
     now: 42,
     /** How many seconds the computer is up. */
@@ -140,7 +143,7 @@ export function openHost({
     return answer(text, ...buttons);
   };
   const vscode = {
-    ...api,
+    ...api, TabInputWebview,
     ExtensionMode: { Development: 2 }, StatusBarAlignment: { Left: 1 }, ViewColumn: { Active: 1 },
     ProgressLocation: { Window: 10 }, ConfigurationTarget: { Global: 1, Workspace: 2, WorkspaceFolder: 3 },
     EventEmitter: class {
@@ -169,6 +172,7 @@ export function openHost({
       }
     },
     window: Object.assign(window, {
+      tabGroups,
       createStatusBarItem: (...args) => Object.assign(host.statusBarItem, { args }),
       registerWebviewViewProvider: (id, provider, options) => { host.sidebar = { id, provider, options }; },
       createWebviewPanel: (...args) => {

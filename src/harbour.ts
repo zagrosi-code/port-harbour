@@ -102,6 +102,13 @@ export class Harbour {
     this.tend();
   }
 
+  /** Brings a panel back to life that was open when VS Code restarted its extensions. A closed harbour stays closed. */
+  takeOver(isStarting = false) {
+    if (this.disposed) return;
+    if (this.closed) this.views.closePanel();
+    else this.views.takeOver(isStarting);
+  }
+
   async openSidebar() {
     this.reopen();
     try {

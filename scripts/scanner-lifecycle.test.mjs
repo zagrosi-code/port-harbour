@@ -3,6 +3,7 @@ import path from "node:path";
 import test from "node:test";
 import { promisify } from "node:util";
 import { compile, flush, load, makeProcess } from "./commonjs.mjs";
+import { makeTabs } from "./tab-host.mjs";
 import { makeTasks } from "./task-host.mjs";
 
 const socket = {
@@ -52,6 +53,7 @@ function openExtension({ binaryPath = "portharbour", extensionMode = 1, exists =
     Uri: { joinPath: (root, ...parts) => ({ fsPath: path.join(root.fsPath, ...parts) }) },
     commands: { registerCommand: (name, cb) => commands.set(name, cb) },
     window: Object.assign(window, {
+      tabGroups: makeTabs().tabGroups,
       registerWebviewViewProvider: (_, value) => { provider = value; },
       createStatusBarItem: () => ({ show() {} }),
       createWebviewPanel: () => panel,

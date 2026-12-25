@@ -21,6 +21,7 @@ export function activate(context: vscode.ExtensionContext) {
   harbour = active;
   // Ports that were watched before a reload still are.
   active.tend();
+  active.takeOver(true);
 
   context.subscriptions.push(
     vscode.commands.registerCommand("harbour.show", () => active.showPanel()),
@@ -43,6 +44,7 @@ export function activate(context: vscode.ExtensionContext) {
       if (change.affectsConfiguration(SETTING)) active.expectations.read();
     }),
     vscode.workspace.onDidChangeWorkspaceFolders(() => active.expectations.read()),
+    vscode.window.tabGroups.onDidChangeTabs(() => active.takeOver()),
     vscode.window.registerWebviewViewProvider(SIDEBAR_VIEW_ID, active.views, {
       webviewOptions: { retainContextWhenHidden: true }
     }),

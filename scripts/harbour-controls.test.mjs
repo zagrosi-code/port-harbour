@@ -5,6 +5,7 @@ import { PassThrough } from "node:stream";
 import { compileFunction } from "node:vm";
 import test from "node:test";
 import { buildSync } from "esbuild";
+import { makeTabs } from "./tab-host.mjs";
 import { makeTasks } from "./task-host.mjs";
 
 function load(entry, mocks = {}) {
@@ -50,6 +51,7 @@ test("mute follows both views, close releases the scanner, reopening starts exac
       getConfiguration: () => ({ get: key => ({ binaryPath: "portharbour", docker: false })[key] })
     },
     window: Object.assign(window, {
+      tabGroups: makeTabs().tabGroups,
       createStatusBarItem: () => ({ show() {} }),
       registerWebviewViewProvider: (_, value) => { provider = value; },
       createWebviewPanel: () => panel,
