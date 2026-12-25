@@ -38,6 +38,8 @@ export class Harbour {
   private retry: NodeJS.Timeout | undefined;
   /** How many commands need to know who listens. */
   private lookers = 0;
+  /** Whether the scanner was told to run for somebody without a view. */
+  private wasAwaited = false;
   /** The views whose page has begun to listen, and what the first of them in sight is to show. */
   private ready = new WeakSet<HarbourView>();
   private target: { type: "show"; row?: SocketRow } | undefined;
@@ -168,6 +170,7 @@ export class Harbour {
   /** Runs what is needed now: the scanner for a view, a start or a watch, and what polls Docker for a view only. */
   tend() {
     const { isSeen, isAwaited } = this;
+    this.wasAwaited = isAwaited;
     if (isSeen) this.lookout.rest(false);
     if (isSeen || isAwaited || (this.lookout.isActive && !this.disposed)) this.scanner.keep(isSeen || isAwaited);
     else this.scanner.stop();
@@ -179,7 +182,7 @@ export class Harbour {
 
   /** Runs a task that needs to know who listens, from its first moment to its end and also while no view is open. */
   async looking(task: () => Promise<void>) {
-    const isReadyNow = (this.isSeen || this.isAwaited) && this.scanner.live !== undefined;
+    const isReadyNow = (this.isSeen || this.isAwaited) && this.isLooking;
     this.lookers++;
     try {
       const isReady = isReadyNow || await scanning(async () => {
@@ -250,6 +253,7 @@ export class Harbour {
   private showExpected() {
     this.starts.answer();
     this.expectations.show();
+    if (this.wasAwaited && !this.isAwaited) this.tend();
   }
 
   private sendTarget(view: HarbourView) {

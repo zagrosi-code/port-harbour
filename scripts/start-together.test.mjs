@@ -154,6 +154,17 @@ test("the scanner rests again after a list that was closed, and after one that c
   assert.deepEqual(host.notices.at(-1), ["error", "Scan failed: the scanner was stopped"]);
 });
 
+test("after the computer has slept, the command waits until somebody has looked at the ports again", async (t) => {
+  const host = await openProject(t, { ports: { 3000: "" }, tasks });
+  host.uptime += 3600;
+  host.now += 3_600_000;
+  void host.command("harbour.startExpected");
+  await settle();
+  assert.deepEqual([host.picks, host.notices, host.children.length], [[], [], 1]);
+  await host.look(1);
+  assert.deepEqual(host.lists(), [["3000"]]);
+});
+
 test("while somebody waits for a server, the command need not look at the ports once more", async (t) => {
   const { root } = await openProject(t, { ports: {} });
   const host = await openProject(t, {

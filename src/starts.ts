@@ -47,8 +47,6 @@ export class Starts {
   readonly picks: Picks;
   private readonly runs: TaskRuns;
   private clicks: Click[] = [];
-  /** Whether anybody still waited at the last answer. After that the scanner may rest. */
-  private wasWaiting = false;
   /** For each port, when somebody was there last, and the run that has nothing more to say. */
   private readonly served = new Map<string, number>();
   private readonly over = new Map<string, Run>();
@@ -159,9 +157,6 @@ export class Starts {
     for (const [run, ports] of ended) void this.tellEnd(run, ports);
     // Whoever has a view before his eyes sees it there.
     for (const [run, ports] of this.harbour.isInSight ? [] : silent) void this.tellSilence(run, ports);
-    const { wasWaiting, isWaiting } = this;
-    this.wasWaiting = isWaiting;
-    if (wasWaiting && !isWaiting) this.harbour.tend();
   }
 
   /** From now on nobody waits for an answer. What runs goes on. */

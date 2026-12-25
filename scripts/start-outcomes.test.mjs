@@ -372,6 +372,7 @@ test("a watch that runs meanwhile gets its slow rhythm back when nobody waits an
   const rhythm = () => host.children.at(-1).args.at(-1);
   await host.command("harbour.watchPort");
   assert.equal(rhythm(), "5000");
+  await host.look(3, listenerAt(4000));
   const done = host.command("harbour.startExpected");
   await settle();
   assert.equal(rhythm(), "700");
