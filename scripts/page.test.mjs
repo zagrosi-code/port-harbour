@@ -66,3 +66,24 @@ test("the help says what the log and a watch are for, and names the button as it
   assert.match(help, /started, stopped, restarted or took over a port/);
   assert.ok(help.includes(ACTION_LABELS.watch) && help.includes("with every view closed"), help);
 });
+
+test("whoever comes from VS Code for the log or a listener finds no help in the way, and still gets the first one later", async (t) => {
+  const row = listenerAt(3000);
+  for (const [message, title, target] of [[{ type: "show" }, "H2 LOG (0)", "log"], [{ type: "show", row }, "H2 SELECTED", "selected-socket"]]) {
+    const page = await openPage(t);
+    const isHelpOpen = () => page.all("dialog").some(({ open }) => open);
+    assert.ok(isHelpOpen(), "it comes by itself the first time");
+    await page.say(controls());
+    await page.say(snapshot([row]));
+    await page.say(message);
+    assert.ok(!isHelpOpen(), title);
+    assert.ok(headings(page).includes(title), headings(page).join());
+    assert.equal(page.document.activeElement.getAttribute("class"), target);
+    assert.equal(page.kept.hasSeenTutorial, undefined, "nobody has read it");
+
+    await page.press("Show help");
+    assert.ok(isHelpOpen());
+    await page.say(message);
+    assert.ok(!isHelpOpen(), title);
+  }
+});

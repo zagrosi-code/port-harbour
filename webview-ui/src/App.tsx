@@ -143,6 +143,11 @@ function Harbour({ muted, remote, dockerEnabled, toggleMute }: {
         sceneSettings={sceneSettings}
         open={sidebarOpen}
         onToggleOpen={() => setSidebarOpen((v) => !v)}
+        onShow={() => {
+          setSidebarOpen(true);
+          // The help lies above everything. The first one comes again, since nobody has read it.
+          setShowTutorial(false);
+        }}
         onAudioChange={setAudioSettings}
         onSceneChange={setSceneSettings}
         onSelect={(key) => setSelection({ key })}

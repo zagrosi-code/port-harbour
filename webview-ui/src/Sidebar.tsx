@@ -35,6 +35,8 @@ interface Props {
   sceneSettings: SceneSettings;
   open: boolean;
   onToggleOpen: () => void;
+  /** VS Code leads to something in here, which has to come into sight. */
+  onShow: () => void;
   onAudioChange: (s: AudioSettings) => void;
   onSceneChange: (s: SceneSettings) => void;
   onSelect: (key: string | null) => void;
@@ -54,6 +56,7 @@ export function Sidebar({
   sceneSettings,
   open,
   onToggleOpen,
+  onShow,
   onAudioChange,
   onSceneChange,
   onSelect
@@ -69,7 +72,7 @@ export function Sidebar({
   const isAwaited = useRef(false);
   const { log, watches, visible } = useLog((row) => {
     flushSync(() => {
-      if (!open) onToggleOpen();
+      onShow();
       setTab(row ? "sockets" : "log");
       if (row) onSelect(connKey(row));
       else {
