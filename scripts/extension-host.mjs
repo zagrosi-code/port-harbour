@@ -8,6 +8,7 @@ import { PassThrough } from "node:stream";
 import { promisify } from "node:util";
 import { compileFunction } from "node:vm";
 import { buildSync } from "esbuild";
+import { makeTasks } from "./task-host.mjs";
 
 const require = createRequire(import.meta.url);
 const { outputFiles } = buildSync({
@@ -88,21 +89,25 @@ export function makeView() {
  * `answer` answers a message with buttons, `save` the dialog that asks where to save, and `write` is what a disk does.
  * `kept` is what VS Code keeps for the open workspace. Another host with the same is this window after a reload.
  * `documents` are the files that VS Code has open. A window that can hold several folders has a `workspaceFile`.
+ * `tasks`, `terminals`, `running` and `executeTask` are for the tasks of VS Code, which are at the test's `desk`.
+ * `env` are the variables of the extension's own process.
  */
 export function openHost({
   settings = {}, stored = {}, remoteName, extensionMode = 1, exists = () => true, html = "<head></head>",
   confirm = () => undefined, pick = () => undefined, scan, docker = () => "", external = (uri) => uri,
   execute = () => undefined, spawn = () => {}, kill = () => true, lives, folders, home = "/home/dev", account = () => "dev", uptime = 0,
   answer = () => undefined, save = () => undefined, write = () => {}, kept = {},
-  workspaceSettings, folderSettings = {}, update = () => {}, listening = () => undefined, documents = [], workspaceFile, disk
+  workspaceSettings, folderSettings = {}, update = () => {}, listening = () => undefined, documents = [], workspaceFile, disk,
+  tasks, terminals, running, executeTask, env = {}
 } = {}) {
   const configured = { binaryPath: "portharbour", docker: false, intervalMs: 700, ...settings };
   const commands = new Map();
   const configListeners = [];
   const folderListeners = [];
+  const { desk, api, window } = makeTasks({ tasks, terminals, running, execute: executeTask });
   let published = frame();
   const host = {
-    folders,
+    folders, desk,
     /** The scanner's clock for the frames to come. */
     now: 42,
     /** How many seconds the computer is up. */
@@ -131,6 +136,7 @@ export function openHost({
     return answer(text, ...buttons);
   };
   const vscode = {
+    ...api,
     ExtensionMode: { Development: 2 }, StatusBarAlignment: { Left: 1 }, ViewColumn: { Active: 1 },
     ProgressLocation: { Window: 10 }, ConfigurationTarget: { Global: 1, Workspace: 2, WorkspaceFolder: 3 },
     EventEmitter: class {
@@ -152,7 +158,7 @@ export function openHost({
       registerCommand: (name, callback) => commands.set(name, callback),
       executeCommand: async (...args) => { host.executed.push(args); return execute(...args); }
     },
-    window: {
+    window: Object.assign(window, {
       createStatusBarItem: (...args) => Object.assign(host.statusBarItem, { args }),
       registerWebviewViewProvider: (id, provider, options) => { host.sidebar = { id, provider, options }; },
       createWebviewPanel: (...args) => {
@@ -168,8 +174,10 @@ export function openHost({
       showInformationMessage: notify("info"),
       showErrorMessage: notify("error"),
       setStatusBarMessage: (text) => { host.notices.push(["status", text]); },
-      showQuickPick: async (items, options) => {
+      showQuickPick: async (items, options, token) => {
         const shown = await items;
+        // A list that is called off before it has anything to show is not seen.
+        if (token?.isCancellationRequested) return undefined;
         host.picks.push({ items: shown, options });
         return pick(shown, options);
       },
@@ -184,7 +192,7 @@ export function openHost({
         host.terminals.push(terminal);
         return terminal;
       }
-    },
+    }),
     workspace: {
       /** A fresh copy at each look, as in VS Code. */
       get workspaceFolders() {
@@ -205,12 +213,12 @@ export function openHost({
       getConfiguration: (_, folder) => ({
         get: (key, fallback) => configured[key] ?? fallback,
         inspect: (key) => {
-          const workspaceFolderValue = folderSettings[folder?.fsPath]?.[key];
+          const valueIn = (at) => folderSettings[at?.fsPath ?? at]?.[key];
           // Without a file of its own, a workspace is its one folder.
           const isFolder = !workspaceSettings && host.folders?.length === 1;
           return {
-            key: `harbour.${key}`, globalValue: configured[key], workspaceFolderValue,
-            workspaceValue: isFolder ? workspaceFolderValue : workspaceSettings?.[key]
+            key: `harbour.${key}`, globalValue: configured[key], workspaceFolderValue: valueIn(folder),
+            workspaceValue: isFolder ? valueIn(host.folders[0]) : workspaceSettings?.[key]
           };
         },
         async update(key, value, target) {
@@ -276,7 +284,7 @@ export function openHost({
   };
   const module = { exports: {} };
   run(module, (id) => mocks[id] ?? require(id), {
-    platform: "linux", arch: "x64",
+    platform: "linux", arch: "x64", env,
     kill(pid, signal) {
       // Signal 0 only asks whether the process is there.
       if (signal === 0) {

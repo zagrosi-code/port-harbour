@@ -9,6 +9,7 @@ import { NEON, portColor, stateColor } from "./colors";
 import { progressLabel } from "./containers";
 import { ActionButton, DetailRow, Section, btnStyle } from "./controls";
 import { ExpectedHere } from "./ExpectedList";
+import { startable, StartControls } from "./StartControls";
 import { REACH_COLORS } from "./sockets";
 
 export function SelectedSocket({ conn, conns, expected, now, published, onClear }: {
@@ -43,6 +44,7 @@ export function SelectedSocket({ conn, conns, expected, now, published, onClear 
       )}
       <DetailRow label="port" value={String(conn.port)} color={portColor(conn.port)} />
       {isListener(conn) && <ExpectedHere port={conn.port} expected={expected} />}
+      {isListener(conn) && startable(conn.port, expected).map((entry) => <StartControls key={entry.folder ?? ""} entry={entry} />)}
       {reach && <DetailRow label="reach" value={reach} color={REACH_COLORS[reach]} />}
       {note && (
         <p style={{ color: NEON.dim, margin: "4px 0 8px", overflowWrap: "anywhere" }}>

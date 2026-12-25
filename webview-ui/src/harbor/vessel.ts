@@ -29,6 +29,9 @@ export interface ShipHit {
   reach?: Reach;
 }
 
+/** How wide a boat is, and with it an empty berth. */
+export const BOAT_W = 34;
+
 export type VesselHit = ShipHit & Required<Pick<ShipHit, "conn">>;
 
 /** What has a berth, and where it is in this frame. */

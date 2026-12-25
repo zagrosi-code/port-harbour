@@ -1,5 +1,7 @@
 import { ZONE } from "./palette";
+import { COAT, drawLantern } from "./pilot";
 import { bellTower, type Building } from "./skyline";
+import type { Pixel } from "./vessel";
 
 type MasterPhase =
   | "idle"
@@ -13,6 +15,10 @@ type MasterPhase =
   | "rising"
   | "returning";
 
+/** His usual post, near the lighthouse, and where the jukebox does not hide him. */
+const POST_X = 90;
+const LOOKOUT_X = 104;
+
 /** Where the harbour master is in his story. A click on the princess begins it. */
 const portMaster: { phase: MasterPhase; phaseStart: number } = {
   phase: "idle",
@@ -25,14 +31,23 @@ export function triggerPortMasterRomance() {
   portMaster.phaseStart = performance.now();
 }
 
-/** In a still harbour he does not walk, and is at once where he was going. */
+/**
+ * In a still harbour he does not walk, and is at once where he was going. As long as a server is on its way he looks out
+ * for it with a lantern, unless he is in love.
+ */
 export function drawPortMaster(
   ctx: CanvasRenderingContext2D,
   front: Building[],
   frame: number,
-  still: boolean
+  still: boolean,
+  isAwaiting: boolean
 ) {
+  const y = ZONE.seawallTop;
   const cathedral = front.find((b) => b.isCathedralAnchor);
+  if (isAwaiting && (!cathedral || portMaster.phase === "idle")) {
+    drawLookout(ctx, y, frame);
+    return;
+  }
   if (!cathedral) return;
   const tower = bellTower(cathedral);
   // Mikaela's window
@@ -43,8 +58,6 @@ export function drawPortMaster(
   // He buys the flowers in the first building that is not the cathedral.
   const doorBldg = front.find((b) => !b.isCathedralAnchor) ?? front[0];
   const doorX = doorBldg.x + Math.floor(doorBldg.width / 2);
-  const postX = 90; // his usual post (near lighthouse area)
-  const y = ZONE.seawallTop;
   const now = performance.now();
   const t = now - portMaster.phaseStart;
 
@@ -61,7 +74,7 @@ export function drawPortMaster(
   /** How long something has been in the air. */
   const flight = (duration: number) => still ? duration / 2 : t;
 
-  let x = postX;
+  let x = POST_X;
   let bouquet = false;
   let fainted = false;
   let facingRight = true;
@@ -69,11 +82,10 @@ export function drawPortMaster(
 
   switch (portMaster.phase) {
     case "idle":
-      x = postX;
       break;
     case "to_door":
-      x = walk(postX, doorX, 2800, "in_door");
-      facingRight = doorX > postX;
+      x = walk(POST_X, doorX, 2800, "in_door");
+      facingRight = doorX > POST_X;
       break;
     case "in_door":
       x = doorX;
@@ -124,12 +136,23 @@ export function drawPortMaster(
       if (t > 900) advance("returning");
       break;
     case "returning":
-      x = walk(pathX, postX, 3600, "idle");
-      facingRight = postX > pathX;
+      x = walk(pathX, POST_X, 3600, "idle");
+      facingRight = POST_X > pathX;
       break;
   }
 
   if (!hidden) drawMasterSprite(ctx, Math.floor(x), y, frame, bouquet, fainted, facingRight);
+}
+
+function drawLookout(ctx: CanvasRenderingContext2D, y: number, frame: number) {
+  drawMasterSprite(ctx, LOOKOUT_X, y, frame, false, false, true);
+  const pixel: Pixel = (left, top, w, h, color) => {
+    ctx.fillStyle = color;
+    ctx.fillRect(LOOKOUT_X + left, y + top, w, h);
+  };
+  // His arm, and what he holds up
+  pixel(2, -5, 1, 1, COAT.background);
+  drawLantern(pixel, 3, -14, 11, frame, true);
 }
 
 function drawMasterSprite(
@@ -143,7 +166,7 @@ function drawMasterSprite(
 ) {
   if (fainted) {
     // Lying down (horizontal)
-    ctx.fillStyle = "#1a3a78"; // coat
+    ctx.fillStyle = COAT.background;
     ctx.fillRect(x - 2, y - 1, 5, 1);
     ctx.fillStyle = "#e2b692"; // skin (head)
     ctx.fillRect(x + 3, y - 1, 1, 1);
@@ -167,7 +190,7 @@ function drawMasterSprite(
     ctx.fillRect(x + 1, y, 1, 1);
   }
   // Coat (navy blue, gold-trimmed = master uniform)
-  ctx.fillStyle = "#1a3a78";
+  ctx.fillStyle = COAT.background;
   ctx.fillRect(x, y - 5 - bob, 2, 3);
   // Gold trim
   ctx.fillStyle = "#ffde3c";

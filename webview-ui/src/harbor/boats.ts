@@ -1,12 +1,13 @@
 import type { ExpectedPort } from "../../../src/expected";
 import type { Conn } from "../types";
 import { placeVessels } from "./berths";
-import { drawBoard, drawEmptyBerth, drawTaken } from "./boards";
+import { drawBoard, drawEmptyBerth, drawPlank, PAPER } from "./boards";
 import type { TimeOfDay } from "./daylight";
 import { drawFerry } from "./ferry";
 import type { VesselKind } from "./fleet";
 import { drawFreighter } from "./freighter";
 import { drawGhostShip } from "./ghost";
+import { COAT } from "./pilot";
 import { drawSailboat } from "./sailboat";
 import type { Building } from "./skyline";
 import { drawTanker } from "./tanker";
@@ -53,7 +54,7 @@ export function drawBoats(
   }
   for (const berth of berths) {
     if (berth.kind === "empty") {
-      drawEmptyBerth(brush(ctx, berth), berth, night);
+      drawEmptyBerth(ctx, berth, night, colors);
       continue;
     }
     DRAWINGS[berth.kind](brush(ctx, berth, berth.mirrored), berth, night);
@@ -64,7 +65,8 @@ export function drawBoats(
   for (const berth of empty) drawBoard(ctx, berth, colors);
   // In a crowd a board takes up all of its berth. The ring lies around it, on the water, where no theme paints the ground.
   for (const { selected, cramped, hit } of empty) if (selected) drawSelectionRing(ctx, hit, cramped ? 1 : 0);
-  for (const vessel of vessels) if (vessel.taken && !vessel.packed) drawTaken(ctx, vessel, colors);
+  for (const vessel of vessels) if (vessel.taken && !vessel.packed) drawPlank(ctx, vessel, "TAKEN", colors ?? PAPER);
+  for (const berth of empty) if (berth.signal && !berth.packed) drawPlank(ctx, berth, berth.signal, colors ?? COAT);
   return berths.map(({ hit }) => hit);
 }
 

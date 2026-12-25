@@ -10,3 +10,7 @@ export function hasFields(value: unknown): value is Fields {
 export function fields(value: unknown): Fields {
   return hasFields(value) ? value : {};
 }
+
+export function isText(value: unknown): value is string {
+  return typeof value === "string" && value !== "";
+}

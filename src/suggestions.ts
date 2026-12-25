@@ -1,11 +1,12 @@
 import * as path from "node:path";
 import * as vscode from "vscode";
+import { isComposeFile, portsInCompose } from "./composeFile";
 import { LONGEST_NAME, SETTING, addExpectations, folderName, foldersOrHint, openSetting } from "./expectedSetting";
 import type { Harbour } from "./harbour";
 import { pickSeveral } from "./palette";
 import { DEEPEST, readProject } from "./projectFiles";
 import { counted, plainText } from "./text";
-import { isComposeFile, portsInCompose, portsInPackage } from "./writtenPorts";
+import { portsInPackage } from "./writtenPorts";
 
 const LOOKUP_MS = 5000;
 /** A file that names more is none of a project's usual ones. */

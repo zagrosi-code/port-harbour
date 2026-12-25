@@ -69,6 +69,34 @@
   cursor: pointer;
 }
 
+/* Over the foot of the picture. Where the sidebar leaves no room for it, the details have the same controls. */
+main { container-type: size; }
+.berth-bar {
+  position: absolute;
+  inset: auto 8px 8px;
+  width: fit-content;
+  /* It ends below the zoom buttons. */
+  max-height: calc(100% - 102px);
+  margin-inline: auto;
+  padding: 6px 8px;
+  overflow-y: auto;
+  background: var(--panel);
+  border: 1px solid var(--button-edge);
+  font-size: 11px;
+}
+.berth-bar > div { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; }
+.berth-bar > div + div { margin-top: 6px; }
+.berth-bar p { margin: 0; overflow-wrap: anywhere; }
+.berth-bar .row-actions { display: flex; flex-wrap: wrap; margin: 0; }
+.berth-bar .row-actions button { flex: 1 0 auto; max-width: 100%; padding-inline: 8px; }
+/* The berths of a low picture lie at its foot, and its sky is free. */
+@container (max-height: 300px) {
+  .berth-bar { inset: 44px 8px auto; max-height: calc(100% - 52px); }
+}
+@container (max-width: 140px) {
+  .berth-bar { display: none; }
+}
+
 .harbour-controls button:hover, .closed-harbour button:hover, .scopes button:hover, .row-actions button:not([aria-disabled="true"]):hover,
 .choices label:hover {
   background: var(--hover);
@@ -103,7 +131,7 @@
   margin: 8px 0;
   font-size: 11px;
 }
-.row-actions button { padding-inline: 2px; }
+.row-actions button { padding-inline: 2px; overflow-wrap: anywhere; }
 .fold {
   display: grid;
   grid-template-columns: 8px minmax(0, 1fr) auto;
@@ -136,6 +164,7 @@ button.fold:hover { background: var(--hover); }
 
 button:focus-visible, input:focus-visible, .choices label:has(:focus-visible), .tab-panel:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .selected-socket:focus-visible { outline: 2px solid var(--focus); outline-offset: 4px; }
+.berth-bar:focus-visible { outline: 2px solid var(--focus); }
 ::selection { color: var(--ground); background: var(--cyan); }
 input { caret-color: var(--cyan); }
 input::placeholder { color: var(--placeholder); }
@@ -161,6 +190,9 @@ input::placeholder { color: var(--placeholder); }
 .zoom-controls { top: 8px; }
 @media (max-width: 450px) {
   .zoom-controls { top: 54px; }
+}
+@container (max-height: 300px) {
+  .zoom-controls { top: 8px; }
 }
 
 .vscode-high-contrast, .vscode-high-contrast #root { color: var(--text); background: var(--ground); }

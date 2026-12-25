@@ -188,6 +188,7 @@ In a remote window you see the ports of the computer that runs the extension. Th
 | **Port Harbour: Stop Process or Container on Port…** | Stops what you pick, after a question |
 | **Port Harbour: Tidy Up Leftover Servers…** | Stops the [leftover servers](#leftover-servers) that you pick |
 | **Port Harbour: Suggest Expected Ports…** | Finds [ports to expect](#expected-ports) in the files of the project |
+| **Port Harbour: Start Expected Servers…** | Starts the servers of the [expected ports](#expected-ports) that are missing |
 | **Port Harbour: Watch Port…** | Begins a [watch](#watches-and-the-log) |
 | **Port Harbour: End Watch…** | Ends one or more |
 | **Port Harbour: Show Log** | Opens the log |

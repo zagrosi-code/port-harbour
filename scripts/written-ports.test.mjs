@@ -11,7 +11,7 @@ async function inScript(script) {
 
 /** The ports of a Compose file, each with its service. */
 async function inCompose(...lines) {
-  const { portsInCompose } = await loadModule("src/writtenPorts.ts");
+  const { portsInCompose } = await loadModule("src/composeFile.ts");
   return portsInCompose(lines.join("\n")).map(({ port, label }) => `${port} ${label}`);
 }
 
@@ -106,7 +106,8 @@ test("what is no Compose file, or written in another way, names nothing and brea
 });
 
 test("no text keeps the reader busy for long", async () => {
-  const { portsInCompose, portsInPackage } = await loadModule("src/writtenPorts.ts");
+  const { portsInPackage } = await loadModule("src/writtenPorts.ts");
+  const { portsInCompose } = await loadModule("src/composeFile.ts");
   const long = 256 * 1024;
   const fill = (part) => part.repeat(Math.ceil(long / part.length)).slice(0, long);
   const began = performance.now();

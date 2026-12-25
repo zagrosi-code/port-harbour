@@ -15,6 +15,7 @@ import { drawFireworks, drawHolidayDecor, drawPirateFlag, drawUFO } from "./occa
 import { drawHeatShimmer, drawPalazzo } from "./palazzo";
 import { PIXEL_H, PIXEL_W } from "./palette";
 import { drawChildren, drawMailman, drawOldManAndPigeons, drawSailors, drawUmbrellas, drawWorkers } from "./people";
+import { signalOf } from "./pilot";
 import { drawPortMaster } from "./portMaster";
 import { drawFlags, drawJukebox, drawQuay } from "./quay";
 import { drawCrt, drawSpotlight, drawVignette } from "./screen";
@@ -93,7 +94,7 @@ export function drawScene(
   drawChimneySmoke(ctx, front, frame);
   addBuildingHits(front);
   drawConstructionCranes(ctx, front, still);
-  drawPortMaster(ctx, front, frame, still);
+  drawPortMaster(ctx, front, frame, still, signalOf(s.expected) !== undefined);
   drawFlags(ctx, frame);
   drawMailman(ctx, frame);
   drawSeaSerpent(ctx, frame);

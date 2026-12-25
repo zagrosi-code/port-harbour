@@ -5,27 +5,30 @@ import { Leftovers } from "./leftovers";
 import type { Snapshot, SocketRow } from "./listeners";
 import { Logbook } from "./logbook";
 import { Lookout } from "./lookout";
+import { scanning } from "./palette";
 import { Projects } from "./projects";
 import { Quay } from "./quay";
 import { Questions } from "./questions";
 import { Scanner } from "./scanner";
+import { Starts } from "./starts";
 import type { StatusBar } from "./statusBar";
 import { ProcessStopper } from "./stop";
 import { uptime } from "./uptime";
 import { Views, type HarbourView } from "./views";
 
-/** How long a scanner that ended by itself stays away while something is watched. */
+/** How long a scanner that ended by itself stays away while something is watched or started. */
 const RETRY_MS = 30_000;
 
 /** One window's harbour: up to two views and some watches over one scanner, one quay of containers and one mute switch. */
 export class Harbour {
   readonly views: Views;
-  readonly projects = new Projects(() => this.expectations.show());
+  readonly projects = new Projects(() => this.showExpected());
   readonly leftovers = new Leftovers(this.projects);
   readonly changes = new Changes();
   readonly log = new Logbook(this.changes, (message) => this.views.broadcast(message));
   readonly lookout: Lookout;
   readonly expectations: Expectations;
+  readonly starts: Starts;
   readonly scanner: Scanner;
   readonly stopper: ProcessStopper;
   readonly quay: Quay;
@@ -33,6 +36,10 @@ export class Harbour {
   private disposed = false;
   private muted: boolean;
   private retry: NodeJS.Timeout | undefined;
+  /** How many commands need to know who listens. */
+  private lookers = 0;
+  /** Whether the scanner was told to run for somebody without a view. */
+  private wasAwaited = false;
   /** The views whose page has begun to listen, and what the first of them in sight is to show. */
   private ready = new WeakSet<HarbourView>();
   private target: { type: "show"; row?: SocketRow } | undefined;
@@ -54,6 +61,7 @@ export class Harbour {
     });
     this.lookout = new Lookout(context, this);
     this.expectations = new Expectations(context, this);
+    this.starts = new Starts(context, this);
     this.scanner = new Scanner(context, (snapshot) => {
       this.leftovers.judge(snapshot);
       this.lookout.judge(snapshot);
@@ -76,6 +84,11 @@ export class Harbour {
 
   get isSeen(): boolean {
     return !this.closed && this.views.mounted.length > 0;
+  }
+
+  /** Whether the user has a view before his eyes. One behind another tab only goes on. */
+  get isInSight(): boolean {
+    return !this.closed && this.views.mounted.some(({ visible }) => visible);
   }
 
   /** Whether anybody can tell who listens now. */
@@ -104,6 +117,7 @@ export class Harbour {
     this.closed = true;
     this.ready = new WeakSet();
     this.lookout.rest(true);
+    this.starts.forget();
     this.views.closePanel();
     this.tend();
     // VS Code owns the sidebar. Leave a reopen button without hiding unrelated views.
@@ -153,16 +167,41 @@ export class Harbour {
     for (const view of this.views.mounted) this.sendTarget(view);
   }
 
-  /** Runs what is needed now: the scanner for a view or a watch, and what polls Docker for a view only. */
+  /** Runs what is needed now: the scanner for a view, a start or a watch, and what polls Docker for a view only. */
   tend() {
-    const { isSeen } = this;
+    const { isSeen, isAwaited } = this;
+    this.wasAwaited = isAwaited;
     if (isSeen) this.lookout.rest(false);
-    if (isSeen || (this.lookout.isActive && !this.disposed)) this.scanner.keep(isSeen);
+    if (isSeen || isAwaited || (this.lookout.isActive && !this.disposed)) this.scanner.keep(isSeen || isAwaited);
     else this.scanner.stop();
     if (isSeen) this.quay.watch();
     else this.quay.unwatch();
     this.showStatus();
     void this.expectations.tellFaults();
+  }
+
+  /** Runs a task that needs to know who listens, from its first moment to its end and also while no view is open. */
+  async looking(task: () => Promise<void>) {
+    const isReadyNow = (this.isSeen || this.isAwaited) && this.isLooking;
+    this.lookers++;
+    try {
+      const isReady = isReadyNow || await scanning(async () => {
+        const next = this.scanner.next();
+        this.tend();
+        await next;
+        return true;
+      });
+      if (isReady) await task();
+    } finally {
+      this.lookers--;
+      this.tend();
+    }
+  }
+
+  /** Shows what the tasks of the starts do, and looks at the ports as long as somebody waits for a server. */
+  follow() {
+    if (this.isAwaited) this.tend();
+    else this.showExpected();
   }
 
   /** `harbour.docker` counts at once, in both directions. */
@@ -187,13 +226,19 @@ export class Harbour {
     this.log.add(news.changes);
     if (news.chimes.length) this.views.broadcast({ type: "chimes", chimes: news.chimes });
     this.lookout.look(news);
+    this.starts.look(news.look, this.scanner.since === snapshot.ts);
     // Docker is polled only for a view. Without one, this look finds the names for the next frame.
     if (news.asksDocker && !this.isSeen) void this.quay.current();
   }
 
-  /** A view offers to start the scanner again, but a watch may have nobody who sees that. */
+  /** Whether somebody without a view waits for what the scanner finds. */
+  private get isAwaited(): boolean {
+    return !this.closed && !this.disposed && (this.lookers > 0 || this.starts.isWaiting);
+  }
+
+  /** A view offers to start the scanner again, but a watch or a start may have nobody who sees that. */
   private retryLater() {
-    if (!this.lookout.isActive) return;
+    if (!this.lookout.isActive && !this.isAwaited) return;
     clearTimeout(this.retry);
     this.retry = setTimeout(() => this.tend(), RETRY_MS);
     this.retry.unref();
@@ -201,8 +246,14 @@ export class Harbour {
 
   private showStatus() {
     this.lookout.show();
-    this.expectations.show();
+    this.showExpected();
     this.statusBar.show(this.lookout, this.scanner.running);
+  }
+
+  private showExpected() {
+    this.starts.answer();
+    this.expectations.show();
+    if (this.wasAwaited && !this.isAwaited) this.tend();
   }
 
   private sendTarget(view: HarbourView) {

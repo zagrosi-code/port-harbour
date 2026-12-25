@@ -92,6 +92,12 @@
         "icon": "$(eye-closed)"
       },
       {
+        "command": "harbour.startExpected",
+        "title": "Start Expected Servers…",
+        "category": "Port Harbour",
+        "icon": "$(run-all)"
+      },
+      {
         "command": "harbour.suggestPorts",
         "title": "Suggest Expected Ports…",
         "category": "Port Harbour",
@@ -190,7 +196,7 @@
             }
           },
           "additionalProperties": false,
-          "markdownDescription": "The ports that this project needs, each with a name, such as `3000` and `Web app`. Port Harbour shows which of them are up, which are missing and which somebody else has taken. It never starts anything. The command *Port Harbour: Suggest Expected Ports…* finds them in package scripts and Compose files."
+          "markdownDescription": "The ports that this project needs, each with a name, such as `3000` and `Web app`. Port Harbour shows which of them are up, which are missing and which somebody else has taken. What is missing starts with a click, by a task or a Compose service that you pick once, and never by itself. The command *Port Harbour: Suggest Expected Ports…* finds them in package scripts and Compose files."
         }
       }
     }

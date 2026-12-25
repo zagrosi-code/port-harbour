@@ -29,6 +29,8 @@ function openPage(t) {
     isConnected = true;
     constructor(name) { this.name = name; }
     compareDocumentPosition(other) { return elements.indexOf(other) > elements.indexOf(this) ? 4 : 2; }
+    /** None of them lies in another one. */
+    closest() { return null; }
     focus(options) {
       given.push([this.name, options]);
       document.activeElement = this;

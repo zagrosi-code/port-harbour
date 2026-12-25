@@ -7,6 +7,18 @@ import { serverLabel } from "./log";
 /** Nobody, the project's own server, one of which nobody can tell whose it is, or one that surely is somebody else's. */
 export type ExpectedState = { is: "missing" } | { is: "up" | "unclear" | "taken"; by: ServerName; row: RowRef };
 
+/** How a task has ended that should have started a server. */
+export interface TaskEnd {
+  by: string;
+  /** Nobody knows it of one that was stopped. */
+  code?: number;
+  /** Whether VS Code could not launch it. */
+  isUnlaunched?: boolean;
+}
+
+/** What has become of a start as long as nobody listens. A minute without a server is no end, only a long silence. */
+export type StartState = { is: "coming" | "silent" } | ({ is: "ended" } & TaskEnd);
+
 export interface ExpectedPort {
   port: number;
   /** What the project calls it. It can be empty. */
@@ -17,6 +29,12 @@ export interface ExpectedPort {
   now?: ExpectedState;
   /** The next port that nobody has, beside one that is taken. */
   free?: number;
+  /** What the user has picked to start its server, by its name. */
+  starter?: string;
+  /** Missing if nothing was started, and while somebody listens. */
+  start?: StartState;
+  /** Whether a terminal shows what the task of its server says or has said. */
+  hasTerminal?: boolean;
 }
 
 /** A port as people write it: a whole number from 1 to 65535. */
@@ -26,13 +44,22 @@ export function readPort(text: string): number | undefined {
 
 export const NOBODY = "Nothing listens";
 
-/** Who is there, for a line that has the port already. */
-export function presenceLabel({ now, free }: ExpectedPort) {
+/** Who is there or on the way, for a line that has the port already. */
+export function presenceLabel({ now, free, starter, start }: Pick<ExpectedPort, "now" | "free" | "starter" | "start">) {
   if (!now) return "Not known right now";
-  if (now.is === "missing") return NOBODY;
+  if (now.is === "missing") {
+    if (!start) return NOBODY;
+    if (start.is === "ended") return endLabel(start);
+    return `${starter} ${start.is === "coming" ? "is on its way" : "was started, but nothing listens yet"}`;
+  }
   if (now.is === "up") return "Listening";
   if (now.is === "unclear") return `${serverLabel(now.by)} listens`;
   return `Taken by ${serverLabel(now.by)}${free === undefined ? "" : `. ${free} is free`}`;
+}
+
+export function endLabel({ by, code, isUnlaunched }: TaskEnd) {
+  if (isUnlaunched) return `${by} could not be launched`;
+  return `${by} ended${code === undefined ? "" : ` with exit code ${code}`}`;
 }
 
 /** What a port is for, for whoever points at its berth or at a vessel there. */

@@ -13,6 +13,7 @@ const FLEET: Record<VesselKind, [name: string, meaning: string]> = {
 };
 
 const EMPTY_BERTH = ["Empty berth", "a port that this project expects, as long as nothing listens there"];
+const PILOT_BOAT = ["Pilot boat", "a server is on its way to an empty berth. After a minute without one, it says LATE"];
 
 export function HelpDialog({ onClose }: { onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -64,7 +65,7 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
           one with a wake has clients.
         </p>
         <ul style={{ paddingLeft: 18, margin: "0 0 12px" }}>
-          {[...Object.values(FLEET), EMPTY_BERTH].map(([name, meaning]) => (
+          {[...Object.values(FLEET), EMPTY_BERTH, PILOT_BOAT].map(([name, meaning]) => (
             <li key={name}><strong style={{ color: "var(--yellow)" }}>{name}</strong>: {meaning}</li>
           ))}
         </ul>
@@ -74,6 +75,10 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
           <li>
             Run Suggest Expected Ports from the Command Palette to pick the ports of this project. A vessel that says TAKEN
             belongs to another project or program and lies where this one expects its own.
+          </li>
+          <li>
+            Click an empty berth to start its server. You pick a VS Code task or a Compose service once, and the button names it
+            from then on. Start missing… in Sockets lists all that are not there.
           </li>
           <li>Open Docker to start, stop or restart a container and follow its logs.</li>
           <li>
@@ -94,7 +99,10 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
             <kbd>Tab</kbd> leads to the picture. The arrow keys go from vessel to vessel, then to the buildings and the
             scenery, <kbd>Home</kbd> to the first and <kbd>End</kbd> to the last.
           </li>
-          <li><kbd>Enter</kbd> or <kbd>Space</kbd> does what a click does. <kbd>Esc</kbd> leads on to the sidebar.</li>
+          <li>
+            <kbd>Enter</kbd> or <kbd>Space</kbd> does what a click does. <kbd>Esc</kbd> leads on to what starts a chosen berth, or
+            else to the sidebar.
+          </li>
           <li>
             <kbd>+</kbd> and <kbd>-</kbd> zoom, <kbd>0</kbd> goes back to the usual size, and <kbd>Shift</kbd> with an
             arrow key moves the view.

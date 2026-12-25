@@ -128,7 +128,7 @@ function outcomeOf(rows: SocketRow[], listeners: SocketRow[] | undefined): Outco
 }
 
 /** Signal 0 only asks. */
-function isRunning(pid: number | null) {
+export function isRunning(pid: number | null) {
   try {
     return pid !== null && process.kill(pid, 0);
   } catch (err) {
