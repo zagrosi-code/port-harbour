@@ -99,7 +99,8 @@ export function said(server: Server, sight: Sight, { listing }: Look): DockerCon
   const { row, container, isTold, engine, first, last, gone, doubt = gone } = server;
   if (!listing || !mayBeContainer(sight.row)) return undefined;
   // An older list tells who was here before. Some systems count whole seconds, so the one of its arrival is too old as well.
-  if (doubt ? listing.asked < doubt.uptime : listing.asked <= (mayBeContainer(row) ? first : last)) return undefined;
+  const before = mayBeContainer(row) && !isAnotherSocket(server, sight) ? first : last;
+  if (doubt ? listing.asked < doubt.uptime : listing.asked <= before) return undefined;
   // A program that is no container is not on the list, whoever else is.
   if (sight.container || !mayBeContainer(row)) return sight.container;
   const { asked, containers } = listing;
@@ -108,6 +109,12 @@ export function said(server: Server, sight: Sight, { listing }: Look): DockerCon
   // The docker command can talk to another engine by now, while the container runs on.
   if (isTold && container && listing.engine !== engine && !containers.some(({ id }) => id === container.id)) return undefined;
   return null;
+}
+
+/** Linux numbers its sockets, and the scanner tells the number where it cannot tell the process. A new one is somebody new. */
+function isAnotherSocket({ row }: Server, { row: now }: Sight) {
+  const isComparable = row.inode !== undefined && now.inode !== undefined && row.local === now.local && row.ipv6 === now.ipv6;
+  return isComparable && row.inode !== now.inode;
 }
 
 /** Whether Docker can still tell who this has been from the beginning. What one engine leaves out another one can run. */
