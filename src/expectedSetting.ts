@@ -17,7 +17,7 @@ const MOST_PORTS = 50;
 const MOST_FAULTS = 50;
 
 /** A port that a folder expects or, without one, any folder of the window. */
-export interface Expectation {
+interface Expectation {
   port: number;
   label: string;
   folder?: vscode.WorkspaceFolder;

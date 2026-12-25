@@ -4,7 +4,7 @@ import { readPort } from "./expected";
 import { fields } from "./fields";
 
 /** A port, and what the project seems to call its server. */
-export interface WrittenPort {
+interface WrittenPort {
   port: number;
   label: string;
 }
