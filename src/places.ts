@@ -21,6 +21,11 @@ export async function attempt<T>(look: () => Promise<T>): Promise<T | undefined>
   }
 }
 
+/** What comes of some work, unless that takes longer than this. */
+export function inTime<T>(work: Promise<T>, ms: number): Promise<T | undefined> {
+  return Promise.race([work, new Promise<undefined>((resolve) => { setTimeout(() => resolve(undefined), ms).unref(); })]);
+}
+
 /** For what may be missing. Any other error means that nobody can tell. */
 export function unlessMissing(err: NodeJS.ErrnoException): undefined {
   if (err.code !== "ENOENT" && err.code !== "ENOTDIR") throw err;

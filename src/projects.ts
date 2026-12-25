@@ -28,6 +28,8 @@ const MINUTE = 60_000;
 export class Projects {
   /** Every project that was seen in this run, and whether one of its servers may have had a client. */
   private readonly seen = new Map<string, boolean>();
+  /** Where each folder was that this window has had open, when it answered last. */
+  private readonly found = new Map<string, Place[]>();
   private survey: Survey | undefined;
   private looking: Promise<void> | undefined;
   private readonly otherWindows: OtherWindows | undefined;
@@ -35,7 +37,7 @@ export class Projects {
   /** All windows of the user have the same `storage`. `onLook` runs whenever something new may be known. */
   constructor(storage: vscode.Uri | undefined, private readonly onLook: () => void) {
     // On a desktop its address has a scheme of its own, and only that of a file leads to a network drive.
-    if (storage) this.otherWindows = new OtherWindows(storage.with({ scheme: "file" }).fsPath);
+    if (storage) this.otherWindows = new OtherWindows(storage.with({ scheme: "file" }).fsPath, () => void this.lookUp());
   }
 
   /** Where the folders of this window are, as long as that can be told of each. */
@@ -85,8 +87,9 @@ export class Projects {
     return folders === openFolders() && [...this.seen.keys()].every((each) => projects.has(each));
   }
 
-  /** Looks everything up anew, or waits for a look that is under way. The other windows learn what is open here. */
+  /** Looks everything up anew, or waits for a look that is under way. The other windows learn at once what is open here. */
   lookUp(): Promise<void> {
+    this.tell();
     return this.looking ??= this.look().finally(() => { this.looking = undefined; });
   }
 
@@ -99,13 +102,23 @@ export class Projects {
     this.otherWindows?.dispose();
   }
 
+  /** Until a folder has answered, its own path has to do. */
+  private tell() {
+    const folders = (vscode.workspace.workspaceFolders ?? []).filter(({ uri }) => uri.scheme === "file");
+    this.otherWindows?.tell(folders.map(({ uri }) => this.found.get(uri.toString()) ?? [{ path: uri.fsPath }]));
+  }
+
   /** One at a time and one after the other, so that a drive that does not answer blocks one thread of VS Code's, not all. */
   private async look() {
     const at = performance.now();
     const folders = openFolders();
     const open = new Map<string, Place[] | undefined>();
-    for (const { uri } of vscode.workspace.workspaceFolders ?? []) open.set(uri.toString(), await attempt(() => placesOf(uri)));
-    this.otherWindows?.tell([...open.values()]);
+    for (const { uri } of vscode.workspace.workspaceFolders ?? []) {
+      const places = await attempt(() => placesOf(uri));
+      open.set(uri.toString(), places);
+      if (places?.length) this.found.set(uri.toString(), places);
+      this.tell();
+    }
     const home = await attempt(async () => realpath(os.homedir()).catch(() => os.homedir()));
     const projects = new Map<string, Project | undefined>();
     for (const root of [...this.seen.keys()]) {

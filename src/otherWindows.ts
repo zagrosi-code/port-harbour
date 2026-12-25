@@ -2,8 +2,9 @@ import { randomUUID } from "node:crypto";
 import { rmSync } from "node:fs";
 import { mkdir, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import * as path from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { fields, isText } from "./fields";
-import { attempt, unlessMissing, type Place } from "./places";
+import { attempt, inTime, unlessMissing, type Place } from "./places";
 import { readText } from "./projectFiles";
 import { isRunning } from "./stop";
 import { uptime } from "./uptime";
@@ -11,6 +12,8 @@ import { uptime } from "./uptime";
 const MINUTE = 60_000;
 /** How long the file of a window that crashed stays there. */
 const KEPT = 60 * MINUTE;
+/** A storage that takes longer to answer, as on a drive that is gone, has no news. */
+const ASK_MS = 2000;
 /** Another version may leave word in another way. */
 const FORMAT = 1;
 
@@ -46,30 +49,41 @@ export class OtherWindows {
   private readonly timer: NodeJS.Timeout;
   /** One word is written after the other. */
   private writing = Promise.resolve();
+  private isAsking = false;
   private isClosed = false;
   private readonly faults = new Set<string>();
 
-  constructor(storage: string) {
+  /** `onTurn` runs every minute, for whatever has come into the folders since. */
+  constructor(storage: string, onTurn: () => void) {
     this.folder = path.join(storage, "windows");
     const now = uptime();
     this.turns = [now - 2 * MINUTE, now - MINUTE, now];
     this.timer = setInterval(() => {
       this.turns = [...this.turns.slice(1), uptime()];
       this.renew();
+      onTurn();
     }, MINUTE);
     this.timer.unref();
   }
 
-  /** Leaves word of where the folders of this window are, each with what is linked into it, as far as that is known. */
-  tell(folders: readonly (readonly Place[] | undefined)[]) {
-    const known = folders.flatMap((places) => (places ? [places] : []));
+  /** Leaves word of where the folders of this window are, each with what is linked into it. */
+  tell(folders: readonly (readonly Place[])[]) {
     // If there is no room for all, a link is left out first.
-    this.places = [...known.flatMap((places) => places.slice(0, 1)), ...known.flatMap((places) => places.slice(1))];
+    const places = [...folders.flatMap((places) => places.slice(0, 1)), ...folders.flatMap((places) => places.slice(1))];
+    if (isDeepStrictEqual(places, this.places)) return;
+    this.places = places;
     this.renew();
   }
 
-  /** Where the folders of all the others are, as far as anybody can tell. */
+  /** Where the folders of all the others are, as far as anybody can tell in time. */
   async ask(): Promise<Place[]> {
+    // Each one that waits for a drive blocks a thread of VS Code's.
+    if (this.isAsking) return [];
+    this.isAsking = true;
+    return await inTime(this.read().finally(() => { this.isAsking = false; }), ASK_MS) ?? [];
+  }
+
+  private async read(): Promise<Place[]> {
     const places: Place[] = [];
     for (const file of await this.list()) {
       const word = await attempt(() => readWord(file));

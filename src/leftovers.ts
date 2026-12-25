@@ -1,6 +1,7 @@
 import * as os from "node:os";
 import * as vscode from "vscode";
 import { groupRows, isListener, type Snapshot, type SocketRow } from "./listeners";
+import { inTime } from "./places";
 import type { Projects } from "./projects";
 import { rowActions } from "./rows";
 import { isDevelopmentServer } from "./servers";
@@ -65,8 +66,7 @@ export class Leftovers {
 
   /** Looks at the folders anew. A drive that does not answer in time leaves nothing known. */
   async lookUp() {
-    const late = new Promise<true>((resolve) => { setTimeout(resolve, LOOKUP_MS, true).unref(); });
-    if (await Promise.race([this.projects.lookUp(), late])) this.projects.forget();
+    if (!(await inTime(this.projects.lookUp().then(() => true), LOOKUP_MS))) this.projects.forget();
   }
 }
 
