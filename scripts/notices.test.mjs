@@ -23,7 +23,7 @@ test("every package has the text of each crate that Cargo puts into its scanner"
     const { rustTarget } = getPlatformPackage(target);
     // Another list than the one that the notices are made from.
     const tree = execFileSync("cargo", [
-      "tree", "--locked", "--target", rustTarget, "--edges", "normal", "--prefix", "none", "--format", "{p}"
+      "tree", "--locked", "--color", "never", "--target", rustTarget, "--edges", "normal", "--prefix", "none", "--format", "{p}"
     ], { cwd: "rust", encoding: "utf8" });
     const [scanner, ...crates] = new Set(tree.trim().split(/\r?\n/).map((line) => line.split(" ").slice(0, 2).join(" ")));
     assert.match(scanner, /^portharbour v/);
@@ -34,9 +34,9 @@ test("every package has the text of each crate that Cargo puts into its scanner"
   }
 });
 
-test("whatever the page and the extension are bundled from is named", (t) => {
+test("whatever the page and the extension are bundled from is named", () => {
   const maps = ["out/webview/assets/index.js.map", "out/extension.js.map"];
-  if (!maps.every((map) => fs.existsSync(map))) return t.skip("They are not built yet");
+  for (const map of maps) assert.ok(fs.existsSync(map), `${map} is missing: run \`npm run build\` first`);
   const sources = maps.flatMap((map) => JSON.parse(fs.readFileSync(map, "utf8")).sources);
   const bundled = sources.map((source) => /.*node_modules\/((?:@[^/]+\/)?[^/]+)/.exec(source.replaceAll("\\", "/"))?.[1]).filter(Boolean);
   assert.ok(bundled.includes("react-dom"), "the map names what is in the page");
