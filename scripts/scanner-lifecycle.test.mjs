@@ -125,7 +125,7 @@ test("preserves flags, partial NDJSON, fanout, confirmation and last-view shutdo
   assert.deepEqual(panel.webview.messages, [{ type: "snapshot", data: snapshot }]);
   assert.deepEqual(sidebar.webview.messages, panel.webview.messages);
   panel.webview.send(stopMessage);
-  assert.deepEqual(prompts, [["Send SIGTERM to PID 123?", { modal: true }, "Kill"]]);
+  assert.deepEqual(prompts, [["Send SIGTERM to node (PID 123)?", { modal: true }, "Kill"]]);
   panel.dispose();
   assert.equal(child.signal, undefined);
   sidebar.dispose();

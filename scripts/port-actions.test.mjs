@@ -167,12 +167,26 @@ test("a stop asks once and signals only after a yes", async () => {
   const host = open([inProject], { confirm: () => answer.promise });
   await host.act("stop", inProject);
   await host.act("stop", inProject);
-  assert.deepEqual(host.prompts, [["Send SIGTERM to PID 123?", { modal: true }, "Kill"]]);
+  assert.deepEqual(host.prompts, [["Send SIGTERM to node · shop (PID 123)?", { modal: true }, "Kill"]]);
   assert.deepEqual(host.kills, []);
   answer.resolve("Kill");
   await flush();
   assert.deepEqual(host.kills, [[123, "SIGTERM"]]);
   assert.deepEqual(host.notices, [["info", "SIGTERM sent to PID 123"]]);
+});
+
+test("the question before a stop names what ends, beside the number of its process", async () => {
+  for (const [extra, name] of [
+    [{ framework: "Next.js", project: "shop" }, "Next.js · shop"],
+    [{ process: "python3" }, "python3"],
+    [{ process: "?" }, "Unknown program"],
+    [{ project: "[shop](command:harbour.close)\n$(alert)" }, "node · [shop] (command:harbour.close) $ (alert)"]
+  ]) {
+    const row = listener(extra);
+    const host = open([row]);
+    await host.act("stop", row);
+    assert.deepEqual(host.prompts.map(([question]) => question), [`Send SIGTERM to ${name} (PID 123)?`]);
+  }
 });
 
 test("a yes no longer counts once the port has another owner or its process a forward, however briefly", async () => {

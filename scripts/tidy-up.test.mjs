@@ -61,7 +61,7 @@ test("Tidy up lists the leftovers with nothing ticked, and asks once for all tha
   assert.match(options.placeHolder, /None has a client right now/);
   assert.deepEqual(host.prompts, [["Stop 2 leftover servers?", {
     modal: true,
-    detail: "old-admin · port 5190 · started 13 h ago\nold-api · port 5191 · started 37 h ago\n\n"
+    detail: "old-admin (PID 200) · port 5190 · started 13 h ago\nold-api (PID 201) · port 5191 · started 37 h ago\n\n"
       + "Make sure that no other window still needs them."
   }, "Stop"]]);
   assert.deepEqual(host.kills, [[200, "SIGTERM"], [201, "SIGTERM"]]);
@@ -97,7 +97,7 @@ test("a server with several ports is one entry and gets one signal", async () =>
   const host = open([admin, twin, second]);
   assert.deepEqual(await tidyUp(host), [["info", "Stopped: old-admin (80, 5190)."]]);
   assert.deepEqual(host.picks[0].items.map(({ description }) => description), ["ports 80, 5190 · Vite · started 13 h ago"]);
-  assert.match(host.prompts[0][1].detail, /^old-admin · ports 80, 5190 · started 13 h ago\n/);
+  assert.match(host.prompts[0][1].detail, /^old-admin \(PID 200\) · ports 80, 5190 · started 13 h ago\n/);
   assert.equal(host.prompts[0][0], "Stop 1 leftover server?");
   assert.deepEqual(host.kills, [[200, "SIGTERM"]]);
 });
