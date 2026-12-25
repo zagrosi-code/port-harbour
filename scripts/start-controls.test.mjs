@@ -190,7 +190,13 @@ test("what becomes of a start is read out once, wherever the keyboard is", async
     [[web({ starter: DEV, start: { is: "coming" }, folder: "blog" }), missing(4000, "API", { starter: api, start: { is: "coming" } })], [],
       "Port 4000: compose: api is on its way"],
     [[up({ starter: DEV, folder: "blog" }, "taken"), missing(4000, "API", { starter: api, start: { is: "coming" } })], [server],
-      "Port 3000 of blog: Taken by node"]
+      "Port 3000 of blog: Taken by node"],
+    // Somebody has called it off, and then thinks better of it.
+    [[up({ starter: DEV, folder: "blog" }, "taken"), missing(4000, "API", { starter: api })], [server], "Port 4000: Nothing listens"],
+    [[up({ starter: DEV, folder: "blog" }, "taken"), missing(4000, "API", { starter: api, start: { is: "coming" } })], [server],
+      "Port 4000: compose: api is on its way"],
+    [[{ port: 3000, label: "Web app", starter: DEV, folder: "blog" }, { port: 4000, label: "API", starter: api }], [],
+      "Port 4000: compose: api is on its way"]
   ]) {
     await page.tell(expected, rows);
     assert.equal(page.news(), news);

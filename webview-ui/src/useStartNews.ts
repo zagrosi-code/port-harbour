@@ -19,8 +19,7 @@ export function useStartNews(expected: readonly ExpectedPort[]) {
 
 const keyOf = ({ port, folder }: ExpectedPort) => berthKey(port, folder);
 
-/** Whether a start has come one step further, or whether somebody listens after one. */
+/** Whether a start has come one step further, or is over, with a server or without. */
 function hasNews(known: ExpectedPort, { now, start }: ExpectedPort) {
-  if (start) return start.is !== known.start?.is;
-  return known.start !== undefined && now !== undefined && now.is !== "missing";
+  return now !== undefined && start?.is !== known.start?.is;
 }
