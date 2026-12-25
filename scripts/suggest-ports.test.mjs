@@ -144,19 +144,19 @@ test("dependencies, build output, hidden folders and .env are passed over", asyn
   assert.deepEqual((await suggest(t, [root])).ports, [3000, 3013, 3014, 3015]);
 });
 
-test("no link is followed, and only what is a file is opened", { skip: process.platform === "win32" }, async (t) => {
+test("no link is followed, and only what is a file is opened", async (t) => {
   const outside = project("outside", { "package.json": dev(3001), "secret.yaml": "services:\n  x:\n    ports: [3002:80]\n" });
   const root = project("linked", { "package.json": dev(3000) });
   fs.symlinkSync(outside, path.join(root, "linked"));
   fs.symlinkSync(path.join(outside, "secret.yaml"), path.join(root, "compose.yaml"));
   fs.symlinkSync(root, path.join(root, "again"));
   fs.mkdirSync(path.join(root, "docker-compose.yml"));
-  // Whoever opens this one waits for ever.
-  execFileSync("mkfifo", [path.join(root, "compose.yml")]);
+  // Whoever opens a pipe waits for ever. Windows has none in a folder.
+  if (process.platform !== "win32") execFileSync("mkfifo", [path.join(root, "compose.yml")]);
   assert.deepEqual((await suggest(t, [root])).ports, [3000]);
 });
 
-test("an open folder that is itself a link is read", { skip: process.platform === "win32" }, async (t) => {
+test("an open folder that is itself a link is read", async (t) => {
   const link = path.join(folder("suggested"), "link-to-shop");
   fs.symlinkSync(project("behind", { "package.json": dev(3000) }), link);
   assert.deepEqual((await suggest(t, [link])).ports, [3000]);
