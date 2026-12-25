@@ -40,6 +40,8 @@ export function makeTasks({ tasks = [], terminals = [], running: active = () => 
   const on = (name) => (callback) => { heard.set(name, [...(heard.get(name) ?? []), callback]); return { dispose() {} }; };
   const tell = (name, event) => { for (const callback of heard.get(name) ?? []) callback(event); };
   const running = active(tasks).map((task) => ({ task }));
+  /** Those whose process VS Code has told of. */
+  const begun = new Set(running);
   const open = [];
   const desk = {
     tasks, open, running,
@@ -71,6 +73,7 @@ export function makeTasks({ tasks = [], terminals = [], running: active = () => 
     /** The process of a task begins in a terminal, which can be one that has served before. A task without one has no process. */
     begin(execution, pid, terminal = pid && desk.openTerminal(pid)) {
       if (terminal) terminal.processId = Promise.resolve(pid);
+      begun.add(execution);
       tell("startTask", { execution });
       if (pid) tell("startProcess", { execution, processId: pid });
       return terminal;
@@ -78,12 +81,14 @@ export function makeTasks({ tasks = [], terminals = [], running: active = () => 
     /** The program of a task cannot be launched. Its terminal says why, and never gets to know a process. */
     fail(execution) {
       desk.openTerminal(new Promise(() => {}));
+      begun.add(execution);
       tell("startTask", { execution });
       tell("startProcess", { execution, processId: undefined });
       desk.end(execution, undefined);
     },
     /** The process of a task ends, and the task with it. */
     end(execution, exitCode) {
+      if (!begun.has(execution)) throw new Error(`${execution.task.name} has not begun`);
       tell("endProcess", { execution, exitCode });
       desk.drop(execution);
     },

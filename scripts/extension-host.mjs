@@ -213,12 +213,12 @@ export function openHost({
       getConfiguration: (_, folder) => ({
         get: (key, fallback) => configured[key] ?? fallback,
         inspect: (key) => {
-          const workspaceFolderValue = folderSettings[folder?.fsPath]?.[key];
+          const valueIn = (at) => folderSettings[at?.fsPath ?? at]?.[key];
           // Without a file of its own, a workspace is its one folder.
           const isFolder = !workspaceSettings && host.folders?.length === 1;
           return {
-            key: `harbour.${key}`, globalValue: configured[key], workspaceFolderValue,
-            workspaceValue: isFolder ? workspaceFolderValue : workspaceSettings?.[key]
+            key: `harbour.${key}`, globalValue: configured[key], workspaceFolderValue: valueIn(folder),
+            workspaceValue: isFolder ? valueIn(host.folders[0]) : workspaceSettings?.[key]
           };
         },
         async update(key, value, target) {

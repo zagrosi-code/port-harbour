@@ -2,10 +2,11 @@ import * as vscode from "vscode";
 import { endLabel, presenceLabel, type ExpectedPort, type ExpectedState, type StartState } from "./expected";
 import type { Expectation } from "./expectedSetting";
 import type { Harbour } from "./harbour";
+import { needsOf } from "./needs";
 import { Picks } from "./picks";
 import type { Look } from "./recognition";
-import { canShow, failureOf, isInDoubt, resultOf, showRun, terminalOf, type Run } from "./run";
-import { isCompound, starterName, type StarterKey } from "./starterKey";
+import { canShow, failureOf, isFresh, isInDoubt, isThere, isWhole, lastBegun, resultOf, showRun, terminalOf, type Run } from "./run";
+import { starterName, type StarterKey } from "./starterKey";
 import type { Starter } from "./starters";
 import { TaskRuns } from "./taskRuns";
 import { plainText, portsLabel } from "./text";
@@ -32,6 +33,7 @@ export interface Choice {
 /** Somebody who has clicked and waits for an answer. */
 interface Click {
   place: Expectation;
+  /** What brings the answer: that which was picked for the port, or another task that starts this one, too. */
   key: StarterKey;
   /** Whether it was told that nobody listens yet. */
   isTold?: boolean;
@@ -60,9 +62,9 @@ export class Starts {
 
   /** Whether somebody waits for a first word or, after an end, for whether a server is there. */
   get isWaiting() {
-    return this.clicks.some(({ isTold, key }) => {
-      const run = this.runs.of(key);
-      return run !== undefined && !isInDoubt(run) && (!isTold || run.rest !== undefined);
+    return this.clicks.some((click) => {
+      const run = this.awaited(click);
+      return run !== undefined && !isInDoubt(run) && (!click.isTold || run.rest !== undefined);
     });
   }
 
@@ -76,10 +78,10 @@ export class Starts {
     };
   }
 
-  /** Whether what was picked for a port runs already, or has just ended with a server that may still come. */
+  /** Whether what was picked for a port is at it already. */
   isUnderWay(place: Place) {
     const starter = this.picks.of(place);
-    return starter !== undefined && (this.isRunning(starter) || this.describe(place).start?.is === "coming");
+    return starter !== undefined && this.underWay(starter, place) !== undefined;
   }
 
   isRunning(key: StarterKey) {
@@ -95,18 +97,16 @@ export class Starts {
     const isWanted = ({ place }: Choice) => places.get(idOf(place))?.now?.is === "missing";
     const late = chosen.filter((choice) => !isWanted(choice)).map(({ place }) => ({ place, found: places.get(idOf(place)) }));
     if (late.length) refuse(late, late.length === chosen.length);
-    // VS Code leaves out of a task that only starts others whatever it has been told to start before.
-    const wanted = chosen.filter(isWanted).sort((a, b) => Number(isCompound(a.starter.task)) - Number(isCompound(b.starter.task)));
-    for (const { place, starter } of wanted) {
+    const wanted = chosen.filter(isWanted).map((choice) => ({ ...choice, ...needsOf(choice.starter.key) }));
+    // VS Code starts whatever one of them needs, and would ask what to do with that if it was told to start it, too.
+    for (const { place, starter } of wanted.sort((a, b) => b.needs.length - a.needs.length)) {
       const { key } = starter;
-      const running = this.runs.running(key);
-      this.clicks = [...this.clicks.filter((click) => idOf(click.place) !== idOf(place)), { place, key }];
-      if (running) this.showRunning(running, place);
-      else {
-        this.runs.begin(starter, (err) => {
-          vscode.window.showErrorMessage(`${starterName(key)} was not started: ${plainText(err.message, 500)}`);
-        });
-      }
+      const found = this.underWay(key, place);
+      const run = found ?? this.runs.begin(starter, (err) => {
+        vscode.window.showErrorMessage(`${starterName(key)} was not started: ${plainText(err.message, 500)}`);
+      });
+      this.clicks = [...this.clicks.filter((click) => idOf(click.place) !== idOf(place)), { place, key: run.key }];
+      if (found || isWhole(run)) this.showRunning(run, place);
     }
     this.harbour.tend();
   }
@@ -140,7 +140,7 @@ export class Starts {
     const silent = new Map<Run, number[]>();
     this.clicks = this.clicks.filter((click) => {
       const place = places.get(idOf(click.place));
-      const run = this.runs.of(click.key);
+      const run = this.awaited(click);
       if (!place?.now || !run) return false;
       if (place.now.is !== "missing") return !hasArrived(click, place);
       delete click.came;
@@ -168,23 +168,42 @@ export class Starts {
     return new Map(this.harbour.expectations.places.map((place) => [idOf(place), place]));
   }
 
+  /** The run that brings the answer to a click. If it has failed, what was picked for the port itself may still go on. */
+  private awaited({ place, key }: Click): Run | undefined {
+    const run = this.runs.of(key);
+    const cause = run && failureOf(run);
+    const starter = this.picks.of(place);
+    const own = starter && this.runs.of(starter);
+    return own && cause && cause !== failureOf(own) ? own : run;
+  }
+
+  /** The run of a task that is at it for a port, so that there is nothing to start. */
+  private underWay(key: StarterKey, place: Expectation): Run | undefined {
+    const run = this.runs.of(key);
+    return this.runs.running(key) ?? (run && this.stateOf(run, place)?.is === "coming" ? run : undefined);
+  }
+
   private stateOf(run: Run, place: Expectation): StartState | undefined {
-    const { began, rest, looks } = run;
+    const { began, rest, looks, parts } = run;
     if (this.over.get(idOf(place)) === run || isInDoubt(run)) return undefined;
     const now = uptime();
-    if (rest !== undefined && !isLeft(run) && looks >= SETTLED && (failureOf(run) || now - rest >= LEFT_MS)) {
+    // If one of several has failed, the server can still be that of another one.
+    const isDone = failureOf(run) && !parts.some(isThere);
+    if (rest !== undefined && !isLeft(run) && looks >= SETTLED && (isDone || now - rest >= LEFT_MS)) {
       return { is: "ended", ...resultOf(run).end };
     }
-    const since = Math.max(began, this.served.get(idOf(place)) ?? 0, (isLeft(run) && rest) || 0);
-    const slept = this.sleeps.filter(({ until }) => until > since).reduce((sum, { ms }) => sum + ms, 0);
+    const served = this.served.get(idOf(place)) ?? 0;
+    // The one that has served the port has gone with its server. What else runs brings none.
+    if (served > began && parts.some(({ ended = 0 }) => ended > served - LEFT_MS)) return undefined;
+    const since = Math.max(lastBegun(run), served, (isLeft(run) && rest) || 0);
+    const slept = this.sleeps.reduce((sum, { until, ms }) => sum + Math.min(ms, Math.max(until - since, 0)), 0);
     return { is: now - since - slept < SILENT_MS ? "coming" : "silent" };
   }
 
   private showRunning(run: Run, { port }: Expectation) {
     const terminal = terminalOf(run);
     if (terminal) terminal.show(true);
-    // One that was begun just now gets its terminal at any moment, and VS Code shows it.
-    else if (run.from === "earlier") void tellRunning(run, port);
+    else if (!isFresh(run)) void tellRunning(run, port);
   }
 
   private async tellEnd(run: Run, ports: readonly number[]) {
@@ -192,12 +211,12 @@ export class Starts {
     // Whoever has stopped it need not be told.
     if (isStopped) return;
     const text = `${endLabel(end)}, and nothing listens at ${portsLabel(ports)}.`;
-    if (await vscode.window.showWarningMessage(text, ...terminalButton(run))) await showRun(run);
+    await showAfter(run, vscode.window.showWarningMessage(text, ...terminalButton(run)));
   }
 
   private async tellSilence(run: Run, ports: readonly number[]) {
     const text = `${starterName(run.key)} was started, but nothing listens at ${portsLabel(ports)} yet.`;
-    if (await vscode.window.showInformationMessage(text, ...terminalButton(run))) await showRun(run);
+    await showAfter(run, vscode.window.showInformationMessage(text, ...terminalButton(run)));
   }
 }
 
@@ -216,6 +235,12 @@ function note(ports: Map<Run, number[]>, run: Run, { port }: Expectation) {
 
 function terminalButton(run: Run) {
   return canShow(run) ? ["Show Terminal"] : [];
+}
+
+/** Leads from a message to the terminal of a run. A message can stay open until another task has that terminal. */
+async function showAfter(run: Run, answer: Thenable<string | undefined>) {
+  const terminal = terminalOf(run);
+  if (await answer) await showRun(run, terminal);
 }
 
 /** Tells whose server has come, once that is clear. */

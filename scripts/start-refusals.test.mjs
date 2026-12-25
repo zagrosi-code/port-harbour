@@ -14,6 +14,7 @@ async function remembering(t, options) {
   const host = await openProject(t, { tasks, pick, ...options });
   await host.start();
   assert.deepEqual(host.desk.startedNames(), ["dev"]);
+  host.desk.begin(host.desk.started[0], 77);
   host.desk.end(host.desk.started[0], 1);
   await host.look(3);
   host.notices.length = 0;

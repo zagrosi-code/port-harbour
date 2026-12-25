@@ -31,8 +31,13 @@ export const script = (root, name, command, extra) => Object.assign(
 export const written = (root, name, command, extra) => Object.assign(
   new Task({ type: "shell", id: `${name}-of-this-session` }, scopeOf(root), name, "Workspace", new ShellExecution(command)), extra);
 
-/** One of these that only starts others. */
-export const compound = (root, name) => new Task({ type: "$composite" }, scopeOf(root), name, "Workspace");
+/** One of these that only starts others, by the names that they have there. */
+export const compound = (root, name, ...dependsOn) => Object.assign(
+  new Task({ type: "$composite" }, scopeOf(root), name, "Workspace"), { dependsOn });
+
+/** What the tasks.json of a folder says or, without one, that of the user. VS Code gives it to extensions as a setting. */
+const writtenIn = (root, tasks) => tasks.filter(({ source, scope }) => source === "Workspace" && scope?.uri?.fsPath === root)
+  .map(({ name, execution, dependsOn }) => ({ label: name, ...(execution && { type: "shell", command: execution.commandLine }), dependsOn }));
 
 /** Picks what has this label. */
 export const choose = (label) => (items) => items.find((item) => item.label === label);
@@ -50,13 +55,17 @@ export async function settle() {
 
 /**
  * Opens a project that expects `ports`, of which nobody has any yet. `root` is its folder if there is one already, and
- * `tasks` makes the tasks of a folder.
+ * `tasks` makes the tasks of a folder. Its tasks.json has `entries` or, without them, whatever somebody has written down of
+ * these.
  */
 export async function openProject(t, {
-  ports = { 3000: "Web app" }, files, root = project(files), tasks = () => [], folderSettings, env = { PATH: path.dirname(PROGRAM) }, ...options
+  ports = { 3000: "Web app" }, files, root = project(files), tasks = () => [], entries, folderSettings, settings,
+  env = { PATH: path.dirname(PROGRAM) }, ...options
 } = {}) {
+  const all = tasks(root);
   const host = openShop(t, {}, {
-    folders: [root], folderSettings: { [root]: { expectedPorts: ports }, ...folderSettings }, tasks: tasks(root), env, ...options
+    folders: [root], folderSettings: { [root]: { expectedPorts: ports, tasks: entries ?? writtenIn(root, all) }, ...folderSettings },
+    settings: { tasks: writtenIn(undefined, all), ...settings }, tasks: all, env, ...options
   });
   Object.assign(host, {
     root,

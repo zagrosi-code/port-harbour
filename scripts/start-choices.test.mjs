@@ -62,6 +62,7 @@ test("another task or service can be picked, and takes the place of the one befo
     tasks: (root) => [script(root, "dev", "vite"), written(root, "Serve", "serve")], pick: (items) => choose(picks.shift())(items)
   });
   await host.start();
+  host.desk.begin(host.desk.started[0], 77);
   host.desk.end(host.desk.started[0], 1);
   await host.look(3);
   await host.send({ type: "chooseStart", port: 3000 });
@@ -75,6 +76,7 @@ test("another task or service can be picked, and takes the place of the one befo
 test("a pick whose task is gone opens the list again and says why", async (t) => {
   const host = await openProject(t, { tasks: (root) => [script(root, "dev", "vite"), script(root, "start", "vite")], pick: choose("npm: dev") });
   await host.start();
+  host.desk.begin(host.desk.started[0], 77);
   host.desk.end(host.desk.started[0], 0);
   await host.look(10);
   host.desk.tasks = host.desk.tasks.slice(1);
@@ -182,6 +184,7 @@ test("names that a stranger has written show as plain text wherever they are rea
   assert.equal(host.at(3000).starter, label);
   assert.equal(host.desk.started[0].task.name, name, "VS Code runs its own");
   // The name on the button is enough to know it again.
+  host.desk.begin(host.desk.started[0], 77);
   host.desk.end(host.desk.started[0], 1);
   await host.look(3);
   assert.ok(host.notices.at(-1)[1].startsWith(`${label} ended with exit code 1`));

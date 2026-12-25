@@ -45,6 +45,9 @@ test("a task that ends with an error is told once, with its exit code and the wa
   assert.deepEqual(host.offers, [["Show Terminal"]]);
   assert.deepEqual(host.terminal.shown, [false], "the keyboard goes there");
   assert.equal(host.at(3000).hasTerminal, true);
+  // Whoever closes it later brings no other end about.
+  host.desk.closeTerminal(host.terminal);
+  assert.deepEqual([host.at(3000).start, host.at(3000).hasTerminal], [{ is: "ended", by: "npm: dev", code: 1 }, undefined]);
 });
 
 test("a task that ends with 0 without a server has ended, too, after a moment for one that goes its own way", async (t) => {
@@ -56,6 +59,9 @@ test("a task that ends with 0 without a server has ended, too, after a moment fo
   await host.look(2);
   assert.deepEqual(host.at(3000).start, { is: "ended", by: "npm: dev", code: 0 });
   assert.deepEqual(said(host), ["npm: dev ended with exit code 0, and nothing listens at port 3000."]);
+  await host.send({ type: "showTerminal", port: 3000 });
+  await settle();
+  assert.deepEqual(host.terminal.shown, [false]);
 
   const other = await start(t);
   other.desk.end(other.run, 0);
@@ -180,7 +186,7 @@ test("a program that VS Code cannot start leaves its words in the terminal, and 
   await host.start();
   host.desk.fail(host.desk.started[0]);
   await host.look(6);
-  assert.deepEqual(host.at(3000).start, { is: "ended", by: "npm: dev", neverBegan: true });
+  assert.deepEqual(host.at(3000).start, { is: "ended", by: "npm: dev", isUnlaunched: true });
   assert.deepEqual(said(host), ["npm: dev could not be launched, and nothing listens at port 3000."]);
   assert.deepEqual(host.offers, [["Show Terminal"]]);
   // Nobody can tell which terminal that is, but VS Code has brought it to the front.
@@ -197,6 +203,23 @@ test("a process that ends without a code in a terminal that stays is told, too",
   await host.look(100);
   assert.deepEqual(said(host), ["npm: dev ended, and nothing listens at port 3000."]);
   assert.deepEqual(host.offers, [["Show Terminal"]]);
+});
+
+test("a task that begins just after the computer has woken up has not slept with it", async (t) => {
+  const host = await start(t);
+  host.desk.end(host.run, 1);
+  await host.look(4);
+  host.uptime += 3600;
+  host.now += 3_600_000;
+  const { execution } = host.desk.run(host.desk.tasks[0], 78);
+  await host.look(58);
+  assert.deepEqual(host.at(3000).start, { is: "coming" });
+  await host.look(300);
+  assert.deepEqual(host.at(3000).start, { is: "silent" });
+  host.desk.end(execution, 1);
+  host.desk.run(host.desk.tasks[0], 79);
+  await host.look(58);
+  assert.deepEqual(host.at(3000).start, { is: "coming" }, "nor has one that begins much later");
 });
 
 test("a task that never began, as when its user is asked for something and does not answer, leaves the port as it was", async (t) => {
@@ -305,6 +328,21 @@ test("the way to the terminal leads to the one that the task runs in now, by its
   assert.deepEqual(host.terminal.shown, [false]);
 });
 
+test("a terminal that gets to know its process later than the task is found, even if that has ended by then", async (t) => {
+  const host = await openProject(t, { tasks, pick: choose("npm: dev"), answer: (_, button) => button });
+  await host.start();
+  const [run] = host.desk.started;
+  // It has served before, and still has the number of that process.
+  let pid = 5;
+  const terminal = Object.defineProperty(host.desk.openTerminal(5), "processId", { get: () => Promise.resolve(pid), set() {} });
+  host.desk.begin(run, 77, terminal);
+  host.desk.end(run, 1);
+  await settle();
+  pid = 77;
+  await host.look(3);
+  assert.deepEqual([host.offers, terminal.shown], [[["Show Terminal"]], [false]]);
+});
+
 test("what goes on in a terminal that nobody can tell is shown by VS Code, among all that runs", async (t) => {
   const host = await openProject(t, { tasks, pick: choose("npm: dev"), answer: (_, button) => button });
   const shown = async () => {
@@ -345,6 +383,45 @@ test("a message that was left open leads to where its task runs now", async (t) 
   answer.resolve("Show Terminal");
   await settle();
   assert.deepEqual([said(host).length, host.terminal.shown], [1, [false]]);
+});
+
+test("a message that was left open leads to where its words still stand, whoever has that terminal now", async (t) => {
+  for (const isClosed of [false, true]) {
+    const answer = Promise.withResolvers();
+    const host = await start(t, { answer: () => answer.promise });
+    host.desk.end(host.run, 1);
+    await host.look(3);
+    if (isClosed) host.desk.closeTerminal(host.terminal, 1);
+    else host.desk.run(host.desk.tasks[1], 78, host.terminal);
+    await settle();
+    answer.resolve("Show Terminal");
+    await settle();
+    assert.deepEqual([said(host).length, host.terminal.shown], [1, isClosed ? [] : [false]]);
+  }
+});
+
+test("a server that a task leaves behind long after the last word is told, and then the scanner rests", async (t) => {
+  const host = await openProject(t, { tasks, pick: choose("npm: dev") });
+  const server = serverOf(host.root, 3000);
+  const scanner = () => host.children.at(-1);
+  // Whose it is, is known from an earlier time.
+  await host.look(1, server);
+  await until(() => host.at(3000).now.is === "up");
+  await host.look(3);
+  await host.look(3);
+  await host.start();
+  const [run] = host.desk.started;
+  host.desk.begin(run, 77);
+  host.view.dispose();
+  await host.look(62);
+  assert.equal(scanner().signal, "SIGTERM", "nobody waits after a word");
+  host.uptime += 300;
+  host.desk.end(run, 0);
+  await flush();
+  assert.equal(scanner().signal, undefined, "whether it has left a server is worth a look");
+  await host.look(1, server);
+  assert.deepEqual(host.notices.at(-1), ["status", "Port 3000: Listening"]);
+  assert.equal(scanner().signal, "SIGTERM");
 });
 
 test("without a view the first word on a start comes as a message, and then the scanner rests", async (t) => {

@@ -13,7 +13,7 @@ export interface TaskEnd {
   /** Nobody knows it of one that was stopped. */
   code?: number;
   /** Whether VS Code could not launch it. */
-  neverBegan?: boolean;
+  isUnlaunched?: boolean;
 }
 
 /** What has become of a start as long as nobody listens. A minute without a server is no end, only a long silence. */
@@ -57,8 +57,8 @@ export function presenceLabel({ now, free, starter, start }: Pick<ExpectedPort, 
   return `Taken by ${serverLabel(now.by)}${free === undefined ? "" : `. ${free} is free`}`;
 }
 
-export function endLabel({ by, code, neverBegan }: TaskEnd) {
-  if (neverBegan) return `${by} could not be launched`;
+export function endLabel({ by, code, isUnlaunched }: TaskEnd) {
+  if (isUnlaunched) return `${by} could not be launched`;
   return `${by} ended${code === undefined ? "" : ` with exit code ${code}`}`;
 }
 

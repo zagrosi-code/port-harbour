@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
 import { BLOG, serverOf, until } from "./expected.mjs";
-import { choose, compound, openProject, project, said, script, settle } from "./starts.mjs";
+import { choose, compound, openProject, project, said, script, settle, written } from "./starts.mjs";
 
 const PORTS = { 3000: "Web app", 3001: "API", 5432: "", 6379: "Cache" };
 const tasks = (root) => [script(root, "dev", "run both"), script(root, "db", "postgres -p 5432"), script(root, "cache", "redis --port 6379")];
@@ -184,21 +184,94 @@ test("while somebody waits for a server, the command need not look at the ports 
   assert.equal(host.children.length, 1);
 });
 
-test("a task that only starts others does not take one for its own that was started beside it", async (t) => {
+/** Starts one task for each of two ports. That of the second one only starts others, which have these names. */
+async function startWith(t, ...names) {
   const { root } = await openProject(t, { ports: {} });
-  const all = () => [compound(root, "Everything"), script(root, "api", "node api"), script(root, "dev", "vite")];
   const host = await openProject(t, {
-    root, ports: { 3000: "", 3001: "" }, tasks: all, pick: (items) => items, kept: kept(root, { 3000: "Everything", 3001: "npm: dev" })
+    root, ports: { 3000: "", 3001: "" }, kept: kept(root, { 3000: "npm: dev", 3001: "Everything" }),
+    pick: (items, { canPickMany }) => canPickMany ? items : choose("Another")(items),
+    tasks: () => [compound(root, "Everything", ...names), script(root, "api", "node api"), script(root, "dev", "vite"), compound(root, "Another", "npm: dev")]
   });
   await startExpected(host);
-  assert.deepEqual(host.desk.startedNames(), ["dev", "Everything"], "VS Code leaves out of the last one what runs already");
-  const [dev, everything] = host.desk.started;
-  host.desk.begin(dev, 77);
-  const api = host.desk.run(host.desk.tasks[1], 91);
-  host.desk.drop(everything);
-  host.desk.end(api.execution, 1);
+  return Object.assign(host, { states: () => [3000, 3001].map((port) => host.at(port).start) });
+}
+
+test("a task that only starts others does not take one for its own that was started beside it", async (t) => {
+  const host = await startWith(t, "npm: api");
+  assert.deepEqual(host.desk.startedNames(), ["Everything", "dev"]);
+  host.desk.begin(host.desk.started[1], 77);
+  host.desk.end(host.desk.run(host.desk.tasks[1], 91).execution, 1);
   await host.look(3);
-  assert.deepEqual([3000, 3001].map((port) => host.at(port).start), [{ is: "ended", by: "npm: api", code: 1 }, { is: "coming" }]);
+  assert.deepEqual(host.states(), [{ is: "coming" }, { is: "ended", by: "npm: api", code: 1 }]);
+});
+
+test("a task that another one starts anyway is left to that, and both ports wait for it", async (t) => {
+  // VS Code would find the second start of it in its way, and ask which one is to end.
+  const host = await startWith(t, "npm: api", "npm: dev");
+  assert.deepEqual(host.desk.startedNames(), ["Everything"]);
+  const [, api, dev] = host.desk.tasks;
+  host.desk.run(api, 91);
+  assert.deepEqual(host.states(), [{ is: "coming" }, { is: "coming" }], "though VS Code has not begun it yet");
+  await startExpected(host);
+  await host.start(3000);
+  assert.deepEqual([said(host), host.desk.started.length], [["Everything that is missing has been started already."], 1]);
+  const { execution } = host.desk.run(dev, 92);
+  host.desk.end(execution, 1);
+  await host.look(6);
+  assert.deepEqual(said(host).slice(1), ["npm: dev ended with exit code 1, and nothing listens at ports 3000, 3001."]);
+});
+
+test("if a task fails that starts others, only what has not begun by then has come to nothing", async (t) => {
+  const early = await startWith(t, "npm: api", "npm: dev");
+  early.desk.end(early.desk.run(early.desk.tasks[1], 91).execution, 1);
+  await early.look(3);
+  const ended = { is: "ended", by: "npm: api", code: 1 };
+  assert.deepEqual([early.states(), said(early)], [[ended, ended], ["npm: api ended with exit code 1, and nothing listens at ports 3000, 3001."]]);
+  await early.send({ type: "chooseStart", port: 3001 });
+  await settle();
+  assert.deepEqual([early.desk.startedNames(), early.states()], [["Everything", "Another"], [{ is: "coming" }, { is: "coming" }]]);
+
+  const late = await startWith(t, "npm: api", "npm: dev");
+  const { execution } = late.desk.run(late.desk.tasks[2], 92);
+  late.desk.end(late.desk.run(late.desk.tasks[1], 91).execution, 1);
+  await late.look(20);
+  assert.deepEqual([late.states(), said(late)],
+    [[{ is: "coming" }, ended], ["npm: api ended with exit code 1, and nothing listens at port 3001."]]);
+  late.desk.end(execution, 2);
+  await late.look(3);
+  assert.deepEqual(said(late).slice(1), ["npm: dev ended with exit code 2, and nothing listens at port 3000."]);
+});
+
+/** One task that starts a server, which waits for another one. Each of them has a port. */
+async function openChain(t) {
+  const { root } = await openProject(t, { ports: {} });
+  return openProject(t, {
+    root, ports: { 3000: "", 3001: "", 3002: "" }, kept: kept(root, { 3000: "Everything", 3001: "Serve", 3002: "npm: api" }),
+    tasks: () => [compound(root, "Everything", "Serve"), written(root, "Serve", "serve dist", { dependsOn: "npm: api" }), script(root, "api", "node api")]
+  });
+}
+
+test("a task that is done when the one begins that has waited for it speaks for itself from then on", async (t) => {
+  const host = await openChain(t);
+  await host.start(3001);
+  assert.deepEqual([3001, 3002].map((port) => host.at(port).start?.is), ["coming", "coming"]);
+  host.desk.end(host.desk.run(host.desk.tasks[2], 91).execution, 0);
+  host.desk.begin(host.desk.started[0], 92);
+  await host.look(8);
+  const ended = { is: "ended", by: "npm: api", code: 0 };
+  assert.deepEqual([3001, 3002].map((port) => host.at(port).start), [{ is: "coming" }, ended]);
+  await host.start(3000);
+  assert.deepEqual([host.desk.started.length, host.at(3000).start, host.at(3002).start], [1, { is: "coming" }, ended], "all of it runs");
+});
+
+test("a task that fails is the end of all that wait for it, one behind the other", async (t) => {
+  const host = await openChain(t);
+  await host.start(3001);
+  await host.start(3000);
+  host.desk.end(host.desk.run(host.desk.tasks[2], 91).execution, 1);
+  await host.look(8);
+  assert.deepEqual([3000, 3001, 3002].map((port) => host.at(port).start), Array(3).fill({ is: "ended", by: "npm: api", code: 1 }));
+  assert.deepEqual(said(host), ["npm: api ended with exit code 1, and nothing listens at ports 3000, 3001."]);
 });
 
 test("where nothing is missing, or all of it is on its way, the command says so", async (t) => {
