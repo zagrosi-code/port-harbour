@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { setTimeout as wait } from "node:timers/promises";
 import * as vscode from "vscode";
 import { nameOf } from "./identity";
@@ -139,9 +140,25 @@ function outcomeOf(rows: SocketRow[], listeners: SocketRow[] | undefined): Outco
 /** Signal 0 only asks. */
 export function isRunning(pid: number | null) {
   try {
-    return pid !== null && process.kill(pid, 0);
+    return pid !== null && !isUncollected(pid) && process.kill(pid, 0);
   } catch (err) {
     return (err as NodeJS.ErrnoException).code !== "ESRCH";
+  }
+}
+
+/**
+ * Linux keeps the number of a process that has ended until its parent has collected it. In a container the first process
+ * may never do that.
+ */
+function isUncollected(pid: number) {
+  if (process.platform !== "linux") return false;
+  try {
+    const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
+    // The name of the program stands before the state, in brackets, and can hold others.
+    return stat[stat.lastIndexOf(")") + 2] === "Z";
+  } catch {
+    // Without an answer the signal tells.
+    return false;
   }
 }
 

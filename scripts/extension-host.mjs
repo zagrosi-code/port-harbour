@@ -85,7 +85,8 @@ export function makeView() {
  * folder, by its path. `update` is what happens when one of them is to be written.
  * `listening` tells who is at a port that no row shows: somebody who "answers" there, or who only keeps it "busy". Where
  * nobody is, a "silent" port gives no answer at all, and "nowhere" is an address that this computer does not have.
- * `disk` replaces functions of `node:fs/promises`.
+ * `disk` replaces functions of `node:fs/promises`. `read` is what a file holds that is read without waiting, if it is
+ * not the page.
  * `answer` answers a message with buttons, `save` the dialog that asks where to save, and `write` is what a disk does.
  * `kept` is what VS Code keeps for the open workspace. Another host with the same is this window after a reload.
  * `documents` are the files that VS Code has open. A window that can hold several folders has a `workspaceFile`.
@@ -98,7 +99,7 @@ export function openHost({
   execute = () => undefined, spawn = () => {}, kill = () => true, lives, folders, home = "/home/dev", account = () => "dev", uptime = 0,
   answer = () => undefined, save = () => undefined, write = () => {}, kept = {},
   workspaceSettings, folderSettings = {}, update = () => {}, listening = () => undefined, documents = [], workspaceFile, disk,
-  tasks, terminals, running, executeTask, env = {}, platform = "linux"
+  tasks, terminals, running, executeTask, env = {}, platform = "linux", read = () => undefined
 } = {}) {
   const configured = { binaryPath: "portharbour", docker: false, intervalMs: 700, ...settings };
   const commands = new Map();
@@ -265,7 +266,7 @@ export function openHost({
       connect: (at) => tryPort(Object.assign(new EventEmitter(), { destroy() {} }), "connect", at,
         (who) => who !== "answers" && "ECONNREFUSED")
     },
-    "node:fs": { existsSync: exists, readFileSync: () => html },
+    "node:fs": { existsSync: exists, readFileSync: (file) => read(file) ?? html },
     ...(disk && { "node:fs/promises": { ...fsPromises, ...disk } }),
     "node:timers/promises": { setTimeout: async (ms) => { host.waited += ms; } },
     "node:os": { homedir: () => home, userInfo: () => ({ username: account() }), uptime: () => host.uptime },

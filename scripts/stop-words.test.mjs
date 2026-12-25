@@ -33,10 +33,32 @@ test("Tidy Up says the same, before it stops anything and of whatever stays", as
     ["win32", "\nWindows ends a process at once, so it cannot save or clean up first.", "Windows was told to end it"],
     ["darwin", "", "SIGTERM"], ["linux", "", "SIGTERM"]
   ]) {
-    const host = openWindow([forgotten()], { platform, lives: () => true });
+    const host = openWindow(() => [forgotten()], { platform, lives: () => true });
     assert.deepEqual(await host.tidyUp(), [["warning", `Still running 5 seconds after ${after}: old-shop (5190).`]], platform);
     const [[question, { detail }]] = host.prompts;
     assert.equal(question, "Stop 1 leftover server?");
     assert.ok(detail.endsWith(`still needs it.${warning}`), detail);
+  }
+});
+
+test("a process that has ended is not said to go on because nobody has collected it", async () => {
+  const again = forgotten({ pid: 999 });
+  const stat = (state) => {
+    if (!state) throw Object.assign(new Error("EACCES"), { code: "EACCES" });
+    return `200 (node (Z) dev) ${state} 1 200 200 0 -1 4228364 0 0 0 0 12 3 0 0 20 0 1 0 5190 0 0`;
+  };
+  const stays = ["warning", "Closed its port, but has not ended yet: old-shop (5190)."];
+  for (const [what, state, said, after = [], platform = "linux"] of [
+    ["nobody has collected it", "Z", ["info", "Stopped: old-shop (5190)."]],
+    ["another one is at its port", "Z", ["warning", "Ended, but its port is in use again: old-shop (5190)."], [again]],
+    ["it sleeps", "S", stays],
+    ["it is halted", "T", stays],
+    ["nobody may look", undefined, stays],
+    ["only Linux tells", "Z", stays, [], "darwin"]
+  ]) {
+    const host = openWindow(() => (host.kills.length ? after : [forgotten()]), {
+      platform, lives: () => true, read: (file) => (file === "/proc/200/stat" ? stat(host.kills.length ? state : "S") : undefined)
+    });
+    assert.deepEqual(await host.tidyUp(), [said], what);
   }
 });

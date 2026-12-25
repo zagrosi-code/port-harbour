@@ -27,14 +27,14 @@ export const forgotten = (extra) => listenerAt(5190, {
 });
 
 /**
- * A window with the shop open, whose user picks every leftover and says yes. `rows` are what listens as long as its
- * process `lives`, which a signal ends.
+ * A window with the shop open, whose user picks every leftover and says yes. `rows` listen until a signal ends their
+ * process, or are what a function finds at every scan.
  */
-export function openWindow(rows, { lives = (pid, host) => !host.ended.has(pid), ...options } = {}) {
-  const isThere = (pid) => lives(pid, host);
+export function openWindow(rows, options) {
+  const find = typeof rows === "function" ? rows : () => rows.filter(({ pid }) => !host.ended.has(pid));
   const host = openHost({
     folders: [SHOP], home: folder("home"), uptime: 30 * 24 * 3600, pick: (items) => items, confirm: () => "Stop",
-    lives: isThere, scan: () => ({ ...frame(...rows.filter(({ pid }) => isThere(pid))), ts: NOW }), ...options
+    scan: () => ({ ...frame(...find()), ts: NOW }), ...options
   });
   return Object.assign(host, {
     /** Tidies up, and gives what was said. */
