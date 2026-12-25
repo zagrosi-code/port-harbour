@@ -3,17 +3,49 @@ import { PIXEL_W } from "./palette";
 import type { Building } from "./skyline";
 import type { VesselHit } from "./vessel";
 
-/** `left` is where the part of the harbour in view begins. */
+/** What the counts say, line by line, and how much of the picture they cover. */
+interface Counts {
+  lines: string[];
+  width: number;
+  height: number;
+}
+
+/** Where they do not fit on one line after the name, they stand without it, on as many lines as they need. */
+export function layOutCounts(
+  room: number,
+  listen: number,
+  clients: string,
+  containers: number,
+  expected: readonly ExpectedPort[]
+): Counts {
+  const present = countPresent(expected);
+  const width = Math.min(present === undefined ? 200 : 260, Math.max(60, room));
+  // No font of this size has wider characters.
+  const fits = (line: string) => line.length * 3.7 + 8 <= width;
+  const counts = [
+    ...(present === undefined ? [] : [`expected=${present}/${expected.length}`]),
+    `listen=${listen}`, `clients=${clients}`, `containers=${containers}`
+  ];
+  const all = ["Port Harbour", ...counts].join("  ");
+  const lines = fits(all) ? [all] : counts.reduce<string[]>((lines, count) => {
+    const longer = [...lines.slice(-1), count].join("  ");
+    return fits(longer) ? [...lines.slice(0, -1), longer] : [...lines, count];
+  }, []);
+  return { lines, width, height: 3 + lines.length * 9 };
+}
+
+/** `left` is where the part of the harbour in view begins, and `top` is below the counts. */
 export function drawMiniMap(
   ctx: CanvasRenderingContext2D,
   left: number,
+  top: number,
   front: Building[],
   vessels: VesselHit[],
   containers: number
 ) {
   // Top-left mini-map overview (60x16).
   const mx = left + 6;
-  const my = 18;
+  const my = top;
   const mw = 80;
   const mh = 14;
   ctx.fillStyle = "rgba(20,12,40,0.75)";
@@ -46,25 +78,11 @@ export function drawMiniMap(
   ctx.fillText(`map ${containers}c ${vessels.length}b`, mx + 2, my + 2);
 }
 
-export function drawHud(
-  ctx: CanvasRenderingContext2D,
-  left: number,
-  listen: number,
-  clients: string,
-  containers: number,
-  expected: readonly ExpectedPort[]
-) {
-  const present = countPresent(expected);
+export function drawCounts(ctx: CanvasRenderingContext2D, left: number, { lines, width, height }: Counts) {
   ctx.fillStyle = "rgba(36,26,16,0.55)";
-  ctx.fillRect(left + 4, 4, present === undefined ? 200 : 260, 12);
+  ctx.fillRect(left + 4, 4, width, height);
   ctx.fillStyle = "#fffbe6";
   ctx.font = "6px monospace";
   ctx.textBaseline = "top";
-  // A narrow view shows only the beginning.
-  ctx.fillText(
-    `Port Harbour${present === undefined ? "" : `  expected=${present}/${expected.length}`}`
-      + `  listen=${listen}  clients=${clients}  containers=${containers}`,
-    left + 8,
-    7
-  );
+  lines.forEach((line, index) => ctx.fillText(line, left + 8, 7 + index * 9));
 }

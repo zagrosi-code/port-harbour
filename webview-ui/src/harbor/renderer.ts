@@ -9,7 +9,7 @@ import type { SkyPalette, TimeOfDay } from "./daylight";
 import { type DockerNotice, drawDockerNotice, drawDockerShips, drawTicker } from "./dockerEvents";
 import { clearScenicHits } from "./hits";
 import { drawImagesOnHorizon } from "./horizon";
-import { drawHud, drawMiniMap } from "./hud";
+import { drawCounts, drawMiniMap, layOutCounts } from "./hud";
 import { drawLighthouse } from "./lighthouse";
 import { drawFireworks, drawHolidayDecor, drawPirateFlag, drawUFO } from "./occasions";
 import { drawHeatShimmer, drawPalazzo } from "./palazzo";
@@ -69,6 +69,8 @@ interface SceneState {
   colors?: TooltipColors;
   /** Where the part of the harbour in view begins. The counts and the small map go along with it. */
   left: number;
+  /** How far no button covers that part. */
+  room: number;
   bgCache: HTMLCanvasElement;
   buildingsCache: HTMLCanvasElement;
 }
@@ -159,11 +161,12 @@ export function drawScene(
   drawVignette(ctx);
   if (s.crtMode) drawCrt(ctx);
 
-  // The heads-up display
-  drawMiniMap(ctx, s.left, front, vessels, s.runningContainers.length);
+  // The heads-up display. The small map can be anywhere from left to right, and so nothing stands beside it.
+  const counts = layOutCounts(s.room, s.listenConns.length, s.total, s.runningContainers.length, s.expected);
+  drawMiniMap(ctx, s.left, counts.height + 6, front, vessels, s.runningContainers.length);
   drawTicker(ctx, s.tickerEvents, still);
-  if (s.dockerNotice) drawDockerNotice(ctx, s.dockerNotice, still);
-  drawHud(ctx, s.left, s.listenConns.length, s.total, s.runningContainers.length, s.expected);
+  if (s.dockerNotice) drawDockerNotice(ctx, s.dockerNotice, counts.height + 22, still);
+  drawCounts(ctx, s.left, counts);
 
   ctx.restore();
   return ships;

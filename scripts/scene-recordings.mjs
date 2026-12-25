@@ -35,7 +35,7 @@ export function record(t, part, scenes, page) {
       frame: 0, sky: scene.getSmoothSky(), tod: scene.getTimeOfDay(), theme: "mediterranean", weather: "clear",
       heatMap: false, networkGraph: false, crtMode: false, musicOn: false, jukeboxSeen: true,
       runningContainers: [], stoppedContainers: [], images: [], tickerEvents: [], dockerNotice: null,
-      selectedKey: null, boatSpotlight: false, left: 0, bgCache, buildingsCache,
+      selectedKey: null, boatSpotlight: false, left: 0, room: 640, bgCache, buildingsCache,
       // Only the renderer that was recorded first asks for these.
       bubbles: [],
       ...given

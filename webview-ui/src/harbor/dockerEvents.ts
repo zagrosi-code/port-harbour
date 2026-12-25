@@ -89,7 +89,7 @@ export function drawDockerShips(ctx: CanvasRenderingContext2D, still: boolean) {
   }
 }
 
-export function drawDockerNotice(ctx: CanvasRenderingContext2D, notice: DockerNotice, still: boolean) {
+export function drawDockerNotice(ctx: CanvasRenderingContext2D, notice: DockerNotice, y: number, still: boolean) {
   const ttl = (notice.expires - performance.now()) / NOTICE_MS;
   if (ttl <= 0) return;
   const alpha = still ? 1 : ttl < 0.2 ? ttl * 5 : ttl > 0.8 ? (1 - ttl) * 5 : 1;
@@ -97,8 +97,6 @@ export function drawDockerNotice(ctx: CanvasRenderingContext2D, notice: DockerNo
   ctx.textBaseline = "top";
   const tw = Math.min(PIXEL_W - 220, ctx.measureText(notice.text).width + 18);
   const x = Math.floor((PIXEL_W - tw) / 2);
-  // Below the small map, which can be anywhere from left to right
-  const y = 34;
   ctx.fillStyle = `rgba(36,26,16,${(0.82 * alpha).toFixed(2)})`;
   ctx.fillRect(x, y, tw, 11);
   ctx.fillStyle = notice.color;

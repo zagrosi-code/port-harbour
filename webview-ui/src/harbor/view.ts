@@ -83,13 +83,13 @@ export function useView() {
       const wrapper = wrapperRef.current;
       if (wrapper) panTo(panX - right * wrapper.clientWidth / 8, panY - down * wrapper.clientHeight / 8);
     },
-    /** The part of the scene that is in view now, in whole pixels. */
-    seen(): Area | undefined {
+    /** The part of the scene that is in view now, in whole pixels. As many of the page as something covers at its right do not count. */
+    seen(covered = 0): Area | undefined {
       const canvas = canvasRef.current;
       const wrapper = wrapperRef.current;
       if (!canvas || !wrapper) return;
       const scale = canvas.clientWidth / PIXEL_W;
-      const [x, w] = seenOf(PIXEL_W, scale, parseFloat(canvas.style.left), wrapper.clientWidth);
+      const [x, w] = seenOf(PIXEL_W, scale, parseFloat(canvas.style.left), wrapper.clientWidth - covered);
       const [y, h] = seenOf(PIXEL_H, scale, parseFloat(canvas.style.top), wrapper.clientHeight);
       return { x, y, w, h };
     },

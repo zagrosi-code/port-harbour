@@ -25,7 +25,7 @@ import { berthLines, drawScenicTooltip, drawSightTooltip, drawTooltip, type Tool
 import { recordPortTraffic } from "./harbor/traffic";
 import type { ShipHit } from "./harbor/vessel";
 import { type Area, useView } from "./harbor/view";
-import { ZoomControls } from "./harbor/ZoomControls";
+import { ZOOM_CONTROLS_WIDTH, ZoomControls } from "./harbor/ZoomControls";
 import {
   chosenAt,
   clientTotal,
@@ -176,6 +176,7 @@ export function Harbor({
     if (!still) frameRef.current += steps;
     const tod = getTimeOfDay();
     const sky = getSmoothSky(still);
+    const clear = view.seen(ZOOM_CONTROLS_WIDTH);
     shipsRef.current = drawScene(ctx, canvas, {
       buildings,
       listenConns,
@@ -203,7 +204,8 @@ export function Harbor({
       musicOn,
       jukeboxSeen,
       colors: hoverColors,
-      left: view.seen()?.x ?? 0,
+      left: clear?.x ?? 0,
+      room: clear?.w ?? PIXEL_W,
       ...paintStillLayers(buildings, sky, tod, sceneSettings.theme, still)
     }).map((hit) => ({ ...hit, reach: hit.conn && reaches.get(hit.conn) }));
     keyboard.see(shipsRef.current, allScenicHits(), snapshot?.ts);
