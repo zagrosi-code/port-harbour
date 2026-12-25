@@ -148,8 +148,10 @@ export function Harbor({
     const { shipHit, scenic } = hitAt(shipsRef.current, point.x, point.y);
     press(point, { berth: shipHit?.key, scenery: scenic?.key });
   });
-  const chosen = chosenAt(selection.key, listenConns, expected).conn;
-  const selectedKey = chosen ? connKey(chosen) : selection.key;
+  const { key: selectedKey } = chosenAt(selection.key, listenConns, expected);
+  /** The same for whoever asks later, when somebody else may lie at the chosen berth. */
+  const latestKey = useRef(selectedKey);
+  useEffect(() => { latestKey.current = selectedKey; });
   const keyboard = useKeyboard(view, selection, selectedKey, {
     onReach: pointer.forget,
     onPress: ({ kind, key, area: { x, y, w, h } }) =>
@@ -162,7 +164,7 @@ export function Harbor({
     chosenHere.current = null;
     if (elsewhere) boatSpotlight.current = true;
     // The keyboard keeps in view what it is on.
-    if (!keyboard.isHere()) view.follow(elsewhere ? () => litBerth(selectedKey, shipsRef.current) : null);
+    if (!keyboard.isHere()) view.follow(elsewhere ? () => litBerth(latestKey.current, shipsRef.current) : null);
   }, [selection]);
 
   const hoverColors = useHoverColors();

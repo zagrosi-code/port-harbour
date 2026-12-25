@@ -16,19 +16,19 @@ import { REACH_COLORS, SCOPES, emptyLabel, filterSockets, groupSockets, noteLabe
 export function SocketsTab({
   snapshot,
   containers,
-  expected = [],
+  expected,
   selected,
-  berth,
+  emptyPort,
   filterText,
   setFilterText,
   onSelect
 }: {
   snapshot: Snapshot | null;
   containers?: DockerContainer[];
-  expected?: readonly ExpectedPort[];
+  expected: readonly ExpectedPort[];
   selected: Conn | null;
   /** The port of the empty berth that is chosen, if one is. */
-  berth?: number;
+  emptyPort?: number;
   filterText: string;
   setFilterText: (s: string) => void;
   onSelect: (key: string | null) => void;
@@ -40,25 +40,24 @@ export function SocketsTab({
   const filtered = filterSockets(conns, published, scope, query);
   const groups = groupSockets(filtered);
   const leftovers = filterSockets(conns, published, "Leftover", query).length;
-  const port = selected?.port ?? berth;
-  const selectedKey = selected ? connKey(selected) : berth === undefined ? null : berthKey(berth);
+  const port = selected?.port ?? emptyPort;
+  const selectedKey = selected ? connKey(selected) : emptyPort === undefined ? null : berthKey(emptyPort);
   const details = useRef<HTMLDivElement>(null);
   const selectedRow = useRef<HTMLButtonElement>(null);
   const selectedEntry = useRef<HTMLButtonElement>(null);
   /** The row that was pressed last, in one of the two lists. */
-  const pressed = useRef<Element | null>(null);
+  const pressed = useRef<HTMLElement | null>(null);
 
   // The details open above lists that can be long. Focus moves there with them, and back to the row afterwards.
-  const select = (key: string, shown = key) => {
-    pressed.current = document.activeElement;
-    // Another selection scrolls to the top by itself. Choosing the same row again does not.
-    const preventScroll = shown !== selectedKey;
+  const select = (key: string) => {
+    pressed.current = document.activeElement as HTMLElement | null;
     flushSync(() => onSelect(key));
-    details.current?.focus({ preventScroll });
+    // Every choice scrolls there by itself.
+    details.current?.focus({ preventScroll: true });
   };
   const clear = () => {
-    const rows = [selectedRow.current, selectedEntry.current];
-    const row = rows.find((row) => row && row === pressed.current) ?? rows.find(Boolean);
+    const isChosen = pressed.current?.isConnected && pressed.current.getAttribute("aria-pressed") === "true";
+    const row = isChosen ? pressed.current : selectedRow.current ?? selectedEntry.current;
     flushSync(() => onSelect(null));
     row?.focus();
   };
@@ -80,7 +79,7 @@ export function SocketsTab({
       />
       {scope === "Leftover" && leftovers > 0 && <TidyUp />}
       {port !== undefined && (
-        <div ref={details} className="selected-socket" role="group" aria-label={`Port ${port}`} tabIndex={-1}>
+        <div ref={details} className="selected-socket" data-anchor role="group" aria-label={`Port ${port}`} tabIndex={-1}>
           {selected
             ? (
               <SelectedSocket

@@ -1,5 +1,5 @@
 import "./controls.css";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Harbor } from "./Harbor";
 import { HarbourControls } from "./HarbourControls";
 import { HelpDialog } from "./HelpDialog";
@@ -7,7 +7,7 @@ import { Sidebar } from "./Sidebar";
 import { useStill } from "./appearance";
 import { audio } from "./audio";
 import { readAudioSettings, readSceneSettings } from "./settings";
-import { chosenAt, type HostMessage, type Selection } from "./types";
+import type { HostMessage, Selection } from "./types";
 import { useAmbientSound } from "./useAmbientSound";
 import { useFocusReturn } from "./useFocusReturn";
 import { useHostMessages } from "./useHostMessages";
@@ -99,10 +99,6 @@ function Harbour({ muted, remote, dockerEnabled, toggleMute }: {
     setJukeboxSeen(true);
   };
 
-  const { conn: selected = null, berth } = useMemo(
-    () => chosenAt(selection.key, snapshot?.conns ?? [], expected), [snapshot, selection, expected]
-  );
-
   return (
     <div
       style={{
@@ -136,8 +132,7 @@ function Harbour({ muted, remote, dockerEnabled, toggleMute }: {
         docker={docker}
         dockerEnabled={dockerEnabled}
         expected={expected}
-        selected={selected}
-        berth={berth}
+        selection={selection}
         recentEvents={recentEvents}
         audioSettings={audioSettings}
         sceneSettings={sceneSettings}

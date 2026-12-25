@@ -38,8 +38,8 @@ interface ListProps {
   selectedKey: string | null;
   /** The row of what is chosen. */
   chosenRef?: React.Ref<HTMLButtonElement>;
-  /** Chooses the port, whoever comes and goes there. `shown` is the key of whoever is there by now. */
-  onSelect: (key: string, shown: string) => void;
+  /** Chooses the port, whoever comes and goes there. */
+  onSelect: (key: string) => void;
 }
 
 /** What the projects want with the port of whatever is chosen and, if somebody else has it, where else they could go. */
@@ -71,18 +71,18 @@ export function ExpectedHere({ port, expected }: { port: number; expected: reado
 export function ExpectedList({ expected, conns, selectedKey, chosenRef, onSelect }: ListProps) {
   return (
     <>
-      {expected.map((entry, i) => {
+      {expected.map((entry) => {
         const { port, label, folder, now } = entry;
-        const shown = keyAt(entry, conns);
-        const chosen = shown === selectedKey;
+        const key = berthKey(port, folder);
+        const chosen = keyAt(entry, conns) === selectedKey;
         const isEmpty = !now || now.is === "missing";
         return (
           <RowButton
-            key={i}
+            key={key}
             columns="5ch minmax(0, 1fr)"
             chosen={chosen}
             buttonRef={chosen ? chosenRef : undefined}
-            onClick={() => onSelect(berthKey(port), shown)}
+            onClick={() => onSelect(key)}
           >
             <span style={{ color: isEmpty ? NEON.dim : portColor(port) }}>{port}</span>
             {/* What does not fit beside the name goes below it. */}

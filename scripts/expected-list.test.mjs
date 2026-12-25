@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { listenerAt } from "./extension-host.mjs";
+import { openPage, textOf } from "./page.mjs";
 import { loadWebview } from "./webview.mjs";
 
 let loaded;
@@ -50,7 +51,6 @@ test("the sockets begin with what is expected, and say of each port who listens 
   const shown = tab();
   assert.match(shown, /EXPECTED \(2 of 4\) 3000 Web app Listening 4000 API Taken by Next\.js · blog\. 4001 is free 5432 PostgreSQL listens 6379 Cache Nothing listens SOCKETS \(3\)/);
   assert.doesNotMatch(tab({ expected: [] }), /EXPECTED/);
-  assert.doesNotMatch(tab({ expected: undefined }), /EXPECTED/, "a host that does not tell expects nothing");
 });
 
 test("before anybody knows who listens, the list says that and counts nothing", () => {
@@ -82,27 +82,38 @@ test("the filter narrows the list, and every other scope leaves it out", () => {
 test("an entry chooses its port, whoever comes and goes there, and shows whom that is by now", () => {
   const { connKey } = inspector();
   const chosen = [];
-  const entries = list(EXPECTED, { onSelect: (...keys) => chosen.push(keys), selectedKey: connKey(other) });
+  const entries = list([...EXPECTED, { ...EXPECTED[3], folder: "blog" }], { onSelect: (key) => chosen.push(key), selectedKey: connKey(other) });
   for (const { button } of entries) button.props.onClick();
-  assert.deepEqual(chosen, [["expected:3000", connKey(web)], ["expected:4000", connKey(other)], ["expected:5432", connKey(database)],
-    ["expected:6379", "expected:6379"]]);
-  assert.deepEqual(entries.map(({ button }) => button.props["aria-pressed"]), [false, true, false, false]);
+  assert.deepEqual(chosen, ["expected:3000", "expected:4000", "expected:5432", "expected:6379", "expected:6379:blog"]);
+  assert.deepEqual(entries.map(({ button }) => button.props["aria-pressed"]), [false, true, false, false, false]);
   assert.ok(entries.every(({ button }) => button.props["data-anchor"]), "the keyboard comes back to it");
   assert.deepEqual(list(EXPECTED, { selectedKey: "expected:6379" }).map(({ button }) => button.props["aria-pressed"]), [false, false, false, true]);
 });
 
 test("what is chosen is a listener, or the berth that waits for one", () => {
   const { chosenAt, connKey } = inspector();
-  const at = (key, rows = conns) => chosenAt(key, rows, EXPECTED);
-  assert.deepEqual(at(connKey(web)), { conn: web });
-  assert.deepEqual(at("expected:6379"), { berth: 6379 });
+  /** What is chosen, after checking that the picture knows it by its key. */
+  const at = (key, rows = conns, expected = EXPECTED) => {
+    const { key: shown, conn, emptyPort } = chosenAt(key, rows, expected);
+    if (conn) assert.equal(shown, connKey(conn));
+    else if (emptyPort) assert.equal(shown, `expected:${emptyPort}`);
+    return conn ?? emptyPort;
+  };
+  assert.equal(at(connKey(web)), web);
+  assert.equal(at("expected:6379"), 6379);
   const cache = listenerAt(6379, { process: "redis" });
-  assert.deepEqual(at("expected:6379", [...conns, cache]), { conn: cache }, "its server has come");
-  assert.deepEqual(at("expected:3000"), { conn: web });
+  assert.equal(at("expected:6379", [...conns, cache]), cache, "its server has come");
+  assert.equal(at("expected:3000"), web);
   const stranger = { ...web, pid: 31, local: "[::1]:3000", ipv6: true };
-  assert.deepEqual(at("expected:3000", [stranger, web]), { conn: web }, "the one that is told of");
-  assert.deepEqual(at("expected:6379", [listenerAt(6379, { proto: "UDP" })]), { berth: 6379 });
-  for (const key of [null, "expected:1234", "expected:", "gone"]) assert.deepEqual(at(key), {}, String(key));
+  assert.equal(at("expected:3000", [stranger, web]), web, "the one that is told of");
+  assert.equal(at("expected:6379", [listenerAt(6379, { proto: "UDP" })]), 6379);
+  for (const key of [null, "expected:1234", "expected:", "gone"]) assert.equal(at(key), undefined, String(key));
+
+  const both = [{ ...EXPECTED[0], folder: "blog" }, { ...EXPECTED[0], folder: "shop", now: { ...EXPECTED[0].now, row: refOf(stranger) } }];
+  for (const [folder, server] of [[":blog", web], [":shop", stranger], ["", web]]) {
+    assert.equal(at(`expected:3000${folder}`, [web, stranger], both), server, folder);
+    assert.equal(at(`expected:3000${folder}`, [], both), 3000, folder);
+  }
 });
 
 test("the details of an empty berth say what is expected, and offer nothing that would act on a process", () => {
@@ -143,6 +154,117 @@ test("the details of whoever has taken a port offer what may be done with that s
   assert.doesNotMatch(text(details(listenerAt(4000, { proto: "UDP" }))), /Taken|expected/);
   const unfound = EXPECTED.map(({ free, ...port }) => port);
   assert.doesNotMatch(text(details(other, unfound)), /free/);
+});
+
+/** The page with its inspector, as the host fills it. */
+async function openInspector(t, rows, expected) {
+  const page = await openPage(t, { hasSeenTutorial: true, sidebarOpen: true });
+  const one = (selector) => page.all(selector)[0];
+  const tell = async (rows, expected) => {
+    await page.say({ type: "snapshot", data: { ts: 1, scan_ms: 1, listening_only: true, conns: rows } });
+    await page.say({ type: "expected", ports: expected });
+  };
+  await tell(rows, expected);
+  return {
+    ...page, tell,
+    panel: one(".tab-panel"),
+    details: () => textOf(one(".selected-socket") ?? { children: [] }),
+    /** The entries of the list, by the start of what they say. */
+    entry: (words) => page.all("button").find((button) => button.getAttribute("aria-pressed") && textOf(button).startsWith(words)),
+    /** What has the keyboard: a control by its words, or the details as a whole. */
+    keyboard() {
+      const { activeElement } = page.document;
+      return activeElement === one(".selected-socket") ? "details" : textOf(activeElement);
+    }
+  };
+}
+
+test("the page shows what the host tells of the ports, and whoever has taken one gets the free port copied", async (t) => {
+  const { press, details, panel, posted, tell } = await openInspector(t, conns, EXPECTED);
+  assert.match(textOf(panel), /EXPECTED \(2 of 4\)3000Web appListening4000APITaken by Next\.js · blog\. 4001 is free/);
+  await press("4000APITaken by Next.js · blog. 4001 is free");
+  assert.match(details(), /Taken: API is expected here\. 4001 is free\./);
+  posted.length = 0;
+  await press("Copy free port 4001");
+  assert.deepEqual(posted.map((message) => ({ ...message })), [{ type: "copyFree", port: 4000 }]);
+  await press("6379CacheNothing listens");
+  assert.match(details(), /Nothing listens\. Port Harbour starts no servers/);
+  await tell(conns, []);
+  assert.equal(details(), "", "nobody expects that port any more");
+  assert.doesNotMatch(textOf(panel), /EXPECTED/);
+});
+
+test("of two folders that expect one port, each leads to its own server", async (t) => {
+  const twin = { ...web, pid: 31, local: "[::1]:3000", ipv6: true, project: "blog", project_root: "/srv/blog" };
+  const both = [web, twin].map((row, i) => (
+    { port: 3000, label: "Web", folder: ["shop", "blog"][i], now: { is: "up", by: { program: "Vite" }, row: refOf(row) } }));
+  const { press, details, entry, tell } = await openInspector(t, [web, twin], both);
+  for (const [folder, pid] of [["blog", 31], ["shop", 30]]) {
+    await press(`3000Web · ${folder}Listening`);
+    assert.match(details(), new RegExp(`pid${pid}process`), folder);
+    assert.deepEqual(["blog", "shop"].filter((name) => entry(`3000Web · ${name}`).getAttribute("aria-pressed") === "true"), [folder]);
+  }
+  await press("3000Web · blogListening");
+  const again = { ...twin, pid: 32 };
+  await tell([web, again], [both[0], { ...both[1], now: { ...both[1].now, row: refOf(again) } }]);
+  assert.match(details(), /pid32process/, "it was started again");
+});
+
+test("the list scrolls up to the details of a choice, and stays where it is while servers come and go", async (t) => {
+  const { press, panel, tell } = await openInspector(t, conns, EXPECTED);
+  const missing = [{ ...EXPECTED[0], now: { is: "missing" } }, ...EXPECTED.slice(1)];
+  const again = { ...web, pid: 33 };
+  for (let i = 0; i < 2; i++) {
+    panel.scrollTop = 300;
+    await press("3000Web appListening");
+    assert.equal(panel.scrollTop, 0, i ? "the same again" : "another one");
+  }
+  panel.scrollTop = 200;
+  await tell(conns.slice(1), missing);
+  await tell([again, ...conns.slice(1)], [{ ...EXPECTED[0], now: { ...EXPECTED[0].now, row: refOf(again) } }, ...EXPECTED.slice(1)]);
+  assert.equal(panel.scrollTop, 200);
+});
+
+test("the keyboard goes back to the entry that it came from, unless something else was chosen since", async (t) => {
+  const both = ["blog", "shop"].map((folder) => ({ port: 3000, label: "Web", folder, now: { is: "missing" } }));
+  const { press, keyboard, say, entry } = await openInspector(t, [database], both);
+  for (const folder of ["blog", "shop"]) {
+    await press(`3000Web · ${folder}Nothing listens`);
+    assert.equal(keyboard(), "details");
+    await press("Clear");
+    assert.equal(keyboard(), `3000Web · ${folder}Nothing listens`);
+  }
+  await press("3000Web · blogNothing listens");
+  await say({ type: "show", row: database });
+  await press("Clear");
+  assert.equal(keyboard(), textOf(entry("5432TCP")));
+});
+
+test("the keyboard stays at its port while others join the list and leave it", async (t) => {
+  const { tell, entry, keyboard } = await openInspector(t, [], [EXPECTED[3]]);
+  entry("6379").focus();
+  await tell([], [{ port: 3000, label: "Web app", now: { is: "missing" } }, EXPECTED[3]]);
+  assert.match(keyboard(), /^6379/);
+  await tell([], [EXPECTED[3]]);
+  assert.match(keyboard(), /^6379/);
+});
+
+test("the keyboard stays with the details when what it was on has gone from them", async (t) => {
+  const [, taken, , cache] = EXPECTED;
+  const { free, ...unfound } = taken;
+  const redis = listenerAt(6379, { process: "redis" });
+  for (const [what, control, port, rows, expected] of [
+    ["its server has ended", "Stop process", 4000, [], [{ port: 4000, label: "API", now: { is: "missing" } }]],
+    ["somebody has come to the free port", "Copy free port 4001", 4000, [other], [unfound]],
+    ["a server has come", "Clear", 6379, [other, redis], [{ ...cache, now: { is: "unclear", by: { program: "redis" }, row: refOf(redis) } }]]
+  ]) {
+    const { entry, press, all, tell, keyboard, document } = await openInspector(t, [other], [taken, cache]);
+    await press(textOf(entry(String(port))));
+    all("button").find((button) => textOf(button) === control).focus();
+    assert.equal(textOf(document.activeElement), control);
+    await tell(rows, expected);
+    assert.equal(keyboard(), "details", what);
+  }
 });
 
 test("the settings lead to the suggestions and to the setting", () => {

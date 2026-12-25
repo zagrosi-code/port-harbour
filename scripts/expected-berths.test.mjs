@@ -375,6 +375,30 @@ test("the Tab key leads to an expected port that was chosen elsewhere, whoever i
   }
 });
 
+test("a berth that was chosen in the inspector stays in view and in the light while its server comes and goes", async () => {
+  const conns = town(30);
+  const expected = ["blog", "shop"].map((folder) => missing(3500, "Web app", { folder }));
+  const { scene, canvas, resize, zoomIn, reset, update, scan, draw } = await open(conns, { expected });
+  resize(200, 360);
+  /** Where the middle of the berth is on a page of this width, as a part of it. */
+  const place = (present) => {
+    const { home } = sail(scene, present, { expected }).hits.find(({ port }) => port === 3500);
+    return (parseFloat(canvas.style.left) + home.x * canvas.clientWidth / 640) / 200;
+  };
+  for (const key of [keyOf(3500), `${keyOf(3500)}:shop`]) {
+    await reset();
+    await update({ selectedKey: key });
+    assert.match(await draw(2), /fill\(evenodd\)/, key);
+    assert.ok(place(conns) > 0 && place(conns) < 1, `${key} at ${place(conns)}`);
+    const server = [...conns, listener(3500, "node", { pid: 7 })];
+    await scan(server);
+    for (let i = 0; i < 4; i++) await zoomIn();
+    assert.match(await draw(2), /fill\(evenodd\)/, key);
+    assert.ok(place(server) > 0 && place(server) < 1, `${key} at ${place(server)} of an enlarged picture`);
+    await scan(conns, 2);
+  }
+});
+
 test("the picture counts what is there of what is expected, and a berth is no vessel on its map", async () => {
   const conn = listener(3000, "node");
   const drawn = async (expected) => {

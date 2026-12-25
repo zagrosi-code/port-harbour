@@ -11,10 +11,10 @@ import { ActionButton, DetailRow, Section, btnStyle } from "./controls";
 import { ExpectedHere } from "./ExpectedList";
 import { REACH_COLORS } from "./sockets";
 
-export function SelectedSocket({ conn, conns, expected = [], now, published, onClear }: {
+export function SelectedSocket({ conn, conns, expected, now, published, onClear }: {
   conn: Conn;
   conns: Conn[];
-  expected?: readonly ExpectedPort[];
+  expected: readonly ExpectedPort[];
   /** When the scan was made. */
   now?: number;
   published?: Published;

@@ -10,13 +10,13 @@ import { SettingsTab } from "./inspector/SettingsTab";
 import { SocketsTab } from "./inspector/SocketsTab";
 import { NEON } from "./inspector/colors";
 import { deriveStats } from "./inspector/sockets";
-import { connKey } from "./types";
+import { chosenAt, connKey } from "./types";
 import type {
   AudioSettings,
-  Conn,
   DockerEvent,
   DockerSnapshot,
   SceneSettings,
+  Selection,
   Snapshot
 } from "./types";
 import { focusLate } from "./useFocusReturn";
@@ -27,9 +27,7 @@ interface Props {
   docker: DockerSnapshot | null;
   dockerEnabled: boolean;
   expected: readonly ExpectedPort[];
-  selected: Conn | null;
-  /** The port of the empty berth that is chosen, if one is. */
-  berth?: number;
+  selection: Selection;
   recentEvents: DockerEvent[];
   audioSettings: AudioSettings;
   sceneSettings: SceneSettings;
@@ -49,8 +47,7 @@ export function Sidebar({
   docker,
   dockerEnabled,
   expected,
-  selected,
-  berth,
+  selection,
   recentEvents,
   audioSettings,
   sceneSettings,
@@ -90,13 +87,16 @@ export function Sidebar({
     isAwaited.current = false;
     focusLate(content.current?.querySelector<HTMLElement>(".selected-socket"));
   }, [snapshot]);
-  const selection = selected ? connKey(selected) : berth;
   useEffect(() => {
     if (content.current) content.current.scrollTop = 0;
   }, [tab, visits]);
+  // The details are at the top. Whoever comes to the chosen port later is no reason to go there.
   useEffect(() => {
-    if (selection && tab === "sockets" && content.current) content.current.scrollTop = 0;
-  }, [selection, tab]);
+    if (selection.key && tab === "sockets" && content.current) content.current.scrollTop = 0;
+  }, [selection]);
+  const { conn: selected = null, emptyPort } = useMemo(
+    () => chosenAt(selection.key, snapshot?.conns ?? [], expected), [snapshot, selection, expected]
+  );
   const stats = useMemo(() => deriveStats(snapshot), [snapshot]);
 
   if (!open) {
@@ -210,7 +210,7 @@ export function Sidebar({
             containers={docker?.containers}
             expected={expected}
             selected={selected}
-            berth={berth}
+            emptyPort={emptyPort}
             filterText={filterText}
             setFilterText={setFilterText}
             onSelect={onSelect}

@@ -28,21 +28,34 @@ export async function openPage(t, kept = {}) {
     })
   });
   const { createElement: create } = document;
+  const inOrder = () => [...everything(document.body)];
   Object.assign(document, {
     createElementNS: (_, name) => create(name),
     createTextNode: (text) => Object.assign(create("#text"), { nodeType: 3, nodeValue: text }),
-    removeEventListener() {}, querySelectorAll: () => []
+    // Whatever happens on the page gets as far as its root.
+    addEventListener: (type, handle, capture) => document.documentElement.addEventListener(type, handle, capture),
+    removeEventListener() {},
+    querySelectorAll: (selector) => inOrder().filter((element) => matches(element, selector))
   });
   const HTMLElement = document.body.constructor;
   Object.assign(HTMLElement.prototype, {
     querySelector(selector) { return [...everything(this)].find((element) => matches(element, selector)) ?? null; },
+    compareDocumentPosition(other) { return inOrder().indexOf(other) > inOrder().indexOf(this) ? 4 : 2; },
     showModal() { this.open = true; }
   });
-  class Observer { observe() {} disconnect() {} }
+  Object.defineProperty(HTMLElement.prototype, "isConnected", { get() { return document.body.contains(this); } });
+  const watching = new Set();
+  class Observer {
+    constructor(handle) { this.handle = handle; }
+    observe() {}
+    disconnect() { watching.delete(this); }
+  }
   const module = { exports: {} };
   const browser = {
     module, window, document, HTMLElement, navigator: { userAgent: "" }, performance: { now: () => clock.now },
-    MutationObserver: Observer, ResizeObserver: Observer, requestAnimationFrame: () => 0, cancelAnimationFrame() {}
+    Node: { DOCUMENT_POSITION_FOLLOWING: 4 }, ResizeObserver: Observer,
+    MutationObserver: class extends Observer { observe() { watching.add(this); } },
+    requestAnimationFrame: () => 0, cancelAnimationFrame() {}
   };
   compileFunction(outputFiles[0].text, Object.keys(browser), { filename: "page.js" })(...Object.values(browser));
   const { App, createElement, createRoot } = module.exports;
@@ -50,7 +63,10 @@ export async function openPage(t, kept = {}) {
   document.body.appendChild(container);
   const root = createRoot(container);
   t.after(() => root.unmount());
-  const settle = async () => { for (let i = 0; i < 3; i++) await new Promise(setImmediate); };
+  const settle = async () => {
+    for (let i = 0; i < 3; i++) await new Promise(setImmediate);
+    for (const { handle } of watching) handle();
+  };
   root.render(createElement(App));
   await settle();
 
@@ -61,9 +77,11 @@ export async function openPage(t, kept = {}) {
       for (const handle of hearing) handle({ data: message });
       await settle();
     },
-    /** Presses the button with this name. */
+    /** Presses the button with this name, which takes the keyboard there. */
     async press(name) {
-      all("button").find((button) => [textOf(button), button.getAttribute("aria-label")].includes(name)).click();
+      const button = all("button").find((button) => [textOf(button), button.getAttribute("aria-label")].includes(name));
+      button.focus();
+      button.click();
       await settle();
     }
   };
@@ -74,10 +92,11 @@ function* everything(node) {
   for (const child of node.children) yield* everything(child);
 }
 
-/** Knows the names of elements and of classes, and several of them with a comma between. */
+/** Knows the names of elements, of classes and of attributes, and several of them with a comma between. */
 function matches(element, selector) {
   const classes = (element.getAttribute("class") ?? "").split(" ");
-  return selector.split(", ").some((one) => one.startsWith(".") ? classes.includes(one.slice(1)) : element.nodeName === one.toUpperCase());
+  return selector.split(", ").some((one) => one.startsWith(".") ? classes.includes(one.slice(1))
+    : one.startsWith("[") ? element.getAttribute(one.slice(1, -1)) !== null : element.nodeName === one.toUpperCase());
 }
 
 /** What an element says to whoever reads it. */
