@@ -24,7 +24,7 @@ struct Place {
 
 /// The places that a project's folder stands for, and what was compared with them.
 pub struct Places {
-    folder: PathBuf,
+    pub(super) folder: PathBuf,
     since: Instant,
     /// The folder's own place first. Nothing if they cannot be told.
     places: Option<Vec<Place>>,

@@ -1,6 +1,7 @@
 //! What the screen shows.
 
 mod boxes;
+mod expected;
 mod names;
 
 use super::*;

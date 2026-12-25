@@ -14,6 +14,7 @@ use ratatui::layout::Rect;
 
 use crate::conn::Conn;
 use crate::desktop::Desktop;
+use crate::expected::Report;
 use crate::scans::{Running, Scan};
 use crate::terminate::KillTarget;
 
@@ -48,6 +49,8 @@ pub struct App {
     pub scanned_at: u64,
     /// When the processes in `conns` started.
     pub starts: HashMap<u32, u64>,
+    /// What the project that the view was started in expects.
+    pub expected: Report,
     /// The list as it is shown, and how many of its rows match the filter.
     pub lines: Vec<Line>,
     pub matches: usize,
@@ -108,6 +111,7 @@ impl App {
             conns: Vec::new(),
             scanned_at: 0,
             starts: HashMap::new(),
+            expected: Report::default(),
             lines: Vec::new(),
             matches: 0,
             cursor: 0,
@@ -161,6 +165,13 @@ impl App {
                 self.last_scan_ms = scan.took.as_millis();
                 self.scanned_at = scan.ts;
                 self.starts = scan.starts;
+                // Each fault is told once, not with every scan.
+                if scan.expected.fault != self.expected.fault {
+                    if let Some(fault) = scan.expected.fault.clone() {
+                        self.set_toast(fault);
+                    }
+                }
+                self.expected = scan.expected;
                 self.replace_connections(scan.conns);
             }
             Err(error) => self.failure = Some(format!("{error:#}")),

@@ -3,6 +3,7 @@
 use ratatui::layout::{Constraint, Layout, Rect};
 
 use crate::app::{App, Part, Show};
+use crate::expected::absent;
 
 /// The parts with their lines, and how many rows the list keeps beside them.
 const PARTS: [(Part, u16, u16); 3] = [
@@ -22,6 +23,7 @@ pub struct Areas {
     pub banner: Rect,
     pub state: Rect,
     pub totals: Rect,
+    pub expected: Rect,
     pub filter: Rect,
     pub list: Rect,
     pub details: Rect,
@@ -50,11 +52,15 @@ pub fn areas(window: Rect, app: &App) -> Areas {
         }
     }
     let [details, totals, banner] = heights;
+    // This comes from the list alone. A server that stops must not make a part disappear.
+    let absent = absent(&app.expected.ports).len() as u16;
+    let expected = absent.min(rows / 3);
     let shared_edge = u16::from(details > 0);
-    let [banner, state, totals, filter, list, details, keys] = Layout::vertical([
+    let [banner, state, totals, expected, filter, list, details, keys] = Layout::vertical([
         Constraint::Length(banner),
         Constraint::Length(1),
         Constraint::Length(totals),
+        Constraint::Length(expected),
         Constraint::Length(filter),
         Constraint::Fill(1),
         Constraint::Length(details + shared_edge),
@@ -65,6 +71,7 @@ pub fn areas(window: Rect, app: &App) -> Areas {
         banner,
         state,
         totals,
+        expected,
         filter,
         list,
         details,
@@ -92,6 +99,8 @@ pub fn is_drawn(app: &App, part: Part) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::expected::sample::port;
+    use crate::expected::State;
 
     /// The rows of the list and which parts are beside it.
     fn share(app: &App, width: u16, height: u16) -> (u16, String) {
@@ -139,5 +148,29 @@ mod tests {
         assert_eq!(share(&app, 80, 18), (13, "".into()));
         app.parts[Part::Banner as usize] = Show::Always;
         assert_eq!(share(&app, 80, 24), (5, "tb".into()));
+    }
+
+    #[test]
+    fn missing_expected_ports_leave_two_thirds_to_the_list_and_every_part_in_place() {
+        let mut app = App::new();
+        for (height, lines, rows, parts) in [
+            (7, 0, 2, ""),
+            (8, 1, 2, ""),
+            (18, 4, 9, ""),
+            (19, 2, 6, "d"),
+            (24, 4, 9, "d"),
+            (33, 4, 9, "dt"),
+            (60, 11, 24, "dtb"),
+        ] {
+            app.expected.ports.clear();
+            let alone = (rows + lines, parts.to_owned());
+            assert_eq!(share(&app, 80, height), alone, "{height}");
+            let missing = (3000..3050).map(|number| port(number, "", State::Missing));
+            app.expected.ports.extend(missing);
+            assert_eq!(share(&app, 80, height), (rows, alone.1), "{height}");
+        }
+        app.expected.ports.truncate(2);
+        app.expected.ports.push(port(80, "", State::Unclear));
+        assert_eq!(share(&app, 80, 60), (33, "dtb".into()));
     }
 }

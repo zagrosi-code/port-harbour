@@ -2,6 +2,7 @@
 
 mod bars;
 mod details;
+mod expected;
 mod help;
 mod layout;
 mod modal;
@@ -30,6 +31,7 @@ pub fn draw(f: &mut Frame, app: &mut App) {
     bars::banner(f, areas.banner, app);
     bars::state(f, areas.state, app);
     stats::draw(f, areas.totals, app);
+    expected::draw(f, areas.expected, app);
     bars::filter(f, areas.filter, app);
     table::draw(f, areas.list, app, areas.details.is_empty());
     details::draw(f, areas.details, app);

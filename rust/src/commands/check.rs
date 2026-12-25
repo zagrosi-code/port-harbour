@@ -141,17 +141,7 @@ fn table(ports: &[Port], has_colors: bool) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::conn::sample::listener;
-
-    fn port(port: u16, name: &str, state: State) -> Port {
-        let has_server = state != State::Missing;
-        Port {
-            port,
-            name: name.into(),
-            state,
-            by: has_server.then(|| listener(port, None, "shop", "Vite")),
-        }
-    }
+    use crate::expected::sample::port;
 
     #[test]
     fn only_a_terminal_gets_colors() {

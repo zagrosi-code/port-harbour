@@ -14,6 +14,7 @@ use anyhow::{anyhow, Result};
 
 use crate::app::App;
 use crate::conn::Conn;
+use crate::expected::{Report, Watch};
 use crate::scan::Scanner;
 use crate::snapshot::Snapshot;
 
@@ -26,10 +27,12 @@ pub struct Scan {
     pub conns: Vec<Conn>,
     /// When the processes on the rows started, as this very scan saw them.
     pub starts: HashMap<u32, u64>,
+    /// What the project that the view was started in expects.
+    pub expected: Report,
 }
 
 impl Scan {
-    pub fn take(scanner: &mut Scanner, listening_only: bool) -> Result<Self> {
+    pub fn take(scanner: &mut Scanner, watch: &mut Watch, listening_only: bool) -> Result<Self> {
         let started = Instant::now();
         let Snapshot { ts, conns, .. } = Snapshot::take(scanner, listening_only)?;
         let starts = conns.iter().filter_map(|c| {
@@ -40,6 +43,7 @@ impl Scan {
         Ok(Self {
             ts,
             starts: starts.collect(),
+            expected: watch.look(&conns),
             conns,
             took: started.elapsed(),
         })

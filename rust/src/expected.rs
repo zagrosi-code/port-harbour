@@ -7,6 +7,7 @@ mod setting;
 #[cfg(test)]
 mod tests;
 mod text;
+mod watch;
 
 use std::fs;
 use std::io::{self, ErrorKind, Read};
@@ -18,6 +19,7 @@ use crate::conn::Conn;
 
 pub use places::Places;
 pub use setting::{left_out, Expected, Setting};
+pub use watch::{Report, Watch};
 
 /// It serves AirPlay, by itself on every Mac, and takes 5000 and 7000, where many projects
 /// want to be.
@@ -60,6 +62,11 @@ pub struct Port {
 }
 
 impl Port {
+    /// Whether it has a server. One of which nobody can tell may well be the right one.
+    pub fn is_present(&self) -> bool {
+        matches!(self.state, State::Up | State::Unclear)
+    }
+
     /// What people call the server that is there, or nothing if there is none.
     pub fn who(&self) -> Option<String> {
         if self.state == State::Missing {
@@ -98,10 +105,16 @@ pub fn look(expected: &[Expected], places: &mut Places, conns: &[Conn]) -> Vec<P
     expected.iter().map(look_at).collect()
 }
 
-/// How many of the ports have a server. One of which nobody can tell may well be it.
+/// Those without a server of their project. Who has one of them comes first.
+pub fn absent(ports: &[Port]) -> Vec<&Port> {
+    let mut absent: Vec<_> = ports.iter().filter(|port| !port.is_present()).collect();
+    absent.sort_by_key(|port| port.state);
+    absent
+}
+
+/// How many of the ports have a server.
 pub fn count_present(ports: &[Port]) -> usize {
-    let is_present = |port: &&Port| matches!(port.state, State::Up | State::Unclear);
-    ports.iter().filter(is_present).count()
+    ports.iter().filter(|port| port.is_present()).count()
 }
 
 fn state_of(c: &Conn, places: &mut Places) -> State {
@@ -147,4 +160,21 @@ fn unless_missing<T>(look: io::Result<T>) -> io::Result<Option<T>> {
 
 fn is_missing(error: &io::Error) -> bool {
     matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory)
+}
+
+#[cfg(test)]
+pub mod sample {
+    use super::*;
+    use crate::conn::sample::listener;
+
+    /// An expected port. Whatever has a server has Vite of the project shop.
+    pub fn port(port: u16, name: &str, state: State) -> Port {
+        let has_server = state != State::Missing;
+        Port {
+            port,
+            name: name.into(),
+            state,
+            by: has_server.then(|| listener(port, None, "shop", "Vite")),
+        }
+    }
 }

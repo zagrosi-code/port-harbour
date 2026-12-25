@@ -78,6 +78,7 @@ pub mod tests {
     use super::*;
     use crate::app::{Entry, Line};
     use crate::conn::sample::listener;
+    use crate::expected::Watch;
     use crate::forward::Forward;
     use crate::keys::handle_key;
     use crate::scan::Scanner;
@@ -166,7 +167,11 @@ pub mod tests {
         let mut engine = Server::start("gvproxy", 0, &[SERVE, BUSY, "run/podman.sock"]);
         let pid = engine.pid();
         let mut app = App::new();
-        app.show(Scan::take(&mut Scanner::new(), false));
+        app.show(Scan::take(
+            &mut Scanner::new(),
+            &mut Watch::default(),
+            false,
+        ));
         app.conns
             .retain(|c| c.pid == Some(pid) && c.state != "LISTEN");
         assert_left_alone(app, pid, CONTAINER_NOTICE);
@@ -192,10 +197,10 @@ pub mod tests {
         let mut server = Server::launch(program, script, 0);
         let mut app = App::new();
         let mut scanner = Scanner::new();
-        app.show(Scan::take(&mut scanner, true));
+        app.show(Scan::take(&mut scanner, &mut Watch::default(), true));
         writeln!(server.process.stdin.as_ref().unwrap()).unwrap();
         server.wait_for_port();
-        app.show(Scan::take(&mut scanner, true));
+        app.show(Scan::take(&mut scanner, &mut Watch::default(), true));
 
         let mut rows = app.conns.iter();
         let row = rows.position(|c| c.pid == Some(server.pid()) && c.port == server.port);

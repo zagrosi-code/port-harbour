@@ -4,6 +4,8 @@ use std::path::Path;
 use std::time::Instant;
 
 use super::*;
+use crate::expected::sample::port;
+use crate::expected::State;
 
 #[test]
 fn no_name_drives_the_terminal_or_breaks_a_line_at_any_size() {
@@ -28,6 +30,13 @@ fn no_name_drives_the_terminal_or_breaks_a_line_at_any_size() {
         c
     });
     app.conns = rows.collect();
+    app.expected.ports = (names.iter().zip(&app.conns))
+        .map(|(&name, c)| {
+            let mut port = port(3000, name, State::Taken);
+            port.by = Some(c.clone());
+            port
+        })
+        .collect();
     app.top_procs = names
         .map(|name| ProcAgg {
             name: name.into(),
