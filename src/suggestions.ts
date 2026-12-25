@@ -1,6 +1,6 @@
 import * as path from "node:path";
 import * as vscode from "vscode";
-import { LONGEST_NAME, SETTING, addExpectations, foldersOrHint, openSetting } from "./expectedSetting";
+import { LONGEST_NAME, SETTING, addExpectations, folderName, foldersOrHint, openSetting } from "./expectedSetting";
 import type { Harbour } from "./harbour";
 import { pickSeveral } from "./palette";
 import { DEEPEST, readProject } from "./projectFiles";
@@ -37,7 +37,7 @@ export async function suggestPorts({ expectations }: Harbour, answered?: () => v
   }
   const picked = await pickSeveral(news.map(({ port, label, folder, files }) => ({
     label: String(port), detail: plainText(files.join(", ")), port, name: label, folder,
-    description: [label, folders.length > 1 && plainText(folder.name, LONGEST_NAME)].filter(Boolean).join(" · ")
+    description: [label, folderName(folder)].filter(Boolean).join(" · ")
   })), {
     title: "Suggest expected ports",
     placeHolder: `Choose the ports that you expect. They were read from package scripts and Compose files, up to ${DEEPEST} folders deep.`

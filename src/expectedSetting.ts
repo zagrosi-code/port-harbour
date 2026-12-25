@@ -10,6 +10,7 @@ import { plainText } from "./text";
 const KEY = "expectedPorts";
 export const SETTING = `harbour.${KEY}`;
 const EXAMPLE = '{"3000": "Web app"}';
+/** Of a port, and of a folder that expects some. */
 export const LONGEST_NAME = 40;
 /** More would fill the harbour, and all of them are compared with every scan. */
 const MOST_PORTS = 50;
@@ -31,8 +32,8 @@ export function readExpectations() {
   const folders = vscode.workspace.workspaceFolders ?? [];
   const faults = new Set<string>();
   const read = (value: unknown, folder?: vscode.WorkspaceFolder) => {
-    const where = folder && folders.length > 1 ? ` (${plainText(folder.name, LONGEST_NAME)})` : "";
-    return readEntries(value, (fault) => { if (faults.size < MOST_FAULTS) faults.add(fault + where); });
+    const name = folder && folderName(folder);
+    return readEntries(value, (fault) => { if (faults.size < MOST_FAULTS) faults.add(name ? `${fault} (${name})` : fault); });
   };
   const own = folders.flatMap((folder) =>
     [...read(inspect(folder)?.workspaceFolderValue, folder)].map(([port, label]) => ({ port, label, folder })));
@@ -93,6 +94,15 @@ async function addToFile(folder: vscode.WorkspaceFolder, added: ReadonlyMap<numb
   // Written over the old text, which is no longer, and not into an emptied file, which a full disk would leave empty.
   await writeFile(file, text, { flag: "r+" });
   return true;
+}
+
+/** What a folder is called where the window has several. The second one of a name is "app (2)". */
+export function folderName({ name, index }: vscode.WorkspaceFolder) {
+  const folders = vscode.workspace.workspaceFolders ?? [];
+  if (folders.length < 2) return "";
+  const shown = plainText(name, LONGEST_NAME);
+  const nth = folders.slice(0, index + 1).filter((folder) => plainText(folder.name, LONGEST_NAME) === shown).length;
+  return nth > 1 ? `${shown} (${nth})` : shown;
 }
 
 /** The folders of this window. Without one it says that there is no place for the setting. */

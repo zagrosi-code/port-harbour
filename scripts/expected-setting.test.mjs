@@ -1,8 +1,9 @@
 // The setting that names the ports of a project. A stranger may have written it.
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import path from "node:path";
 import test from "node:test";
-import { BLOG, SHOP, openShop } from "./expected.mjs";
+import { BLOG, SHOP, folder, openShop, until } from "./expected.mjs";
 import { flush } from "./extension-host.mjs";
 
 const manifest = JSON.parse(fs.readFileSync("package.json", "utf8"));
@@ -131,6 +132,19 @@ test("every folder of a window brings its own ports, and two can expect the same
   assert.deepEqual(host.lines(), ["3000 Blog"], "one folder needs no name");
   host.openFolders();
   assert.deepEqual(host.lines(), []);
+});
+
+test("two folders of one name are told apart, wherever their names are shown", async (t) => {
+  const folders = ["client", "server"].map((parent) => folder("work", parent, "app"));
+  const folderSettings = Object.fromEntries(folders.map((at) => [at, { expectedPorts: { 3000: "Web", x: "" } }]));
+  for (const at of folders) fs.writeFileSync(path.join(at, "package.json"), '{ "scripts": { "dev": "vite --port 4000" } }');
+  const host = openShop(t, undefined, { folders: [...folders, SHOP], folderSettings });
+  assert.deepEqual(host.lines(), ["3000 Web app", "3000 Web app (2)"]);
+  await flush();
+  assert.match(told(host)[0], /"x" is not a port \(app\), "x" is not a port \(app \(2\)\)/);
+  await host.command("harbour.suggestPorts");
+  await until(() => host.picks.length === 1);
+  assert.deepEqual(host.picks[0].items.map(({ description }) => description), ["app · app", "app · app (2)"]);
 });
 
 test("what the user or the workspace expects holds for the whole window, and a folder goes first", async (t) => {

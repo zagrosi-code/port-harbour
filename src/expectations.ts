@@ -1,13 +1,12 @@
 import * as vscode from "vscode";
 import { mayBeContainer } from "./docker";
 import type { ExpectedPort, ExpectedState } from "./expected";
-import { LONGEST_NAME, SETTING, openSetting, readExpectations } from "./expectedSetting";
+import { SETTING, folderName, openSetting, readExpectations } from "./expectedSetting";
 import { isFree, nextFree } from "./freePort";
 import type { Harbour } from "./harbour";
 import { nameOf, type Sight } from "./identity";
 import { keep } from "./kept";
 import { rowRef } from "./listeners";
-import { plainText } from "./text";
 import { Bulletin } from "./views";
 
 const TOLD = "harbour.expectedFaults";
@@ -32,14 +31,11 @@ export class Expectations {
 
   /** In the order of their ports, with who is there if anybody can tell. */
   get all(): ExpectedPort[] {
-    const hasSeveral = (vscode.workspace.workspaceFolders ?? []).length > 1;
     return this.setting.ports.map(({ port, label, folder }) => {
+      const name = folder && folderName(folder);
       const now = this.harbour.isLooking ? this.stateOf(port, folder) : undefined;
       const free = now?.is === "taken" ? this.offers.get(port) : undefined;
-      return {
-        port, label, ...(folder && hasSeveral && { folder: plainText(folder.name, LONGEST_NAME) }),
-        ...(now && { now }), ...(free !== undefined && { free })
-      };
+      return { port, label, ...(name && { folder: name }), ...(now && { now }), ...(free !== undefined && { free }) };
     });
   }
 
