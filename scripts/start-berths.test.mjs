@@ -167,6 +167,21 @@ test("the mouse and the keyboard are told what becomes of a start", async () => 
     "port 3000, Expected here by blog: Web app, Expected here by shop: Web app, npm: dev is on its way, npm: serve is on its way");
 });
 
+test("Escape leads from the picture to what the chosen berth offers, unless there is no room for that", async () => {
+  const { enter, key, document, inspector } = await open([], { expected: [missing(3000)] });
+  const bar = document.createElement("div");
+  bar.setAttribute("data-own-anchor", "");
+  document.body.appendChild(bar);
+  await enter();
+  await key("Escape");
+  assert.equal(document.activeElement, bar);
+  // As a browser does with what is not drawn.
+  bar.focus = () => {};
+  await enter();
+  await key("Escape");
+  assert.equal(document.activeElement, inspector);
+});
+
 test("the harbour master holds up a lantern as long as a server is on its way", async () => {
   const picture = async (conns, ...expected) => {
     const harbour = openHarbour();

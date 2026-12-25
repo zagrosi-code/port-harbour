@@ -173,6 +173,23 @@ test("the keyboard stays with a start until its server has come, and then with t
   assert.equal(page.keyboard(), "Start missing…");
 });
 
+test("the bar over the picture takes the keyboard from none but its own controls", async (t) => {
+  const page = await open(t, [web({ starter: DEV, hasTerminal: true })]);
+  await page.choose("3000");
+  const where = () => page.document.activeElement.getAttribute("aria-label") ?? page.keyboard();
+  await page.press("Collapse sidebar");
+  assert.equal(where(), "Expand sidebar");
+  await page.press("Expand sidebar");
+  assert.equal(where(), "sockets");
+  // Once the bar is gone, the first of all others follows.
+  page.buttons(BAR).at(-1).focus();
+  await page.tell([web({ starter: DEV })]);
+  assert.equal(where(), "Berth of port 3000");
+  page.buttons(BAR)[0].focus();
+  await page.tell([up({ starter: DEV })], [server]);
+  assert.equal(where(), "sockets");
+});
+
 test("what becomes of a start is read out once, wherever the keyboard is", async (t) => {
   const page = await open(t, [web({ starter: DEV, start: { is: "coming" } }), missing(4000, "API")]);
   assert.equal(page.news(), "", "a page that has only just opened has no news");
@@ -203,6 +220,21 @@ test("what becomes of a start is read out once, wherever the keyboard is", async
   }
 });
 
+test("what has been read out is not repeated when the ports are known again", async (t) => {
+  const nobodyKnows = [{ port: 3000, label: "Web app", starter: DEV }, { port: 4000, label: "API", starter: DEV }];
+  const ended = web({ starter: DEV, start: { is: "ended", by: DEV, code: 1 } });
+  const api = (is) => missing(4000, "API", { starter: DEV, start: { is } });
+  const page = await open(t, nobodyKnows);
+  await page.tell([ended, api("coming")]);
+  assert.equal(page.news(), "", "that was before the page opened");
+  await page.tell([web({ starter: DEV, start: { is: "coming" } }), api("coming")]);
+  await page.tell([ended, api("coming")]);
+  assert.equal(page.news(), "Port 3000: npm: dev ended with exit code 1");
+  await page.tell(nobodyKnows);
+  await page.tell([ended, api("silent")]);
+  assert.equal(page.news(), "Port 4000: npm: dev was started, but nothing listens yet");
+});
+
 test("the list tells what becomes of a start in words, and none of them is an alarm", () => {
   const { ExpectedList, NEON, buttons, text } = loadWebview(`
     export { NEON } from "./inspector/colors";
@@ -223,8 +255,21 @@ test("the help says how to start a server, and what the boat in its berth means"
   assert.match(help, /Start missing…/);
 });
 
+const css = readFileSync(new URL("../webview-ui/src/controls.css", import.meta.url), "utf8");
+
+test("however low or narrow the picture is, the bar and the zoom buttons do not lie on one another", () => {
+  const ZOOM_HEIGHT = 32;
+  const numbers = (pattern) => [...css.matchAll(pattern)].map((found) => found.slice(1).map(Number));
+  const [[wide], [narrow], [low]] = numbers(/\.zoom-controls \{ top: (\d+)px; \}/g);
+  // The bar lies at the foot of the picture, or right below the buttons if it is low.
+  const [[foot, spared]] = numbers(/\n\.berth-bar \{[^}]*inset: auto 8px (\d+)px;[^}]*max-height: calc\(100% - (\d+)px\);/g);
+  assert.ok(spared - foot >= Math.max(wide, narrow) + ZOOM_HEIGHT, `it leaves ${spared - foot} px at the top`);
+  const [[top, rest]] = numbers(/\n  \.berth-bar \{ inset: (\d+)px 8px auto; max-height: calc\(100% - (\d+)px\); \}/g);
+  assert.ok(top >= low + ZOOM_HEIGHT, `it begins at ${top} px`);
+  assert.ok(rest >= top, "its end is in the picture");
+});
+
 test("where the sidebar leaves no room for the picture, no control is hidden below it", () => {
-  const css = readFileSync(new URL("../webview-ui/src/controls.css", import.meta.url), "utf8");
   assert.match(css, /main \{ container-type: size; \}/);
   assert.match(css, /@container \(max-width: \d+px\) \{\s*\.berth-bar \{ display: none; \}/);
 });

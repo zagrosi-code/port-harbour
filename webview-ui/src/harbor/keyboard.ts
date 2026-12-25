@@ -1,5 +1,6 @@
 import { type FocusEvent, type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Selection } from "../types";
+import { focusOffers } from "../useFocusReturn";
 import type { ScenicHit } from "./hits";
 import { PIXEL_H, PIXEL_W } from "./palette";
 import { heirOf, inOrder, inPicture, listSights, type Sight, sightAfter, wordsOf } from "./sights";
@@ -135,7 +136,7 @@ export function useKeyboard(view: ReturnType<typeof useView>, selection: Selecti
         const zoom = { "+": 0.25, "=": 0.25, "-": -0.25 }[key];
         const next = sightAfter(key, here, sights);
         if (shiftKey && key in STEPS) view.panBy(...STEPS[key]);
-        else if (key === "Escape") document.querySelector<HTMLElement>("[data-anchor]")?.focus();
+        else if (key === "Escape") focusOffers();
         else {
           if (next) options.get(next.key)?.focus({ preventScroll: true });
           else if (zoom) view.zoomBy(zoom);

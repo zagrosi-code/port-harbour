@@ -19,7 +19,7 @@ export function BerthBar({ snapshot, expected, selection }: {
   const entries = port === undefined ? [] : startable(port, expected);
   if (!entries.length) return null;
   return (
-    <div className="berth-bar" data-anchor role="group" aria-label={`Berth of port ${port}`} tabIndex={-1}>
+    <div className="berth-bar" data-own-anchor role="group" aria-label={`Berth of port ${port}`} tabIndex={-1}>
       {entries.map((entry) => (
         <div key={entry.folder ?? ""}>
           <p>

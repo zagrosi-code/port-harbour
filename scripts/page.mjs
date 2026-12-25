@@ -40,6 +40,11 @@ export async function openPage(t, kept = {}) {
   const HTMLElement = document.body.constructor;
   Object.assign(HTMLElement.prototype, {
     querySelector(selector) { return [...everything(this)].find((element) => matches(element, selector)) ?? null; },
+    closest(selector) {
+      let element = this;
+      while (element?.nodeType === 1 && !matches(element, selector)) element = element.parentNode;
+      return element?.nodeType === 1 ? element : null;
+    },
     compareDocumentPosition(other) { return inOrder().indexOf(other) > inOrder().indexOf(this) ? 4 : 2; },
     showModal() { this.open = true; }
   });

@@ -11,7 +11,11 @@ export function useStartNews(expected: readonly ExpectedPort[]) {
       const known = before.current.get(keyOf(entry));
       return known && hasNews(known, entry) ? [`Port ${entry.port}${entry.folder ? ` of ${entry.folder}` : ""}: ${presenceLabel(entry)}`] : [];
     });
-    before.current = new Map(expected.map((entry) => [keyOf(entry), entry]));
+    before.current = new Map(expected.flatMap((entry) => {
+      // While nobody can tell, the last word on a port stands.
+      const last = entry.now ? entry : before.current.get(keyOf(entry));
+      return last ? [[keyOf(entry), last]] : [];
+    }));
     if (words.length) setNews(words.join(". "));
   }, [expected]);
   return news;
