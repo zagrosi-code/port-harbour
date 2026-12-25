@@ -36,6 +36,8 @@ export interface SocketRow {
   marked?: boolean;
   /** Set on every listener of a server that was forgotten from earlier work. */
   leftover?: boolean;
+  /** Set on every listener at a port that this window watches. */
+  watched?: boolean;
 }
 
 export interface Snapshot {
@@ -79,7 +81,7 @@ export function validSnapshot(value: unknown): value is Snapshot {
       && ["proto", "state", "process", "user", "local", "remote", "service"].every((k) => typeof row[k] === "string")
       && ["project", "project_root", "framework", "container_engine", "internet", "tunnel", "keep_local"].every((k) => row[k] == null || typeof row[k] === "string")
       && ["started_at", "memory_bytes", "inode"].every((k) => row[k] === undefined || (Number.isSafeInteger(row[k]) && row[k] > 0))
-      && ["lastConnected", "marked", "leftover"].every((k) => row[k] === undefined)
+      && ["lastConnected", "marked", "leftover", "watched"].every((k) => row[k] === undefined)
       && (row.clients === undefined || (isListener(row) && Number.isSafeInteger(row.clients) && row.clients >= 0))
       && (row.forward === undefined || (["ssh", "socks", "kubectl"].includes(row.forward?.kind) && validForward(row, row.forward)))
       && (row.relay === undefined || (row.relay?.kind && typeof row.relay.kind === "string" && validForward(row, row.relay))));
@@ -95,8 +97,8 @@ export function rowHost({ local }: SocketRow) {
 }
 
 /** The rows that share a key, in the order they come. */
-export function groupRows(rows: readonly SocketRow[], keyOf: (row: SocketRow) => string) {
-  const groups = new Map<string, SocketRow[]>();
+export function groupRows<Row, Key>(rows: readonly Row[], keyOf: (row: Row) => Key) {
+  const groups = new Map<Key, Row[]>();
   for (const row of rows) {
     const group = groups.get(keyOf(row));
     if (group) group.push(row);

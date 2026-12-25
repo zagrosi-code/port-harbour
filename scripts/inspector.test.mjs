@@ -19,7 +19,7 @@ const {
 `);
 
 const inProject = listener({ project: "shop", project_root: "/srv/shop" });
-const select = (conn, conns = [conn], published) => SelectedSocket({ conn, conns, published, onClear() {} });
+const select = (conn, conns = [conn], published) => SelectedSocket({ conn, conns, expected: [], published, onClear() {} });
 
 test("a selected socket offers what can work and leaves the rest out", () => {
   const forward = listenerAt(9000, { forward: { kind: "ssh", target_port: 80 } });
@@ -89,7 +89,7 @@ test("a published port names its container and offers to stop that, never Docker
 
 test("the list of sockets shows a port under its container's name and finds it by that name", () => {
   const list = (filterText, rows = [publishedRow, listener()]) => text(createElement(SocketsTab, {
-    snapshot: { conns: rows }, containers: [web], selected: null, filterText, setFilterText() {}, onSelect() {}
+    snapshot: { conns: rows }, containers: [web], expected: [], selected: null, filterText, setFilterText() {}, onSelect() {}
   }));
   assert.match(list(""), /8080TCPshop-web-1NetworkContainer → 80Idle/);
   assert.match(list("shop-web"), /SOCKETS \(1\)/);
@@ -98,7 +98,7 @@ test("the list of sockets shows a port under its container's name and finds it b
   const dns = listener({ port: 53, local: "*:53", proto: "UDP", clients: undefined, ...engine });
   const resolver = { ...web, name: "dns", ports: [{ host_ip: "0.0.0.0", host_port: 53, container_port: 5353, proto: "UDP" }] };
   assert.match(text(createElement(SocketsTab, {
-    snapshot: { conns: [dns] }, containers: [resolver], selected: null, filterText: "", setFilterText() {}, onSelect() {}
+    snapshot: { conns: [dns] }, containers: [resolver], expected: [], selected: null, filterText: "", setFilterText() {}, onSelect() {}
   })), /53UDPdnsContainer → 5353/);
 });
 
@@ -106,7 +106,7 @@ const NOW = 1_790_000_000_000;
 const HOUR = 3_600_000;
 const leftover = listenerAt(5190, { project: "old-shop", project_root: "/srv/old", started_at: NOW - 73 * HOUR, leftover: true });
 const tab = (conns, filterText = "") => text(createElement(SocketsTab, {
-  snapshot: { ts: NOW, conns }, containers: [], selected: null, filterText, setFilterText() {}, onSelect() {}
+  snapshot: { ts: NOW, conns }, containers: [], expected: [], selected: null, filterText, setFilterText() {}, onSelect() {}
 }));
 
 test("a row says how old its process is, and that it was left over", () => {
@@ -120,7 +120,7 @@ test("a row says how old its process is, and that it was left over", () => {
 });
 
 test("the details of a socket name its age, and why it counts as left over", () => {
-  const details = (conn) => text(SelectedSocket({ conn, conns: [conn], now: NOW, onClear() {} }));
+  const details = (conn) => text(SelectedSocket({ conn, conns: [conn], expected: [], now: NOW, onClear() {} }));
   assert.match(details(leftover), /started3 days ago.*Leftover: its project is not open in this window/);
   assert.doesNotMatch(details({ ...leftover, leftover: undefined }), /leftover/i);
   assert.doesNotMatch(details(listener()), /started/);

@@ -25,7 +25,6 @@
   --red: #ff4060;
   --orange: #ff8c28;
   --title-line: 33.333%;
-  --not-found: 50%;
 }
 
 .harbour-controls {
@@ -52,6 +51,8 @@
 .scan-status strong { color: var(--cyan); }
 .docker-status { margin-right: 8px; }
 .closed-harbour { display: grid; place-items: center; height: 100%; }
+/* For screen readers alone */
+.unseen { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 .harbour-controls button, .closed-harbour button, .scopes button, .row-actions button, .choices label {
   display: inline-flex;
@@ -90,8 +91,10 @@
   cursor: pointer;
 }
 .tabs button[aria-pressed="true"] { color: var(--cyan); background: var(--panel); border-color: currentColor; }
-.scopes { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 12px; font-size: 11px; }
-.scopes button { flex: 1 0 auto; padding-inline: 2px; }
+.tab-panel { flex: 1; min-height: 0; padding: 12px; overflow-y: auto; }
+/* As many beside one another as leave none alone below them */
+.scopes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; margin-bottom: 12px; font-size: 11px; }
+.scopes button { padding-inline: 2px; }
 .scopes button[aria-pressed="true"], .choices label:has(:checked) { color: var(--cyan); border-color: currentColor; }
 .row-actions {
   display: grid;
@@ -131,7 +134,7 @@ button.fold:hover { background: var(--hover); }
 .choices label { position: relative; flex: 1 0 40%; min-width: min-content; text-transform: capitalize; }
 .choices input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
 
-button:focus-visible, input:focus-visible, .choices label:has(:focus-visible) { outline: 2px solid var(--focus); outline-offset: -2px; }
+button:focus-visible, input:focus-visible, .choices label:has(:focus-visible), .tab-panel:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .selected-socket:focus-visible { outline: 2px solid var(--focus); outline-offset: 4px; }
 ::selection { color: var(--ground); background: var(--cyan); }
 input { caret-color: var(--cyan); }
@@ -145,7 +148,8 @@ input::placeholder { color: var(--placeholder); }
 @media (max-width: 245px) {
   .scan-status { display: none; }
   .harbour-controls { justify-content: space-between; flex-wrap: wrap; }
-  .scopes button, .tabs button { flex-basis: 40%; }
+  .scopes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tabs button { flex-basis: 40%; }
 }
 
 /* Over the picture, for the keyboard and for screen readers. The mouse reaches the picture through it. */
@@ -186,7 +190,6 @@ input::placeholder { color: var(--placeholder); }
   --red: var(--vscode-errorForeground);
   --orange: var(--vscode-foreground);
   --title-line: 100%;
-  --not-found: 100%;
 }
 /* Covers what a tab colours by hand. */
 .vscode-high-contrast aside [style*="rgb("] { color: var(--text) !important; background-color: var(--ground) !important; }

@@ -28,6 +28,7 @@ assert.ok(hasCommand("harbour.openSidebar"), "Sidebar command is missing");
 assert.ok(hasCommand("harbour.findPort"), "Find Port command is missing");
 assert.ok(hasCommand("harbour.stopProcess"), "Stop Process command is missing");
 assert.ok(hasCommand("harbour.tidyUp"), "Tidy Up command is missing");
+assert.ok(hasCommand("harbour.suggestPorts"), "Suggest Expected Ports command is missing");
 for (const { command, title, category } of manifest.contributes.commands) {
   assert.ok(!title.startsWith(category), `VS Code itself puts "${category}: " before the title of ${command}`);
 }

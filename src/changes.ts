@@ -1,38 +1,16 @@
 // What changed at the ports of this computer from one frame of the scanner to the next. The log, the watches and the
 // chimes all go by this. Nothing here touches VS Code or the page.
-import { containersAt, mayBeContainer, type DockerContainer } from "./docker";
-import { groupRows, isListener, type Snapshot, type SocketRow } from "./listeners";
-import { projectName } from "./rows";
-import { plainText } from "./text";
+import { mayBeContainer } from "./docker";
+import { nameOf, sameOwner, serversIn, sightOf, type ServerName, type Sight } from "./identity";
+import type { Snapshot } from "./listeners";
+import {
+  SOON, UNSEEN, apart, endOf, goesOn, isNew, isRepeating, isSameProcess, isUnclear, isUntold, said, startOf, startedSince, upOf,
+  type Arrival, type Listing, type Look, type Server, type Uptime
+} from "./recognition";
 
-/**
- * A server that is back this soon was restarted. What is learnt this soon about a new one belongs to its arrival, and for
- * this long one that cannot be recognised is still the same.
- */
-const SOON = 10_000;
-/** Restarts that follow each other this closely are one entry. */
-const IN_A_ROW = 60_000;
 /** For this long Docker is asked at every look who somebody is, and after that once in a while. */
 const ASKED_OFTEN = 20_000;
 const ASKED_AGAIN = 60_000;
-/** The scanner never pauses for this long, so meanwhile nobody looked. */
-const UNSEEN = 15_000;
-/** Systems tell the start of a process to the second. */
-const SAME_START = 3000;
-
-/** What people call a server. Each part is one short line, and none comes from a command line or an address. */
-export interface ServerName {
-  project?: string;
-  /** Its framework, or else its process. */
-  program?: string;
-  container?: string;
-}
-
-interface Uptime {
-  ms: number;
-  /** Set if nobody saw it come or go, so that it may have been longer. */
-  atLeast: boolean;
-}
 
 /** One entry of the log. */
 export interface Change {
@@ -57,27 +35,6 @@ export interface Chime {
   opening: boolean;
 }
 
-/** What Docker listed last. */
-export interface Listing {
-  containers: readonly DockerContainer[];
-  /** When it was asked, by the computer's uptime. */
-  asked: number;
-  /** Where the engine is that the docker command talks to. */
-  engine?: string;
-}
-
-/** One look at all ports. Both clocks count milliseconds. */
-export interface Look {
-  /** The scanner's clock, which people read and may set. */
-  ts: number;
-  /** How long the computer is up. This counts sleep, and no change of a clock moves it. */
-  uptime: number;
-  /** The time of the look before, if that was so long ago that nobody was looking. */
-  from?: number;
-  /** Missing if Docker has not answered lately. */
-  listing?: Listing;
-}
-
 /** A server that runs on under another name, as after its project got one. */
 export interface Renamed {
   before: Sight;
@@ -94,45 +51,6 @@ export interface News {
   asksDocker: boolean;
 }
 
-/** What the rows of one frame tell about a server. */
-export interface Sight {
-  /** The row that says most. */
-  row: SocketRow;
-  /** The container that Docker lists here, or `null` if it lists none. Missing as long as it has not told. */
-  container?: DockerContainer | null;
-  /** When each of its processes started, by number. An engine's process is not the container's own. */
-  processes: Map<number, number | undefined>;
-  addresses: Set<string>;
-}
-
-interface Server extends Sight {
-  /** By the computer's uptime: when it came, as far as anybody can tell, and when it was first seen and last recognised. */
-  since: number;
-  first: number;
-  last: number;
-  mayBeOlder: boolean;
-  /** Whether Docker has said since it came who it is. Until then the name of a container is a guess, from an older list. */
-  isTold: boolean;
-  /** Which engine did. */
-  engine?: string;
-  /** Its entry in the log, unless it was there from the beginning. */
-  came?: Arrival;
-  /** The first look that missed it. With an `id` that is told, and it can only come back. */
-  gone?: Look & { id?: number };
-  /** The first look since `last` that could not tell whether it is still this one. */
-  doubt?: Look;
-}
-
-interface Arrival {
-  id: number;
-  at: number;
-  from?: number;
-  /** Whom it follows at this port. */
-  before?: Sight;
-  up?: Uptime;
-  restarts: number;
-}
-
 /** Compares frames. It keeps what it knows while no scanner runs. */
 export class Changes {
   /** Who listens or has just gone, by protocol and port. */
@@ -143,6 +61,11 @@ export class Changes {
   private entries = 0;
   /** When Docker was last to be asked, by the computer's uptime. */
   private asked = 0;
+
+  /** Whether somebody has looked just now. Until then nobody knows who listens. */
+  isCurrent(uptime: number) {
+    return this.last !== undefined && uptime - this.last.uptime <= UNSEEN;
+  }
 
   /**
    * What is new since the last frame, or nothing if this is the same one: it is published again when somebody marks a
@@ -179,7 +102,7 @@ export class Changes {
   }
 
   /** Who listens at a TCP port. A server that only one frame has missed still counts, and a name that is a guess does not. */
-  serversAt(port: number): readonly Sight[] {
+  serversAt(port: number): readonly Server[] {
     const here = this.ports.get(`TCP ${port}`)?.filter(({ gone }) => gone?.id === undefined) ?? [];
     return here.map((server) => (server.isTold ? server : { ...server, container: undefined }));
   }
@@ -278,99 +201,6 @@ function tell({ changes }: News, { row }: Sight, entry: Change) {
   if (row.proto === "TCP") changes.push(entry);
 }
 
-/** The servers in the rows of one scan, by protocol and port. Docker's list names the containers among them. */
-export function serversIn(rows: readonly SocketRow[], containers: readonly DockerContainer[] = []) {
-  const published = containersAt(rows, containers);
-  const listening = groupRows(rows.filter(({ state }) => state === "LISTEN"), ({ proto, port }) => `${proto} ${port}`);
-  return new Map([...listening].map(([port, neighbours]) => {
-    return [port, serversOf(neighbours.map((row) => sightOfRow(row, published.get(row)?.container)))];
-  }));
-}
-
-/** The server that one of these rows belongs to. */
-export function serverOf(row: SocketRow, rows: readonly SocketRow[], containers: readonly DockerContainer[]) {
-  return serversIn(rows, containers).get(`${row.proto} ${row.port}`)?.find((server) => sharesAddress(server, sightOfRow(row)));
-}
-
-function sightOfRow(row: SocketRow, container?: DockerContainer): Sight {
-  const { pid, ipv6, local, started_at, container_engine } = row;
-  return {
-    row, container, addresses: new Set([`${ipv6} ${local}`]),
-    processes: new Map(pid === null || container_engine ? [] : [[pid, started_at]])
-  };
-}
-
-/** The rows of one port are one server if they share an address or an owner. */
-function serversOf(sights: Sight[]) {
-  let servers: Sight[] = [];
-  for (const sight of sights) {
-    const isKin = (other: Sight) => sharesAddress(other, sight) || sameOwner(other, sight);
-    servers = [...servers.filter((other) => !isKin(other)), join([...servers.filter(isKin), sight])];
-  }
-  return servers;
-}
-
-function join(sights: Sight[]): Sight {
-  const [{ row, container }] = [...sights].sort((a, b) =>
-    Number(!a.container) - Number(!b.container)
-    || Number(!a.row.framework) - Number(!b.row.framework)
-    || (a.row.pid ?? 0) - (b.row.pid ?? 0));
-  return {
-    row, container,
-    processes: new Map(sights.flatMap(({ processes }) => [...processes])),
-    addresses: new Set(sights.flatMap(({ addresses }) => [...addresses]))
-  };
-}
-
-function sightOf({ row, container, processes, addresses }: Sight): Sight {
-  return { row, container, processes, addresses };
-}
-
-/** Whether this may be a container that Docker has not named, or a server whose owner the system does not tell. */
-export function isNameless({ row, container }: Sight) {
-  return mayBeContainer(row) && !container;
-}
-
-/** Without a name, several containers at one port look like one. Those that were known go on, each at its addresses. */
-function apart(sight: Sight, old: readonly Server[]): Sight[] {
-  const known = isNameless(sight) ? old.filter((server) => server.gone?.id === undefined && sharesAddress(server, sight)) : [];
-  return known.length > 1 ? known.map(({ addresses }) => ({ ...sight, addresses })) : [sight];
-}
-
-function sharesAddress(a: Sight, b: Sight) {
-  return [...a.addresses].some((address) => b.addresses.has(address));
-}
-
-/**
- * Whether two sights show the same server, as far as anybody can tell and whichever process answers for it. One repository
- * can hold several apps, and all of them have its folder.
- */
-function sameOwner(a: Sight, b: Sight) {
-  const [one, other] = [a.row, b.row];
-  if (mayBeContainer(one) !== mayBeContainer(other)) return false;
-  if (mayBeContainer(one)) return a.container === undefined || b.container === undefined || a.container?.name === b.container?.name;
-  if (one.framework && other.framework && one.framework !== other.framework) return false;
-  if (!one.project_root && !other.project_root) return one.process === other.process;
-  return one.project_root === other.project_root && one.project === other.project;
-}
-
-/** Whether a server simply goes on, as far as anybody can tell. */
-function goesOn(server: Server, sight: Sight, look: Look) {
-  const { row, container, gone, doubt } = server;
-  if (gone?.id !== undefined) return false;
-  if (isSameProcess(server, sight)) return true;
-  const isHere = sharesAddress(server, sight);
-  const who = said(server, sight, look);
-  if (mayBeContainer(row) && mayBeContainer(sight.row)) {
-    if (who && container && (who.id === container.id || who.name === container.name)) return true;
-    return isHere && (who === undefined || who === container || isUntold(server, look));
-  }
-  // Linux cannot always read whose socket it is, above all while its process begins or ends. Who stays unread is another.
-  if (sight.row.pid === null) return isHere && !who && (!doubt || look.uptime - doubt.uptime <= SOON);
-  if (row.pid === null) return isHere && !gone && isUntold(server, look) && isNew(server, look);
-  return sameOwner(server, sight) && wasAlreadyUp(sight, server, look);
-}
-
 /** What cannot be told now is still what it was. What was learnt about a new server puts its entry right. */
 function goOn(server: Server, sight: Sight, news: News): Server {
   const { look } = news;
@@ -393,101 +223,9 @@ function goOn(server: Server, sight: Sight, news: News): Server {
   return now;
 }
 
-/** Whom Docker lists where a server is now: a container, `null` for nobody, or nothing if it cannot tell. */
-function said(server: Server, sight: Sight, { listing }: Look): DockerContainer | null | undefined {
-  const { row, container, isTold, engine, first, last, gone, doubt = gone } = server;
-  if (!listing || !mayBeContainer(sight.row)) return undefined;
-  // An older list tells who was here before. Some systems count whole seconds, so the one of its arrival is too old as well.
-  if (doubt ? listing.asked < doubt.uptime : listing.asked <= (mayBeContainer(row) ? first : last)) return undefined;
-  // A program that is no container is not on the list, whoever else is.
-  if (sight.container || !mayBeContainer(row)) return sight.container;
-  const { asked, containers } = listing;
-  // A port can be open before Docker lists it. Several can be listed at one, as those of a Podman pod are.
-  if (asked - first < SOON || containers.some((one) => containersAt([sight.row], [one]).size)) return undefined;
-  // The docker command can talk to another engine by now, while the container runs on.
-  if (isTold && container && listing.engine !== engine && !containers.some(({ id }) => id === container.id)) return undefined;
-  return null;
-}
-
-/** Whether Docker can still tell who this has been from the beginning. What one engine leaves out another one can run. */
-function isUntold({ row, container, isTold, engine }: Server, { from, listing }: Look) {
-  if (isTold) return container === null && listing !== undefined && listing.engine !== engine;
-  // After a time in which nobody looked, another name is another container.
-  return mayBeContainer(row) && (!container || from === undefined);
-}
-
-/** Whether Docker could tell who listens here now. */
-function isUnclear({ row, isTold, gone, doubt }: Server) {
-  return isListener(row) && !gone && (doubt !== undefined || (mayBeContainer(row) && !isTold));
-}
-
-/** What the very next look learns about a new server belongs to its arrival, and so does all that is learnt within seconds. */
-function isNew({ first, last }: Server, { uptime, from }: Look) {
-  return uptime - first <= SOON || (last === first && from === undefined);
-}
-
-/** The look at which this server gave way to another, or since when it may have. */
-function endOf({ row, doubt }: Server, sight: Sight, look: Look): Look {
-  const wasContainer = mayBeContainer(row);
-  // One container without a name looks like another, and anybody else does not.
-  if (!doubt || (wasContainer && !mayBeContainer(sight.row))) return look;
-  // An owner that can no longer be read shows the change at once, and a name that comes later does not.
-  const isMoment = wasContainer ? look.uptime - doubt.uptime <= SOON : look.from === undefined;
-  return isMoment ? doubt : { ...look, from: doubt.from ?? doubt.ts };
-}
-
-/** By the computer's uptime. An engine's row tells no start, for it is not that of the container. */
-function startOf({ row: { pid }, processes }: Sight, { ts, uptime }: Look) {
-  return ((pid !== null && processes.get(pid)) || NaN) - ts + uptime;
-}
-
-/** The system can give a number out again. */
-function isSameProcess(server: Server, { processes }: Sight) {
-  return [...processes].some(([pid, start]) => {
-    if (!server.processes.has(pid)) return false;
-    const before = server.processes.get(pid);
-    return !start || !before || Math.abs(start - before) <= SAME_START;
-  });
-}
-
-/**
- * One of several processes that share a socket can end, and then another one speaks for the server. This also holds when
- * the clock is set, for Linux moves the start of a process along with it, and macOS does not.
- */
-function wasAlreadyUp({ processes }: Sight, server: Server, { ts, uptime }: Look) {
-  return [...processes.values()].some((start = NaN) => start - ts + uptime < server.last - SAME_START);
-}
-
-function startedSince({ processes }: Sight, { ts, uptime }: Look, last: Look) {
-  return [...processes.values()].some((start = NaN) => start - ts + uptime > last.uptime - SAME_START);
-}
-
-/** Whether it had only just been restarted when it went, so that its entry goes on. */
-function isRepeating(server: Server, { uptime }: Look): server is Server & { came: Arrival } {
-  const { came, first, gone } = server;
-  return came?.before !== undefined && sameOwner(came.before, server) && (gone?.uptime ?? uptime) - first < IN_A_ROW;
-}
-
-/** How long it had been up when it went, and at least until it was last recognised. */
-function upOf({ since, mayBeOlder, last }: Server, { uptime }: Look): Uptime {
-  const isSeen = uptime - last <= UNSEEN;
-  return { ms: Math.max(0, (isSeen ? uptime : last) - since), atLeast: mayBeOlder || !isSeen };
-}
-
 function arrivalOf(sight: Sight, { id, at, from, before, up, restarts }: Arrival): Change {
   const entry = { id, port: sight.row.port, server: nameOf(sight), at, ...(from !== undefined && { from }) };
   if (!before) return { ...entry, kind: "started" };
   if (sameOwner(before, sight)) return { ...entry, kind: "restarted", up, restarts };
   return { ...entry, kind: "replaced", previous: nameOf(before), up };
-}
-
-/** Only these parts of a row ever get into an entry. */
-export function nameOf({ row, container }: Sight): ServerName {
-  if (container) return serverName({ project: container.project, container: container.name });
-  return serverName({ project: projectName(row), program: [row.framework, row.process].find((name) => name && name !== "?") });
-}
-
-/** The parts that say anything, each as one short line. */
-export function serverName(parts: Partial<Record<keyof ServerName, unknown>>): ServerName {
-  return Object.fromEntries(Object.entries(parts).map(([part, text]) => [part, plainText(text)]).filter(([, text]) => text));
 }

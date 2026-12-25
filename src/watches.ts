@@ -1,14 +1,9 @@
 // The ports that this window watches: what it keeps of them, and which changes are worth a message. Nothing here
 // touches VS Code or the page.
-import { isNameless, nameOf, serverName, type Changes, type News, type Renamed, type ServerName, type Sight } from "./changes";
+import type { Changes, News, Renamed } from "./changes";
+import { fields } from "./fields";
+import { isNameless, nameOf, serverName, type ServerName, type Sight } from "./identity";
 import { clockLabel, isUnseen, otherLabel } from "./log";
-
-declare module "./listeners" {
-  interface SocketRow {
-    /** Set on every listener at a port that this window watches. */
-    watched?: boolean;
-  }
-}
 
 /** A change counts once it has lasted this long, so a quick restart is none. */
 const LASTING = 10_000;
@@ -254,7 +249,7 @@ function listed(names: readonly string[]) {
 export function readWatches(kept: unknown): Watch[] {
   if (!Array.isArray(kept)) return [];
   return kept.flatMap((entry: unknown) => {
-    const { port, name, owners, told } = partsOf(entry);
+    const { port, name, owners, told } = fields(entry);
     const isPort = typeof port === "number" && Number.isInteger(port) && port > 0 && port <= 65535;
     const state = readState(told);
     if (!isPort || !state || !Array.isArray(owners)) return [];
@@ -264,23 +259,19 @@ export function readWatches(kept: unknown): Watch[] {
 }
 
 function readName(value: unknown) {
-  const { project, program, container } = partsOf(value);
+  const { project, program, container } = fields(value);
   return serverName({ project, program, container });
 }
 
 function readOwner(value: unknown): Owner | undefined {
-  const { kind, name, project } = partsOf(value);
+  const { kind, name, project } = fields(value);
   const known = OWNERS.find((owner) => owner === kind);
   if (!known || typeof name !== "string" || !name) return undefined;
   return project === undefined || typeof project === "string" ? { kind: known, name, project } : undefined;
 }
 
 function readState(value: unknown): WatchState | undefined {
-  const { is, by } = partsOf(value);
+  const { is, by } = fields(value);
   if (is === "up" || is === "down") return { is };
   return is === "taken" ? { is, by: readName(by) } : undefined;
-}
-
-function partsOf(value: unknown) {
-  return (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
 }

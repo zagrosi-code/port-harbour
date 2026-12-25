@@ -84,7 +84,9 @@ function openExtension({ binaryPath = "portharbour", extensionMode = 1, exists =
       showInformationMessage: (text) => notices.push(text),
       showErrorMessage: (text) => notices.push(text)
     },
-    workspace: { onDidChangeConfiguration() {}, getConfiguration: () => ({ get: (key) => settings[key] }) }
+    workspace: {
+      onDidChangeConfiguration() {}, onDidChangeWorkspaceFolders() {}, getConfiguration: () => ({ get: (key) => settings[key] })
+    }
   };
   function execFile() {}
   execFile[promisify.custom] = async (binary) => ({ stdout: binary === "docker" ? "" : JSON.stringify(snapshot) });
@@ -330,7 +332,8 @@ test("Docker is asked in fixed words, and lines that cannot be read are left out
   assert.deepEqual(jobs.map(({ args }) => args), [
     ["ps", "--all", "--no-trunc", "--format", '{"id":{{json .ID}},"name":{{json .Names}},"image":{{json .Image}},'
       + '"state":{{json .State}},"status":{{json .Status}},"ports":{{json .Ports}},'
-      + '"project":{{json (.Label "com.docker.compose.project")}},"service":{{json (.Label "com.docker.compose.service")}}}'],
+      + '"project":{{json (.Label "com.docker.compose.project")}},"service":{{json (.Label "com.docker.compose.service")}},'
+      + '"folder":{{json (.Label "com.docker.compose.project.working_dir")}}}'],
     ["images", "--no-trunc", "--format", "{{json .}}"]
   ]);
   assert.deepEqual([events.binary, ...events.args], ["docker", "events", "--format", "{{json .}}", "--filter", "type=container"]);

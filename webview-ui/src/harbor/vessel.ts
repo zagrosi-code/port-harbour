@@ -1,3 +1,5 @@
+import type { ExpectedPort } from "../../../src/expected";
+import type { Reach } from "../../../src/reach";
 import type { Conn } from "../types";
 import { darken } from "./colors";
 import type { VesselKind } from "./fleet";
@@ -5,47 +7,70 @@ import { PALETTE } from "./palette";
 import { pixelTextWidth } from "./pixelText";
 import type { Point } from "./pointer";
 
-/** Where a vessel can be pointed at. */
+/** Where a vessel or an empty berth can be pointed at. */
 export interface ShipHit {
   key: string;
+  port: number;
   x: number;
   y: number;
   w: number;
   h: number;
-  /** Where its hull begins, below cabins and masts. */
+  /** Where its hull or its number begins, below cabins, masts and posts. */
   deck: number;
   /** Where the middle of this box is while the vessel does not drift. */
   home: Point;
   /** How wide its port history may be without touching a neighbour's. */
   history: number;
-  conn: Conn;
+  /** What the projects expect at its port. */
+  expected: readonly ExpectedPort[];
+  /** Nobody in an empty berth. */
+  conn?: Conn;
+  /** Who can reach that listener, which takes more than its row to tell. */
+  reach?: Reach;
 }
 
-/** A listener's vessel, and where it is in this frame. */
-export interface Vessel {
-  conn: Conn;
-  kind: VesselKind;
+export type VesselHit = ShipHit & Required<Pick<ShipHit, "conn">>;
+
+/** What has a berth, and where it is in this frame. */
+export interface Moored {
   berth: number;
   /** The left end of its deck. */
   x: number;
   y: number;
   width: number;
-  /** Undefined when the scanner cannot tell. */
-  clients: number | undefined;
   /** The frame that its motion has come to. */
   tick: number;
-  /** Yachts turn round to sail back. */
-  mirrored: boolean;
   selected: boolean;
   /** Whether others hide its hull. */
   packed: boolean;
+  /** Whether others lie over it, so that only its left end is free. */
+  cramped: boolean;
   hit: ShipHit;
+}
+
+/** A listener's vessel. */
+export interface Vessel extends Moored {
+  conn: Conn;
+  kind: VesselKind;
+  /** Undefined when the scanner cannot tell. */
+  clients: number | undefined;
+  /** Yachts turn round to sail back. */
+  mirrored: boolean;
+  /** Whether a project expects another server at its port. */
+  taken: boolean;
 }
 
 /** Paints a rectangle, measured from the left end of the deck. */
 export type Pixel = (x: number, y: number, w: number, h: number, color: string) => void;
 
 export type DrawVessel = (pixel: Pixel, vessel: Vessel, night: boolean) => void;
+
+export function brush(ctx: CanvasRenderingContext2D, { x: left, y: deck, width }: Moored, mirrored = false): Pixel {
+  return (x, y, w, h, color) => {
+    ctx.fillStyle = color;
+    ctx.fillRect(left + (mirrored ? width - x - w : x), deck + y, w, h);
+  };
+}
 
 /** What cabins are painted with, in the light and in the shade. */
 export const IVORY = "#fff0ce";
@@ -70,16 +95,26 @@ export function strokesOf(rows: string[]) {
   return rows.flatMap((row, y) => [...row.matchAll(/#+/g)].map((run) => ({ x: run.index, y, w: run[0].length })));
 }
 
+const CROSS = strokesOf(["# #", " # ", "# #"]);
+
 /** Paints the port number at the left end of the hull, which no neighbour covers, or at the stern of a yacht. */
-export function drawNumber(pixel: Pixel, { conn, kind, width, mirrored, packed }: Vessel) {
-  const digits = String(conn.port);
+export function drawNumber(pixel: Pixel, { conn, kind, width, mirrored, packed, taken }: Vessel) {
+  const numberW = pixelTextWidth(String(conn.port));
   const yacht = kind === "forward";
-  const left = mirrored ? width - 5 - pixelTextWidth(digits) : yacht ? 5 : 4;
+  const left = mirrored ? width - 5 - numberW : yacht ? 5 : 4;
   const ink = yacht ? PALETTE.hullDeck : "#f4ebcf";
-  // A plate stands in for a hull that others hide.
-  if (packed) pixel(left - 1, 0, pixelTextWidth(digits) + 2, 7, yacht ? IVORY : PALETTE.hullDeck);
-  for (const [i, digit] of [...digits].entries()) {
-    for (const { x, y, w } of NUMERALS[Number(digit)]) pixel(left + i * 4 + x, 1 + y, w, 1, ink);
+  if (packed) {
+    // A plate stands in for a hull that others hide. There is no room for a word on whoever has taken a port, only for a cross.
+    const mark = taken ? 4 : 0;
+    pixel(left - 1 - mark, 0, mark + numberW + 2, 7, yacht ? IVORY : PALETTE.hullDeck);
+    if (taken) for (const { x, y, w } of CROSS) pixel(left - mark + x, 2 + y, w, 1, ink);
+  }
+  drawDigits(pixel, conn.port, left, 1, ink);
+}
+
+export function drawDigits(pixel: Pixel, port: number, left: number, top: number, ink: string) {
+  for (const [i, digit] of [...String(port)].entries()) {
+    for (const { x, y, w } of NUMERALS[Number(digit)]) pixel(left + i * 4 + x, top + y, w, 1, ink);
   }
 }
 

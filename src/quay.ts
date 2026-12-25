@@ -1,6 +1,5 @@
 import * as vscode from "vscode";
 import { openPage } from "./actions";
-import type { Listing } from "./changes";
 import { ContainerLogs } from "./containerLogs";
 import {
   CHANGING, CONTAINER_LABELS, containerActions, webPages,
@@ -9,6 +8,7 @@ import {
 import { changeContainer, findContainer, listContainers } from "./dockerCli";
 import { DockerScanner } from "./dockerScanner";
 import type { Questions } from "./questions";
+import type { Listing } from "./recognition";
 import { uptime } from "./uptime";
 
 /** Whoever looks for a port must not wait long for a container's name. */

@@ -1,6 +1,7 @@
+import { berthKey } from "../types";
 import type { ScenicHit } from "./hits";
 import { PIXEL_H, PIXEL_W } from "./palette";
-import { vesselLines } from "./tooltips";
+import { berthLines } from "./tooltips";
 import type { ShipHit } from "./vessel";
 import type { Area } from "./view";
 
@@ -22,8 +23,8 @@ export interface Sight {
   column: number;
   /** Where in its row its turn comes. */
   turn: number;
-  /** Where the process of a vessel listens. */
-  address?: string;
+  /** Where whoever comes next would be the same to a person: at the address of the process, or else at the expected port. */
+  addresses: string[];
 }
 
 /** Scenery is told apart by how its keys begin. */
@@ -48,11 +49,12 @@ const CLIENTS = /\b[1-9]\d*\+? clients?\b/g;
 
 /** Everything in a frame that has a tooltip. What moves about keeps the turn that it had where it was first seen. */
 export function listSights(ships: ShipHit[], scenery: readonly ScenicHit[], before: Sight[], now?: number): Sight[] {
-  const vessels = ships.map(({ key, conn, home, ...box }): Sight => ({
+  const vessels = ships.map(({ key, port, expected, conn, reach, home, ...box }): Sight => ({
     key, kind: "Vessels", area: inPicture(box), row: home.y, column: home.x, turn: home.x,
     // A process that is started again is another one, with another key.
-    lines: vesselLines(conn, now), gist: vesselLines({ ...conn, clients: conn.clients && 1 }).join(), age: 0,
-    address: `${conn.proto} ${conn.local}`
+    lines: berthLines({ port, expected, conn, reach }, now), age: 0,
+    gist: berthLines({ port, expected, conn: conn && { ...conn, clients: conn.clients && 1 }, reach }).join(),
+    addresses: [...(conn ? [`${conn.proto} ${conn.local}`] : []), ...(expected.length ? [berthKey(port)] : [])]
   }));
   const others = scenery.map(({ key, lines, ...box }): Sight => {
     const { kind, row } = SCENERY.find(({ prefix }) => key.startsWith(prefix)) ?? SCENERY[2];
@@ -61,7 +63,7 @@ export function listSights(ships: ShipHit[], scenery: readonly ScenicHit[], befo
     const words = lines.join();
     const [, count, unit] = AGE.exec(words) ?? [];
     return {
-      key, kind, lines, area: inPicture(box), row, column, turn: known?.turn ?? column,
+      key, kind, lines, area: inPicture(box), row, column, turn: known?.turn ?? column, addresses: [],
       gist: words.replace(AGE, "").replace(CLIENTS, "clients"), age: 100 * UNITS.indexOf(unit) + Number(count ?? 1)
     };
   });
@@ -103,14 +105,14 @@ function nearest(here: Sight, sights: Sight[]) {
 }
 
 /**
- * Who takes over the keyboard from a sight that is gone: a new process at the same address, or else the next of its kind,
- * the one before, or anyone.
+ * Who takes over the keyboard from a sight that is gone: a new process at the same address, the berth or the server of the
+ * same expected port, or else the next of its kind, the one before, or anyone.
  */
 export function heirOf(gone: Sight, before: Sight[], sights: Sight[]): Sight | undefined {
   const at = before.indexOf(gone);
   const others = [...before.slice(at + 1), ...before.slice(0, at).reverse()].filter(({ kind }) => kind === gone.kind);
   const find = (key: string) => sights.find((sight) => sight.key === key);
-  return sights.find(({ address }) => address !== undefined && address === gone.address)
+  return gone.addresses.map((address) => sights.find(({ addresses }) => addresses.includes(address))).find(Boolean)
     ?? find(others.find(({ key }) => find(key))?.key ?? "")
     ?? sights[0];
 }

@@ -11,19 +11,19 @@ export function Section({
 }) {
   return (
     <section style={{ marginBottom: 14 }}>
-      <div
+      <h2
         style={{
           color,
           letterSpacing: 2,
           fontWeight: 700,
-          marginBottom: 6,
+          margin: "0 0 6px",
           fontSize: 11,
           borderBottom: `1px solid color-mix(in srgb, ${color} var(--title-line), transparent)`,
           paddingBottom: 2
         }}
       >
         {title}
-      </div>
+      </h2>
       {children}
     </section>
   );

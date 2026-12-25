@@ -1,5 +1,6 @@
 // The log: what it keeps, how it reads, and what a file of it holds. The host and the page share this.
-import type { Change, ServerName } from "./changes";
+import type { Change } from "./changes";
+import type { ServerName } from "./identity";
 import { ageLabel } from "./rows";
 import { counted } from "./text";
 

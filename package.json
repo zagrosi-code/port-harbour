@@ -92,6 +92,12 @@
         "icon": "$(eye-closed)"
       },
       {
+        "command": "harbour.suggestPorts",
+        "title": "Suggest Expected Ports…",
+        "category": "Port Harbour",
+        "icon": "$(checklist)"
+      },
+      {
         "command": "harbour.showLog",
         "title": "Show Log",
         "category": "Port Harbour",
@@ -172,6 +178,18 @@
           "default": 12,
           "minimum": 1,
           "description": "How many hours ago a development server must have started to count as left over. It also needs a project that is not open in this window, and no client. Nothing is stopped without asking you."
+        },
+        "harbour.expectedPorts": {
+          "type": "object",
+          "scope": "resource",
+          "default": {},
+          "patternProperties": {
+            "^([1-9]\\d{0,3}|[1-5]\\d{4}|6[0-4]\\d{3}|65[0-4]\\d{2}|655[0-2]\\d|6553[0-5])$": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "markdownDescription": "The ports that this project needs, each with a name, such as `3000` and `Web app`. Port Harbour shows which of them are up, which are missing and which somebody else has taken. It never starts anything. The command *Port Harbour: Suggest Expected Ports…* finds them in package scripts and Compose files."
         }
       }
     }

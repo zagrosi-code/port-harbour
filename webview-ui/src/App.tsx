@@ -1,5 +1,5 @@
 import "./controls.css";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Harbor } from "./Harbor";
 import { HarbourControls } from "./HarbourControls";
 import { HelpDialog } from "./HelpDialog";
@@ -7,13 +7,16 @@ import { Sidebar } from "./Sidebar";
 import { useStill } from "./appearance";
 import { audio } from "./audio";
 import { readAudioSettings, readSceneSettings } from "./settings";
-import { connKey, type Conn, type HostMessage, type Selection } from "./types";
+import type { HostMessage, Selection } from "./types";
 import { useAmbientSound } from "./useAmbientSound";
 import { useFocusReturn } from "./useFocusReturn";
 import { useHostMessages } from "./useHostMessages";
 import { loadPersistedState, savePersistedState, vscode } from "./vscode";
 
 type Controls = Extract<HostMessage, { type: "controls" }>;
+
+/** For whoever goes from heading to heading. The sidebar writes the same in sight, but only while it is open. */
+const TITLE = <h1 className="unseen">Port Harbour</h1>;
 
 export function App() {
   const [controls, setControls] = useState<Controls>({
@@ -43,6 +46,7 @@ export function App() {
   if (controls.closed) {
     return (
       <main className="closed-harbour">
+        {TITLE}
         <button data-anchor onClick={() => vscode().postMessage({ type: "reopen" })}>Open Harbour</button>
       </main>
     );
@@ -64,7 +68,7 @@ function Harbour({ muted, remote, dockerEnabled, toggleMute }: {
   dockerEnabled: boolean;
   toggleMute: () => void;
 }) {
-  const { snapshot, docker, recentEvents, status } = useHostMessages();
+  const { snapshot, docker, expected, recentEvents, status } = useHostMessages();
   const [selection, setSelection] = useState<Selection>({ key: null });
   const [audioSettings, setAudioSettings] = useState(() =>
     readAudioSettings(loadPersistedState("audio", null))
@@ -95,11 +99,6 @@ function Harbour({ muted, remote, dockerEnabled, toggleMute }: {
     setJukeboxSeen(true);
   };
 
-  const selected = useMemo<Conn | null>(() => {
-    if (!snapshot || !selection.key) return null;
-    return snapshot.conns.find((c) => connKey(c) === selection.key) ?? null;
-  }, [snapshot, selection]);
-
   return (
     <div
       style={{
@@ -114,9 +113,11 @@ function Harbour({ muted, remote, dockerEnabled, toggleMute }: {
       }}
     >
       <main style={{ position: "relative", overflow: "hidden" }}>
+        {TITLE}
         <Harbor
           snapshot={snapshot}
           docker={docker}
+          expected={expected}
           recentEvents={recentEvents}
           selection={selection}
           onSelect={(key) => setSelection({ key })}
@@ -130,15 +131,21 @@ function Harbour({ muted, remote, dockerEnabled, toggleMute }: {
         snapshot={snapshot}
         docker={docker}
         dockerEnabled={dockerEnabled}
-        selected={selected}
+        expected={expected}
+        selection={selection}
         recentEvents={recentEvents}
         audioSettings={audioSettings}
         sceneSettings={sceneSettings}
         open={sidebarOpen}
         onToggleOpen={() => setSidebarOpen((v) => !v)}
+        onShow={() => {
+          setSidebarOpen(true);
+          // The help lies above everything. The first one comes again, since nobody has read it.
+          setShowTutorial(false);
+        }}
         onAudioChange={setAudioSettings}
         onSceneChange={setSceneSettings}
-        onSelect={(c) => setSelection({ key: c && connKey(c) })}
+        onSelect={(key) => setSelection({ key })}
       />
       {showTutorial && (
         <HelpDialog
@@ -150,6 +157,8 @@ function Harbour({ muted, remote, dockerEnabled, toggleMute }: {
       )}
       <HarbourControls
         status={status}
+        scanMs={snapshot?.scan_ms}
+        still={still}
         remote={remote}
         docker={docker}
         dockerEnabled={dockerEnabled}

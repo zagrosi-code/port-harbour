@@ -12,6 +12,8 @@ const FLEET: Record<VesselKind, [name: string, meaning: string]> = {
   plain: ["Trawler", "any other process"]
 };
 
+const EMPTY_BERTH = ["Empty berth", "a port that this project expects, as long as nothing listens there"];
+
 export function HelpDialog({ onClose }: { onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -62,14 +64,22 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
           one with a wake has clients.
         </p>
         <ul style={{ paddingLeft: 18, margin: "0 0 12px" }}>
-          {Object.values(FLEET).map(([name, meaning]) => (
+          {[...Object.values(FLEET), EMPTY_BERTH].map(([name, meaning]) => (
             <li key={name}><strong style={{ color: "var(--yellow)" }}>{name}</strong>: {meaning}</li>
           ))}
         </ul>
         <ul style={{ paddingLeft: 18, margin: "0 0 12px" }}>
           <li>📂 Open the sidebar with the <kbd>◀</kbd> arrow on the right.</li>
           <li>Open Sockets to mark a forward from VS Code’s Ports view, or to tidy up leftover servers.</li>
+          <li>
+            Run Suggest Expected Ports from the Command Palette to pick the ports of this project. A vessel that says TAKEN
+            belongs to another project or program and lies where this one expects its own.
+          </li>
           <li>Open Docker to start, stop or restart a container and follow its logs.</li>
+          <li>
+            Open Log to see what started, stopped, restarted or took over a port. With Watch port in a listener’s details,
+            VS Code tells you when its server stops, comes back or gives way to another one, also with every view closed.
+          </li>
           <li>Mute and Close apply to both harbour views in this window.</li>
           <li>🏛️ Red palazzo = Docker (windows = containers)</li>
           <li>🏘️ Buildings = processes; hover for info</li>

@@ -30,15 +30,15 @@ exports[`Docker 1`] = `
 exports[`Docker events 1`] = `
 {
   "containers and images": "467 lines, 92619753c0e7cac1",
-  "a container starts": "3269 lines, 0af89c3503442ffe",
-  "a container is created": "3269 lines, 506f5ca2e28cd91b",
-  "a container dies": "3269 lines, ac947259999fddd7",
-  "a container stops": "3269 lines, 94dd8643a9f7a4fa",
-  "a container is killed": "3269 lines, 01e220c8dfd3a5a4",
-  "a container is paused": "3269 lines, a2519bf51ffcdbed",
-  "an image is pulled": "3269 lines, f8c0e76e145c8cc5",
-  "something else": "3269 lines, 5bee564255bf9230",
-  "one leaves while another arrives": "934 lines, 10d3b613bdf87979"
+  "a container starts": "3269 lines, b38d66f31be5e44e",
+  "a container is created": "3269 lines, aebd9bc1219307b4",
+  "a container dies": "3269 lines, fd98cb7ac6794fc2",
+  "a container stops": "3269 lines, 4c0934307f3ea345",
+  "a container is killed": "3269 lines, 755968dddbd20757",
+  "a container is paused": "3269 lines, 542fc0444e1c2e32",
+  "an image is pulled": "3269 lines, b52147b494d1fe14",
+  "something else": "3269 lines, 488090799c8b5de0",
+  "one leaves while another arrives": "934 lines, b169b21af8419d2d"
 }
 `;
 
@@ -440,11 +440,11 @@ exports[`the still layers are painted again only when they change 1`] = `
 
 exports[`tooltips 1`] = `
 {
-  "a server": "200 lines, 462f6791b3339687",
-  "a server in a long folder": "169 lines, 43f8df2ba8f2c901",
-  "a known port": "178 lines, ccf11e09b822f19e",
-  "a forward": "244 lines, 725f6740f3bbbb54",
-  "a forward without a target": "152 lines, 1e543cd62ecf50d9",
+  "a server": "202 lines, 9b005d34a82b0ed5",
+  "a server in a long folder": "171 lines, 6c1c94db7818bbde",
+  "a known port": "180 lines, 91a7f9d4aa2db942",
+  "a forward": "246 lines, a2dc0147cfcba9bb",
+  "a forward without a target": "154 lines, a099d7f80cfd26f9",
   "a datagram socket": "170 lines, fab8a58ab3f0bf0b",
   "bldg mdns": "151 lines, 8f66c21c4351b526",
   "lighthouse": "151 lines, 4f1051c3291bfdbb",
@@ -554,6 +554,18 @@ exports[`vessels 1`] = `
   "a spotlight without a selection": {
     "drawn": "2005 lines, 308f7d2b147961d6",
     "targets": "224 lines, 39c72fb5309dd9d6"
+  },
+  "expected ports": {
+    "drawn": "2807 lines, eff551e37809e01a",
+    "targets": "263 lines, 8604c8906090fbac"
+  },
+  "expected ports at night": {
+    "drawn": "2487 lines, 733314c758c1bdb0",
+    "targets": "265 lines, 5e0dc375da8c97c9"
+  },
+  "expected ports in a crowd": {
+    "drawn": "13898 lines, d89e02619cbc92f6",
+    "targets": "753 lines, fd6f4a7599bb3cc5"
   }
 }
 `;

@@ -2,14 +2,11 @@ import * as vscode from "vscode";
 import type { Harbour } from "./harbour";
 import { leftoverHours } from "./leftovers";
 import { groupRows, type Snapshot, type SocketRow } from "./listeners";
-import { scanning } from "./palette";
+import { pickSeveral, scanning } from "./palette";
 import { ageLabel, projectName } from "./rows";
 import { leftoverRule } from "./servers";
 import { PATIENCE_SECONDS, type Outcome, type Result } from "./stop";
 import { plainText, portsLabel } from "./text";
-
-/** How many lists were opened. Each closes the one before, which must then leave the keyboard to it. */
-let lists = 0;
 
 /** Lists the servers that were forgotten from earlier work, and stops those that the user picks and confirms. */
 export async function tidyUp(harbour: Harbour, answered?: () => void) {
@@ -28,17 +25,13 @@ export async function tidyUp(harbour: Harbour, answered?: () => void) {
     return;
   }
   const watched = ageLabel(scanner.since, found.ts);
-  const nth = ++lists;
-  const picked = await vscode.window.showQuickPick(servers, {
+  const picked = await pickSeveral(servers, {
     title: "Tidy up leftover servers",
     placeHolder: "Choose which to stop. "
       + (watched ? `No client seen since Port Harbour began to watch, ${watched} ago.` : "None has a client right now."),
-    canPickMany: true, ignoreFocusOut: true, matchOnDescription: true, matchOnDetail: true
-  });
-  if (!picked?.length) {
-    if (nth === lists) answered?.();
-    return;
-  }
+    ignoreFocusOut: true, matchOnDescription: true, matchOnDetail: true
+  }, answered);
+  if (!picked.length) return;
   const [title, them] = picked.length === 1 ? ["Stop 1 leftover server?", "it"] : [`Stop ${picked.length} leftover servers?`, "them"];
   const detail = [...picked.map(({ line }) => line), "", `Make sure that no other window still needs ${them}.`].join("\n");
   tell(await stopper.stopLeftovers(picked.map(({ rows }) => rows), title, { detail, answered }));

@@ -1,6 +1,6 @@
 import { type Conn, connKey } from "../types";
 import type { Building } from "./skyline";
-import type { ShipHit } from "./vessel";
+import type { ShipHit, VesselHit } from "./vessel";
 
 const HISTORY_LEN = 30;
 
@@ -47,11 +47,11 @@ export function drawHeatMap(
 /** Glowing lines from every vessel to the next five, brighter with more traffic, with a pulse along each. */
 export function drawNetworkGraph(
   ctx: CanvasRenderingContext2D,
-  ships: ShipHit[],
+  vessels: VesselHit[],
   clients: ReadonlyMap<Conn, number>,
   frame: number
 ) {
-  const hits = [...ships].sort((a, b) => a.x - b.x);
+  const hits = [...vessels].sort((a, b) => a.x - b.x);
   for (let i = 0; i < hits.length; i++) {
     for (let j = i + 1; j <= i + 5 && j < hits.length; j++) {
       const a = hits[i];

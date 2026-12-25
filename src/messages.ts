@@ -1,6 +1,8 @@
 import { runRowAction } from "./actions";
+import { openSetting } from "./expectedSetting";
 import type { Harbour } from "./harbour";
 import { resolveAction } from "./rows";
+import { suggestPorts } from "./suggestions";
 import { tidyUp } from "./tidy";
 import type { HarbourView } from "./views";
 
@@ -56,6 +58,15 @@ export function handleWebviewMessage(harbour: Harbour, view: HarbourView, receiv
       break;
     case "endWatch":
       if (typeof message.port === "number") harbour.lookout.end([message.port]);
+      break;
+    case "copyFree":
+      void harbour.expectations.copyFree(message.port);
+      break;
+    case "suggestPorts":
+      void suggestPorts(harbour, answered);
+      break;
+    case "openExpected":
+      void openSetting();
       break;
   }
 }

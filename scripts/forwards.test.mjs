@@ -26,9 +26,9 @@ function open(rows, options) {
   });
 }
 
-const details = (conns) => SelectedSocket({ conn: conns[0], conns, onClear() {} });
+const details = (conns) => SelectedSocket({ conn: conns[0], conns, expected: [], onClear() {} });
 const list = (conns) => text(createElement(SocketsTab, {
-  snapshot: { conns }, containers: [], selected: null, filterText: "", setFilterText() {}, onSelect() {}
+  snapshot: { conns }, containers: [], expected: [], selected: null, filterText: "", setFilterText() {}, onSelect() {}
 }));
 const listed = ({ items }) => items.map(({ label, description }) => [label, description]);
 

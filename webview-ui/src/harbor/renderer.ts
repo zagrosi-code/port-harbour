@@ -1,3 +1,4 @@
+import type { ExpectedPort } from "../../../src/expected";
 import type { Conn, DockerContainer, DockerEvent, DockerImage, ThemeKind, WeatherKind } from "../types";
 import { drawBat, drawCrabs, drawDolly, drawOwl, drawSmudge, drawSpotty, drawTigger } from "./animals";
 import { drawBoats } from "./boats";
@@ -29,14 +30,16 @@ import {
 import { drawClouds, drawNightSky, drawStarsOverlay } from "./sky";
 import type { Building } from "./skyline";
 import { drawBackChimneySmoke, drawChimneySmoke } from "./smoke";
+import type { TooltipColors } from "./tooltips";
 import { drawHeatMap, drawNetworkGraph, drawSparklines } from "./traffic";
-import type { ShipHit } from "./vessel";
+import type { ShipHit, VesselHit } from "./vessel";
 import { drawMoonShimmer, drawWaterAndReflection } from "./water";
 import { drawRainPuddles, drawWeather } from "./weather";
 
 interface SceneState {
   buildings: Building[];
   listenConns: Conn[];
+  expected: readonly ExpectedPort[];
   clients: ReadonlyMap<Conn, number>;
   total: string;
   runningContainers: DockerContainer[];
@@ -59,11 +62,13 @@ interface SceneState {
   crtMode: boolean;
   musicOn: boolean;
   jukeboxSeen: boolean;
+  /** What a high-contrast theme asks for. */
+  colors?: TooltipColors;
   bgCache: HTMLCanvasElement;
   buildingsCache: HTMLCanvasElement;
 }
 
-/** Draws a frame, each part over the ones before it. Returns where the vessels are. */
+/** Draws a frame, each part over the ones before it. Returns where the vessels and the empty berths are. */
 export function drawScene(
   ctx: CanvasRenderingContext2D,
   canvas: HTMLCanvasElement,
@@ -127,7 +132,8 @@ export function drawScene(
   drawMermaid(ctx, frame, tod);
 
   // The vessels, with nothing that swims or drifts in front of them
-  const ships = drawBoats(ctx, front, s.clients, s.selectedKey, frame, tod, s.listenConns);
+  const ships = drawBoats(ctx, front, s.clients, s.selectedKey, frame, tod, s.listenConns, s.expected, s.colors);
+  const vessels = ships.filter((hit): hit is VesselHit => hit.conn !== undefined);
 
   // The sky and the weather
   drawNightSky(ctx, frame, tod);
@@ -138,7 +144,7 @@ export function drawScene(
 
   // What the harbour knows about its ports
   if (s.heatMap) drawHeatMap(ctx, s.clients, front, frame);
-  if (s.networkGraph) drawNetworkGraph(ctx, ships, s.clients, frame);
+  if (s.networkGraph) drawNetworkGraph(ctx, vessels, s.clients, frame);
   drawSparklines(ctx, s.selectedKey, ships);
 
   // Special days, then effects over the whole picture
@@ -149,10 +155,10 @@ export function drawScene(
   if (s.crtMode) drawCrt(ctx);
 
   // The heads-up display
-  drawMiniMap(ctx, front, ships, s.runningContainers.length);
+  drawMiniMap(ctx, front, vessels, s.runningContainers.length);
   drawTicker(ctx, s.tickerEvents, still);
   if (s.dockerNotice) drawDockerNotice(ctx, s.dockerNotice, still);
-  drawHud(ctx, s.listenConns.length, s.total, s.runningContainers.length);
+  drawHud(ctx, s.listenConns.length, s.total, s.runningContainers.length, s.expected);
 
   ctx.restore();
   return ships;

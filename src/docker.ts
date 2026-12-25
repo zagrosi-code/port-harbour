@@ -22,6 +22,8 @@ export interface DockerContainer {
   /** The Compose project and the service in it. */
   project?: string;
   service?: string;
+  /** Where Compose ran. */
+  folder?: string;
   ports: DockerPortMap[];
   /** Whether Docker runs it on another machine, so that its ports are not the ones of this. */
   remote?: boolean;

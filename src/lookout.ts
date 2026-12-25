@@ -1,11 +1,14 @@
 import * as vscode from "vscode";
-import { nameOf, serverOf, serversIn, type News, type Sight } from "./changes";
+import type { News } from "./changes";
 import { mayBeContainer } from "./docker";
 import type { Harbour } from "./harbour";
+import { nameOf, serverOf, serversIn, type Sight } from "./identity";
+import { keep } from "./kept";
 import { isListener, type Snapshot, type SocketRow } from "./listeners";
 import { serverLabel } from "./log";
-import { scanning } from "./palette";
+import { pickSeveral, scanning } from "./palette";
 import { portsLabel } from "./text";
+import { Bulletin } from "./views";
 import { Watches, readWatches, reportText, stateLabel, type Report, type WatchedPort } from "./watches";
 
 const KEPT = "harbour.watches";
@@ -15,21 +18,19 @@ export class Lookout {
   private readonly watches: Watches;
   /** While the harbour is closed, nothing runs for them. */
   private resting: boolean;
-  /** Until the first look nobody knows who listens now. */
-  private hasLooked = false;
-  /** What the views have been told, as text. */
-  private shown = JSON.stringify(messageOf([]));
+  private readonly bulletin: Bulletin;
 
   constructor(private readonly context: vscode.ExtensionContext, private readonly harbour: Harbour) {
     const kept = context.workspaceState?.get<{ watches?: unknown; resting?: unknown }>(KEPT);
     this.watches = new Watches(readWatches(kept?.watches));
     this.resting = kept?.resting === true;
+    this.bulletin = new Bulletin(harbour, messageOf([]));
   }
 
   /** In the order of their ports, with who listens there if anybody can tell. */
   get all(): WatchedPort[] {
-    const isKnown = this.hasLooked && this.harbour.scanner.running;
-    return this.watches.all.map(({ watch: { port, name }, now, unclear }) => ({ port, name, ...(isKnown && !unclear && { now }) }));
+    const { isLooking } = this.harbour;
+    return this.watches.all.map(({ watch: { port, name }, now, unclear }) => ({ port, name, ...(isLooking && !unclear && { now }) }));
   }
 
   get isResting() {
@@ -87,7 +88,6 @@ export class Lookout {
 
   /** Takes note of what is new, and tells what is worth a message. */
   look(news: News) {
-    this.hasLooked = true;
     const reports = this.watches.look(this.harbour.changes, news);
     if (reports.length || news.renamed.length) this.keep();
     if (reports.length) void this.tell(reports);
@@ -95,9 +95,7 @@ export class Lookout {
 
   /** Tells the views what has changed since the last time. */
   show() {
-    const text = JSON.stringify(this.message);
-    if (text !== this.shown) this.harbour.views.broadcast(this.message);
-    this.shown = text;
+    this.bulletin.post(this.message);
   }
 
   private changed() {
@@ -107,10 +105,7 @@ export class Lookout {
   }
 
   private keep() {
-    const kept = { watches: this.watches.all.map(({ watch }) => watch), resting: this.resting };
-    this.context.workspaceState?.update(KEPT, kept).then(undefined, (err) => {
-      console.error("[harbour] failed to keep the watches", err);
-    });
+    keep(this.context, KEPT, { watches: this.watches.all.map(({ watch }) => watch), resting: this.resting });
   }
 
   private async tell(reports: Report[]) {
@@ -160,9 +155,9 @@ export async function endWatches({ lookout }: Harbour, ports: readonly number[] 
     vscode.window.showInformationMessage("No port is watched. Choose Watch Port… to begin.");
     return;
   }
-  const picked = await vscode.window.showQuickPick(all.map(({ port, name, now }) => ({
+  const picked = await pickSeveral(all.map(({ port, name, now }) => ({
     label: String(port), description: [serverLabel(name), now && stateLabel(now, name)].filter(Boolean).join(" · "),
     port, picked: all.length === 1 || ports.includes(port)
-  })), { title: "End watches", placeHolder: "Choose the ports that you need no messages about", canPickMany: true, matchOnDescription: true });
-  if (picked?.length) lookout.end(picked.map(({ port }) => port));
+  })), { title: "End watches", placeHolder: "Choose the ports that you need no messages about", matchOnDescription: true });
+  if (picked.length) lookout.end(picked.map(({ port }) => port));
 }

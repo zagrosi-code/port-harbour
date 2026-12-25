@@ -258,7 +258,7 @@ test("the inspector has a tab for the log, and counts one thing as one", () => {
   const conns = [{ port: 3000, proto: "TCP", state: "LISTEN", pid: 1, process: "node", user: "dev", local: "*:3000", remote: "*:*", service: "", ipv6: false, clients: 1 }];
   const docker = { available: true, containers: [{ id: "1", name: "a", state: "running", ports: [] }], images: [{}], scan_ms: 1 };
   const sidebar = plain(renderToStaticMarkup(createElement(Sidebar, {
-    snapshot: { ts: NOON, scan_ms: 1, listening_only: true, conns }, docker, dockerEnabled: true, selected: null, recentEvents: [],
+    snapshot: { ts: NOON, scan_ms: 1, listening_only: true, conns }, docker, dockerEnabled: true, expected: [], selection: { key: null }, recentEvents: [],
     audioSettings: readAudioSettings(null), sceneSettings: defaultSceneSettings(), open: true,
     onToggleOpen() {}, onAudioChange() {}, onSceneChange() {}, onSelect() {}
   })));

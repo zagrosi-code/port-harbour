@@ -62,6 +62,15 @@ test("a frame with a socket number that is none is dropped", async (t) => {
   assert.deepEqual(host.shown().map(({ port }) => port), [3000]);
 });
 
+test("a frame that brings a mark is dropped, because only the harbour gives them", async (t) => {
+  const host = await open(t, [listener()]);
+  for (const mark of ["marked", "leftover", "watched"]) {
+    host.publish(listener({ port: 4000, local: "127.0.0.1:4000", [mark]: true }));
+    await flush();
+    assert.deepEqual(host.shown().map(({ port }) => port), [3000], mark);
+  }
+});
+
 test("a server of React Router is drawn and judged like those of other frameworks", () => {
   assert.equal(serverKind("React Router"), "frontend");
   assert.equal(isDevelopmentServer("React Router"), true);

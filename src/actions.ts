@@ -45,7 +45,17 @@ export async function runRowAction(harbour: Harbour, { row, published, action }:
   }
 }
 
+/** Opens a page in the browser of the user, whose computer is another one if the window is remote. */
 export async function openPage(address: string) {
+  const { host, hostname } = new URL(address);
+  // Of a remote computer, VS Code forwards only these two.
+  if (vscode.env.remoteName && hostname !== "localhost" && hostname !== "127.0.0.1") {
+    const answer = await vscode.window.showInformationMessage(
+      `VS Code does not forward ${host} by itself. Forward it in the Ports view, or open it if your own computer can reach that address.`,
+      "Open Anyway"
+    );
+    if (!answer) return;
+  }
   // A remote window forwards the port here. openExternal would resolve the result a second time.
   const url = await vscode.env.asExternalUri(vscode.Uri.parse(address));
   await vscode.commands.executeCommand("vscode.open", url);

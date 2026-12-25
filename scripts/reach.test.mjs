@@ -48,7 +48,7 @@ async function open(t, rows, { containers = [], ...options } = {}) {
 /** The sidebar over these rows, with the details of the first one above their list. */
 function sidebar(conns, containers = []) {
   const page = createElement(SocketsTab, {
-    snapshot: { conns }, containers: parseContainers(printed(containers.map(container))), selected: conns[0],
+    snapshot: { conns }, containers: parseContainers(printed(containers.map(container))), expected: [], selected: conns[0],
     filterText: "", setFilterText() {}, onSelect() {}
   });
   const [details, list] = text(page).split(/SOCKETS \(\d+\)/);

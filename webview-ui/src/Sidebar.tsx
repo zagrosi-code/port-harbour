@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { isUp } from "../../src/docker";
+import type { ExpectedPort } from "../../src/expected";
 import { counted } from "../../src/text";
 import { AboutTab } from "./inspector/AboutTab";
 import { DockerTab } from "./inspector/DockerTab";
@@ -9,13 +10,13 @@ import { SettingsTab } from "./inspector/SettingsTab";
 import { SocketsTab } from "./inspector/SocketsTab";
 import { NEON } from "./inspector/colors";
 import { deriveStats } from "./inspector/sockets";
-import { connKey } from "./types";
+import { chosenAt, connKey } from "./types";
 import type {
   AudioSettings,
-  Conn,
   DockerEvent,
   DockerSnapshot,
   SceneSettings,
+  Selection,
   Snapshot
 } from "./types";
 import { focusLate } from "./useFocusReturn";
@@ -25,15 +26,18 @@ interface Props {
   snapshot: Snapshot | null;
   docker: DockerSnapshot | null;
   dockerEnabled: boolean;
-  selected: Conn | null;
+  expected: readonly ExpectedPort[];
+  selection: Selection;
   recentEvents: DockerEvent[];
   audioSettings: AudioSettings;
   sceneSettings: SceneSettings;
   open: boolean;
   onToggleOpen: () => void;
+  /** VS Code leads to something in here, which has to come into sight. */
+  onShow: () => void;
   onAudioChange: (s: AudioSettings) => void;
   onSceneChange: (s: SceneSettings) => void;
-  onSelect: (c: Conn | null) => void;
+  onSelect: (key: string | null) => void;
 }
 
 type TabKey = "sockets" | "docker" | "log" | "settings" | "about";
@@ -42,12 +46,14 @@ export function Sidebar({
   snapshot,
   docker,
   dockerEnabled,
-  selected,
+  expected,
+  selection,
   recentEvents,
   audioSettings,
   sceneSettings,
   open,
   onToggleOpen,
+  onShow,
   onAudioChange,
   onSceneChange,
   onSelect
@@ -63,9 +69,9 @@ export function Sidebar({
   const isAwaited = useRef(false);
   const { log, watches, visible } = useLog((row) => {
     flushSync(() => {
-      if (!open) onToggleOpen();
+      onShow();
       setTab(row ? "sockets" : "log");
-      if (row) onSelect(row);
+      if (row) onSelect(connKey(row));
       else {
         setLogFilter("");
         setVisits(visits + 1);
@@ -81,13 +87,16 @@ export function Sidebar({
     isAwaited.current = false;
     focusLate(content.current?.querySelector<HTMLElement>(".selected-socket"));
   }, [snapshot]);
-  const selection = selected && connKey(selected);
   useEffect(() => {
     if (content.current) content.current.scrollTop = 0;
   }, [tab, visits]);
+  // The details are at the top. Whoever comes to the chosen port later is no reason to go there.
   useEffect(() => {
-    if (selection && tab === "sockets" && content.current) content.current.scrollTop = 0;
-  }, [selection, tab]);
+    if (selection.key && tab === "sockets" && content.current) content.current.scrollTop = 0;
+  }, [selection]);
+  const { conn: selected = null, berth } = useMemo(
+    () => chosenAt(selection.key, snapshot?.conns ?? [], expected), [snapshot, selection, expected]
+  );
   const stats = useMemo(() => deriveStats(snapshot), [snapshot]);
 
   if (!open) {
@@ -193,13 +202,15 @@ export function Sidebar({
         ))}
       </div>
 
-      {/* Tab content */}
-      <div ref={content} style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: "12px" }}>
+      {/* About has no control for the keyboard to stop at, so there the panel takes it and scrolls. */}
+      <div ref={content} className="tab-panel" {...(tab === "about" && { tabIndex: 0, role: "region", "aria-label": "About" })}>
         {tab === "sockets" && (
           <SocketsTab
             snapshot={snapshot}
             containers={docker?.containers}
+            expected={expected}
             selected={selected}
+            berth={berth}
             filterText={filterText}
             setFilterText={setFilterText}
             onSelect={onSelect}

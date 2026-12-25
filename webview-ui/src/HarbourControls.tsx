@@ -3,8 +3,11 @@ import { audio } from "./audio";
 import type { DockerSnapshot } from "./types";
 import { vscode } from "./vscode";
 
-export function HarbourControls({ status, remote, docker, dockerEnabled, muted, onToggleMute, onHelp }: {
+export function HarbourControls({ status, scanMs, still, remote, docker, dockerEnabled, muted, onToggleMute, onHelp }: {
   status: string;
+  /** How long the last scan took. */
+  scanMs?: number;
+  still: boolean;
   remote?: string;
   docker: DockerSnapshot | null;
   dockerEnabled: boolean;
@@ -13,11 +16,13 @@ export function HarbourControls({ status, remote, docker, dockerEnabled, muted, 
   onHelp: () => void;
 }) {
   const missing = dockerEnabled ? "not detected" : "off";
+  // The time is another one after every scan, and that is motion too.
+  const line = still || scanMs === undefined ? status : `${status} · scan ${scanMs}ms`;
   return (
     <footer className="harbour-controls">
       <button aria-label="Show help" title="Help" onClick={onHelp}>?</button>
-      <span className="scan-status" title={status}>
-        {remote && <strong>{remote} · </strong>}{status}
+      <span className="scan-status" title={line}>
+        {remote && <strong>{remote} · </strong>}{line}
       </span>
       <span className="docker-status">
         Docker · {docker?.available ? `${counted(docker.containers.length, "container")} · ${counted(docker.images.length, "image")}` : missing}

@@ -1,9 +1,11 @@
 import * as vscode from "vscode";
 import { Changes } from "./changes";
+import { Expectations } from "./expectations";
 import { Leftovers } from "./leftovers";
 import type { Snapshot, SocketRow } from "./listeners";
 import { Logbook } from "./logbook";
 import { Lookout } from "./lookout";
+import { Projects } from "./projects";
 import { Quay } from "./quay";
 import { Questions } from "./questions";
 import { Scanner } from "./scanner";
@@ -18,10 +20,12 @@ const RETRY_MS = 30_000;
 /** One window's harbour: up to two views and some watches over one scanner, one quay of containers and one mute switch. */
 export class Harbour {
   readonly views: Views;
-  readonly leftovers = new Leftovers();
+  readonly projects = new Projects(() => this.expectations.show());
+  readonly leftovers = new Leftovers(this.projects);
   readonly changes = new Changes();
   readonly log = new Logbook(this.changes, (message) => this.views.broadcast(message));
   readonly lookout: Lookout;
+  readonly expectations: Expectations;
   readonly scanner: Scanner;
   readonly stopper: ProcessStopper;
   readonly quay: Quay;
@@ -49,6 +53,7 @@ export class Harbour {
       onGone: () => this.tend()
     });
     this.lookout = new Lookout(context, this);
+    this.expectations = new Expectations(context, this);
     this.scanner = new Scanner(context, (snapshot) => {
       this.leftovers.judge(snapshot);
       this.lookout.judge(snapshot);
@@ -67,6 +72,15 @@ export class Harbour {
 
   get isClosed(): boolean {
     return this.closed;
+  }
+
+  get isSeen(): boolean {
+    return !this.closed && this.views.mounted.length > 0;
+  }
+
+  /** Whether anybody can tell who listens now. */
+  get isLooking(): boolean {
+    return this.scanner.running && this.changes.isCurrent(uptime());
   }
 
   showPanel() {
@@ -124,6 +138,7 @@ export class Harbour {
     this.ready.add(view);
     if (!this.log.isEmpty) this.views.post(view, this.log.message);
     if (this.lookout.all.length) this.views.post(view, this.lookout.message);
+    if (this.expectations.all.length) this.views.post(view, this.expectations.message);
     if (this.scanner.latest) this.views.post(view, this.scanner.latest);
     if (this.quay.message) this.views.post(view, this.quay.message);
     this.sendTarget(view);
@@ -147,6 +162,7 @@ export class Harbour {
     if (isSeen) this.quay.watch();
     else this.quay.unwatch();
     this.showStatus();
+    void this.expectations.tellFaults();
   }
 
   /** `harbour.docker` counts at once, in both directions. */
@@ -162,10 +178,6 @@ export class Harbour {
     this.views.dispose();
     this.tend();
     this.quay.dispose();
-  }
-
-  private get isSeen() {
-    return !this.closed && this.views.mounted.length > 0;
   }
 
   /** Finds out what is new in a frame, for the log, the chimes and the watches. */
@@ -189,6 +201,7 @@ export class Harbour {
 
   private showStatus() {
     this.lookout.show();
+    this.expectations.show();
     this.statusBar.show(this.lookout, this.scanner.running);
   }
 

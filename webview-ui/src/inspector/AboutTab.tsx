@@ -107,13 +107,7 @@ function EasterEggList() {
       {EGG_LIST.map((e) => {
         const ok = eggs.has(e.key);
         return (
-          <div
-            key={e.key}
-            style={{
-              color: ok ? NEON.green : NEON.dim,
-              opacity: ok ? 1 : "var(--not-found)"
-            }}
-          >
+          <div key={e.key} style={{ color: ok ? NEON.green : NEON.dim }}>
             {ok ? "✓" : "○"} {ok ? e.label : "???"}
           </div>
         );

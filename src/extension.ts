@@ -1,9 +1,11 @@
 import * as vscode from "vscode";
+import { SETTING } from "./expectedSetting";
 import { Harbour } from "./harbour";
 import { endWatches, watchPort } from "./lookout";
 import { handleWebviewMessage } from "./messages";
 import { findPort, stopProcess } from "./palette";
 import { StatusBar } from "./statusBar";
+import { suggestPorts } from "./suggestions";
 import { tidyUp } from "./tidy";
 import { SIDEBAR_VIEW_ID } from "./views";
 
@@ -28,11 +30,14 @@ export function activate(context: vscode.ExtensionContext) {
     vscode.commands.registerCommand("harbour.tidyUp", () => tidyUp(active)),
     vscode.commands.registerCommand("harbour.watchPort", () => watchPort(active)),
     vscode.commands.registerCommand("harbour.endWatch", () => endWatches(active)),
+    vscode.commands.registerCommand("harbour.suggestPorts", () => suggestPorts(active)),
     vscode.commands.registerCommand("harbour.showLog", () => active.show()),
     vscode.commands.registerCommand("harbour.exportLog", () => active.log.export()),
     vscode.workspace.onDidChangeConfiguration((change) => {
       if (change.affectsConfiguration("harbour.docker")) active.applyDockerSetting();
+      if (change.affectsConfiguration(SETTING)) active.expectations.read();
     }),
+    vscode.workspace.onDidChangeWorkspaceFolders(() => active.expectations.read()),
     vscode.window.registerWebviewViewProvider(SIDEBAR_VIEW_ID, active.views, {
       webviewOptions: { retainContextWhenHidden: true }
     }),

@@ -127,6 +127,23 @@ export class Views implements vscode.WebviewViewProvider {
   }
 }
 
+/** Tells the views something whenever it has changed. A view that comes later is told by `Harbour.replay`. */
+export class Bulletin {
+  /** What was told last, as text. */
+  private last: string;
+
+  /** `first` is what every view takes for granted. */
+  constructor(private readonly harbour: { views: Views }, first: object) {
+    this.last = JSON.stringify(first);
+  }
+
+  post(message: object) {
+    const text = JSON.stringify(message);
+    if (text !== this.last) this.harbour.views.broadcast(message);
+    this.last = text;
+  }
+}
+
 const FALLBACK_HTML = `<!doctype html>
 <html><body style="background:#080418;color:#0ff;font-family:monospace;padding:24px">
 <h1 style="color:#ff00aa">Port Harbour</h1>
