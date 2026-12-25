@@ -148,8 +148,9 @@
       "properties": {
         "harbour.binaryPath": {
           "type": "string",
+          "scope": "machine",
           "default": "",
-          "description": "Absolute path to the portharbour scanner binary. Leave empty to use the bundled binary, or 'portharbour' to use the one on PATH."
+          "description": "Absolute path to the portharbour scanner binary. Leave empty to use the bundled binary, or 'portharbour' to use the one on PATH. Only your user settings count, not those of a folder."
         },
         "harbour.intervalMs": {
           "type": "number",
