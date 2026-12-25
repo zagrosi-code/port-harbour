@@ -58,6 +58,18 @@ pub struct Running {
     listening_only: bool,
 }
 
+#[cfg(test)]
+impl Running {
+    /// One that nobody waits for.
+    pub fn since(since: Instant) -> Self {
+        Self {
+            since,
+            asked: false,
+            listening_only: true,
+        }
+    }
+}
+
 /// The thread that scans. It does one scan at a time, however many are asked for.
 pub struct Scans {
     orders: Sender<bool>,

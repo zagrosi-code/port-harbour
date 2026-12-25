@@ -82,7 +82,8 @@ pub struct App {
     /// Why the last scan failed.
     pub failure: Option<String>,
 
-    pub hist_total: VecDeque<u64>,
+    /// When each of the last scans ended, and how many sockets it found.
+    pub hist_total: VecDeque<(u64, u64)>,
     pub peak_total: u64,
 
     pub proc_count: usize,

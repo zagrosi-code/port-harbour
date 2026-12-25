@@ -1,12 +1,14 @@
 //! The ports that the project expects, above the list and in the bar.
 
+use std::time::{Duration, Instant};
+
 use ratatui::layout::Rect;
 
 use super::*;
 use crate::expected::sample::port;
 use crate::expected::{Port, Report, State};
 use crate::keys::handle_key;
-use crate::scans::Scan;
+use crate::scans::{Running, Scan};
 
 /// A project of which two servers are up.
 fn some_missing() -> Vec<Port> {
@@ -124,6 +126,42 @@ fn the_bar_tells_how_many_expected_ports_are_there_in_whole_words() {
         "{}",
         drawn[0]
     );
+}
+
+#[test]
+fn a_scan_that_hangs_comes_before_all_that_it_leaves_old() {
+    let mut app = harbour();
+    app.expected.ports = some_missing();
+    app.running = Some(Running::since(Instant::now() - Duration::from_secs(10)));
+    let rest = "expected=2/5  scope=LISTEN  sort=project ▲  rows=7";
+    let drawn = text(&screen(&mut app, 120, 24));
+    assert_eq!(drawn[0], format!(" ◢ LIVE 1000ms  scanning 10s  {rest}"));
+    let narrow = text(&screen(&mut app, 80, 24));
+    assert!(narrow[0].contains("  scanning 10s  "), "{}", narrow[0]);
+    // One that has only begun moves nothing.
+    app.running = Some(Running::since(Instant::now()));
+    let drawn = text(&screen(&mut app, 120, 24));
+    assert_eq!(drawn[0], format!(" ◢ LIVE 1000ms  {rest}  scan  42ms"));
+}
+
+#[test]
+fn a_fault_of_the_setting_stays_visible_in_the_bar() {
+    let mut app = harbour();
+    let mut bar = |ports: Vec<Port>, fault: Option<&str>| {
+        app.expected.ports = ports;
+        app.expected.fault = fault.map(str::to_owned);
+        let drawn = screen(&mut app, 80, 24);
+        let line = text(&drawn).remove(0);
+        let fact = line.split("  ").nth(1).unwrap().to_owned();
+        (fact, drawn[(25, 0)].fg)
+    };
+    let up = || vec![port(3000, "Web app", State::Up)];
+    let fault = Some("\"web\" is not a port");
+    let told = |fact: &str, color| (fact.to_owned(), color);
+    assert_eq!(bar(up(), None), told("expected=1/1", p::NEON_GREEN));
+    assert_eq!(bar(up(), fault), told("expected=1/1?", p::NEON_YELLOW));
+    assert_eq!(bar(vec![], fault), told("expected=?", p::NEON_YELLOW));
+    assert_eq!(bar(vec![], None).0, "scope=LISTEN");
 }
 
 #[test]

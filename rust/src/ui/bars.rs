@@ -52,15 +52,25 @@ pub fn state(f: &mut Frame, area: Rect, app: &App) {
         let failure = text::cut(&format!("scan failed: {reason}"), room);
         facts.push(fact("", failure, p::NEON_RED));
     }
-    let expected = app.expected.ports.len();
-    if expected > 0 {
-        let present = count_present(&app.expected.ports);
-        let color = if present < expected {
+    let after_reasons = facts.len();
+    let ports = &app.expected.ports;
+    let has_fault = app.expected.fault.is_some();
+    if has_fault || !ports.is_empty() {
+        let present = count_present(ports);
+        let mut count = match ports.len() {
+            0 => String::new(),
+            all => format!("{present}/{all}"),
+        };
+        // What is wrong was told only once, and the next key took it away.
+        if has_fault {
+            count.push('?');
+        }
+        let color = if has_fault || present < ports.len() {
             p::NEON_YELLOW
         } else {
             p::NEON_GREEN
         };
-        facts.push(fact("expected=", format!("{present}/{expected}"), color));
+        facts.push(fact("expected=", count, color));
     }
     let scope = if app.network_only {
         "NETWORK"
@@ -75,8 +85,10 @@ pub fn state(f: &mut Frame, area: Rect, app: &App) {
         fact("scope=", scope.into(), p::NEON_CYAN),
         fact("sort=", sort, p::NEON_YELLOW),
         fact("rows=", app.matches.to_string(), p::NEON_PINK),
-        vec![scan(app)],
     ]);
+    let (scan, is_late) = scan(app);
+    let place = if is_late { after_reasons } else { facts.len() };
+    facts.insert(place, vec![scan]);
     if !app.filter.is_empty() {
         let filter = format!("filter='{}'", text::clean(&app.filter));
         let style = Style::default().fg(p::NEON_PURPLE).italic();
@@ -107,18 +119,20 @@ fn fitting(groups: Vec<Vec<Span<'static>>>, area: Rect) -> Line<'static> {
     line
 }
 
-/// The scan that someone waits for or that takes long, or how long the last one took.
-fn scan(app: &App) -> Span<'static> {
+/// The scan that someone waits for or that takes long, or how long the last one took. Also
+/// tells whether it takes so long that the list grows old.
+fn scan(app: &App) -> (Span<'static>, bool) {
     let running = app.running.as_ref();
     let seconds = running.map_or(0, |r| r.since.elapsed().as_secs());
-    let (text, color) = if seconds > 0 {
+    let is_late = seconds > 0;
+    let (text, color) = if is_late {
         (format!("scanning {seconds}s"), p::NEON_YELLOW)
     } else if app.scan_at.is_some() || running.is_some_and(|r| r.asked) {
         ("scanning".into(), p::NEON_YELLOW)
     } else {
         (format!("scan {:>3}ms", app.last_scan_ms), p::TEXT_DIM)
     };
-    Span::styled(text, Style::default().fg(color))
+    (Span::styled(text, Style::default().fg(color)), is_late)
 }
 
 pub fn filter(f: &mut Frame, area: Rect, app: &App) {

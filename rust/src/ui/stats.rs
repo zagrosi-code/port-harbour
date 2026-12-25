@@ -99,9 +99,11 @@ fn spark(f: &mut Frame, area: Rect, app: &App) {
 
     // Without room for all of them, the oldest are left out.
     let oldest = app.hist_total.len().saturating_sub(inner.width.into());
-    let data: Vec<u64> = app.hist_total.iter().skip(oldest).copied().collect();
+    let mut past = app.hist_total.iter().skip(oldest).peekable();
+    let since = past.peek().map_or(app.scanned_at, |(ended, _)| *ended);
+    let seconds = app.scanned_at.saturating_sub(since) / 1000;
+    let data: Vec<u64> = past.map(|(_, total)| *total).collect();
     let max_h = app.peak_total.max(1);
-    let seconds = data.len() as u128 * u128::from(app.interval_ms) / 1000;
     let mut label = [
         fact("now ", app.conns.len().to_string(), p::NEON_CYAN),
         fact("  max ", max_h.to_string(), p::NEON_PINK),
