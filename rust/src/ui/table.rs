@@ -111,9 +111,13 @@ fn nothing(app: &App) -> &'static str {
 fn columns(list: Rect, has_remote: bool) -> Vec<Rect> {
     let count = match list.width {
         0..=45 => 3,
-        46..=65 => 4,
+        46..=59 => 4,
+        60..=65 => 5,
         66..=77 => 6,
-        78..=117 => 7,
+        78..=88 => 7,
+        89..=106 => 8,
+        107..=113 => 9,
+        114..=117 if has_remote => 9,
         _ => 10,
     };
     let (rest, wide) = (Constraint::Fill(1), list.width > 38);
@@ -126,7 +130,8 @@ fn columns(list: Rect, has_remote: bool) -> Vec<Rect> {
         Constraint::Length(11),
         Constraint::Length(7),
         Constraint::Length(10),
-        rest,
+        // This holds 127.0.0.1 with any port.
+        Constraint::Min(15),
         if has_remote {
             rest
         } else {

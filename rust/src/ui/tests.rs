@@ -1,11 +1,13 @@
 //! What the screen shows.
 
 mod boxes;
+mod expected;
+mod history;
 mod names;
 
 use super::*;
 use crate::app::{Part, ProcAgg, Show};
-use crate::conn::sample::listener;
+use crate::conn::sample::{listener, public};
 use crate::forward::Forward;
 use crate::terminate::KillTarget;
 use ratatui::backend::TestBackend;
@@ -15,7 +17,7 @@ use ratatui::Terminal;
 fn harbour() -> App {
     let mut web = listener(3000, Some("/work/shop"), "storefront", "Next.js");
     (web.pid, web.clients, web.user) = (Some(4101), Some(2), "dev".into());
-    web.internet = Some("ngrok");
+    web.opening = public("ngrok");
     let mut api = listener(8000, Some("/work/shop"), "", "");
     (api.pid, api.clients) = (Some(4102), Some(0));
     let mut tunnel = listener(8080, None, "", "");
@@ -44,7 +46,10 @@ fn harbour() -> App {
     (app.tcp_count, app.udp_count, app.listen_count) = (6, 1, 6);
     (app.estab_count, app.ipv6_count, app.peak_total) = (1, 1, 9);
     app.proc_count = 4;
-    app.hist_total.extend([1, 4, 9, 7]);
+    app.scanned_at = 1_760_000_000_000;
+    let past = [(4000, 1), (3000, 4), (1000, 9), (0, 7)];
+    let past = past.map(|(ago, total)| (app.scanned_at - ago, total));
+    app.hist_total.extend(past);
     (app.last_scan_ms, app.scan_at) = (42, None);
     // This computer may have no desktop, and this build no clipboard.
     (app.desktop.obstacle, app.desktop.no_clipboard) = (None, None);
@@ -88,8 +93,8 @@ fn wide_screen_shows_every_panel_and_column() {
         })
         .to_vec();
     let expected = "
-                                                 █▀█ █▀█ █▀█ ▀█▀   █ █ █ ▀█
-                                                 █▀▀ █▄█ █▀▄  █    ▀▄▀ █ █▄
+                                        █▀█ █▀█ █▀█ ▀█▀   █ █ ▄▀▄ █▀█ █▀▄ █▀█ █ █ █▀█
+                                        █▀▀ █▄█ █▀▄  █    █▀█ █▀█ █▀▄ █▄█ █▄█ █▄█ █▀▄
 
                                                    ░▒▓ live port radar ▓▒░
 

@@ -5,6 +5,7 @@
 use std::net::IpAddr;
 
 use crate::conn::Conn;
+use crate::tunnel::Guests;
 
 /// From the fewest to the most.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -36,12 +37,13 @@ impl Reach {
     }
 }
 
-/// Only for TCP: a socket for datagrams may be a client's.
+/// Only for TCP: a socket for datagrams may be a client's. `Internet` is for what anybody can
+/// open, not for a tunnel that asks its guests for something or may do so.
 pub fn of(c: &Conn) -> Option<Reach> {
-    c.is_listener().then(|| match c.internet {
-        Some(_) => Reach::Internet,
-        None if is_open(c) => Reach::Network,
-        None => Reach::Localhost,
+    c.is_listener().then(|| match c.opening {
+        Some(opening) if opening.guests == Guests::Anybody => Reach::Internet,
+        None if !is_open(c) => Reach::Localhost,
+        _ => Reach::Network,
     })
 }
 
@@ -54,10 +56,8 @@ fn is_open(c: &Conn) -> bool {
 /// there. A tunnel would still lead to it. All of them are from the documentation of these
 /// servers.
 pub fn keep_local(c: &Conn) -> Option<&'static str> {
-    let name = c
-        .identity
-        .framework
-        .filter(|_| of(c) == Some(Reach::Network))?;
+    let is_closable = c.is_listener() && c.opening.is_none() && is_open(c);
+    let name = c.identity.framework.filter(|_| is_closable)?;
     Some(match (name, c.port) {
         ("PostgreSQL", _) => "listen_addresses = 'localhost'",
         ("MySQL", 33060) => "mysqlx-bind-address = 127.0.0.1",

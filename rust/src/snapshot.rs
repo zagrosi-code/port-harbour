@@ -11,6 +11,7 @@ use serde_json::json;
 use crate::cli::Cli;
 use crate::conn::Conn;
 use crate::scan::Scanner;
+use crate::ui::text::json_text;
 
 /// One scan and when it was made.
 pub struct Snapshot {
@@ -43,7 +44,7 @@ impl fmt::Display for Snapshot {
             "listening_only": self.listening_only,
             "conns": self.conns,
         });
-        frame.fmt(f)
+        f.write_str(&json_text(&frame))
     }
 }
 

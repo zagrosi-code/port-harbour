@@ -4,7 +4,7 @@
 mod tests;
 
 use std::time::{Duration, Instant};
-use std::{io, mem, panic, thread};
+use std::{env, io, mem, panic, thread};
 
 use anyhow::{Context, Result};
 use crossterm::event::{self, DisableBracketedPaste, EnableBracketedPaste, Event, KeyEventKind};
@@ -14,6 +14,7 @@ use ratatui::Terminal;
 
 use crate::app::{App, Part, Show};
 use crate::cli::Cli;
+use crate::expected::Watch;
 use crate::keys::{confirms, handle_key, is_ctrl_c, paste};
 use crate::scan::Scanner;
 use crate::scans::{Scan, Scans};
@@ -31,10 +32,11 @@ pub fn run(cli: Cli) -> Result<()> {
             app.parts[part as usize] = Show::Never;
         }
     }
-    app.has_colors = std::env::var_os("NO_COLOR").is_none_or(|value| value.is_empty());
+    app.has_colors = wants_colors();
     let mut scans = Scans::start(|| {
         let mut scanner = Scanner::new();
-        move |listening_only| Scan::take(&mut scanner, listening_only)
+        let mut watch = Watch::new(env::current_dir().unwrap_or_default());
+        move |listening_only| Scan::take(&mut scanner, &mut watch, listening_only)
     })
     .context("cannot start the scanner")?;
 
@@ -55,6 +57,11 @@ pub fn run(cli: Cli) -> Result<()> {
         eprintln!("portharbour error: {e:#}");
     }
     res
+}
+
+/// Whether the user has not turned colors off for all programs.
+pub fn wants_colors() -> bool {
+    env::var_os("NO_COLOR").is_none_or(|value| value.is_empty())
 }
 
 /// Asks the terminal to say what was pasted, so that no letter of it acts as a key.

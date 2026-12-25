@@ -30,7 +30,7 @@ impl App {
         }
         self.proc_count = bag.len();
         let total = self.conns.len() as u64;
-        push_bounded(&mut self.hist_total, total);
+        push_bounded(&mut self.hist_total, (self.scanned_at, total));
         self.peak_total = self.peak_total.max(total);
 
         let mut top: Vec<ProcAgg> = bag
@@ -46,7 +46,7 @@ impl App {
     }
 }
 
-fn push_bounded(v: &mut VecDeque<u64>, x: u64) {
+fn push_bounded<T>(v: &mut VecDeque<T>, x: T) {
     if v.len() == HISTORY_LEN {
         v.pop_front();
     }
@@ -100,7 +100,7 @@ mod tests {
         }
         assert_eq!(app.peak_total, 9);
         assert_eq!(app.hist_total.len(), HISTORY_LEN);
-        assert!(app.hist_total.iter().all(|n| *n == 0));
+        assert!(app.hist_total.iter().all(|(_, total)| *total == 0));
         assert!(app.top_procs.is_empty());
     }
 }

@@ -1,0 +1,57 @@
+{
+  "folders": ["work/shop/apps/api", "work/shop-old", "work/blog", "work/linked", "work/tool/app", "work/tool/docs", "work/tool/.git/modules/lib", "work/other/.git"],
+  "files": {
+    "work/tool/.git/worktrees/fix/commondir": "../..\n",
+    "work/tool-fix/.git": "gitdir: {place}/work/tool/.git/worktrees/fix\n",
+    "work/tool/.git/worktrees/next/commondir": "../..\n",
+    "work/tool-next/.git": "gitdir: ../tool/.git/worktrees/next\n",
+    "work/tool/lib/.git": "gitdir: ../.git/modules/lib\n",
+    "work/broken/.git": "worktree: ../tool\n",
+    "work/lost/.git": "gitdir: ../nowhere\n"
+  },
+  "links": {
+    "work/alias": "work/shop",
+    "work/linked/blog": "work/blog",
+    "work/linked/nowhere": "work/gone"
+  },
+  "compared": [
+    {"is": "the folder itself", "open": "work/shop", "root": "work/shop", "state": "up"},
+    {"is": "a part of it", "open": "work/shop", "root": "work/shop/apps/api", "state": "up"},
+    {"is": "what it is a part of", "open": "work/shop/apps/api", "root": "work/shop", "state": "up"},
+    {"is": "a neighbour", "open": "work/shop", "root": "work/blog", "state": "taken"},
+    {"is": "a neighbour whose name starts alike", "open": "work/shop", "root": "work/shop-old", "state": "taken"},
+    {"is": "a folder that a link leads to", "open": "work/alias", "root": "work/shop", "state": "up"},
+    {"is": "a project that is linked in the folder", "open": "work/linked", "root": "work/blog", "state": "up"},
+    {"is": "a project that is not, beside a link to nowhere", "open": "work/linked", "root": "work/shop", "state": "taken"},
+    {"is": "a worktree seen from its clone", "open": "work/tool", "root": "work/tool-fix", "state": "up"},
+    {"is": "a clone seen from its worktree", "open": "work/tool-fix", "root": "work/tool", "state": "up"},
+    {"is": "two worktrees of one repository", "open": "work/tool-fix", "root": "work/tool-next", "state": "up"},
+    {"is": "two folders of one clone", "open": "work/tool/app", "root": "work/tool/docs", "state": "up"},
+    {"is": "another repository", "open": "work/tool", "root": "work/other", "state": "taken"},
+    {"is": "no repository, seen from one", "open": "work/tool", "root": "work/shop", "state": "taken"},
+    {"is": "a module of a repository", "open": "work/tool", "root": "work/tool/lib", "state": "up"},
+    {"is": "a module beside a folder of its repository", "open": "work/tool/app", "root": "work/tool/lib", "state": "taken"},
+    {"is": "a project whose repository makes no sense", "open": "work/shop", "root": "work/broken", "state": "unclear"},
+    {"is": "a project whose repository is gone", "open": "work/shop", "root": "work/lost", "state": "unclear"},
+    {"is": "a folder whose repository makes no sense", "open": "work/broken", "root": "work/shop", "state": "unclear"},
+    {"is": "a project that is gone", "open": "work/shop", "root": "work/gone", "state": "unclear"}
+  ],
+  "servers": [
+    {"is": "nobody", "rows": [], "state": "missing", "who": null},
+    {"is": "the project's own server", "rows": [{"pid": 7, "framework": "Vite", "project": "shop", "project_root": "work/shop"}], "state": "up", "who": "Vite \u00b7 shop"},
+    {"is": "a program of the project that no framework is known of", "rows": [{"pid": 7, "process": "deno", "project": "shop", "project_root": "work/shop"}], "state": "up", "who": "deno \u00b7 shop"},
+    {"is": "a server of another project", "rows": [{"pid": 8, "framework": "Next.js", "project": "blog", "project_root": "work/blog"}], "state": "taken", "who": "Next.js \u00b7 blog"},
+    {"is": "the project's own server beside another one", "rows": [{"pid": 8, "framework": "Next.js", "project": "blog", "project_root": "work/blog"}, {"pid": 7, "framework": "Vite", "project": "shop", "project_root": "work/shop", "local": "[::1]:3000", "ipv6": true}], "state": "up", "who": "Vite \u00b7 shop"},
+    {"is": "another project's server beside one of nobody knows whom", "rows": [{"pid": 3, "process": "java", "local": "[::1]:3000", "ipv6": true}, {"pid": 8, "framework": "Next.js", "project": "blog", "project_root": "work/blog"}], "state": "unclear", "who": "java"},
+    {"is": "a program without a project", "rows": [{"pid": 7, "process": "postgres", "framework": "PostgreSQL"}], "state": "unclear", "who": "PostgreSQL"},
+    {"is": "a program that the system does not tell", "rows": [{"pid": null, "process": "?"}], "state": "unclear", "who": "Unknown program"},
+    {"is": "a container", "rows": [{"pid": 9, "process": "com.docker.backend", "container_engine": "docker"}], "state": "unclear", "who": "com.docker.backend"},
+    {"is": "a container whose engine was started in the project", "rows": [{"pid": 9, "process": "com.docker.backend", "container_engine": "docker", "project": "shop", "project_root": "work/shop"}], "state": "unclear", "who": "com.docker.backend \u00b7 shop"},
+    {"is": "a forward", "rows": [{"pid": 7, "process": "ssh", "forward": {"kind": "ssh", "target_port": 5432}}], "state": "unclear", "who": "ssh"},
+    {"is": "a forward that another project has opened", "rows": [{"pid": 7, "process": "socat", "project": "blog", "project_root": "work/blog", "relay": {"kind": "socat", "target_port": 5432}}], "state": "unclear", "who": "socat \u00b7 blog"},
+    {"is": "a forward that the project itself has opened", "rows": [{"pid": 7, "process": "kubectl", "project": "shop", "project_root": "work/shop", "forward": {"kind": "kubectl"}}], "state": "up", "who": "kubectl \u00b7 shop"},
+    {"is": "AirPlay of macOS", "rows": [{"pid": 7, "process": "ControlCenter", "local": "*:3000"}], "state": "taken", "who": "ControlCenter"},
+    {"is": "a socket for datagrams", "rows": [{"pid": 7, "framework": "Vite", "project": "shop", "project_root": "work/shop", "proto": "UDP"}], "state": "missing", "who": null},
+    {"is": "a connection", "rows": [{"pid": 7, "framework": "Vite", "project": "shop", "project_root": "work/shop", "state": "ESTABLISHED", "remote": "192.0.2.9:50000"}], "state": "missing", "who": null}
+  ]
+}

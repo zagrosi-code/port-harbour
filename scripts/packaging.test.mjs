@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { noticesOf } from "./notices.mjs";
 import { packagePlatformVsix } from "./package-platform-vsix.mjs";
 import { cargoBinaryCandidates, getPlatformPackage, hostVsixTarget, platformTargets } from "./platforms.mjs";
 import { stagePlatformBinary } from "./stage-platform-binary.mjs";
@@ -51,8 +52,9 @@ test("a fresh native release wins over an older target-triple build", (t) => {
 
 /** All that a package holds, beside the scanner of its system. vsce gives three of them another name. */
 const NEEDED = [
-  "LICENSE.txt", "assets/harbour-activity.svg", "assets/icon.png", "changelog.md", "out/extension.js",
-  "out/webview/assets/index.css", "out/webview/assets/index.js", "out/webview/index.html", "package.json", "readme.md"
+  "LICENSE.txt", "assets/harbour-activity.svg", "assets/icon.png", "changelog.md", "out/NOTICES-rust.html", "out/NOTICES.txt",
+  "out/extension.js", "out/webview/assets/index.css", "out/webview/assets/index.js", "out/webview/index.html", "package.json",
+  "readme.md"
 ];
 
 test("a package holds what its user needs, and nothing that lies beside it", (t) => {
@@ -77,10 +79,14 @@ test("a package holds what its user needs, and nothing that lies beside it", (t)
   put("package.json", JSON.stringify({ ...JSON.parse(fs.readFileSync("package.json", "utf8")), scripts: {} }));
   fs.mkdirSync(path.join(root, "node_modules", "@vscode"));
   fs.symlinkSync(path.resolve("node_modules/@vscode/vsce"), path.join(root, "node_modules", "@vscode", "vsce"), "junction");
-  const files = filesIn(packagePlatformVsix({ root, target: "linux-x64" }));
+  const files = filesIn(packagePlatformVsix({ root, target: "linux-x64", sources: process.cwd() }));
   assert.deepEqual(files.sort(), [
     "[Content_Types].xml", "extension.vsixmanifest", ...[...NEEDED, "bin/portharbour-linux-x64"].map((file) => `extension/${file}`)
   ].sort());
+  // They were empty before.
+  const notices = (file) => fs.readFileSync(path.join(root, "out", file), "utf8");
+  assert.equal(notices("NOTICES.txt"), noticesOf("linux-x64"));
+  assert.match(notices("NOTICES-rust.html"), /Rust Standard Library/);
 });
 
 /** The names in a ZIP file, from the directory at its end. */

@@ -8,11 +8,14 @@ import { isListener, rowHost, type SocketRow } from "./listeners";
 const REACHES = ["Internet", "Network", "Localhost"] as const;
 export type Reach = (typeof REACHES)[number];
 
-/** Only for TCP: a socket for datagrams may be a client's. */
+/**
+ * Only for TCP: a socket for datagrams may be a client's. "Internet" is for what anybody can open, not for a tunnel that
+ * asks its guests for something or may do so.
+ */
 export function reachOf(row: SocketRow, published?: Published): Reach | undefined {
   if (!isListener(row)) return undefined;
-  if (row.internet) return "Internet";
-  return isOpen(row, published) ? "Network" : "Localhost";
+  if (row.internet && !row.opened_to) return "Internet";
+  return row.internet || isOpen(row, published) ? "Network" : "Localhost";
 }
 
 function isOpen(row: SocketRow, published?: Published) {
@@ -39,11 +42,21 @@ export function isCalled(reach: Reach, text: string) {
   return words.some((word) => word.startsWith(text));
 }
 
+/** What a tunnel asks its guests for. */
+const ASKED = new Map([["account", "an account"], ["password", "a password"], ["token", "a token"]]);
+
+function tunnelNote({ internet: tool, opened_to: guests }: SocketRow) {
+  if (!tool) return "";
+  if (!guests) return `${tool} opens it to the internet through a tunnel.`;
+  const asked = ASKED.get(guests);
+  return `${tool} opens it through a tunnel${asked ? ` that asks for ${asked}` : ". Who gets in is not known"}.`;
+}
+
 /** Who opens a listener to others, and what may still keep them out. */
 export function reachNote(row: SocketRow, published?: Published) {
   if (!isListener(row)) return "";
   return [
-    row.internet && `${row.internet} opens it to the internet through a tunnel.`,
+    tunnelNote(row),
     isOpen(row, published) && "Others on the network can connect, unless a firewall keeps them out."
   ].filter(Boolean).join(" ");
 }
@@ -53,6 +66,7 @@ export function reachNote(row: SocketRow, published?: Published) {
  * tunnel would still lead to it.
  */
 export function localMapping(row: SocketRow, published?: Published) {
-  return published && !published.isLocal && mayHoldData(published.port) && reachOf(row, published) === "Network"
+  return published && !published.isLocal && mayHoldData(published.port)
+    && isListener(row) && !row.internet && isOpen(row, published)
     && `127.0.0.1:${row.port}:${published.port}`;
 }

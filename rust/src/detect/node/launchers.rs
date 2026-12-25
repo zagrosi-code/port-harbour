@@ -93,8 +93,12 @@ const LAUNCHERS: &[(&str, &str, &[&str])] = &[
 
 /// Whether a script runs the TypeScript program behind it.
 pub fn runs_typescript(script: &str) -> bool {
-    let path = straight(script);
-    TYPESCRIPT.iter().any(|runner| leads_to(&path, runner))
+    TYPESCRIPT.iter().any(|runner| leads_to(script, runner))
+}
+
+/// Whether a script is the file `end` of any project.
+pub fn leads_to(script: &str, end: &str) -> bool {
+    ends_in(&straight(script), end)
 }
 
 /// `path` with `/` between its parts and without steps into a folder and out again.
@@ -113,14 +117,14 @@ fn straight(path: &str) -> String {
     parts.join("/")
 }
 
-/// Whether `path` leads to the file `end` of any project.
-fn leads_to(path: &str, end: &str) -> bool {
+/// The same for a path that is straight.
+fn ends_in(path: &str, end: &str) -> bool {
     path.strip_suffix(end)
         .is_some_and(|start| start.is_empty() || start.ends_with('/'))
 }
 
 /// The launcher that a script is, and what it serves.
-pub fn launcher(script: &str, args: &[&str]) -> Option<Launch> {
+pub(super) fn launcher(script: &str, args: &[&str]) -> Option<Launch> {
     let path = match script.strip_prefix("npm:") {
         // Deno runs the command of a package that is not installed.
         Some(package) => format!("node_modules/.bin/{}", without_version(package)),
@@ -128,7 +132,7 @@ pub fn launcher(script: &str, args: &[&str]) -> Option<Launch> {
     };
     let command = args.iter().find(|arg| !arg.starts_with('-'));
     let &(_, label, _) = LAUNCHERS.iter().find(|(end, _, commands)| {
-        leads_to(&path, end)
+        ends_in(&path, end)
             && (commands.is_empty() || command.is_some_and(|command| commands.contains(command)))
     })?;
     if matches!(label, "Next.js" | "Vite" | "Nuxt") {

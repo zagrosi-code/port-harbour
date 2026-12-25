@@ -120,3 +120,27 @@ fn a_header_counts_and_a_folded_one_says_so() {
     assert!(text(&folded)[3].starts_with("║▸ shop  1 listener, 1 connection  "));
     assert_eq!(folded[(5, 3)].bg, p::FRAME);
 }
+
+#[test]
+fn columns_come_one_by_one_and_stay_in_every_wider_window() {
+    let mut open = listener(52011, None, "", "");
+    (open.state, open.remote) = ("ESTABLISHED".into(), "192.0.2.7:443".into());
+    let mut app = list(vec![open]);
+    // Of a title with two words, a narrow column has only the first.
+    let titles = TITLES.map(|title| title.trim().split(' ').next().unwrap());
+    for listening_only in [true, false] {
+        app.listening_only = listening_only;
+        let mut before = 3;
+        for width in 40..=200 {
+            let drawn = text(&screen(&mut app, width, 14));
+            let head: Vec<_> = drawn[2].split([' ', '║']).collect();
+            let count = titles.iter().filter(|title| head.contains(title)).count();
+            assert!(titles[..count].iter().all(|title| head.contains(title)));
+            assert!((before..=before + 1).contains(&count), "{width}: {head:?}");
+            let has_address = drawn[4].contains(" 127.0.0.1:52011 ");
+            assert_eq!(has_address, count > 8, "{width}: {}", drawn[4]);
+            before = count;
+        }
+        assert_eq!(before, 10);
+    }
+}

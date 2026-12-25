@@ -62,6 +62,8 @@ jobs:
       - run: cargo build --release --locked --target ${{ matrix.rust-target }}
         working-directory: rust
 
+      # A test compares the notices with what is in the bundles.
+      - run: npm run build
       - run: npm test
       - run: npm run package:target -- ${{ matrix.vsix-target }}
 

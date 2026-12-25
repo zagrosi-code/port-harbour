@@ -3,6 +3,7 @@
 
 use ratatui::style::Style;
 use ratatui::text::Span;
+use serde_json::Value;
 
 /// What stands for a character that must not reach the terminal.
 const UNSAFE: char = '\u{fffd}';
@@ -63,6 +64,21 @@ pub fn clean(text: &str) -> String {
         }
     });
     clean
+}
+
+/// `value` as JSON that a terminal may show. What is unsafe there only stands in quoted text,
+/// where its number says the same to every program.
+pub fn json_text(value: &Value) -> String {
+    let json = value.to_string();
+    let mut text = String::with_capacity(json.len());
+    for c in json.chars() {
+        if is_unsafe(c) {
+            text += &format!("\\u{:04x}", u32::from(c));
+        } else {
+            text.push(c);
+        }
+    }
+    text
 }
 
 /// `text` in at most `max` columns. A sign shows that the end is missing.
@@ -169,6 +185,17 @@ mod tests {
         ] {
             assert_eq!(clean(text), shown, "{text:?}");
         }
+    }
+
+    #[test]
+    fn json_says_the_same_without_unsafe_characters() {
+        let name = "evil\u{1b}[2J\u{7f}\u{9b}2J\u{202e}gnp.exe \u{2028}";
+        let value = serde_json::json!({ name: [name, "日本語 \u{1f680}", 7, null] });
+        let text = json_text(&value);
+        assert!(!text.contains(is_unsafe), "{text}");
+        assert!(text.contains("\\u007f\\u009b2J\\u202egnp"), "{text}");
+        assert!(text.contains("日本語 \u{1f680}"), "{text}");
+        assert_eq!(serde_json::from_str::<Value>(&text).unwrap(), value);
     }
 
     #[test]

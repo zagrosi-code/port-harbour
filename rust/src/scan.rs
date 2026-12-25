@@ -11,25 +11,26 @@ use crate::processes::Processes;
 use crate::program::Program;
 use crate::reach::keep_local;
 use crate::services::well_known;
+use crate::sockets::Sockets;
 use anyhow::Result;
-use netstat2::{get_sockets_info, AddressFamilyFlags, ProtocolFlags, ProtocolSocketInfo, TcpState};
+use netstat2::{ProtocolSocketInfo, TcpState};
 use sysinfo::Pid;
 
 pub struct Scanner {
     pub processes: Processes,
+    sockets: Sockets,
 }
 
 impl Scanner {
     pub fn new() -> Self {
         Self {
             processes: Processes::new(),
+            sockets: Sockets::default(),
         }
     }
 
     pub fn scan(&mut self, listening_only: bool) -> Result<Vec<Conn>> {
-        let af = AddressFamilyFlags::IPV4 | AddressFamilyFlags::IPV6;
-        let proto = ProtocolFlags::TCP | ProtocolFlags::UDP;
-        let mut sockets = get_sockets_info(af, proto)?;
+        let mut sockets = self.sockets.read()?;
         // Processes that share a socket come in any order. The oldest one, which
         // usually has the lowest number, speaks for them.
         for socket in &mut sockets {
@@ -110,8 +111,8 @@ impl Scanner {
                 .and_then(|o| o.forwards.at(ip, port, is_shared));
             // Connections on a listener's port have its owner too.
             let listener = owner.filter(|_| state == "LISTEN");
-            let internet = if tcp_listener {
-                self.processes.tunnel_to(ip, port)
+            let opening = if tcp_listener {
+                self.processes.opening(ip, port)
             } else {
                 None
             };
@@ -138,10 +139,10 @@ impl Scanner {
                 ipv6,
                 clients,
                 forward,
-                internet,
+                opening,
                 // A forward says already what its process does.
                 tunnel: known
-                    .and_then(|known| known.tunnel)
+                    .and_then(|known| known.tunnel.as_ref())
                     .filter(|_| forward.is_none())
                     .map(|tunnel| tunnel.tool),
                 keep_local: None,

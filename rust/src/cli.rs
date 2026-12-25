@@ -1,5 +1,6 @@
 //! Command line.
 
+use std::path::PathBuf;
 use std::time::Duration;
 
 use clap::{value_parser, Parser, Subcommand};
@@ -7,7 +8,7 @@ use clap::{value_parser, Parser, Subcommand};
 const EXIT_CODES: &str = "\
 Exit codes:
   0  done
-  1  nothing found, or timed out
+  1  nothing found, a port missing or taken, or timed out
   2  refused, failed or wrong usage";
 
 #[derive(Parser, Debug)]
@@ -89,6 +90,32 @@ pub enum Command {
 
         /// Give up after this long. Fractions work, and 0 looks once.
         #[arg(long, value_name = "SECONDS", default_value = "30", value_parser = seconds)]
+        timeout: Duration,
+
+        /// Print the result as JSON.
+        #[arg(long)]
+        json: bool,
+    },
+
+    /// Tell whether the servers that a project expects are up.
+    ///
+    /// Reads the setting `harbour.expectedPorts` from the `.vscode/settings.json` of the
+    /// folder or of the nearest one above it. Prints a line for each port: `up` if the
+    /// project's own server listens there, `missing` if nobody does, `taken` if only
+    /// servers of other projects do, and `unclear` if nobody can tell whose the server is,
+    /// as with a container. An unclear one counts as there.
+    #[command(after_help = EXIT_CODES)]
+    Check {
+        /// The folder of the project or one in it.
+        #[arg(default_value = ".")]
+        folder: PathBuf,
+
+        /// Wait until none is missing.
+        #[arg(long)]
+        wait: bool,
+
+        /// Give up after this long. Fractions work, and 0 looks once.
+        #[arg(long, requires = "wait", value_name = "SECONDS", default_value = "30", value_parser = seconds)]
         timeout: Duration,
 
         /// Print the result as JSON.
