@@ -23,22 +23,25 @@ async function read(t, value) {
   await flush();
   const told = host.notices.filter(([kind]) => kind === "warning").map(([, text]) => text);
   assert.ok(told.length < 2, told.join());
-  return { ports: host.expected().map(({ port, label }) => [port, label]), left_out: told[0] ?? null };
+  // A page shows half a character as a sign of its own.
+  return { ports: host.expected().map(({ port, label }) => [port, label.toWellFormed()]), left_out: told[0] ?? null };
 }
 
+const warning = (left_out) => (left_out ? `Left out of ${KEY}: ${left_out}.` : null);
+
 test("a settings file says the same to the scanner as to the extension", async (t) => {
-  for (const { is, text, ports } of files) {
-    // Nothing is missing from what has been read already, so the text stays as it is.
-    assert.equal(withEntries(text, KEY, new Map(ports ?? [[1, "x"]])), ports ? text : undefined, is);
+  for (const { is, text, ports, left_out } of files) {
+    // Nothing is missing from what has been read already, so the text stays as it is. Without the setting there is no place.
+    assert.equal(withEntries(text, KEY, new Map(ports ?? [[1, "x"]])), ports && text.includes(KEY) ? text : undefined, is);
     if (!ports) continue;
     const { config } = ts.parseConfigFileTextToJson("settings.json", text);
-    assert.deepEqual(await read(t, config[KEY]), { ports, left_out: null }, is);
+    assert.deepEqual(await read(t, config[KEY]), { ports, left_out: warning(left_out) }, is);
   }
 });
 
 test("the same ports and names get out of a value, and the same is said about the rest", async (t) => {
   for (const { is, value, ports, left_out } of values) {
-    assert.deepEqual(await read(t, value), { ports, left_out: left_out && `Left out of ${KEY}: ${left_out}.` }, is);
+    assert.deepEqual(await read(t, value), { ports, left_out: warning(left_out) }, is);
   }
 });
 

@@ -157,6 +157,7 @@ fn without_anything_to_check_it_ends_with_2_and_says_what_to_do() {
     );
     work.settings("other", r#"{"editor.tabSize": 2}"#);
     work.settings("empty", r#"{"harbour.expectedPorts": {}}"#);
+    work.settings("blank", "// Nothing yet\n");
     work.settings("wrong", r#"{"harbour.expectedPorts": {"web": "Web app"}}"#);
     work.settings("list", r#"{"harbour.expectedPorts": [3000]}"#);
     work.file("nothing/README", "");
@@ -168,6 +169,7 @@ fn without_anything_to_check_it_ends_with_2_and_says_what_to_do() {
         ("folder", ["cannot read", "not a file"]),
         ("other", ["expects no port", SUGGEST]),
         ("empty", ["expects no port", SUGGEST]),
+        ("blank", ["expects no port", SUGGEST]),
         ("wrong", ["expects no port", "\"web\" is not a port"]),
         ("list", ["expects no port", "{\"3000\": \"Web app\"}"]),
         ("nothing", [".vscode/settings.json", SUGGEST]),
@@ -203,7 +205,7 @@ fn a_wrong_entry_is_named_once_and_the_others_stay_in_force() {
     let ports = json!({ port.to_string(): name, "\u{1b}[31m80": "x", "3000": 5 });
     let settings = json!({ "harbour.expectedPorts": ports });
     work.settings("shop", settings.to_string());
-    let faults = ["\"[31m80\" is not a port", "the name of 3000 is not text"];
+    let faults = ["the name of 3000 is not text", "\"[31m80\" is not a port"];
 
     let output = work.check("shop", &["--wait", "--timeout", "0.7"]);
     assert_eq!(code(&output), Some(1));

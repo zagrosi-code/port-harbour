@@ -5,9 +5,9 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use anyhow::{anyhow, Context, Result};
-use serde_json::Value;
 
-use super::{is_missing, read_file, text};
+use super::text::{entries, marks_of, unquoted};
+use super::{is_missing, read_file};
 use crate::app::plain_path;
 
 pub const SETTING: &str = "harbour.expectedPorts";
@@ -64,7 +64,8 @@ impl Setting {
 /// The ports in the text of a settings file, and what was left out. Nothing if the text
 /// makes no sense.
 pub(super) fn read(text: &str) -> Option<(Vec<Expected>, Vec<String>)> {
-    let settings = text::value_of(text)?;
+    let marks = marks_of(text)?;
+    let mut settings = entries(&marks).into_iter();
     let mut ports = BTreeMap::new();
     let mut faults = Vec::new();
     let mut tell = |fault: String| {
@@ -72,16 +73,17 @@ pub(super) fn read(text: &str) -> Option<(Vec<Expected>, Vec<String>)> {
             faults.push(fault);
         }
     };
-    match settings.get(SETTING) {
-        None | Some(Value::Null) => {}
-        Some(Value::Object(entries)) => {
-            for (key, name) in entries {
-                match (port_of(key), name) {
-                    (Some(port), Value::String(name)) => {
-                        ports.insert(port, plain(name, LONGEST_NAME));
+    match settings.find(|(name, _)| name == SETTING) {
+        None | Some((_, ["null"])) => {}
+        Some((_, value @ ["{", ..])) => {
+            for (key, name) in entries(value) {
+                let name = name.first().and_then(|mark| unquoted(mark));
+                match (port_of(&key), name) {
+                    (Some(port), Some(name)) => {
+                        ports.insert(port, plain(&name, LONGEST_NAME));
                     }
-                    (Some(port), _) => tell(format!("the name of {port} is not text")),
-                    (None, _) => tell(format!("\"{}\" is not a port", plain(key, LONGEST_KEY))),
+                    (Some(port), None) => tell(format!("the name of {port} is not text")),
+                    (None, _) => tell(format!("\"{}\" is not a port", plain(&key, LONGEST_KEY))),
                 }
             }
         }

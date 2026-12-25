@@ -24,22 +24,25 @@ fn cases(table: &Value) -> impl Iterator<Item = (&str, &Value)> {
     cases.map(|case| (case["is"].as_str().unwrap(), case))
 }
 
+fn assert_read_as(case: &Value, text: &str, is: &str) {
+    let read = setting::read(text);
+    let ports = read.as_ref().map(|(ports, _)| ports);
+    assert_eq!(json!(ports), case["ports"], "{is}");
+    let said = case["left_out"].as_str();
+    let said = said.map(|named| format!("left out of {SETTING}: {named}"));
+    let told = read.and_then(|(_, faults)| left_out(&faults));
+    assert_eq!(told, said, "{is}");
+}
+
 #[test]
 fn a_settings_file_says_the_same_as_to_the_extension() {
     let table = table(include_str!("../../tests/settings.json"));
     for (is, case) in cases(&table["files"]) {
-        let read = setting::read(case["text"].as_str().unwrap());
-        let ports = read.as_ref().map(|(ports, _)| ports);
-        assert_eq!(json!(ports), case["ports"], "{is}");
-        assert!(read.is_none_or(|(_, faults)| faults.is_empty()), "{is}");
+        assert_read_as(case, case["text"].as_str().unwrap(), is);
     }
     for (is, case) in cases(&table["values"]) {
         let text = json!({ SETTING: case["value"] }).to_string();
-        let (ports, faults) = setting::read(&text).unwrap();
-        assert_eq!(json!(ports), case["ports"], "{is}");
-        let said = case["left_out"].as_str();
-        let said = said.map(|named| format!("left out of {SETTING}: {named}"));
-        assert_eq!(left_out(&faults), said, "{is}");
+        assert_read_as(case, &text, is);
     }
 }
 
@@ -49,7 +52,10 @@ fn a_strangers_file_has_no_end_of_faults() {
     let (ports, _) = setting::read(&twice).unwrap();
     assert_eq!(ports, [(443, String::new())], "VS Code reads the last one");
     // Whoever follows each bracket with a call of its own runs out of memory.
-    assert!(setting::read(&"[".repeat(200_000)).is_none());
+    let deep = "[".repeat(200_000);
+    assert!(setting::read(&deep).is_none());
+    let whole = setting::read(&(deep + &"]".repeat(200_000)));
+    assert_eq!(whole, Some((vec![], vec![])));
 
     let wrong = (0..200).map(|i| (format!("port {}", i % 100), "x"));
     let text = json!({ SETTING: Value::from_iter(wrong) }).to_string();
