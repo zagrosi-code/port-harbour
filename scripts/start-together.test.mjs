@@ -65,11 +65,11 @@ test("however many are ticked, VS Code is asked once for the tasks of a type", a
   assert.deepEqual(host.desk.asked.map((filter) => ({ ...filter })), [{ type: "npm" }]);
 });
 
-test("a port whose list is closed is left out, and the others start", async (t) => {
+test("a port whose list Escape closes is left out, and the others start", async (t) => {
   const { root } = await openProject(t, { ports: {} });
   const host = await openProject(t, {
     root, ports: PORTS, tasks, kept: kept(root, { 3000: "npm: dev" }),
-    pick: (items, { canPickMany, title }) => canPickMany ? items : title.includes("5432") ? undefined : items[0]
+    pick: (items, { canPickMany, title }) => canPickMany ? items : title.includes("5432") ? host.command("harbour.leaveList") : items[0]
   });
   await startExpected(host);
   assert.equal(host.picks.length, 4, "each of the three others has asked");

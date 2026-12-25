@@ -35,12 +35,10 @@ async function startAt(harbour: Harbour, place: Place | undefined, key: StarterK
     refuse([{ place, found: place }]);
     return;
   }
-  await harbour.looking(() => telling(async () => {
-    const errand = new Errand(answered);
+  await startChosen(harbour, answered, async (errand) => {
     const starter = await findStarter(harbour, errand, new Search(harbour.quay.enabled), place, key);
-    errand.end();
-    if (starter) harbour.starts.launch([{ place, starter }]);
-  }));
+    return starter ? [{ place, starter }] : [];
+  });
 }
 
 /** Lists what is missing, and starts all that the user ticks. */
@@ -56,8 +54,7 @@ export async function startExpected(harbour: Harbour, answered?: () => void) {
     if (answer) await suggestPorts(harbour, answered);
     return;
   }
-  await harbour.looking(() => telling(async () => {
-    const errand = new Errand(answered);
+  await startChosen(harbour, answered, async (errand) => {
     const places = await pickPlaces(harbour, errand);
     const search = new Search(harbour.quay.enabled);
     const chosen: Choice[] = [];
@@ -65,9 +62,21 @@ export async function startExpected(harbour: Harbour, answered?: () => void) {
       const starter = await findStarter(harbour, errand, search, place, harbour.starts.picks.of(place));
       if (starter) chosen.push({ place, starter });
     }
-    errand.end();
-    harbour.starts.launch(chosen);
-  }));
+    return chosen;
+  });
+}
+
+/** Has the user choose on an errand, and starts what comes of it. */
+async function startChosen(harbour: Harbour, answered: (() => void) | undefined, choose: (errand: Errand) => Promise<Choice[]>) {
+  const errand = new Errand(answered);
+  await harbour.looking(async () => {
+    try {
+      harbour.starts.launch(await choose(errand).finally(() => errand.end()));
+    } catch (err) {
+      // VS Code can fail to find tasks, as when an extension that offers some does.
+      vscode.window.showErrorMessage(`Nothing was started: ${plainText((err as Error).message, 500)}`);
+    }
+  });
 }
 
 async function pickPlaces({ expectations, starts }: Harbour, errand: Errand): Promise<Place[]> {
@@ -171,14 +180,5 @@ function listOf(starters: readonly Starter[], { port, folder }: Expectation, { i
 async function hintAtTasks(text: string) {
   if (await vscode.window.showInformationMessage(text, "Configure Tasks")) {
     await vscode.commands.executeCommand("workbench.action.tasks.configureTaskRunner");
-  }
-}
-
-/** VS Code can fail to find tasks, as when an extension that offers some does. */
-async function telling(task: () => Promise<void>) {
-  try {
-    await task();
-  } catch (err) {
-    vscode.window.showErrorMessage(`Nothing was started: ${plainText((err as Error).message, 500)}`);
   }
 }

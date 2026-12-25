@@ -6,7 +6,7 @@ const LIST_OPEN = "harbour.isListOpen";
 /** How long after the answer of a list the word can come that Escape has closed it. */
 const WORD_MS = 200;
 
-/** Tells the list that a page has opened last. */
+/** Tells the list that was opened last. */
 let leave: (() => void) | undefined;
 
 /** Escape has closed a list. */
@@ -17,7 +17,8 @@ export function leaveList() {
 /**
  * What somebody has asked for, with the lists that it takes. They have the keyboard, and the page that has opened them gets
  * it back at the end, unless something else has taken the place of the last one, such as another list or a click into a
- * file. VS Code does not say what has closed a list, so a key binding of ours does if it was Escape.
+ * file. VS Code does not say what has closed a list, so a key binding of ours does if it was Escape. Where no key binding
+ * can, it counts as Escape.
  */
 export class Errand {
   /** Whether a list has given way, and the user is busy with something else. */
@@ -29,8 +30,7 @@ export class Errand {
 
   /** Shows a list. A `token` is for closing it if there is nothing to pick from. */
   async pick<T>(show: () => Thenable<T | undefined>, token?: vscode.CancellationToken): Promise<T | undefined> {
-    if (!this.answered) return show();
-    let isLeft = false;
+    let isLeft = !hearsEscape();
     const left = new Promise<void>((resolve) => {
       leave = () => {
         isLeft = true;
@@ -63,4 +63,10 @@ export class Errand {
   end() {
     if (this.hadList && !this.gaveWay) this.answered?.();
   }
+}
+
+/** Before 1.105 VS Code kept Escape in a list to itself, and no key binding heard of it. */
+function hearsEscape() {
+  const [major, minor] = vscode.version.split(".").map(Number);
+  return major > 1 || minor >= 105;
 }

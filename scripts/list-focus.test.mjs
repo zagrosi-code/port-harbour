@@ -57,6 +57,19 @@ test("Escape gives the page the keyboard back, whether its word comes before the
   }
 });
 
+test("before 1.105 VS Code keeps Escape to itself, so there the page has the keyboard back whatever has closed the list", async (t) => {
+  for (const [version, isBack] of [
+    ["1.85.0", true], ["1.104.3", true], ["1.105.0", false], ["1.106.0-insider", false], ["1.148.0", false], ["2.0.0", false]
+  ]) {
+    for (const [message, title] of LISTS) {
+      const host = await open(t, { version });
+      await host.list(message);
+      await host.answer(undefined);
+      assert.equal(host.hasPage(), isBack, `${title} in ${version}`);
+    }
+  }
+});
+
 test("a list that gives way to anything else leaves the keyboard to it", async (t) => {
   for (const [message, title] of LISTS) {
     const host = await open(t);
@@ -109,15 +122,43 @@ test("no further list opens after one that gave way, and what was chosen starts 
   const tasks = (root) => ["dev", "api", "docs"].map((name) => script(root, name, name));
   const first = await openProject(t, { ports, tasks, pick: choose("npm: docs") });
   await first.start(3003);
-  const host = await open(t, { ports, tasks, root: first.root, kept: first.kept });
-  await host.list({ type: "startMissing" });
+  for (const isCommand of [false, true]) {
+    for (const [version, lists] of [["1.148.0", 3], ["1.104.3", 4]]) {
+      const host = await open(t, { ports, tasks, root: first.root, kept: { ...first.kept }, version });
+      if (isCommand) void host.command("harbour.startExpected");
+      else await host.send({ type: "startMissing" });
+      await until(() => host.picks.length === 1);
+      await host.answer(host.picks[0].items);
+      await host.answer(host.picks[1].items.find(({ label }) => label === "npm: dev"));
+      assert.equal(host.picks[2].options.title, "Start port 3001");
+      await host.answer(undefined);
+      assert.equal(host.picks.length, lists, `${lists === 3 ? "none" : "one"} for port 3002`);
+      if (lists === 4) await host.answer(undefined);
+      assert.deepEqual(host.desk.startedNames(), ["dev", "docs"], "the one picked now and the one picked before");
+      assert.equal(host.hasPage(), lists === 4 && !isCommand);
+    }
+  }
+});
+
+test("after Escape in one of several lists the next one opens, for a command as well", async (t) => {
+  const host = await open(t, { ports: { 3000: "", 3001: "" } });
+  void host.command("harbour.startExpected");
+  await until(() => host.picks.length === 1);
   await host.answer(host.picks[0].items);
-  await host.answer(host.picks[1].items.find(({ label }) => label === "npm: dev"));
-  assert.equal(host.picks[2].options.title, "Start port 3001");
+  host.command(LEAVE);
   await host.answer(undefined);
-  assert.equal(host.picks.length, 3, "none for port 3002");
-  assert.deepEqual(host.desk.startedNames(), ["dev", "docs"], "the one picked now and the one picked before");
-  assert.equal(host.hasPage(), false);
+  assert.deepEqual(host.picks.slice(1).map(({ options }) => options.title), ["Start port 3000", "Start port 3001"]);
+});
+
+test("a list that fails gives the keyboard back", async (t) => {
+  for (const message of [{ type: "chooseStart", port: 3000 }, { type: "startMissing" }]) {
+    const host = await open(t, { pick: (items) => items });
+    host.desk.tasks = () => { throw new Error("no tasks today"); };
+    await host.send(message);
+    await until(() => host.notices.length);
+    assert.deepEqual(host.notices, [["error", "Nothing was started: no tasks today"]]);
+    assert.equal(host.hasPage(), true, message.type);
+  }
 });
 
 test("a list that closes because there is nothing in it gives the keyboard back", async (t) => {
@@ -128,17 +169,17 @@ test("a list that closes because there is nothing in it gives the keyboard back"
   assert.notEqual(host.view.shown, undefined);
 });
 
-test("Escape has a word of ours only in a list of the page, and nobody finds it in the palette", async (t) => {
-  assert.deepEqual(keybindings, [{
-    key: "escape", when: `inQuickOpen && ${KEY}`, command: "runCommands",
+test("Escape has a word of ours only in a list of ours, and nobody finds it in the palette", async (t) => {
+  assert.deepEqual(keybindings, ["escape", "shift+escape"].map((key) => ({
+    key, when: `inQuickOpen && ${KEY}`, command: "runCommands",
     args: { commands: ["workbench.action.closeQuickOpen", LEAVE] }
-  }]);
+  })));
   assert.ok(!commands.some(({ command }) => command === LEAVE));
   const host = await open(t);
   assert.ok(host.commandNames().includes(LEAVE));
-  void host.command("harbour.tidyUp");
+  void host.command("harbour.findPort");
   await until(() => host.picks.length === 1);
-  assert.ok(!host.context[KEY], "a list from the palette has no page behind it");
+  assert.ok(!host.context[KEY], "nothing depends on what closes this one");
   await host.list(LISTS[0][0]);
   assert.equal(host.context[KEY], true);
   await host.list(LISTS[3][0]);

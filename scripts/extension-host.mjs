@@ -97,7 +97,7 @@ export function makeView() {
  * `env` are the variables of the extension's own process, `pid` is its number, and `platform` is the system that it runs
  * on. `storage` is the folder on the disk that VS Code gives to the extension in all windows, or an address that leads to
  * it. Without one it has none.
- * `wait` is what happens while the extension waits.
+ * `wait` is what happens while the extension waits. `version` is that of VS Code.
  */
 export function openHost({
   settings = {}, stored = {}, remoteName, extensionMode = 1, exists = () => true, html = "<head></head>",
@@ -106,7 +106,7 @@ export function openHost({
   answer = () => undefined, save = () => undefined, write = () => {}, kept = {},
   workspaceSettings, folderSettings = {}, update = () => {}, listening = () => undefined, documents = [], workspaceFile, disk,
   tasks, terminals, running, executeTask, env = {}, platform = "linux", read = () => undefined, wait = () => {}, tabs,
-  pid = 1000, storage
+  pid = 1000, storage, version = "1.148.0"
 } = {}) {
   const configured = { binaryPath: "portharbour", docker: false, intervalMs: 700, ...settings };
   const commands = new Map();
@@ -147,7 +147,7 @@ export function openHost({
     return answer(text, ...buttons);
   };
   const vscode = {
-    ...api, TabInputWebview,
+    ...api, TabInputWebview, version,
     ExtensionMode: { Development: 2 }, StatusBarAlignment: { Left: 1 }, ViewColumn: { Active: 1 },
     ProgressLocation: { Window: 10 }, ConfigurationTarget: { Global: 1, Workspace: 2, WorkspaceFolder: 3 },
     EventEmitter: class {
