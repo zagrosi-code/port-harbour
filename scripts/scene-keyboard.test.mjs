@@ -343,7 +343,7 @@ test("the harbour is the main part of the page", (t) => {
   t.mock.method(console, "error", () => {});
   const { App, createElement, renderToStaticMarkup } = loadWebview('export { App } from "./App";');
   const page = renderToStaticMarkup(createElement(App));
-  assert.match(page, /<main\b[^>]*><div[^>]*><canvas aria-hidden="true"/);
+  assert.match(page, /<main\b[^>]*><h1 class="unseen">Port Harbour<\/h1><div[^>]*><canvas aria-hidden="true"/);
   assert.equal(page.match(/<main\b/g).length, 1);
 });
 
