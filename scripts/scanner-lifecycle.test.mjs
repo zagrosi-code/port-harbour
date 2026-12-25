@@ -3,6 +3,7 @@ import path from "node:path";
 import test from "node:test";
 import { promisify } from "node:util";
 import { compile, flush, load, makeProcess } from "./commonjs.mjs";
+import { makeTasks } from "./task-host.mjs";
 
 const socket = {
   port: 3010, proto: "TCP", state: "LISTEN", pid: 123, process: "node", user: "développeur",
@@ -44,18 +45,20 @@ function openExtension({ binaryPath = "portharbour", extensionMode = 1, exists =
   const panel = makeView();
   const settings = { binaryPath, docker, intervalMs: 700, showAll: true };
   let provider;
+  const { api, window } = makeTasks();
   const vscode = {
+    ...api,
     ExtensionMode: { Development: 2 }, StatusBarAlignment: { Left: 1 }, ViewColumn: { Active: 1 },
     Uri: { joinPath: (root, ...parts) => ({ fsPath: path.join(root.fsPath, ...parts) }) },
     commands: { registerCommand: (name, cb) => commands.set(name, cb) },
-    window: {
+    window: Object.assign(window, {
       registerWebviewViewProvider: (_, value) => { provider = value; },
       createStatusBarItem: () => ({ show() {} }),
       createWebviewPanel: () => panel,
       showWarningMessage: async (...args) => { prompts.push(args); return confirm(); },
       showInformationMessage: (text) => notices.push(text),
       showErrorMessage: (text) => notices.push(text)
-    },
+    }),
     workspace: {
       onDidChangeConfiguration() {}, onDidChangeWorkspaceFolders() {}, getConfiguration: () => ({ get: (key) => settings[key] })
     }
