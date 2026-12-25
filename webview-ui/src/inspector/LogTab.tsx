@@ -109,7 +109,8 @@ export function WatchList({ watches }: { watches: readonly WatchedPort[] }) {
 }
 
 function Entry({ entry, day }: { entry: Change; day: string }) {
-  const uptime = uptimeLabel(entry);
+  // No line ends between a number and its unit.
+  const uptime = uptimeLabel(entry).replace(/(\d) /g, "$1\u00a0");
   return (
     <li className="log-entry">
       <PortName port={entry.port} name={entry.server} />
