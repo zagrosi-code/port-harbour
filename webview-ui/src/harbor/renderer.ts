@@ -99,7 +99,6 @@ export function drawScene(
   drawPortMaster(ctx, front, frame, still, signalOf(s.expected) !== undefined);
   drawFlags(ctx, frame);
   drawMailman(ctx, frame);
-  drawSeaSerpent(ctx, frame);
   drawSpotty(ctx, front, frame);
   drawPalazzo(ctx, s.runningContainers, s.stoppedContainers, frame);
   drawQuay(ctx, front, frame, sky, tod, s.theme);
@@ -131,6 +130,7 @@ export function drawScene(
   drawOldManAndPigeons(ctx, frame);
   drawLovers(ctx, front, frame, tod);
   drawChildren(ctx, frame);
+  drawSeaSerpent(ctx, frame);
   drawWhale(ctx, frame);
   drawMermaid(ctx, frame, tod);
 

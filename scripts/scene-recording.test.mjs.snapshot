@@ -1,11 +1,11 @@
 exports[`Docker 1`] = `
 {
   "two containers": {
-    "drawn": "4091 lines, 5f0db2868cf348ba",
+    "drawn": "4091 lines, 29bbeff43cb0d4a0",
     "targets": "339 lines, b76a8cd9613f9b18"
   },
   "a full palazzo": {
-    "drawn": "4354 lines, 0a2560ec2b8188ee",
+    "drawn": "4354 lines, 691b82d3f7b5bc90",
     "targets": "516 lines, f01fb9a2e7ff6e19"
   },
   "small images": {
@@ -17,11 +17,11 @@ exports[`Docker 1`] = `
     "targets": "288 lines, ed6600812a390322"
   },
   "events": {
-    "drawn": "4102 lines, c140e4ea31e6f1e5",
+    "drawn": "4102 lines, 7545e614b4ae8bf0",
     "targets": "319 lines, c6314175c6244083"
   },
   "more events than fit": {
-    "drawn": "4102 lines, c9713bd8069bade7",
+    "drawn": "4102 lines, ffc9f44bbc54179e",
     "targets": "319 lines, c6314175c6244083"
   }
 }
@@ -29,39 +29,39 @@ exports[`Docker 1`] = `
 
 exports[`Docker events 1`] = `
 {
-  "containers and images": "8959 lines, 3a16a2964dde20a5",
-  "a container starts": "28333 lines, d23259cb660d17aa",
-  "a container is created": "28191 lines, 1993382894defd87",
-  "a container dies": "28205 lines, 7c21d43b4c3e4778",
-  "a container stops": "28013 lines, 23ec66de84143019",
-  "a container is killed": "27965 lines, 1a1bb2cb81817475",
-  "a container is paused": "27917 lines, 1ec5c60ec64308f5",
-  "an image is pulled": "27869 lines, 2c04250f3070f739",
-  "something else": "28030 lines, 4ea02329821b7817",
-  "one leaves while another arrives": "8071 lines, 3ab859328ae685f3"
+  "containers and images": "8959 lines, 8af524506b236510",
+  "a container starts": "28333 lines, 43ab51289174922f",
+  "a container is created": "28191 lines, baeb9af181f7f48a",
+  "a container dies": "28205 lines, b88826b8d2bb8272",
+  "a container stops": "28013 lines, 5d64fbedfd678a87",
+  "a container is killed": "27965 lines, eb12ff818e99f446",
+  "a container is paused": "27917 lines, 94973d8dfd7a80f1",
+  "an image is pulled": "27869 lines, 129bfb707bd035d2",
+  "something else": "28030 lines, 904f0aac48476ed3",
+  "one leaves while another arrives": "8071 lines, 919dfe0b3166b0c9"
 }
 `;
 
 exports[`as time goes by 1`] = `
 {
   "night, frame 0": {
-    "drawn": "19488 lines, dc570a161c0b2586",
+    "drawn": "19488 lines, 15d37d52ba82a011",
     "targets": "323 lines, e02399a2c04d01f6"
   },
   "night, frame 6": {
-    "drawn": "19497 lines, 9ae41a252fbc74fa",
+    "drawn": "19497 lines, 582a7d307d5abe37",
     "targets": "322 lines, fbcbe56a2566e115"
   },
   "night, frame 30": {
-    "drawn": "19450 lines, badb9ba90042d274",
+    "drawn": "19450 lines, 084351c9ecb7a94b",
     "targets": "323 lines, 2e66f31f5251e206"
   },
   "night, frame 70": {
-    "drawn": "19448 lines, 2acff0cfeeb2e8c7",
+    "drawn": "19448 lines, c4f5c4f4a7b49f1c",
     "targets": "320 lines, 8ba6254fcf6babf4"
   },
   "night, frame 110": {
-    "drawn": "19471 lines, d229836d0a773362",
+    "drawn": "19471 lines, f5805000feb7e3dc",
     "targets": "316 lines, 2be9b1d121b387d8"
   },
   "night, frame 150": {
@@ -117,19 +117,19 @@ exports[`as time goes by 1`] = `
     "targets": "304 lines, 5d49cc364d394919"
   },
   "golden hour, frame 0": {
-    "drawn": "4157 lines, b43fa91adf991468",
+    "drawn": "4157 lines, e2f85cb4da4091c0",
     "targets": "327 lines, e4fe90db2452e2aa"
   },
   "dusk, frame 0": {
-    "drawn": "4272 lines, f850e0ba779a2975",
+    "drawn": "4272 lines, 702979a14a34ef17",
     "targets": "331 lines, d2dba40084336072"
   },
   "golden hour, frame 30": {
-    "drawn": "4119 lines, cf1f396d77950d18",
+    "drawn": "4119 lines, 5f3c0219292cddf4",
     "targets": "327 lines, 4404179bd64fb76d"
   },
   "dusk, frame 30": {
-    "drawn": "4234 lines, ba80c8c67fdf1dc2",
+    "drawn": "4234 lines, d6b5498771092cf9",
     "targets": "331 lines, 57aee800ce634f58"
   },
   "golden hour, frame 200": {
@@ -157,78 +157,78 @@ exports[`as time goes by 1`] = `
 
 exports[`every hour, theme and weather 1`] = `
 {
-  "dawn, mediterranean, storm": "9935 lines, d4eb4babecf2eb53",
-  "dawn, tokyo, rain": "9865 lines, 4002fffbc346ea11",
-  "dawn, caribbean, fog": "10224 lines, f25672fe1dde9424",
-  "dawn, scandinavian, clear": "9769 lines, 4db1563ded8e0f01",
-  "day, mediterranean, rain": "9694 lines, 5b431bd4a4f2b649",
-  "day, tokyo, fog": "10065 lines, fbcccef7d57a0f6a",
-  "day, caribbean, clear": "9631 lines, 9b6c91bb73dfbd6e",
-  "day, scandinavian, storm": "9772 lines, be4f0d43600a6a5a",
-  "goldenHour, mediterranean, fog": "10140 lines, 0df1f56e2b8fce28",
-  "goldenHour, tokyo, clear": "9673 lines, 7c7df379a7673b2b",
-  "goldenHour, caribbean, storm": "9913 lines, 7596cb1cd42e28e0",
-  "goldenHour, scandinavian, rain": "9820 lines, 9d1b5377825399f0",
-  "dusk, mediterranean, clear": "9779 lines, fd959eda252c0cad",
-  "dusk, tokyo, storm": "9971 lines, 624f45061f7b7335",
-  "dusk, caribbean, rain": "9913 lines, c7e0294026f4a2ac",
-  "dusk, scandinavian, fog": "10303 lines, bf34ad85d028debc",
-  "night, mediterranean, storm": "25252 lines, 1679bdd74cdebf3e",
-  "night, tokyo, rain": "25205 lines, 6e90b50cc1195a3e",
-  "night, caribbean, fog": "25558 lines, 3f8fcbea8e54d98b",
-  "night, scandinavian, clear": "25098 lines, 6a8bd5605543d342",
-  "4:45": "25156 lines, 6ed49e27007acb10",
-  "6:45": "9700 lines, 7393f1ecab9f9e54",
-  "16:45": "9639 lines, 5dceb228c19e8cfa",
-  "18:45": "9675 lines, 3713e977d6d3c846",
-  "20:45": "9713 lines, 29e2c0a3202965fd"
+  "dawn, mediterranean, storm": "9935 lines, cdbcdb252ee64dfe",
+  "dawn, tokyo, rain": "9865 lines, 6a24f32dd6431c6c",
+  "dawn, caribbean, fog": "10224 lines, 8333b180e9241a9e",
+  "dawn, scandinavian, clear": "9769 lines, 7319ea8d29e9c02a",
+  "day, mediterranean, rain": "9694 lines, 2f25e00b98f2ba3d",
+  "day, tokyo, fog": "10065 lines, 9a91f96631676511",
+  "day, caribbean, clear": "9631 lines, c28ca04498c94674",
+  "day, scandinavian, storm": "9772 lines, c5091831bc156e78",
+  "goldenHour, mediterranean, fog": "10140 lines, 4a8878763e074fbe",
+  "goldenHour, tokyo, clear": "9673 lines, 9192ea1b9a6b8de2",
+  "goldenHour, caribbean, storm": "9913 lines, 3c73621c569c2490",
+  "goldenHour, scandinavian, rain": "9820 lines, f9fd2df0ff3ce853",
+  "dusk, mediterranean, clear": "9779 lines, 40207b9e555f2f35",
+  "dusk, tokyo, storm": "9971 lines, 6f36f42377d7692b",
+  "dusk, caribbean, rain": "9913 lines, c9f0f008019f4df5",
+  "dusk, scandinavian, fog": "10303 lines, e888107acf028978",
+  "night, mediterranean, storm": "25252 lines, f5b02114adf0d475",
+  "night, tokyo, rain": "25205 lines, dac98ef8cd36df0c",
+  "night, caribbean, fog": "25558 lines, d2324f88cce8677e",
+  "night, scandinavian, clear": "25098 lines, 96a3e72e3c45566c",
+  "4:45": "25156 lines, 9b1be7300c247de6",
+  "6:45": "9700 lines, d9d7f68f7dc04c8e",
+  "16:45": "9639 lines, 9f29d255f2b29ac0",
+  "18:45": "9675 lines, 6d57ae03cdb6bfe5",
+  "20:45": "9713 lines, d216b71b23cd8454"
 }
 `;
 
 exports[`new processes 1`] = `
 {
-  "nothing is new at first": "8934 lines, 0b50b4eea499ca15",
-  "cranes after another 100 ms": "4741 lines, 7934fcf70bcc0842",
-  "cranes after another 3000 ms": "4101 lines, f35f4ea895d3beed",
-  "cranes after another 3900 ms": "4097 lines, 31531432814225cc",
-  "cranes after another 700 ms": "4083 lines, 003500f1c20c9b01",
-  "one process gone again": "4612 lines, a78a389bf358579f",
-  "the cranes gone": "3966 lines, d8f02f1a07d0d952"
+  "nothing is new at first": "8934 lines, 7d3265739c5acf3b",
+  "cranes after another 100 ms": "4741 lines, 1c3843ae17c81314",
+  "cranes after another 3000 ms": "4101 lines, 8fa9eb8e08d93da6",
+  "cranes after another 3900 ms": "4097 lines, 62aed2ed59dcd423",
+  "cranes after another 700 ms": "4083 lines, 93664834f583ea2f",
+  "one process gone again": "4612 lines, 28a842898274e498",
+  "the cranes gone": "3966 lines, ab1fab9d3c92f36c"
 }
 `;
 
 exports[`overlays 1`] = `
 {
   "heat map": {
-    "drawn": "4088 lines, 0b6d01c8b14ead40",
+    "drawn": "4088 lines, f3ee81f85b6b6660",
     "targets": "319 lines, 7715ab987121208d"
   },
   "network graph": {
-    "drawn": "4078 lines, 4f6e421b1695fe92",
+    "drawn": "4078 lines, 8a2c4e54a9d67437",
     "targets": "319 lines, 7715ab987121208d"
   },
   "network graph of a village": {
-    "drawn": "3978 lines, f2359cf9a5271ea9",
+    "drawn": "3978 lines, 45f70bc161636e33",
     "targets": "189 lines, 3a530c30f55a452f"
   },
   "CRT": {
-    "drawn": "4510 lines, ea2be783e251d79e",
+    "drawn": "4510 lines, 9692bea3c1049c72",
     "targets": "319 lines, c6314175c6244083"
   },
   "music": {
-    "drawn": "4093 lines, fc3ead1eee4c8552",
+    "drawn": "4093 lines, 35ccf4bcf05aaf0f",
     "targets": "318 lines, f7ca40e1cea5d363"
   },
   "a jukebox nobody has tried": {
-    "drawn": "4090 lines, d7466b43a4ffe342",
+    "drawn": "4090 lines, a1cecced922cf60e",
     "targets": "319 lines, c6314175c6244083"
   },
   "the jukebox still waiting": {
-    "drawn": "4081 lines, e453c6894c9ba5d2",
+    "drawn": "4081 lines, c8bf7f25194be4c5",
     "targets": "319 lines, 7715ab987121208d"
   },
   "music on a jukebox nobody has tried": {
-    "drawn": "4097 lines, c0ff50ef5fb249ba",
+    "drawn": "4097 lines, d1bb9e77d46e1cce",
     "targets": "319 lines, f4664b9a210e135f"
   }
 }
@@ -236,53 +236,53 @@ exports[`overlays 1`] = `
 
 exports[`port history 1`] = `
 {
-  "one sample": "8816 lines, f4e1ac3de71241b3",
-  "more samples than are kept": "3952 lines, 5cade60bfd7c3414",
-  "selected": "3955 lines, 13d436d189fb032b",
-  "back after closing": "3981 lines, 606308aa0b465c06"
+  "one sample": "8816 lines, d43beb080e283e9b",
+  "more samples than are kept": "3952 lines, 7d886a5b704c4fc4",
+  "selected": "3955 lines, 7f638e4f915016e4",
+  "back after closing": "3981 lines, e9773642bf4c48f1"
 }
 `;
 
 exports[`streets wide enough for a bridge 1`] = `
 {
   "at golden hour": {
-    "drawn": "4177 lines, 3a11974b994e0de4",
+    "drawn": "4177 lines, f3b3ec137c59184c",
     "targets": "438 lines, e387ee5b6c2cce77"
   },
   "at dusk": {
-    "drawn": "4252 lines, dffe5a540dfd01ab",
+    "drawn": "4252 lines, 644b9238ec4b6a74",
     "targets": "439 lines, a6f6010245ba4b58"
   },
   "with someone crossing": {
-    "drawn": "4104 lines, ef3f14b335b03d02",
+    "drawn": "4104 lines, d97921a8148b168d",
     "targets": "430 lines, e6a5f494d66ab2a7"
   },
   "June 14": {
-    "drawn": "4100 lines, b284fe0477ce127c",
+    "drawn": "4100 lines, 677a9160bcedf7ba",
     "targets": "430 lines, e6a5f494d66ab2a7"
   },
   "June 15": {
-    "drawn": "4106 lines, 50eeba40b0cb43a9",
+    "drawn": "4106 lines, cc04ab632cc7ef25",
     "targets": "430 lines, e6a5f494d66ab2a7"
   },
   "June 16": {
-    "drawn": "4100 lines, 7f2b5b92d95642ab",
+    "drawn": "4100 lines, e7146cfc7a316b05",
     "targets": "430 lines, e6a5f494d66ab2a7"
   },
   "June 17": {
-    "drawn": "4100 lines, ac178527d9738cf4",
+    "drawn": "4100 lines, 624cb336d064829b",
     "targets": "430 lines, e6a5f494d66ab2a7"
   },
   "June 18": {
-    "drawn": "4100 lines, 766f38b6958fa9f4",
+    "drawn": "4100 lines, 5eb471b2a4ea250f",
     "targets": "430 lines, e6a5f494d66ab2a7"
   },
   "June 19": {
-    "drawn": "4100 lines, 9a9addeafa3bdb82",
+    "drawn": "4100 lines, 97816d3dac334a6f",
     "targets": "430 lines, e6a5f494d66ab2a7"
   },
   "June 20": {
-    "drawn": "4106 lines, dd98bd397095fa0c",
+    "drawn": "4106 lines, 52490dbe69f172e9",
     "targets": "430 lines, e6a5f494d66ab2a7"
   }
 }
@@ -290,44 +290,44 @@ exports[`streets wide enough for a bridge 1`] = `
 
 exports[`the CRT code 1`] = `
 {
-  "a mistake": "8249 lines, 1554b95f01edb4f7",
-  "on": "4315 lines, a1f8f6c5f6819324",
-  "off": "3893 lines, baaa70c8f4a6146f"
+  "a mistake": "8249 lines, 2bd6c61ddb9cb33d",
+  "on": "4315 lines, b1e967c661f87381",
+  "off": "3893 lines, 4152c142964817e2"
 }
 `;
 
 exports[`the calendar 1`] = `
 {
   "a day the parrot visits": {
-    "drawn": "4093 lines, 8956390d97534a8a",
+    "drawn": "4093 lines, 0c24afdc74110043",
     "targets": "319 lines, c6314175c6244083"
   },
   "the 13th": {
-    "drawn": "4099 lines, f4c1a36b0df10f57",
+    "drawn": "4099 lines, a75a2f6d0040050d",
     "targets": "319 lines, c6314175c6244083"
   },
   "the 13th without a cathedral": {
-    "drawn": "3978 lines, f2359cf9a5271ea9",
+    "drawn": "3978 lines, 45f70bc161636e33",
     "targets": "189 lines, 3a530c30f55a452f"
   },
   "3 AM": {
-    "drawn": "19498 lines, 14f513079bbcfa99",
+    "drawn": "19498 lines, 932f2724091bcc01",
     "targets": "323 lines, e02399a2c04d01f6"
   },
   "3 AM, a little later": {
-    "drawn": "19517 lines, 497673734f46ffe6",
+    "drawn": "19517 lines, 2363505a1c425795",
     "targets": "323 lines, f2a0755387d4443f"
   },
   "Halloween": {
-    "drawn": "4074 lines, fef9fea91dd3f529",
+    "drawn": "4074 lines, 543e1825476d8b20",
     "targets": "312 lines, 3e267a0eefbfe2ff"
   },
   "December": {
-    "drawn": "4327 lines, b23c9edd597485c3",
+    "drawn": "4327 lines, f8287d04b08ddc25",
     "targets": "319 lines, c6314175c6244083"
   },
   "December, a reindeer passing": {
-    "drawn": "4314 lines, 9dbe6c725a95de35",
+    "drawn": "4314 lines, b03acff67243115d",
     "targets": "312 lines, 3e267a0eefbfe2ff"
   },
   "December, the reindeer gone": {
@@ -335,19 +335,19 @@ exports[`the calendar 1`] = `
     "targets": "292 lines, 5824afa67715535f"
   },
   "New Year's Eve at eight": {
-    "drawn": "4390 lines, 9743e2dc32412ab9",
+    "drawn": "4390 lines, 39d620ae3c22fd44",
     "targets": "331 lines, d2dba40084336072"
   },
   "New Year's Eve at nine": {
-    "drawn": "19755 lines, 2060ae5fb34bb0c1",
+    "drawn": "19755 lines, 74c2e4e16d20f52f",
     "targets": "323 lines, 2e66f31f5251e206"
   },
   "New Year's Day at half past midnight": {
-    "drawn": "19548 lines, 936924e043fa5dbd",
+    "drawn": "19548 lines, 4b86f2202229ecbd",
     "targets": "323 lines, e02399a2c04d01f6"
   },
   "New Year's Day at half past one": {
-    "drawn": "19488 lines, dc570a161c0b2586",
+    "drawn": "19488 lines, 15d37d52ba82a011",
     "targets": "323 lines, e02399a2c04d01f6"
   }
 }
@@ -355,101 +355,101 @@ exports[`the calendar 1`] = `
 
 exports[`the harbour master's story > a crowded town 1`] = `
 {
-  "at his post": "10113 lines, 3f3b9832c40941fd",
-  "after 1 seconds": "21088 lines, 5ff453eed0b81fd0",
-  "after 2 seconds": "20958 lines, 8fb18c5a9e82377d",
-  "after 3 seconds": "20927 lines, 592538606d19a78e",
-  "after 4 seconds": "20912 lines, 40cd936ebbe71fe9",
-  "after 5 seconds": "20848 lines, f3f478e8d3c76fc7",
-  "after 6 seconds": "20851 lines, 6c5e6e77c0eafc8e",
-  "after 7 seconds": "20806 lines, a1a4178238da5ee0",
-  "after 8 seconds": "20911 lines, 92c5db3adcd7a368",
-  "after 9 seconds": "20860 lines, 4433f18a0d5e0fb2",
-  "after 10 seconds": "20891 lines, afd9dc74a5f0cd0c",
-  "after 11 seconds": "20978 lines, 38e51b46d6ae8550",
-  "after 12 seconds": "20938 lines, 2c7a94f41dad711f",
-  "after 13 seconds": "20925 lines, ad33714ffefeaf59",
-  "after 14 seconds": "20906 lines, 17cc9e1c447cdf75",
-  "after 15 seconds": "20969 lines, 0bead1a2de7f67d0",
-  "after 16 seconds": "20852 lines, 25ab400f1260a759",
-  "after 17 seconds": "20889 lines, 33fc766a0136a1ac",
-  "after 18 seconds": "21008 lines, b689d0f33ed77e14",
-  "after 19 seconds": "20844 lines, 102db97ad9ad79d4"
+  "at his post": "10113 lines, 195dfa8a82b14c27",
+  "after 1 seconds": "21088 lines, 7310d0b654076f52",
+  "after 2 seconds": "20958 lines, 73815cb29dbe1e6b",
+  "after 3 seconds": "20927 lines, dfd80e89c1723130",
+  "after 4 seconds": "20912 lines, 85fff48688a42874",
+  "after 5 seconds": "20848 lines, 0bd65dd69a1978f6",
+  "after 6 seconds": "20851 lines, 2298fccdcc15977f",
+  "after 7 seconds": "20806 lines, b38b218b2c41a95d",
+  "after 8 seconds": "20911 lines, b09303ac96ccf52d",
+  "after 9 seconds": "20860 lines, 43120e50d5ba4495",
+  "after 10 seconds": "20891 lines, 26e25249b8f3e096",
+  "after 11 seconds": "20978 lines, 922da08d20743dad",
+  "after 12 seconds": "20938 lines, e5049b01961d2700",
+  "after 13 seconds": "20925 lines, 91cabdfb9f5e5fcd",
+  "after 14 seconds": "20906 lines, 764cb3eb8b2f63e6",
+  "after 15 seconds": "20969 lines, e45f852c0fd469ec",
+  "after 16 seconds": "20852 lines, 6927b88407daa207",
+  "after 17 seconds": "20889 lines, ed9332bd818c3bf0",
+  "after 18 seconds": "21008 lines, e622e0f30f2512be",
+  "after 19 seconds": "20844 lines, 16fce4a0210a0e97"
 }
 `;
 
 exports[`the harbour master's story > a small town 1`] = `
 {
-  "at his post": "9074 lines, d878abec1f792bac",
-  "after 1 seconds": "20022 lines, 4a514dee0bc9cfdd",
-  "after 2 seconds": "19900 lines, 95ecfd4cfc5a7175",
-  "after 3 seconds": "19875 lines, 2898e42e3c3dd9cb",
-  "after 4 seconds": "19838 lines, f610cab7778cfc83",
-  "after 5 seconds": "19776 lines, 954b1b7b0912587c",
-  "after 6 seconds": "19787 lines, 5401219fbc073ff4",
-  "after 7 seconds": "19758 lines, d753ba0aa4882175",
-  "after 8 seconds": "19843 lines, 221ca2b20e9c503c",
-  "after 9 seconds": "19810 lines, b71bb13a54227123",
-  "after 10 seconds": "19835 lines, 8b60977aa634a866",
-  "after 11 seconds": "19908 lines, bcf0a96e30c8b7aa",
-  "after 12 seconds": "19866 lines, 3dff7b6be861a5a9",
-  "after 13 seconds": "19851 lines, a7f633349f089852",
-  "after 14 seconds": "19870 lines, 64465a84c1c1524a",
-  "after 15 seconds": "19903 lines, 455487c46170bd2e",
-  "after 16 seconds": "19794 lines, e8e9bb90b5fe119b",
-  "after 17 seconds": "19837 lines, 1ec00b045525e20d",
-  "after 18 seconds": "19934 lines, 37bbb9fbaffa7d67",
-  "after 19 seconds": "19772 lines, fb44fe1f8581b081"
+  "at his post": "9074 lines, ac68c5affc284f6a",
+  "after 1 seconds": "20022 lines, f4c06777e19c1d0f",
+  "after 2 seconds": "19900 lines, 622587cdf6c7b36a",
+  "after 3 seconds": "19875 lines, 6a906ab951968031",
+  "after 4 seconds": "19838 lines, eeecea8ad681302d",
+  "after 5 seconds": "19776 lines, b450cd7aa8575af6",
+  "after 6 seconds": "19787 lines, bf17fc9feb318a13",
+  "after 7 seconds": "19758 lines, 56efc6587ad9e016",
+  "after 8 seconds": "19843 lines, 106210e74b8a5aad",
+  "after 9 seconds": "19810 lines, c516e60b7446906e",
+  "after 10 seconds": "19835 lines, 4914820bc0f5f7f0",
+  "after 11 seconds": "19908 lines, 419acf0bc2d38405",
+  "after 12 seconds": "19866 lines, 3c3bcbe6f4652703",
+  "after 13 seconds": "19851 lines, 5de16b84ba496f73",
+  "after 14 seconds": "19870 lines, f6886967e63a2c1a",
+  "after 15 seconds": "19903 lines, 9a98be7123aa78c5",
+  "after 16 seconds": "19794 lines, 4116eda7e16794d7",
+  "after 17 seconds": "19837 lines, 6110df0756fa4f9d",
+  "after 18 seconds": "19934 lines, 36cdb304d67d5d67",
+  "after 19 seconds": "19772 lines, a63e781e05d01e21"
 }
 `;
 
 exports[`the harbour master's story > a town of one 1`] = `
 {
-  "at his post": "9173 lines, c7d29c12029b371f",
-  "after 1 seconds": "19710 lines, 09999581aec5b063",
-  "after 2 seconds": "19590 lines, fab2c8b7db78d312",
-  "after 3 seconds": "19563 lines, d24650fb2e8a9ada",
-  "after 4 seconds": "19526 lines, 4cf09ff733478e4f",
-  "after 5 seconds": "19464 lines, 9002e3c2a1ec48df",
-  "after 6 seconds": "19475 lines, bb8c2a27f8ac72f5",
-  "after 7 seconds": "19446 lines, 300dd3a727e5d9bd",
-  "after 8 seconds": "19533 lines, b8f145b4211fc3b1",
-  "after 9 seconds": "19498 lines, d1e5fab641ec8582",
-  "after 10 seconds": "19517 lines, 84737499ad0efef7",
-  "after 11 seconds": "19592 lines, 21f2673b5f36f296",
-  "after 12 seconds": "19558 lines, 1c3bbe3d2fb2b095",
-  "after 13 seconds": "19535 lines, ebc285033b3fd442",
-  "after 14 seconds": "19552 lines, 07c3eccd18a11ff1",
-  "after 15 seconds": "19591 lines, 787c1e2d3d87581e",
-  "after 16 seconds": "19484 lines, 26607f75e0173b79",
-  "after 17 seconds": "19525 lines, 74944d656652382f",
-  "after 18 seconds": "19622 lines, b98698190d414634",
-  "after 19 seconds": "19460 lines, 87a2e0888da9f5c7"
+  "at his post": "9173 lines, c18423f74362e038",
+  "after 1 seconds": "19710 lines, 0082f7d4937530cc",
+  "after 2 seconds": "19590 lines, eb03132bf4546449",
+  "after 3 seconds": "19563 lines, 0c0686753138e614",
+  "after 4 seconds": "19526 lines, d6973b62933b1283",
+  "after 5 seconds": "19464 lines, 1235e35afa5d9b17",
+  "after 6 seconds": "19475 lines, 1e18489a4ad56d13",
+  "after 7 seconds": "19446 lines, 4582fb3f5ce39055",
+  "after 8 seconds": "19533 lines, f1df47f442297a17",
+  "after 9 seconds": "19498 lines, 7b37be016510d655",
+  "after 10 seconds": "19517 lines, 4b2248817e1c6b14",
+  "after 11 seconds": "19592 lines, 1233b44b4f40f5a2",
+  "after 12 seconds": "19558 lines, 8e81a7c9efb47ad7",
+  "after 13 seconds": "19535 lines, b5f73d923a0538cc",
+  "after 14 seconds": "19552 lines, e6ef793cf12a98e6",
+  "after 15 seconds": "19591 lines, 5d57e40cbab5790e",
+  "after 16 seconds": "19484 lines, 365b21177b3dd22b",
+  "after 17 seconds": "19525 lines, 14b91e5cfce63352",
+  "after 18 seconds": "19622 lines, 4ee66e54926ba940",
+  "after 19 seconds": "19460 lines, 3acd92a5d0da96fa"
 }
 `;
 
 exports[`the still layers are painted again only when they change 1`] = `
 {
-  "an empty harbour": "8249 lines, 1554b95f01edb4f7",
-  "a town at the stroke of noon": "5228 lines, d196adb3fe832761",
-  "the same buildings with more clients": "4110 lines, 37d71c08dd2d5dd9",
-  "a village": "4608 lines, 19987b6c15572c13",
-  "small houses squeezed between large ones": "6464 lines, 435a385adffb8f08"
+  "an empty harbour": "8249 lines, 2bd6c61ddb9cb33d",
+  "a town at the stroke of noon": "5228 lines, b00e029456fda7a1",
+  "the same buildings with more clients": "4110 lines, 44ab791ec81c74c5",
+  "a village": "4608 lines, dfd8693bb00ab4d0",
+  "small houses squeezed between large ones": "6464 lines, 4791ec590820410a"
 }
 `;
 
 exports[`tooltips 1`] = `
 {
-  "a server": "9040 lines, 3cd0ad0d47fac3ce",
-  "a server in a long folder": "3933 lines, a752fd33aa0149ea",
-  "a known port": "4117 lines, 310e65860861f262",
-  "a forward": "4338 lines, ebfd2595bf309185",
-  "a forward without a target": "3956 lines, 99e9c258fa3b24cb",
-  "a datagram socket": "4146 lines, e267e9e6bcfa8e47",
-  "bldg mdns": "3955 lines, 1f6ef8695a16d6be",
-  "lighthouse": "3954 lines, 3a0742fa214d7fb1",
-  "whale": "3947 lines, d054a7c8a918e3fa",
-  "nothing": "3929 lines, add09263404b07ee",
+  "a server": "9040 lines, 180569506e5af6a3",
+  "a server in a long folder": "3933 lines, 129af9745cfa8906",
+  "a known port": "4117 lines, 97cb4c22a9fe2fcc",
+  "a forward": "4338 lines, 966d6765427f87a9",
+  "a forward without a target": "3956 lines, 966cca8a68a57293",
+  "a datagram socket": "4146 lines, a81ab7a5704a8ed3",
+  "bldg mdns": "3955 lines, 97e10197e7fffba8",
+  "lighthouse": "3954 lines, d35d2cedf13f56ef",
+  "whale": "3947 lines, c7d844c1fb663b78",
+  "nothing": "3929 lines, 844bcd0ed44d023b",
   "in the open": "16 lines, 5ca96247a9d65e23",
   "at the right edge": "16 lines, 80f1fd2c7f5af3d1",
   "at the top": "16 lines, 4e1e30a2705d1974"
@@ -459,27 +459,27 @@ exports[`tooltips 1`] = `
 exports[`towns of every size 1`] = `
 {
   "nobody": {
-    "drawn": "3876 lines, 23f0153c7d53df40",
+    "drawn": "3876 lines, f4c9520c16116ea9",
     "targets": "126 lines, 5dd2b5c9816f7a34"
   },
   "one listener": {
-    "drawn": "3916 lines, 7591707d0e999f22",
+    "drawn": "3916 lines, e4f7eb1735081128",
     "targets": "166 lines, 77d9c1b3b3fa3153"
   },
   "one busy process": {
-    "drawn": "4119 lines, 30ddfe02350dc0ea",
+    "drawn": "4119 lines, 541d67e20dabf29b",
     "targets": "184 lines, e64f7e42f0bb5e2f"
   },
   "a village": {
-    "drawn": "3978 lines, f2359cf9a5271ea9",
+    "drawn": "3978 lines, 45f70bc161636e33",
     "targets": "189 lines, 3a530c30f55a452f"
   },
   "a village at night": {
-    "drawn": "19372 lines, 14f61e64f2288580",
+    "drawn": "19372 lines, eef60ff447e8af48",
     "targets": "189 lines, 3a530c30f55a452f"
   },
   "a metropolis": {
-    "drawn": "4202 lines, 66ee39d1c2e9a9f1",
+    "drawn": "4202 lines, cf6f36e702e58429",
     "targets": "419 lines, b4e2f4deecedd765"
   }
 }
@@ -540,19 +540,19 @@ exports[`vessels 1`] = `
     "targets": "302 lines, 5d1dadda96801e6d"
   },
   "more forwards than berths": {
-    "drawn": "19335 lines, 5d65761832522436",
+    "drawn": "19335 lines, c7fe20492e77ab7d",
     "targets": "184 lines, 9e32ddbdfd256270"
   },
   "a forward beyond the last berth": {
-    "drawn": "3934 lines, 56105b0730e3d70c",
+    "drawn": "3934 lines, 4eeaab9d55546ad6",
     "targets": "180 lines, a2bfde3c7f67c1ca"
   },
   "a selection that has gone": {
-    "drawn": "4087 lines, 4fcab32a3ff6669d",
+    "drawn": "4087 lines, 3af8974ecdf56ed1",
     "targets": "319 lines, c6314175c6244083"
   },
   "a spotlight without a selection": {
-    "drawn": "4087 lines, 4fcab32a3ff6669d",
+    "drawn": "4087 lines, 3af8974ecdf56ed1",
     "targets": "319 lines, c6314175c6244083"
   },
   "expected ports": {
@@ -560,11 +560,11 @@ exports[`vessels 1`] = `
     "targets": "302 lines, 5d1dadda96801e6d"
   },
   "expected ports at night": {
-    "drawn": "19488 lines, 454efc445c4f3a1f",
+    "drawn": "19488 lines, 3fdea0a1d44f7182",
     "targets": "323 lines, e02399a2c04d01f6"
   },
   "expected ports in a crowd": {
-    "drawn": "4214 lines, 9f7559915d6abdac",
+    "drawn": "4214 lines, 39bcb47aa869e01a",
     "targets": "484 lines, 901a89f9ec325400"
   }
 }
