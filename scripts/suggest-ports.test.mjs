@@ -184,11 +184,12 @@ test("a project is read four folders deep, as the list says", async (t) => {
   assert.match(shown.placeHolder, /4 folders deep/);
 });
 
-/** Reads the package files of a project until `end`, and gives their names and whether something was left out. */
-async function read({ end, take = () => {}, disk }) {
+/** Reads the package files of a project for this many milliseconds, and gives their names and whether something was left out. */
+async function read({ ms, take = () => {}, disk }) {
   const { readProject } = await loadModule("src/projectFiles.ts", { "node:fs/promises": { ...fsPromises, ...disk } });
+  const root = project("slow", SHOP);
   const names = [];
-  const isPartial = await readProject(project("slow", SHOP), (name) => name === "package.json", end, (file, text) => {
+  const isPartial = await readProject(root, (name) => name === "package.json", performance.now() + ms, (file, text) => {
     names.push(file);
     take(text);
   });
@@ -196,21 +197,26 @@ async function read({ end, take = () => {}, disk }) {
 }
 
 test("a disk that does not answer is waited for only until the time is over", async () => {
-  assert.deepEqual(await read({ end: performance.now() + 60_000 }), [["package.json", "apps/api/package.json"], false]);
-  const never = () => new Promise(() => {});
+  assert.deepEqual(await read({ ms: 60_000 }), [["package.json", "apps/api/package.json"], false]);
+  let asked = 0;
+  const never = () => {
+    asked++;
+    return new Promise(() => {});
+  };
   // The extension's own timer keeps no process running.
   const alive = setTimeout(() => {}, 60_000);
   for (const disk of [{ opendir: never }, { open: never }]) {
-    assert.deepEqual(await read({ end: performance.now() + 50, disk }), [[], true], Object.keys(disk).join());
+    assert.deepEqual(await read({ ms: 200, disk }), [[], true], Object.keys(disk).join());
   }
+  assert.equal(asked, 2, "each of them was asked");
   clearTimeout(alive);
 });
 
 test("the time for a project also counts what it takes to make sense of its files", async (t) => {
   let clock = 0;
   t.mock.method(performance, "now", () => clock);
-  assert.deepEqual(await read({ end: 5000, take: () => { clock += 4000; } }), [["package.json", "apps/api/package.json"], false]);
-  assert.deepEqual(await read({ end: 9000, take: () => { clock += 4000; } }), [["package.json"], true]);
+  assert.deepEqual(await read({ ms: 5000, take: () => { clock += 4000; } }), [["package.json", "apps/api/package.json"], false]);
+  assert.deepEqual(await read({ ms: 1000, take: () => { clock += 4000; } }), [["package.json"], true]);
 });
 
 test("nothing that a project calls itself makes an icon, a link or a second line", async (t) => {
