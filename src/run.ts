@@ -1,16 +1,19 @@
 // One run of a task: what it is made of, how it has ended, and where that can be read.
 import * as vscode from "vscode";
+import type { TaskEnd } from "./expected";
 import { starterName, type StarterKey } from "./starterKey";
 
 /** The process of a task, in a terminal of VS Code. */
 export interface Process {
   name: string;
-  /** Missing if it could not begin. */
+  /** Missing if it never began, and if nobody saw it begin. */
   pid?: number;
+  /** Whether VS Code could not launch it. A terminal says why, but nobody can tell which one. */
+  neverBegan?: boolean;
   /** Missing until it is found, and once it was closed or serves another task. */
   terminal?: vscode.Terminal;
   hasEnded?: boolean;
-  /** Nobody knows it of a process that was stopped or could not begin. */
+  /** Nobody knows it of a process that was stopped or never began. */
   code?: number;
 }
 
@@ -20,10 +23,10 @@ export interface Run {
   readonly at: number;
   readonly began: number;
   /**
-   * Whether it was begun from here or by somebody else, ran before anybody could see it begin, or is from before a reload.
-   * VS Code has forgotten the last ones as tasks.
+   * Whether it was begun from here or by somebody else, ran before anybody could see it begin, or is kept from before VS
+   * Code restarted its extensions. Of the last ones it tells nothing, not even their ends.
    */
-  readonly from: "here" | "elsewhere" | "earlier" | "reload";
+  readonly from: "here" | "elsewhere" | "earlier" | "kept";
   /** Whether it only starts others, and lasts as long as they do. */
   readonly isCompound: boolean;
   execution?: vscode.TaskExecution;
@@ -40,7 +43,7 @@ export interface Run {
 
 /** Whether it is there twice if somebody starts it now. Of a compound, VS Code leaves out those parts that it knows. */
 export function isBusy({ from, hasEnded, parts }: Run) {
-  return from === "reload" ? parts.some((part) => !part.hasEnded) : !hasEnded;
+  return from === "kept" ? parts.some((part) => !part.hasEnded) : !hasEnded;
 }
 
 export function processesOf({ own, parts }: Run) {
@@ -53,13 +56,15 @@ export function failureOf(run: Run): Process | undefined {
 }
 
 /**
- * What has brought a run to its end and with which code, if anybody knows one. Whoever stops a task has VS Code close the
- * terminal with it, and that leaves no code.
+ * What has brought a run to its end, and whether somebody has stopped it. Whoever does so has VS Code close the terminal
+ * with it, and that leaves no code.
  */
-export function resultOf(run: Run) {
+export function resultOf(run: Run): { end: TaskEnd; isStopped: boolean } {
   const failure = failureOf(run);
-  if (failure) return { by: failure.name, code: failure.code, isStopped: failure.code === undefined && !failure.terminal };
-  return { by: starterName(run.key), code: processesOf(run).length ? 0 : undefined, isStopped: false };
+  if (!failure) return { end: { by: starterName(run.key), ...(processesOf(run).length > 0 && { code: 0 }) }, isStopped: false };
+  const { name: by, code, neverBegan, terminal } = failure;
+  if (neverBegan) return { end: { by, neverBegan }, isStopped: false };
+  return { end: { by, ...(code !== undefined && { code }) }, isStopped: code === undefined && !terminal };
 }
 
 /** Where the user can read most of a run: that of what has failed, of what goes on, or any. */
@@ -70,12 +75,20 @@ export function terminalOf(run: Run): vscode.Terminal | undefined {
 
 /** Whether there is a way to what a run says. */
 export function canShow(run: Run) {
-  return run.rest === undefined || terminalOf(run) !== undefined;
+  return run.rest === undefined || terminalOf(run) !== undefined || hasNotBegun(run);
 }
 
-/** Leads to the terminal of a run. If nobody can tell which one that is, VS Code lists all that runs. */
+/**
+ * Leads to the terminal of a run. If nobody can tell which one that is, VS Code lists all that runs, or shows the terminal
+ * that it has shown last, which is the one of a program that it could not launch.
+ */
 export async function showRun(run: Run) {
-  const terminal = terminalOf(run);
+  const terminal = hasNotBegun(run) ? undefined : terminalOf(run);
   if (terminal) terminal.show();
-  else if (canShow(run)) await vscode.commands.executeCommand("workbench.action.tasks.showTasks");
+  else if (run.rest === undefined) await vscode.commands.executeCommand("workbench.action.tasks.showTasks");
+  else if (canShow(run)) await vscode.commands.executeCommand("workbench.action.terminal.focus");
+}
+
+function hasNotBegun(run: Run) {
+  return failureOf(run)?.neverBegan === true;
 }

@@ -1,4 +1,5 @@
-// Nothing is started twice: not by two clicks, views or ports, not beside a task that runs already, and not after a reload.
+// Nothing is started twice: not by two clicks, views or ports, not beside a task that runs already, and not
+// after VS Code has restarted its extensions.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { serverOf, until } from "./expected.mjs";
@@ -139,18 +140,18 @@ test("a task that only starts others can be started again for those that have en
   assert.deepEqual(host.at(3000).start, { is: "silent" }, "the other one still runs");
 });
 
-/** The same window after a reload: it has the terminals of these processes, and forgot the tasks. */
-const reload = (t, host, terminals, options) => {
+/** The same window after VS Code has restarted its extensions: it has the terminals of these processes, and tells of no task. */
+const restart = (t, host, terminals, options) => {
   host.view.dispose();
   return openProject(t, { root: host.root, ports: PORTS, tasks, kept: host.kept, uptime: 1000, terminals, ...options });
 };
 
-test("a server that is on its way while the window is reloaded still is, and is not started again", async (t) => {
+test("a server that is on its way while VS Code restarts its extensions still is, and is not started again", async (t) => {
   const host = await remembering(t);
   await host.start();
   host.desk.begin(host.desk.started[0], 77);
   await settle();
-  const again = await reload(t, host, [5, 77]);
+  const again = await restart(t, host, [5, 77]);
   assert.deepEqual(states(again), ["coming", "coming"]);
   assert.equal(again.at(3000).hasTerminal, true);
   await again.start();
@@ -173,7 +174,7 @@ test("a terminal that comes back late is known again, and one whose process has 
   await host.start();
   host.desk.begin(host.desk.started[0], 77);
   await settle();
-  const again = await reload(t, host, []);
+  const again = await restart(t, host, []);
   assert.deepEqual(states(again), [undefined, undefined]);
   again.desk.openTerminal(77);
   await settle();
@@ -181,7 +182,7 @@ test("a terminal that comes back late is known again, and one whose process has 
 
   // VS Code can leave the terminal open: "press any key to close it".
   let lives = true;
-  const other = await reload(t, host, [77], { lives: () => lives });
+  const other = await restart(t, host, [77], { lives: () => lives });
   assert.deepEqual(states(other), ["coming", "coming"]);
   lives = false;
   await other.look(3);
@@ -191,26 +192,42 @@ test("a terminal that comes back late is known again, and one whose process has 
   assert.deepEqual(other.desk.startedNames(), ["dev"]);
 });
 
-test("what ended before the reload, or ran before the computer was started, does not count", async (t) => {
+test("a task that VS Code takes up again after a reload has the terminal that it had", async (t) => {
   const host = await remembering(t);
   await host.start();
   host.desk.begin(host.desk.started[0], 77);
   await settle();
-  const later = await reload(t, host, [77], { uptime: 0 });
+  // It has done so before Port Harbour could listen.
+  const again = await restart(t, host, [5, 77], { running: (all) => [all[0]] });
+  assert.deepEqual(states(again), ["coming", "coming"]);
+  await again.send({ type: "showTerminal", port: 3000 });
+  await settle();
+  assert.deepEqual([again.desk.open[1].shown, again.executed.flat()], [[false], []]);
+  again.desk.end(again.desk.running[0], 1);
+  await again.look(6);
+  assert.deepEqual([again.at(3000).start, again.at(3000).hasTerminal], [{ is: "ended", by: "npm: dev", code: 1 }, true]);
+});
+
+test("what ended before the restart, or ran before the computer was started, does not count", async (t) => {
+  const host = await remembering(t);
+  await host.start();
+  host.desk.begin(host.desk.started[0], 77);
+  await settle();
+  const later = await restart(t, host, [77], { uptime: 0 });
   assert.deepEqual(states(later), [undefined, undefined], "somebody else has that number now");
   host.desk.end(host.desk.started[0], 1);
-  const again = await reload(t, host, [77]);
+  const again = await restart(t, host, [77]);
   assert.deepEqual(states(again), [undefined, undefined]);
 });
 
-test("the parts of a task that only starts others outlive a reload, too", async (t) => {
+test("the parts of a task that only starts others are known after a restart, too", async (t) => {
   const all = (root) => [compound(root, "Everything"), ...tasks(root)];
   const host = await openProject(t, { ports: PORTS, tasks: all, pick: choose("Everything") });
   await host.start();
   host.desk.run(host.desk.tasks[1], 91);
   host.desk.run(host.desk.tasks[2], 92);
   await settle();
-  const again = await reload(t, host, [91, 92], { tasks: all });
+  const again = await restart(t, host, [91, 92], { tasks: all });
   assert.deepEqual(states(again), ["coming", undefined]);
   await again.start();
   assert.deepEqual(again.desk.started, [], "VS Code would start both once more");
@@ -226,11 +243,11 @@ test("whatever was kept of runs is read as if a stranger had written it", async 
     null, 7, {}, [null], [{}], [{ ...run, processes: null }], [{ ...run, processes: [null, 7, {}] }], [{ ...run, processes: [{ name: "x", pid: "77" }] }],
     [{ ...run, processes: [{ name: "x", pid: -77 }] }], [{ ...run, processes: [{ name: " ", pid: 77 }] }], [{ ...run, at: "now" }], [{ ...run, at: Date.now() + 1e9 }], [{ ...run, starter: { task: 7 } }]
   ]) {
-    const again = await reload(t, host, [77], { kept: { ...host.kept, "harbour.runs": JSON.stringify(kept) } });
+    const again = await restart(t, host, [77], { kept: { ...host.kept, "harbour.runs": JSON.stringify(kept) } });
     assert.deepEqual(states(again), [undefined, undefined], JSON.stringify(kept));
   }
   const named = [{ ...run, processes: [{ name: "$(alert) [dev](command:x)\n", pid: 77 }] }];
-  const again = await reload(t, host, [77], { kept: { ...host.kept, "harbour.runs": JSON.stringify(named) } });
+  const again = await restart(t, host, [77], { kept: { ...host.kept, "harbour.runs": JSON.stringify(named) } });
   again.desk.closeTerminal(again.desk.open[0], 1);
   await again.look(3);
   assert.deepEqual(again.at(3000).start, { is: "ended", by: "$ (alert) [dev] (command:x)", code: 1 });

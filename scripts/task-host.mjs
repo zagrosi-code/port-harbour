@@ -75,6 +75,13 @@ export function makeTasks({ tasks = [], terminals = [], running: active = () => 
       if (pid) tell("startProcess", { execution, processId: pid });
       return terminal;
     },
+    /** The program of a task cannot be launched. Its terminal says why, and never gets to know a process. */
+    fail(execution) {
+      desk.openTerminal(new Promise(() => {}));
+      tell("startTask", { execution });
+      tell("startProcess", { execution, processId: undefined });
+      desk.end(execution, undefined);
+    },
     /** The process of a task ends, and the task with it. */
     end(execution, exitCode) {
       tell("endProcess", { execution, exitCode });

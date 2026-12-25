@@ -158,8 +158,7 @@ export class Starts {
     if (this.over.get(idOf(place)) === run) return undefined;
     const now = uptime();
     if (rest !== undefined && !isLeft(run) && looks >= SETTLED && (failureOf(run) || now - rest >= LEFT_MS)) {
-      const { by, code } = resultOf(run);
-      return { is: "ended", by, ...(code !== undefined && { code }) };
+      return { is: "ended", ...resultOf(run).end };
     }
     const since = Math.max(began, this.served.get(idOf(place)) ?? 0, (isLeft(run) && rest) || 0);
     return { is: now - since < SILENT_MS ? "coming" : "silent" };
@@ -173,10 +172,10 @@ export class Starts {
   }
 
   private async tellEnd(run: Run, ports: readonly number[]) {
-    const { by, code, isStopped } = resultOf(run);
+    const { end, isStopped } = resultOf(run);
     // Whoever has stopped it need not be told.
     if (isStopped) return;
-    const text = `${endLabel({ by, code })}, and nothing listens at ${portsLabel(ports)}.`;
+    const text = `${endLabel(end)}, and nothing listens at ${portsLabel(ports)}.`;
     if (await vscode.window.showWarningMessage(text, ...terminalButton(run))) await showRun(run);
   }
 

@@ -219,6 +219,6 @@ test("the help says how to start a server, and what the boat in its berth means"
 
 test("where the sidebar leaves no room for the picture, no control is hidden below it", () => {
   const css = readFileSync(new URL("../webview-ui/src/controls.css", import.meta.url), "utf8");
-  assert.match(css, /main \{ container-type: inline-size; \}/);
+  assert.match(css, /main \{ container-type: size; \}/);
   assert.match(css, /@container \(max-width: \d+px\) \{\s*\.berth-bar \{ display: none; \}/);
 });

@@ -125,6 +125,22 @@ test("whoever ends the task himself is told nothing", async (t) => {
 });
 
 test("a program that VS Code cannot start leaves its words in the terminal, and the way there is told", async (t) => {
+  const host = await openProject(t, { tasks, pick: choose("npm: dev"), answer: (_, button) => button });
+  await host.start();
+  host.desk.fail(host.desk.started[0]);
+  await host.look(6);
+  assert.deepEqual(host.at(3000).start, { is: "ended", by: "npm: dev", neverBegan: true });
+  assert.deepEqual(said(host), ["npm: dev could not be launched, and nothing listens at port 3000."]);
+  assert.deepEqual(host.offers, [["Show Terminal"]]);
+  // Nobody can tell which terminal that is, but VS Code has brought it to the front.
+  assert.deepEqual(host.executed.at(-1), ["workbench.action.terminal.focus"]);
+  host.executed.length = 0;
+  await host.send({ type: "showTerminal", port: 3000 });
+  await settle();
+  assert.deepEqual([host.at(3000).hasTerminal, host.executed], [true, [["workbench.action.terminal.focus"]]]);
+});
+
+test("a process that ends without a code in a terminal that stays is told, too", async (t) => {
   const host = await start(t);
   host.desk.end(host.run, undefined);
   await host.look(100);

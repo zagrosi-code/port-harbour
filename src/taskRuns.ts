@@ -12,13 +12,14 @@ const KEPT = "harbour.runs";
 const MOST_KEPT = 50;
 
 /**
- * The runs of the tasks in this window, whoever has begun them. A reload ends no process of a task, but VS Code forgets
- * what it was for. So this keeps the numbers of all that run, and finds them again by their terminals.
+ * The runs of the tasks in this window, whoever has begun them. When VS Code restarts its extensions, as after an update of
+ * one, the tasks go on, but nobody is told of them any more. So this keeps the numbers of all that run, and finds them again
+ * by their terminals. When it loads the window again, VS Code ends most tasks and takes up the rest itself.
  */
 export class TaskRuns {
   /** All that go on, and of every other task the last one. */
   private runs: Run[] = [];
-  /** Those from before a reload, with the processes whose terminals have not come back yet. */
+  /** Those that were kept, with the processes whose terminals have not turned up yet. */
   private missed: Run[];
   /** What was kept last, as text. */
   private kept: string;
@@ -71,7 +72,7 @@ export class TaskRuns {
   /** Takes note that somebody has looked at the ports once more. */
   look() {
     for (const run of this.runs) {
-      if (run.from === "reload") {
+      if (run.from === "kept") {
         for (const part of run.parts) part.hasEnded ||= !isRunning(part.pid ?? null);
       }
       run.looks = run.rest === undefined ? 0 : run.looks + 1;
@@ -105,16 +106,17 @@ export class TaskRuns {
     this.changed();
   }
 
-  private begun(run: Run, pid: number) {
-    const own: Process = { name: starterName(run.key), pid };
+  /** VS Code has no number for a process that it could not launch, whatever its types say. */
+  private begun(run: Run, pid: number | undefined) {
+    const own: Process = { name: starterName(run.key), ...(pid === undefined ? { neverBegan: true } : { pid }) };
     run.own = own;
     // Whatever VS Code starts by itself is for a task that waits for it.
     for (const each of run.from === "here" ? [] : this.runs) {
       const waits = (each.isCompound || !each.hasBegun) && !each.hasEnded;
       if (waits && each !== run && (each.from === "here" || each.from === "elsewhere")) each.parts.push(own);
     }
-    // Some tasks are taken up again after a reload, and then they are no strangers any more.
-    this.runs = this.runs.filter(({ from, parts }) => from !== "reload" || !parts.some((part) => part.pid === pid));
+    // VS Code can take up again what was kept, and tells of it from then on.
+    this.runs = this.runs.filter(({ from, parts }) => from !== "kept" || !parts.some((part) => part.pid === pid));
     this.missed = this.missed.filter(({ parts }) => !parts.some((part) => part.pid === pid));
     this.meetAll();
     this.changed();
@@ -145,13 +147,17 @@ export class TaskRuns {
     }, (err) => console.error("[harbour] failed to look into a terminal", err));
   }
 
-  /** Takes up what had this process before a reload, if that still runs. */
+  /** Takes up what was kept with this process. */
   private revive(pid: number) {
     for (const run of this.missed.filter(({ parts }) => parts.some((part) => part.pid === pid))) {
       const parts = run.parts.filter((part) => part.pid === pid);
       run.parts = run.parts.filter((part) => part.pid !== pid);
-      const known = this.runs.find((each) => each.from === "reload" && each.at === run.at && isSameStarter(each.key, run.key));
-      if (known) known.parts.push(...parts);
+      const same = this.runs.filter((each) => isSameStarter(each.key, run.key));
+      // VS Code has taken it up already and tells of it, but its process began before anybody listened.
+      const retaken = same.find(({ from, isCompound, own }) => from === "earlier" && !isCompound && !own);
+      const revived = same.find(({ from, at }) => from === "kept" && at === run.at);
+      if (retaken) retaken.own = parts[0];
+      else if (revived) revived.parts.push(...parts);
       else this.runs.push({ ...run, parts });
     }
     this.missed = this.missed.filter(({ parts }) => parts.length);
@@ -162,8 +168,8 @@ export class TaskRuns {
       for (const process of processesOf(run)) {
         if (process.terminal !== terminal) continue;
         delete process.terminal;
-        // Nobody else tells the end of what VS Code has forgotten.
-        if (run.from === "reload") Object.assign(process, { hasEnded: true, code: terminal.exitStatus?.code });
+        // Nobody else tells of its end.
+        if (run.from === "kept") Object.assign(process, { hasEnded: true, code: terminal.exitStatus?.code });
       }
     }
     this.changed();
@@ -205,6 +211,6 @@ function readRuns(kept: unknown): Run[] {
       const name = plainText(written);
       return name && typeof pid === "number" && Number.isInteger(pid) && pid > 0 && isRunning(pid) ? [{ name, pid }] : [];
     });
-    return parts.length ? [{ key, at, began: uptime() - (now - at), from: "reload" as const, isCompound: true, parts, looks: 0 }] : [];
+    return parts.length ? [{ key, at, began: uptime() - (now - at), from: "kept" as const, isCompound: true, parts, looks: 0 }] : [];
   });
 }
