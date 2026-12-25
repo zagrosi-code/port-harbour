@@ -1,7 +1,7 @@
 // What is ticked gets into the settings of a folder, and everything else in that file stays, its comments too.
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { open } from "node:fs/promises";
+import { open, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import ts from "typescript";
@@ -54,8 +54,6 @@ test("a file that cannot be extended with certainty is left to VS Code", () => {
     ["no such setting", '{ "a": 1 }'], ["nothing", ""], ["another kind of value", `{ "${KEY}": ["3000"] }`],
     ["no end", `{ "${KEY}": { "3000": "web"`], ["something wrong elsewhere", `{ "${KEY}": { "3000": "web" } "b": 1 }`],
     ["a text without an end", `{ "${KEY}": { "3000": "web" }, "b": "c }`], ["a comment without an end", `{ "${KEY}": { "3000": "web" } } /* and`],
-    ["the setting twice", `{ "${KEY}": { "8000": "x" }, "${KEY}": { "3000": "web" } }`],
-    ["the same twice", `{ "${KEY}": {}, "a": 2, "${KEY}": {} }`], ["nothing after all", `{ "${KEY}": {}, "${KEY}": null }`],
     ["not at the top", `{ "a": { "${KEY}": { "3000": "web" } } }`], ["a port with something else than a name", `{ "${KEY}": { "4000": 5 } }`]
   ]) assert.equal(withEntries(text, KEY, ADDED), undefined, what);
 });
@@ -119,16 +117,45 @@ test("what is new in the file stays, though VS Code has not read it yet", async 
   assert.deepEqual(host.updates, []);
 });
 
-test("a write that fails is told, and leaves neither an empty file nor one for VS Code to write on", async (t) => {
-  // As on a full disk: the file can be opened, but nothing more gets into it.
-  const writeFile = async (file, _, { flag = "w" } = {}) => {
-    await (await open(file, flag)).close();
-    throw new Error("ENOSPC: no space left on device, write");
-  };
+test("a write that fails is told, and leaves the file as it was", async (t) => {
   const { root, file } = project("full", NOTED);
-  const host = await tick(t, [root], { 3000: "web" }, { disk: { writeFile } });
+  const host = await tick(t, [root], { 3000: "web" }, {
+    disk: {
+      // On a full disk a file gets no more room than it has, and one that is emptied loses that.
+      async writeFile(at, data, { flag = "w" } = {}) {
+        const handle = await open(at, flag);
+        const { size } = await handle.stat();
+        await handle.write(Buffer.from(data).subarray(0, size));
+        await handle.close();
+        if (data.length > size) throw new Error("ENOSPC: no space left on device, write");
+      }
+    }
+  });
   assert.equal(fs.readFileSync(file, "utf8"), NOTED);
   assert.deepEqual([host.updates, host.notices], [[], [["error", `${KEY} was not changed: ENOSPC: no space left on device, write`]]]);
+});
+
+test("a file that somebody else makes longer at the same moment can still be read", async (t) => {
+  const { root, file } = project("raced", NOTED);
+  await tick(t, [root], { 3000: "web" }, {
+    disk: {
+      async writeFile(at, ...rest) {
+        fs.writeFileSync(at, NOTED.replace("{\n", `{\n  "editor.rulers": [${"80, ".repeat(20)}],\n`));
+        await writeFile(at, ...rest);
+      }
+    }
+  });
+  assert.deepEqual(read(fs.readFileSync(file, "utf8"))[KEY], { 3000: "web", 4000: "api" });
+});
+
+test("a file that has the setting twice is not changed, for VS Code reads the last one and writes the first", async (t) => {
+  for (const [first, last] of [['{ "3000": "web" }', '{ "5432": "db" }'], ["{}", "{}"], ['{ "3000": "web" }', "null"], ["5", '{ "4000": 5 }']]) {
+    const text = `{ "${KEY}": ${first}, "editor.tabSize": 2, "${KEY}": ${last} }`;
+    const { root, file } = project("twice", text);
+    const host = await tick(t, [root], JSON.parse(last) ?? undefined);
+    assert.deepEqual([fs.readFileSync(file, "utf8"), host.updates], [text, []], text);
+    assert.deepEqual(host.notices.at(-1), ["error", `${KEY} was not changed: it stands in the file more than once`], text);
+  }
 });
 
 test("a port that has been written meanwhile is not written again", async (t) => {

@@ -14,16 +14,18 @@ interface Token {
 /**
  * Adds entries to the object at `key`, but for ports that have a name there. VS Code would write that object anew, and
  * lose the comments in it. There is no answer if it is not certain that the longer text says just this and what the text
- * said before.
+ * said before. A key that stands there twice is an error, since VS Code reads the last one and writes the first.
  */
 export function withEntries(text: string, key: string, added: ReadonlyMap<number, string>): string | undefined {
   const tokens = tokensOf(text);
   const before = fields(valueOf(tokens));
   const known = fields(before[key]);
   const missing = [...added].filter(([port]) => typeof known[port] !== "string");
-  const open = tokens.findIndex(({ mark, depth }, i) => depth === 1 && mark === "{" && tokens[i - 2]?.mark === JSON.stringify(key));
+  const isKey = ({ mark, depth }: Token, i: number) => depth === 1 && mark === JSON.stringify(key) && tokens[i + 1]?.mark === ":";
+  if (tokens.filter(isKey).length > 1) throw new Error("it stands in the file more than once");
+  const open = tokens.findIndex(isKey) + 2;
   const close = tokens.findIndex(({ depth }, i) => i > open && depth === 1);
-  if (open < 0 || close < 0 || missing.some(([port]) => port in known)) return undefined;
+  if (open < 2 || close < 0 || missing.some(([port]) => port in known)) return undefined;
   if (!missing.length) return text;
 
   const isEmpty = close === open + 1;
@@ -36,7 +38,6 @@ export function withEntries(text: string, key: string, added: ReadonlyMap<number
   const entries = missing.map(([port, name]) => `"${port}": ${JSON.stringify(name)}`).join("," + (lineBreak || " "));
   const longer = text.slice(0, last.end) + (isEmpty || last.mark === "," ? "" : ",") + text.slice(last.end, end)
     + (lineBreak || (isEmpty ? "" : " ")) + entries + text.slice(end);
-  // Where the key stands twice, only the last one counts.
   const wanted = { ...before, [key]: { ...known, ...Object.fromEntries(missing) } };
   return isDeepStrictEqual(valueOf(tokensOf(longer)), wanted) ? longer : undefined;
 }

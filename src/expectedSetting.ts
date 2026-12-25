@@ -1,5 +1,5 @@
 import { isUtf8 } from "node:buffer";
-import { readFile, writeFile } from "node:fs/promises";
+import { readFile, truncate, writeFile } from "node:fs/promises";
 import * as path from "node:path";
 import * as vscode from "vscode";
 import { readPort } from "./expected";
@@ -90,10 +90,22 @@ async function addToFile(folder: vscode.WorkspaceFolder, added: ReadonlyMap<numb
   if (vscode.workspace.textDocuments.some(({ isDirty, uri }) => isDirty && uri.fsPath === file)) return false;
   const bytes = await readFile(file).catch(() => undefined);
   const text = bytes && isUtf8(bytes) ? withEntries(bytes.toString(), SETTING, added) : undefined;
-  if (text === undefined) return false;
-  // Written over the old text, which is no longer, and not into an emptied file, which a full disk would leave empty.
-  await writeFile(file, text, { flag: "r+" });
+  if (!bytes || text === undefined) return false;
+  try {
+    await overwrite(file, Buffer.from(text));
+  } catch (err) {
+    // A part of the new text may have got there.
+    await overwrite(file, bytes);
+    throw err;
+  }
   return true;
+}
+
+/** Writes over what a file says, which can be a link. Emptied before that, it would stay empty on a full disk. */
+async function overwrite(file: string, bytes: Uint8Array) {
+  await writeFile(file, bytes, { flag: "r+" });
+  // Somebody else may have made it longer meanwhile.
+  await truncate(file, bytes.length);
 }
 
 /** What a folder is called where the window has several. The second one of a name is "app (2)". */
