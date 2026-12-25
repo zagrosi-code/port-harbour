@@ -7,7 +7,7 @@ use anyhow::{Context, Result};
 use serde::Serialize;
 use serde_json::json;
 
-use super::{clean, complain, say, Outcome};
+use super::{clean, complain, json_text, say, Outcome};
 use crate::conn::Conn;
 use crate::scan::Scanner;
 use crate::terminate::{keeper_notice, terminate, KillTarget, CONTAINER_NOTICE, TERMINATION_LABEL};
@@ -62,12 +62,11 @@ pub fn run(port: u16, yes: bool, json: bool) -> Result<Outcome> {
         Ok(target) => {
             let sent = format!("{TERMINATION_LABEL} → {target}");
             let answer = if json {
-                json!({
+                json_text(&json!({
                     "port": port,
                     "signalled": true,
                     "owners": [Owner::from(&target)],
-                })
-                .to_string()
+                }))
             } else {
                 clean(&sent)
             };
@@ -84,7 +83,7 @@ pub fn run(port: u16, yes: bool, json: bool) -> Result<Outcome> {
                     "reason": refusal.reason,
                     "message": refusal.message,
                 });
-                say(&answer.to_string())?;
+                say(&json_text(&answer))?;
             } else {
                 complain(&refusal.message);
             }

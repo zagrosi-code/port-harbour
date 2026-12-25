@@ -13,7 +13,7 @@ use netstat2::iterate_sockets_info_without_pids as sockets;
 use netstat2::{AddressFamilyFlags, ProtocolFlags, ProtocolSocketInfo, TcpState};
 use serde_json::json;
 
-use super::{complain, keep_looking, say, Outcome};
+use super::{complain, json_text, keep_looking, say, Outcome};
 
 const POLL: Duration = Duration::from_millis(200);
 
@@ -31,7 +31,7 @@ pub fn run(port: u16, free: bool, timeout: Duration, json: bool) -> Result<Outco
             "timed_out": timed_out,
             "waited_ms": started.elapsed().as_millis() as u64,
         });
-        say(&result.to_string())?;
+        say(&json_text(&result))?;
     } else if timed_out {
         complain(&format!("port {port} is still {state}"));
     } else {

@@ -173,3 +173,35 @@ fn kill_leaves_containers_to_their_engine() {
     assert_eq!(owners(&answer), own + 1, "{answer}");
     assert!(engine.is_running());
 }
+
+/// A program can call itself what it likes, and somebody may look at JSON in a terminal.
+#[test]
+fn no_answer_has_a_character_that_a_terminal_obeys() {
+    let _turn = turn();
+    // The first one starts an order, as ESC [ does. The other turns the text after it around.
+    const NAME: &str = "ca\u{9b}2J\u{202e}eh";
+    let mut server = Server::start(NAME, 0, &[SERVE]);
+    let harmless = |args: &[&str]| {
+        let answer = scanner(args).stdout;
+        let obeyed = |c: char| c != '\n' && (c.is_control() || c == '\u{202e}');
+        assert!(!text(&answer).contains(obeyed), "{args:?}");
+        answer
+    };
+    let port = server.port.to_string();
+    // Whoever reads it as JSON gets the name all the same.
+    let has_name = |process: &Value| process.as_str().unwrap().contains(NAME);
+    for args in [
+        &["--once"][..],
+        &["list", "--json"],
+        &["find", &port, "--json"],
+    ] {
+        let rows = rows_on(server.port, &harmless(args));
+        assert!(has_name(&rows[0]["process"]), "{args:?}: {rows:?}");
+    }
+    for more in [&[][..], &["--yes"]] {
+        let answer = harmless(&[&["kill", &port, "--json"], more].concat());
+        let answer: Value = serde_json::from_slice(&answer).unwrap();
+        assert!(has_name(&answer["owners"][0]["process"]), "{answer}");
+    }
+    assert!(ends(&mut server));
+}

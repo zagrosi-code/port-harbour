@@ -51,7 +51,8 @@ fn each_port_has_a_line_that_tells_who_is_there() {
     let _turn = turn();
     let work = Work::new();
     let own = work.serve("shop", 0);
-    let other = work.serve("blog", 0);
+    // The mark turns the text after it around.
+    let other = work.serve("blog\u{202e}golb", 0);
     let cache = Server::start("memcached", 0, &[SERVE, "--skip", SECRET]);
     let nobody = free_port();
     let ports = [
@@ -63,7 +64,7 @@ fn each_port_has_a_line_that_tells_who_is_there() {
     work.expect("shop", &ports);
     let mut expected = [
         line(own.port, ["up", "Web app", "Express · shop"]),
-        line(other.port, ["taken", "API", "Express · blog"]),
+        line(other.port, ["taken", "API", "Express · blog\u{fffd}golb"]),
         line(cache.port, ["unclear", "-", "Memcached"]),
         line(nobody, ["missing", "Mail", "-"]),
     ];
@@ -103,7 +104,8 @@ fn each_port_has_a_line_that_tells_who_is_there() {
         }
     }
     for output in [&output, &printed] {
-        assert!(!text(&output.stdout).contains(SECRET));
+        let printed = text(&output.stdout);
+        assert!(!printed.contains(SECRET) && !printed.contains('\u{202e}'));
     }
 
     // Whose the last one is nobody can tell, and it may well be what the project needs.

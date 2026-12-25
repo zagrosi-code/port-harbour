@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 use anyhow::Result;
 
 use crate::cli::Command;
-use crate::ui::text::{cell, clean, width};
+use crate::ui::text::{cell, clean, json_text, width};
 
 /// How a command ended. `EXIT_CODES` in the help says the same.
 #[derive(Clone, Copy)]

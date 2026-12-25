@@ -8,7 +8,7 @@ use anyhow::{bail, ensure, Context, Result};
 use serde_json::json;
 
 use super::wait::answers;
-use super::{align, complain, join, keep_looking, say, Outcome};
+use super::{align, complain, join, json_text, keep_looking, say, Outcome};
 use crate::app::plain_path;
 use crate::expected::{count_present, left_out, look, Places, Port, Setting, State};
 use crate::scan::Scanner;
@@ -44,7 +44,7 @@ pub fn run(folder: &Path, wait: Option<Duration>, json: bool) -> Result<Outcome>
             "left_out": setting.faults,
             "ports": ports,
         });
-        say(&answer.to_string())?;
+        say(&json_text(&answer))?;
     } else {
         say(&table(&ports, has_colors()))?;
     }
