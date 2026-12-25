@@ -5,9 +5,9 @@ import fs from "node:fs";
 import fsPromises from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
-import { until } from "./expected.mjs";
+import { folder, until } from "./expected.mjs";
 import { makeView } from "./extension-host.mjs";
-import { NOW, OLD_SHOP, SHOP, folder, forgotten, openWindow } from "./leftovers.mjs";
+import { NOW, OLD_SHOP, SHOP, forgotten, openWindow } from "./leftovers.mjs";
 
 const HOUR = 60;
 const LEAVE = "[harbour] failed to leave word for other windows: EACCES";

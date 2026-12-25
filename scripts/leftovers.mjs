@@ -1,22 +1,9 @@
 // A server that somebody has forgotten, and a window that can tidy it up, with folders of their own on the disk.
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
-import { after } from "node:test";
+import { folder } from "./expected.mjs";
 import { frame, listenerAt, openHost } from "./extension-host.mjs";
 
 const HOUR = 3_600_000;
 export const NOW = Date.UTC(2026, 5, 16, 12);
-
-const place = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "left-over-")));
-after(() => fs.rmSync(place, { recursive: true }));
-
-/** Makes a folder of the test's own, and with it those that it lies in. */
-export function folder(...parts) {
-  const at = path.join(place, ...parts);
-  fs.mkdirSync(at, { recursive: true });
-  return at;
-}
 
 export const SHOP = folder("home", "shop");
 export const OLD_SHOP = folder("home", "old-shop");
