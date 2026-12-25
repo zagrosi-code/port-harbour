@@ -5,10 +5,22 @@ import type { SkyPalette } from "./daylight";
 import { drawBalcony, drawDoor, drawFlowers, drawLaundry, drawWindows, drawWindowsBack } from "./facades";
 import { strHash } from "./hash";
 import { addScenicHit } from "./hits";
+import { PALETTE, PIXEL_W, ZONE } from "./palette";
 import { drawRoof } from "./roofs";
 import { bellTower, type Building, buildingKey } from "./skyline";
 
-export function drawBuilding(ctx: CanvasRenderingContext2D, b: Building, sky: SkyPalette, theme: ThemeKind, clock: TowerClock) {
+// From the foot of the distant town down to the quay
+const PAVING_H = 8;
+
+/** The houses, and the ground between them. The back row stands behind it. */
+export function drawTown(ctx: CanvasRenderingContext2D, buildings: Building[], sky: SkyPalette, theme: ThemeKind, clock: TowerClock) {
+  for (const b of buildings) if (b.back) drawBuilding(ctx, b, sky, theme, clock);
+  ctx.fillStyle = PALETTE.seawallTop;
+  ctx.fillRect(0, ZONE.seawallTop - PAVING_H, PIXEL_W, PAVING_H);
+  for (const b of buildings) if (!b.back) drawBuilding(ctx, b, sky, theme, clock);
+}
+
+function drawBuilding(ctx: CanvasRenderingContext2D, b: Building, sky: SkyPalette, theme: ThemeKind, clock: TowerClock) {
   const ambient = sky.ambient;
   const nightDarken = (1 - ambient) * 0.45;
   const rawWall = b.back ? desat(b.wallColor, 0.45) : b.wallColor;

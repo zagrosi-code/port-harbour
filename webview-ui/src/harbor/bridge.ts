@@ -1,5 +1,5 @@
 import type { TimeOfDay } from "./daylight";
-import { PALETTE, ZONE } from "./palette";
+import { PALETTE } from "./palette";
 import type { Building } from "./skyline";
 
 /** The alley between the 4th and the 5th building, if it is wide enough for a bridge. */
@@ -20,9 +20,8 @@ export function drawBridge(ctx: CanvasRenderingContext2D, front: Building[], sti
   if (!span) return;
   const { gapStart, gapEnd, bridgeY } = span;
   const w = gapEnd - gapStart;
-  // The paved lane, and the top of the deck
+  // The top of the deck
   ctx.fillStyle = PALETTE.seawallTop;
-  ctx.fillRect(gapStart, ZONE.seawallTop - 8, w, 8);
   ctx.fillRect(gapStart, bridgeY, w, 2);
   ctx.fillStyle = PALETTE.seawallStone;
   ctx.fillRect(gapStart, bridgeY + 2, w, 4);

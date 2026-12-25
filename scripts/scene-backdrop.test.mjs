@@ -3,15 +3,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { listener, openHarbour } from "./scene-harness.mjs";
 
-/** The colours that rectangles have left on this pixel of the scene, the last one on top. */
-function paintedAt(picture, x, y) {
-  const colors = [];
+/** Every rectangle of a picture, in the order in which they were painted. */
+function* rectanglesIn(picture) {
   const styles = new Map();
-  for (const [, canvas, style, left, top, w, h] of picture.matchAll(/^(\w+)\.fill(?:Style = (.*)|Rect\(([-\d.]+),([-\d.]+),([-\d.]+),([-\d.]+)\))$/gm)) {
+  for (const [, canvas, style, ...box] of picture.matchAll(/^(\w+)\.fill(?:Style = (.*)|Rect\((.*),(.*),(.*),(.*)\))$/gm)) {
     if (style) styles.set(canvas, style);
-    else if (x >= left && x < +left + +w && y >= top && y < +top + +h) colors.push(styles.get(canvas));
+    else yield { color: styles.get(canvas), box: box.map(Number) };
   }
-  return colors;
 }
 
 /** Whether it hides what is below. The round shade over the whole picture does not. */
@@ -22,7 +20,10 @@ test("the sea serpent swims on the water, where the mouse and the keyboard find 
   const picture = (await visit()).frame();
   const [x, y] = find("serpent");
   // The hump in its middle
-  assert.equal(paintedAt(picture, x + 26, y + 11).findLast(isSolid), "#2a4a3a");
+  const [column, row] = [x + 26, y + 11];
+  const painted = [...rectanglesIn(picture)].filter(({ color, box: [left, top, w, h] }) =>
+    isSolid(color) && left <= column && column < left + w && top <= row && row < top + h);
+  assert.equal(painted.at(-1).color, "#2a4a3a");
 });
 
 /** The calls that paint the town, if this picture did. It has a layer of its own. */
@@ -71,4 +72,18 @@ test("a town without a tower is not painted for the time", async () => {
   assert.notEqual(townIn(frame()), undefined);
   turn(12, 45);
   assert.equal(townIn(frame()), undefined);
+});
+
+test("the ground behind the quay is paved from edge to edge, however many houses stand on it", async () => {
+  for (const count of [0, 1, 3, 6, 18]) {
+    const { frame } = await openAt(12, 34, { conns: Array.from({ length: count }, (_, i) => listener(3000 + i, `service-${i}`)) });
+    // From the foot of the distant town down to the quay
+    const ground = new Map(Array.from({ length: 640 * 8 }, (_, i) => [`${i % 640},${222 + Math.floor(i / 640)}`, undefined]));
+    for (const { color, box: [x, y, w, h] } of rectanglesIn(townIn(frame()))) {
+      for (let row = Math.max(222, y); row < Math.min(230, y + h); row++) for (let column = Math.floor(x); column < x + w; column++) ground.set(`${column},${row}`, color);
+    }
+    assert.deepEqual([...ground.keys()].filter((spot) => !ground.get(spot)), [], `behind ${count} houses`);
+    // The houses end above its last row, and what stands behind them does not show below them.
+    assert.deepEqual(new Set(Array.from({ length: 640 }, (_, x) => ground.get(`${x},229`))), new Set(["#444c4c"]));
+  }
 });

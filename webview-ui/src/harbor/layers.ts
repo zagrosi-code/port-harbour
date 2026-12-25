@@ -1,6 +1,6 @@
 import type { ThemeKind } from "../types";
 import { drawBackdrop } from "./backdrop";
-import { drawBuilding } from "./buildings";
+import { drawTown } from "./buildings";
 import { readTowerClock, type TowerClock } from "./cathedral";
 import type { SkyPalette, TimeOfDay } from "./daylight";
 import { PIXEL_H, PIXEL_W } from "./palette";
@@ -50,9 +50,7 @@ export function createStillLayers() {
     const light = `${tod}|${sky.skyHigh}|${theme}`;
     return {
       bgCache: paintBackdrop(light, (ctx) => drawBackdrop(ctx, sky, theme)),
-      buildingsCache: paintBuildings(`${light}|${time}|${facades.key}`, (ctx) => {
-        for (const b of buildings) drawBuilding(ctx, b, sky, theme, clock);
-      })
+      buildingsCache: paintBuildings(`${light}|${time}|${facades.key}`, (ctx) => drawTown(ctx, buildings, sky, theme, clock))
     };
   };
 }

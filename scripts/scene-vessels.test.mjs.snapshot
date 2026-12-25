@@ -29,7 +29,7 @@ exports[`Docker 1`] = `
 
 exports[`Docker events 1`] = `
 {
-  "containers and images": "467 lines, 4b498769f4b5631a",
+  "containers and images": "467 lines, f95ee78afcb18a01",
   "a container starts": "3269 lines, 30eb5102b0f475ae",
   "a container is created": "3269 lines, 3a4669133f9982fe",
   "a container dies": "3269 lines, a331fb382daf8ff4",
@@ -157,42 +157,42 @@ exports[`as time goes by 1`] = `
 
 exports[`every hour, theme and weather 1`] = `
 {
-  "dawn, mediterranean, storm": "2057 lines, 2b916a6f00b3d0e9",
-  "dawn, tokyo, rain": "2057 lines, 3cb1f45168bd64d2",
-  "dawn, caribbean, fog": "2057 lines, 0c5d99aa2b412380",
-  "dawn, scandinavian, clear": "2057 lines, 1ff6a1ba59ee5ec5",
-  "day, mediterranean, rain": "2005 lines, bc6b0175d70f9a85",
-  "day, tokyo, fog": "2005 lines, 5230e93540e8bc4c",
-  "day, caribbean, clear": "2005 lines, a184f70922d329d2",
-  "day, scandinavian, storm": "2005 lines, 63e2f286cb0a807c",
-  "goldenHour, mediterranean, fog": "2005 lines, 55a01f4ebd14adac",
-  "goldenHour, tokyo, clear": "2005 lines, d1b226d197639433",
-  "goldenHour, caribbean, storm": "2005 lines, cec2d700f13cef37",
-  "goldenHour, scandinavian, rain": "2005 lines, 0079d0a289aba8a0",
-  "dusk, mediterranean, clear": "2057 lines, f3935ded207e51fa",
-  "dusk, tokyo, storm": "2057 lines, 243f0d12ed3e097c",
-  "dusk, caribbean, rain": "2057 lines, 1c5d28ef0f125fd6",
-  "dusk, scandinavian, fog": "2057 lines, 2fdc73db3ff40510",
-  "night, mediterranean, storm": "2057 lines, c908196200527d22",
-  "night, tokyo, rain": "2057 lines, 4d2c1b12bb6f8eee",
-  "night, caribbean, fog": "2057 lines, 471a3b287f1c2146",
-  "night, scandinavian, clear": "2057 lines, 34f8c502280da892",
-  "4:45": "2057 lines, 0c181bcbf16c9b5e",
-  "6:45": "2057 lines, 931bcd6581a286c5",
-  "16:45": "2005 lines, 325422f005fa032c",
-  "18:45": "2005 lines, 93b919957fd93266",
-  "20:45": "2057 lines, 47135f76b238bc21"
+  "dawn, mediterranean, storm": "2057 lines, 869567a7bef14a7f",
+  "dawn, tokyo, rain": "2057 lines, 6c3289c759c8c52e",
+  "dawn, caribbean, fog": "2057 lines, ff2a5a666465c6f6",
+  "dawn, scandinavian, clear": "2057 lines, 845db3028a763f5c",
+  "day, mediterranean, rain": "2005 lines, 7b3381f4f231dd7a",
+  "day, tokyo, fog": "2005 lines, 7dd5925134efbbcb",
+  "day, caribbean, clear": "2005 lines, 340e2e47769fd242",
+  "day, scandinavian, storm": "2005 lines, a7a29d06500bcda6",
+  "goldenHour, mediterranean, fog": "2005 lines, cb319d25c0aa15f1",
+  "goldenHour, tokyo, clear": "2005 lines, 88b15d465cbaf139",
+  "goldenHour, caribbean, storm": "2005 lines, 6ea01caf7366ced2",
+  "goldenHour, scandinavian, rain": "2005 lines, 36eb39173e82d66b",
+  "dusk, mediterranean, clear": "2057 lines, 2a594afa99f3e64f",
+  "dusk, tokyo, storm": "2057 lines, f1650fb97c2af013",
+  "dusk, caribbean, rain": "2057 lines, c18b61e60c00151c",
+  "dusk, scandinavian, fog": "2057 lines, c8c4c9e24aaca3fa",
+  "night, mediterranean, storm": "2057 lines, f420fb377e35e371",
+  "night, tokyo, rain": "2057 lines, 52d52cda8d7d5de0",
+  "night, caribbean, fog": "2057 lines, 9d598970edec7b87",
+  "night, scandinavian, clear": "2057 lines, d1bf0597aef14740",
+  "4:45": "2057 lines, bb396ff45ca7aa2a",
+  "6:45": "2057 lines, 2151bed3abec6d48",
+  "16:45": "2005 lines, 8b56dd4a3eb7837c",
+  "18:45": "2005 lines, be545996bd725cbc",
+  "20:45": "2057 lines, a0f9b1994cc7e10b"
 }
 `;
 
 exports[`new processes 1`] = `
 {
-  "nothing is new at first": "467 lines, 7a8bad3127a4d2d0",
-  "cranes after another 100 ms": "766 lines, 1f329c95206f6836",
+  "nothing is new at first": "467 lines, 368966ee8ccfaa5f",
+  "cranes after another 100 ms": "766 lines, 72f2252e321b676d",
   "cranes after another 3000 ms": "766 lines, 7e905eef15a1ad95",
   "cranes after another 3900 ms": "766 lines, 38c55a80fba98a56",
   "cranes after another 700 ms": "766 lines, 0a5aaa863df49964",
-  "one process gone again": "609 lines, cd33e4f55450b8b0",
+  "one process gone again": "609 lines, dffc35f2bd2a450d",
   "the cranes gone": "609 lines, 88dd83f35808bb35"
 }
 `;
@@ -236,7 +236,7 @@ exports[`overlays 1`] = `
 
 exports[`port history 1`] = `
 {
-  "one sample": "341 lines, d99930b847d09070",
+  "one sample": "341 lines, 087e5c91ab3e3845",
   "more samples than are kept": "372 lines, bb7b52062326b9e1",
   "selected": "389 lines, 352f620eee3d5fd8",
   "back after closing": "356 lines, 1b1747da5f11e88d"
@@ -246,43 +246,43 @@ exports[`port history 1`] = `
 exports[`streets wide enough for a bridge 1`] = `
 {
   "at golden hour": {
-    "drawn": "2005 lines, 2619419456fa0b28",
+    "drawn": "2005 lines, f5eb0282e6355e3f",
     "targets": "224 lines, 39c72fb5309dd9d6"
   },
   "at dusk": {
-    "drawn": "2057 lines, 1eea3e82d6cd2e2a",
+    "drawn": "2057 lines, 55de0fd74a03e0c2",
     "targets": "223 lines, 6473e426fc2147c1"
   },
   "with someone crossing": {
-    "drawn": "2005 lines, 0a649a513faeaf9a",
+    "drawn": "2005 lines, 64c3f2ebb096663a",
     "targets": "224 lines, 39c72fb5309dd9d6"
   },
   "June 14": {
-    "drawn": "2005 lines, c834837cfd1ee489",
+    "drawn": "2005 lines, d0f9166d9a2a9f8a",
     "targets": "224 lines, 39c72fb5309dd9d6"
   },
   "June 15": {
-    "drawn": "2005 lines, c180a709609e7114",
+    "drawn": "2005 lines, 715ab6fe730d0744",
     "targets": "224 lines, 39c72fb5309dd9d6"
   },
   "June 16": {
-    "drawn": "2005 lines, c834837cfd1ee489",
+    "drawn": "2005 lines, d0f9166d9a2a9f8a",
     "targets": "224 lines, 39c72fb5309dd9d6"
   },
   "June 17": {
-    "drawn": "2005 lines, c834837cfd1ee489",
+    "drawn": "2005 lines, d0f9166d9a2a9f8a",
     "targets": "224 lines, 39c72fb5309dd9d6"
   },
   "June 18": {
-    "drawn": "2005 lines, c834837cfd1ee489",
+    "drawn": "2005 lines, d0f9166d9a2a9f8a",
     "targets": "224 lines, 39c72fb5309dd9d6"
   },
   "June 19": {
-    "drawn": "2005 lines, c834837cfd1ee489",
+    "drawn": "2005 lines, d0f9166d9a2a9f8a",
     "targets": "224 lines, 39c72fb5309dd9d6"
   },
   "June 20": {
-    "drawn": "2005 lines, c180a709609e7114",
+    "drawn": "2005 lines, 715ab6fe730d0744",
     "targets": "224 lines, 39c72fb5309dd9d6"
   }
 }
@@ -290,7 +290,7 @@ exports[`streets wide enough for a bridge 1`] = `
 
 exports[`the CRT code 1`] = `
 {
-  "a mistake": "12 lines, 61c0a7342c93deae",
+  "a mistake": "12 lines, ad4928556b3cc885",
   "on": "12 lines, f488359278b2b79f",
   "off": "12 lines, f0b8d202fe082f2d"
 }
@@ -355,7 +355,7 @@ exports[`the calendar 1`] = `
 
 exports[`the harbour master's story > a crowded town 1`] = `
 {
-  "at his post": "2773 lines, de748383c5b856c3",
+  "at his post": "2773 lines, 92ce5340bf71cfee",
   "after 1 seconds": "13865 lines, d479f2904a0034d2",
   "after 2 seconds": "13865 lines, 68fc86bf02999732",
   "after 3 seconds": "13865 lines, 8344b74106d1c9c4",
@@ -380,7 +380,7 @@ exports[`the harbour master's story > a crowded town 1`] = `
 
 exports[`the harbour master's story > a small town 1`] = `
 {
-  "at his post": "615 lines, 96a5025248c90eac",
+  "at his post": "615 lines, ab24c1811395d8fb",
   "after 1 seconds": "3075 lines, 70dd12a6762435b0",
   "after 2 seconds": "3075 lines, 02b125528252d796",
   "after 3 seconds": "3075 lines, aabe8e5d383be60c",
@@ -405,7 +405,7 @@ exports[`the harbour master's story > a small town 1`] = `
 
 exports[`the harbour master's story > a town of one 1`] = `
 {
-  "at his post": "313 lines, 3422ad3f0c2a33b1",
+  "at his post": "313 lines, 60996a3842ad55bc",
   "after 1 seconds": "1565 lines, ba3ad7f8dad1a797",
   "after 2 seconds": "1565 lines, d8d00ecde4f22673",
   "after 3 seconds": "1565 lines, 56bf3f15cd44700e",
@@ -430,22 +430,22 @@ exports[`the harbour master's story > a town of one 1`] = `
 
 exports[`the still layers are painted again only when they change 1`] = `
 {
-  "an empty harbour": "12 lines, 61c0a7342c93deae",
-  "a town at the stroke of noon": "2005 lines, 7d0c1f00b1df6f9c",
+  "an empty harbour": "12 lines, ad4928556b3cc885",
+  "a town at the stroke of noon": "2005 lines, c71241c4db696f24",
   "the same buildings with more clients": "2326 lines, effc3078fe367df7",
-  "a village": "475 lines, f53573808297117f",
-  "small houses squeezed between large ones": "14803 lines, c96bf4073fb3fa5b"
+  "a village": "475 lines, db50e090b4c7c505",
+  "small houses squeezed between large ones": "14803 lines, b531165a10e23972"
 }
 `;
 
 exports[`tooltips 1`] = `
 {
-  "a server": "202 lines, f374d9f90f63912d",
+  "a server": "202 lines, d0494f38328dfa89",
   "a server in a long folder": "171 lines, 2951439bd15d7b15",
-  "a known port": "180 lines, 169947818cdea374",
-  "a forward": "246 lines, 46f600188454b341",
+  "a known port": "180 lines, 8e2b85e07d17673f",
+  "a forward": "246 lines, 3dd204500ad14589",
   "a forward without a target": "154 lines, 2ee66b9bfeb173a1",
-  "a datagram socket": "170 lines, 0961121cd8cb3cf8",
+  "a datagram socket": "170 lines, 766a53e4355501ae",
   "bldg mdns": "151 lines, 1c02e852aff7c776",
   "lighthouse": "151 lines, 91fd7ea09825d494",
   "whale": "151 lines, fe4ef8e334adb379",
