@@ -1,15 +1,17 @@
 //! What the arguments of each tool say.
 
+mod guests;
+
 use std::ffi::OsString;
 use std::net::IpAddr;
 
-use super::{is_likely, read, Program, Tunnel};
+use super::{is_likely, is_quiet, read, Guests, Opening, Program, Tunnel};
 
 /// Whether a tunnel opens the listener at `ip`, on a computer that is also 192.0.2.4 and
 /// 2001:db8::4.
-fn opens(tunnel: Tunnel, ip: impl Into<IpAddr>, port: u16) -> bool {
+fn opens(tunnel: &Tunnel, ip: impl Into<IpAddr>, port: u16) -> bool {
     let is_own = |ip: IpAddr| ["192.0.2.4", "2001:db8::4"].contains(&&*ip.to_string());
-    tunnel.opens(ip.into(), port, is_own)
+    tunnel.opens(ip.into(), port, is_own).is_some()
 }
 
 fn tunnel(command: &str) -> Option<Tunnel> {
@@ -43,8 +45,8 @@ fn a_tunnel_leads_to_the_port_that_its_arguments_name() {
     ] {
         let found = tunnel(command).unwrap_or_else(|| panic!("{command}"));
         assert!(command.starts_with(found.tool));
-        assert!(opens(found, [127, 0, 0, 1], 3000), "{command}");
-        assert!(!opens(found, [127, 0, 0, 1], 5000), "{command}");
+        assert!(opens(&found, [127, 0, 0, 1], 3000), "{command}");
+        assert!(!opens(&found, [127, 0, 0, 1], 5000), "{command}");
     }
     for (url, port) in [
         ("http://localhost", 80),
@@ -54,7 +56,7 @@ fn a_tunnel_leads_to_the_port_that_its_arguments_name() {
         ("smb://localhost", 445),
     ] {
         let found = tunnel(&format!("cloudflared tunnel --url {url}")).unwrap();
-        assert!(opens(found, [127, 0, 0, 1], port), "{url}");
+        assert!(opens(&found, [127, 0, 0, 1], port), "{url}");
     }
 }
 
@@ -86,11 +88,38 @@ fn a_tunnel_that_names_no_port_of_this_computer_claims_none() {
         "cloudflared tunnel --url tcp://localhost",
         // The ssh below it has the forwards.
         "autossh -M 20000 -N -R 3000:localhost:3000 host.example",
+        // The environment or an earlier command names the port.
+        "node localtunnel/bin/lt.js --subdomain shop",
+        "bore local --to bore.pub",
+        "devtunnel host work",
+        "zrok share reserved private --headless",
+        // Files, texts and sockets of another kind.
+        "zrok share public -b web /srv/3000",
+        "zrok share private -b udpTunnel 127.0.0.1:3000",
+        "zrok share private --backend-mode=socks",
+        "tailscale funnel /srv/3000",
+        "tailscale funnel text:3000",
+        "tailscale serve unix:/tmp/app",
+        "ssh -R 80:/tmp/app host.example",
+        "ssh -R /tmp/app:/tmp/app host.example",
+        // Other computers.
+        "node localtunnel/bin/lt.js --port 3000 --local-host 192.0.2.9",
+        "bore local 3000 --local-host nas.lan --to bore.pub",
+        "zrok share public http://app.test:3000",
+        "tailscale serve --tcp 443 tcp://192.0.2.9:3000",
+        "ssh -R 3000:nas.lan:3000 host.example",
+        // Whoever uses it says where to.
+        "ssh -NR 3000 host.example",
+        "ssh -R localhost:3000 host.example",
+        // No port has this number.
+        "node localtunnel/bin/lt.js --port 70000",
+        "bore local three --to bore.pub",
+        "ssh -R 80:localhost:0 host.example",
     ] {
         let found = tunnel(command).unwrap_or_else(|| panic!("{command}"));
         for port in [22, 80, 3000, 4464, 20000] {
-            assert!(!opens(found, [127, 0, 0, 1], port), "{command}");
-            assert!(!opens(found, [0, 0, 0, 0], port), "{command}");
+            assert!(!opens(&found, [127, 0, 0, 1], port), "{command}");
+            assert!(!opens(&found, [0, 0, 0, 0], port), "{command}");
         }
     }
 }
@@ -109,8 +138,27 @@ fn other_programs_and_other_uses_of_the_tools_keep_no_tunnel() {
         "ngrok api endpoints list",
         "ngrokd http 3000",
         "node ngrok http 3000",
-        "ssh -R 80:localhost:3000 host.example",
-        "tailscale funnel 3000",
+        "node server.js --port 3000",
+        "node node_modules/localtunnel/server.js --port 3000",
+        "node node_modules/other/bin/lt.js --port 3000",
+        "lt --port 3000",
+        "bore server --min-port 3000",
+        "zrok access private work",
+        "zrok status",
+        "devtunnel create -a",
+        "devtunnel port create -p 3000",
+        "devtunnel connect work",
+        "ssh host.example",
+        "ssh -N -L 3000:localhost:3000 host.example",
+        "ssh host.example ssh -R 80:localhost:3000 other.example",
+        "sshd -R 80:localhost:3000",
+        "tailscale up",
+        "tailscale funnel status",
+        "tailscale funnel 3000 off",
+        "tailscale serve get-config all.json",
+        // These leave it to the service of Tailscale, and end.
+        "tailscale funnel --bg 3000",
+        "tailscale serve --service=svc:web 3000",
     ] {
         assert!(tunnel(command).is_none(), "{command}");
     }
@@ -122,10 +170,20 @@ fn other_programs_and_other_uses_of_the_tools_keep_no_tunnel() {
         "cloud-sql-proxy",
         "cloud_sql_proxy",
         "alloydb-auth-pr",
+        // Node 24 calls its main thread this on Linux.
+        "MainThread",
+        "node22",
+        "zrok2",
+        "devtunnel.exe",
     ] {
-        assert!(is_likely(name), "{name}");
+        assert!(is_likely(name) && !is_quiet(name), "{name}");
     }
-    assert!(!is_likely("ssh"));
+    for name in ["ssh", "SSH.EXE", "tailscale"] {
+        assert!(is_likely(name) && is_quiet(name), "{name}");
+    }
+    for name in ["sshd", "ssh-agent", "tailscaled", "nodemon", "boredom"] {
+        assert!(!is_likely(name) && !is_quiet(name), "{name}");
+    }
 }
 
 #[test]
@@ -153,7 +211,7 @@ fn every_listener_that_may_answer_counts() {
     ] {
         let found = tunnel(&format!("ngrok http {host}:3000")).unwrap();
         for ip in v4.iter().chain(&v6) {
-            let is_open = opens(found, ip.parse::<IpAddr>().unwrap(), 3000);
+            let is_open = opens(&found, ip.parse::<IpAddr>().unwrap(), 3000);
             assert_eq!(is_open, reached.contains(ip), "{ip} for {host}");
         }
     }

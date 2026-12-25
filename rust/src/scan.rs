@@ -111,8 +111,8 @@ impl Scanner {
                 .and_then(|o| o.forwards.at(ip, port, is_shared));
             // Connections on a listener's port have its owner too.
             let listener = owner.filter(|_| state == "LISTEN");
-            let internet = if tcp_listener {
-                self.processes.tunnel_to(ip, port)
+            let opening = if tcp_listener {
+                self.processes.opening(ip, port)
             } else {
                 None
             };
@@ -139,10 +139,10 @@ impl Scanner {
                 ipv6,
                 clients,
                 forward,
-                internet,
+                opening,
                 // A forward says already what its process does.
                 tunnel: known
-                    .and_then(|known| known.tunnel)
+                    .and_then(|known| known.tunnel.as_ref())
                     .filter(|_| forward.is_none())
                     .map(|tunnel| tunnel.tool),
                 keep_local: None,

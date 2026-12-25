@@ -1,24 +1,86 @@
 //! Tunnels, read from the command lines of the tools that keep them open. Of such a line,
-//! which can hold tokens and host names, only a port of this computer is used.
+//! which can hold tokens and host names, only the ports of this computer are used, and
+//! whether it asks guests for something.
 
 mod address;
+mod bore;
 mod cloudflared;
+mod devtunnel;
 mod line;
+mod localtunnel;
 mod ngrok;
+mod ssh;
+mod tailscale;
+mod zrok;
 
 use std::net::IpAddr;
 
-use crate::program::{plain, Program};
+use serde::ser::SerializeMap;
+use serde::Serializer;
 
-/// What a process does that keeps a tunnel open.
-#[derive(Clone, Copy)]
-pub struct Tunnel {
-    pub tool: &'static str,
-    /// The server that the internet can reach through it, if the arguments name one.
-    server: Option<Server>,
+use crate::program::{plain, unversioned, Program};
+
+/// Who gets in through a tunnel, as far as the arguments of its tool say. From the most to
+/// the fewest.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Guests {
+    Anybody,
+    /// The arguments do not say it.
+    Unknown,
+    /// Whoever has the one that the tunnel asks for.
+    Password,
+    Token,
+    Account,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+impl Guests {
+    /// The word of the scanner's JSON, which has none for anybody.
+    pub fn word(self) -> Option<&'static str> {
+        match self {
+            Self::Anybody => None,
+            Self::Unknown => Some("unknown"),
+            Self::Password => Some("password"),
+            Self::Token => Some("token"),
+            Self::Account => Some("account"),
+        }
+    }
+}
+
+/// What a tunnel does to a listener. The least of several is the one that lets the most in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Opening {
+    pub guests: Guests,
+    pub tool: &'static str,
+}
+
+/// Writes the tool of a tunnel as `internet` if anybody gets in, which is all that extensions
+/// up to 0.4.0 know. For any other, `opened_to` tells what `opened_by` asks for.
+pub fn on_the_wire<S: Serializer>(
+    opening: &Option<Opening>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    let mut fields = serializer.serialize_map(None)?;
+    if let Some(Opening { guests, tool }) = opening {
+        match guests.word() {
+            None => fields.serialize_entry("internet", tool)?,
+            Some(word) => {
+                fields.serialize_entry("opened_by", tool)?;
+                fields.serialize_entry("opened_to", word)?;
+            }
+        }
+    }
+    fields.end()
+}
+
+/// What a process does that keeps a tunnel open.
+pub struct Tunnel {
+    pub tool: &'static str,
+    guests: Guests,
+    /// The servers of this computer that the arguments name.
+    servers: Vec<Server>,
+}
+
+#[derive(Clone, Copy)]
 struct Server {
     /// `None` for `localhost`, which has an IPv4 and an IPv6 address.
     host: Option<IpAddr>,
@@ -26,22 +88,33 @@ struct Server {
 }
 
 impl Tunnel {
-    /// One whose arguments name no server.
+    /// One whose arguments say nothing else.
     pub fn of(tool: &'static str) -> Self {
-        Self { tool, server: None }
+        Self::new(tool, Guests::Unknown, None)
     }
 
-    /// Whether the internet reaches a listener at this address through the tunnel. `is_own`
-    /// tells whether an address is one of this computer.
-    pub fn opens(self, ip: IpAddr, port: u16, is_own: impl Fn(IpAddr) -> bool) -> bool {
-        self.server.is_some_and(|server| {
-            server.port == port && server.answers_at(ip.to_canonical(), is_own)
+    fn new(tool: &'static str, guests: Guests, to: impl IntoIterator<Item = Server>) -> Self {
+        Self {
+            tool,
+            guests,
+            servers: to.into_iter().collect(),
+        }
+    }
+
+    /// What it does to a listener at this address, if it leads there. `is_own` tells whether
+    /// an address is one of this computer.
+    pub fn opens(&self, ip: IpAddr, port: u16, is_own: fn(IpAddr) -> bool) -> Option<Opening> {
+        let leads_here =
+            |server: &Server| server.port == port && server.answers_at(ip.to_canonical(), is_own);
+        self.servers.iter().any(leads_here).then_some(Opening {
+            guests: self.guests,
+            tool: self.tool,
         })
     }
 }
 
 impl Server {
-    fn answers_at(self, ip: IpAddr, is_own: impl Fn(IpAddr) -> bool) -> bool {
+    fn answers_at(self, ip: IpAddr, is_own: fn(IpAddr) -> bool) -> bool {
         match self.host {
             None => ip.is_loopback() || ip.is_unspecified(),
             Some(host) if host == ip => true,
@@ -55,10 +128,10 @@ impl Server {
 }
 
 /// Whether a process of this name may keep a tunnel or a forward that no listener of its own
-/// shows. Linux cuts the names of processes.
+/// shows. Linux cuts the names of processes, and calls Node by that of its main thread.
 pub fn is_likely(name: &str) -> bool {
     let name = plain(name);
-    [
+    let starts = [
         "cloudflared",
         "ngrok",
         "autossh",
@@ -66,19 +139,40 @@ pub fn is_likely(name: &str) -> bool {
         "cloud-sql-proxy",
         "cloud_sql_proxy",
         "alloydb-auth-pr",
-    ]
-    .iter()
-    .any(|tool| name.starts_with(tool))
+    ];
+    let whole = ["bore", "devtunnel", "mainthread", "node", "zrok"];
+    is_quiet(&name)
+        || starts.iter().any(|tool| name.starts_with(tool))
+        || whole.contains(&unversioned(&name))
+}
+
+/// Whether a process of this name may keep a tunnel without a socket of its own: the service
+/// of Tailscale or an ssh that runs already does the work.
+pub fn is_quiet(name: &str) -> bool {
+    ["ssh", "tailscale"].contains(&&*plain(name))
 }
 
 pub fn read(program: &Program) -> Option<Tunnel> {
+    let args = program.args();
     if program.is_release_of("cloudflared") {
-        cloudflared::read(program.args())
+        cloudflared::read(args)
     } else if program.runs("ngrok") {
-        ngrok::read(program.args())
-    } else {
+        ngrok::read(args)
+    } else if program.runs("bore") {
+        bore::read(args)
+    } else if program.runs("zrok") {
+        zrok::read(args)
+    } else if program.runs("devtunnel") {
+        devtunnel::read(args)
+    } else if program.runs("tailscale") {
+        tailscale::read(args)
+    } else if program.runs("ssh") {
+        ssh::read(program)
+    } else if program.runs("autossh") {
         // The ssh that it starts has the forwards, and ends together with it.
-        program.runs("autossh").then(|| Tunnel::of("autossh"))
+        Some(Tunnel::of("autossh"))
+    } else {
+        localtunnel::read(program)
     }
 }
 

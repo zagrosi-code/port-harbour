@@ -2,7 +2,7 @@
 
 use super::address::server;
 use super::line::Line;
-use super::Tunnel;
+use super::{Guests, Tunnel};
 
 /// What follows `cloudflared tunnel` to do something else than to run one. Any other word is
 /// the name of a tunnel, after an option that is not known has taken `run` along.
@@ -61,12 +61,8 @@ pub fn read(args: &[&str]) -> Option<Tunnel> {
         _ => return None,
     };
     // With these it serves something else than the URL.
-    let is_other = ["hello-world", "bastion"]
-        .iter()
-        .any(|name| line.option(name).is_some_and(|value| value != "false"));
-    let url = line.option("url").filter(|_| runs && !is_other);
-    Some(Tunnel {
-        tool: "cloudflared",
-        server: url.and_then(server),
-    })
+    let is_other = line.is_on(&["hello-world"]) || line.is_on(&["bastion"]);
+    let url = line.option(&["url"]).filter(|_| runs && !is_other);
+    let server = url.and_then(server);
+    Some(Tunnel::new("cloudflared", Guests::Anybody, server))
 }

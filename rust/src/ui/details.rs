@@ -11,6 +11,7 @@ use super::{neon_block, palette as p, text};
 use crate::app::{plain_path, App, Entry, Group, Line as Shown, Project};
 use crate::conn::Conn;
 use crate::services::well_known;
+use crate::tunnel::{Guests, Opening};
 use crate::{pages, units};
 
 pub const LINES: u16 = 5;
@@ -72,7 +73,14 @@ fn listener(app: &App, entry: Entry) -> [Fields; LINES as usize] {
         c.container_engine.map(|engine| format!("part of {engine}")),
     ];
     let process = process.into_iter().flatten().collect::<Vec<_>>().join(", ");
-    let tunnel = app.sockets(entry).find_map(|c| c.internet);
+    // It may lead to one of the sockets only.
+    let (asking, open) = match app.sockets(entry).filter_map(|c| c.opening).min() {
+        Some(opening) => match asks(opening) {
+            Some(text) => (Some(("Tunnel", text)), None),
+            None => (None, Some(("Tunnel", opening.tool.into()))),
+        },
+        None => (None, None),
+    };
     let age = |at| units::age(app.scanned_at.saturating_sub(at));
     let activity = match app.clients(entry) {
         Some(0) => Some(("Clients", "none".into())),
@@ -92,11 +100,7 @@ fn listener(app: &App, entry: Entry) -> [Fields; LINES as usize] {
             None,
             known(&c.user).map(|user| ("User", user)),
         ],
-        [
-            service(c).map(|text| ("Service", text)),
-            None,
-            tunnel.map(|tool| ("Tunnel", tool.into())),
-        ],
+        [service(c).map(|text| ("Service", text)), asking, open],
         [
             c.started_at.map(|at| ("Age", age(at))),
             c.memory_bytes.map(|size| ("Memory", units::size(size))),
@@ -108,6 +112,17 @@ fn listener(app: &App, entry: Entry) -> [Fields; LINES as usize] {
             None,
         ],
     ]
+}
+
+/// A tunnel that does not let everybody in, or may not.
+fn asks(Opening { guests, tool }: Opening) -> Option<String> {
+    Some(match guests {
+        Guests::Anybody => return None,
+        Guests::Unknown => format!("{tool}, who gets in is not known"),
+        Guests::Password => format!("{tool}, asks for a password"),
+        Guests::Token => format!("{tool}, asks for a token"),
+        Guests::Account => format!("{tool}, asks for an account"),
+    })
 }
 
 /// What a folded header hides.

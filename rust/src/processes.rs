@@ -6,12 +6,14 @@ use std::net::IpAddr;
 use std::time::{Duration, Instant};
 
 use netstat2::SocketInfo;
-use sysinfo::{Networks, Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind, Users};
+use sysinfo::{
+    Networks, Pid, Process, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind, Users,
+};
 
 use crate::detect::{container, detect, Identity};
 use crate::forward::{self, Forwards};
 use crate::program::Program;
-use crate::tunnel::{self, Tunnel};
+use crate::tunnel::{self, Opening, Tunnel};
 
 // Re-read project files periodically so a rename or a changed manifest appears
 // in streaming mode without doing filesystem work on every socket tick.
@@ -24,6 +26,8 @@ pub struct CachedIdentity {
     name: OsString,
     checked_at: Instant,
     pub memory: u64,
+    is_listener: bool,
+    /// Read for listeners only, since it takes a look into the files of a project.
     pub identity: Identity,
     pub forwards: Forwards,
     pub tunnel: Option<Tunnel>,
@@ -33,9 +37,11 @@ pub struct CachedIdentity {
 /// The processes of the last scan, and what is known of those that it looked at.
 pub struct Processes {
     sys: System,
-    /// Whoever holds a socket. A process in a container has a network of its own, so its
-    /// sockets are not among those of this computer.
-    holders: Vec<Pid>,
+    /// Whoever holds a socket, or may keep a tunnel without one. A process in a container has a
+    /// network of its own, so its sockets are not among those of this computer.
+    holders: HashSet<Pid>,
+    /// Those without a socket, and when all processes were looked through for them.
+    quiet: Option<(Instant, Vec<Pid>)>,
     users: Users,
     pid_cache: HashMap<u32, (String, String)>,
     pub identities: HashMap<Pid, CachedIdentity>,
@@ -47,7 +53,8 @@ impl Processes {
         let users = Users::new_with_refreshed_list();
         Self {
             sys,
-            holders: Vec::new(),
+            holders: HashSet::new(),
+            quiet: None,
             users,
             pid_cache: HashMap::new(),
             identities: HashMap::new(),
@@ -63,22 +70,36 @@ impl Processes {
         (start > 0 && process.name().to_string_lossy() == name).then_some(start)
     }
 
-    /// Reads the processes that hold `sockets`, and on Windows all of them. sysinfo
-    /// keeps the first name and user that it saw for a process, even when that
-    /// becomes another program, so every scan starts a new table. A Windows process
-    /// never becomes another program, and keeping the table there saves opening
-    /// every process again.
+    /// Reads the processes that hold `sockets` or may keep a tunnel without one, and on
+    /// Windows all of them. sysinfo keeps the first name and user that it saw for a process,
+    /// even when that becomes another program, so every scan starts a new table. A Windows
+    /// process never becomes another program, and keeping the table there saves opening every
+    /// process again.
     pub fn refresh(&mut self, sockets: &[SocketInfo]) {
-        let holders: HashSet<_> = sockets.iter().flat_map(|si| &si.associated_pids).collect();
-        self.holders = holders.into_iter().map(|&pid| Pid::from_u32(pid)).collect();
-        let processes = if cfg!(windows) {
-            ProcessesToUpdate::All
-        } else {
-            self.sys = System::new();
-            ProcessesToUpdate::Some(&self.holders)
-        };
+        let holders = sockets.iter().flat_map(|si| &si.associated_pids);
+        self.holders = holders.map(|&pid| Pid::from_u32(pid)).collect();
         let kind = ProcessRefreshKind::new().with_user(UpdateKind::OnlyIfNotSet);
-        self.sys.refresh_processes_specifics(processes, true, kind);
+        if cfg!(windows) {
+            self.sys
+                .refresh_processes_specifics(ProcessesToUpdate::All, true, kind);
+            self.holders.extend(quiet_ones(&self.sys));
+        } else {
+            // Looking through all processes takes time, so it is done as seldom as project
+            // files are read.
+            let is_old = |(looked_at, _): &(Instant, _)| looked_at.elapsed() >= IDENTITY_TTL;
+            if self.quiet.as_ref().is_none_or(is_old) {
+                let mut all = System::new();
+                let names = ProcessRefreshKind::new();
+                all.refresh_processes_specifics(ProcessesToUpdate::All, true, names);
+                self.quiet = Some((Instant::now(), quiet_ones(&all)));
+            }
+            self.holders
+                .extend(self.quiet.iter().flat_map(|(_, quiet)| quiet));
+            self.sys = System::new();
+            let holders: Vec<_> = self.holders.iter().copied().collect();
+            self.sys
+                .refresh_processes_specifics(ProcessesToUpdate::Some(&holders), true, kind);
+        }
         self.pid_cache.clear();
     }
 
@@ -113,11 +134,12 @@ impl Processes {
             })
         };
         let others = self.holders.iter().copied().filter(is_named_so);
-        let listeners = ports.iter().map(|&(pid, _, _)| pid);
-        let wanted: HashSet<_> = listeners.chain(others).collect();
+        let listeners: HashSet<_> = ports.iter().map(|&(pid, _, _)| pid).collect();
+        let wanted: HashSet<_> = listeners.iter().copied().chain(others).collect();
         let now = Instant::now();
         self.identities.retain(|pid, cached| {
             wanted.contains(pid)
+                && (cached.is_listener || !listeners.contains(pid))
                 && now.duration_since(cached.checked_at) < IDENTITY_TTL
                 && self
                     .sys
@@ -142,6 +164,7 @@ impl Processes {
                     let program = Program::of(process);
                     let forwards = forward::read(&program, || environment(pid));
                     let keeper = || forwards.keeper().map(Tunnel::of);
+                    let is_listener = listeners.contains(&pid);
                     self.identities.insert(
                         pid,
                         CachedIdentity {
@@ -149,7 +172,12 @@ impl Processes {
                             name: process.name().to_owned(),
                             checked_at: now,
                             memory: process.memory(),
-                            identity: detect(&program),
+                            is_listener,
+                            identity: if is_listener {
+                                detect(&program)
+                            } else {
+                                Identity::default()
+                            },
                             tunnel: tunnel::read(&program).or_else(keeper),
                             forwards,
                             container_engine: container::engine(&program),
@@ -163,12 +191,13 @@ impl Processes {
         }
     }
 
-    /// The tool that opens the TCP listener at this address to the internet.
-    pub fn tunnel_to(&self, ip: IpAddr, port: u16) -> Option<&'static str> {
-        let tunnels = self.identities.values().filter_map(|known| known.tunnel);
-        let opening = tunnels.filter(|tunnel| tunnel.opens(ip, port, is_own));
-        // Of several, every scan names the same one.
-        opening.map(|tunnel| tunnel.tool).min()
+    /// What a tunnel does to the TCP listener at this address. Of several, the one that lets
+    /// the most in counts, and every scan names the same one.
+    pub fn opening(&self, ip: IpAddr, port: u16) -> Option<Opening> {
+        let tunnels = self.identities.values().flat_map(|known| &known.tunnel);
+        tunnels
+            .filter_map(|tunnel| tunnel.opens(ip, port, is_own))
+            .min()
     }
 
     /// A reloading or preloading server hands its socket to processes whose own
@@ -193,6 +222,16 @@ impl Processes {
             }
         }
     }
+}
+
+/// The processes that may keep a tunnel without a socket.
+fn quiet_ones(all: &System) -> Vec<Pid> {
+    let is_quiet = |process: &&Process| {
+        // Linux lists threads too.
+        process.thread_kind().is_none() && tunnel::is_quiet(&process.name().to_string_lossy())
+    };
+    let quiet = all.processes().values().filter(is_quiet);
+    quiet.map(Process::pid).collect()
 }
 
 /// Whether `ip` is an address of this computer. On Windows, those of interfaces without a

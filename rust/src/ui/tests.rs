@@ -5,7 +5,7 @@ mod names;
 
 use super::*;
 use crate::app::{Part, ProcAgg, Show};
-use crate::conn::sample::listener;
+use crate::conn::sample::{listener, public};
 use crate::forward::Forward;
 use crate::terminate::KillTarget;
 use ratatui::backend::TestBackend;
@@ -15,7 +15,7 @@ use ratatui::Terminal;
 fn harbour() -> App {
     let mut web = listener(3000, Some("/work/shop"), "storefront", "Next.js");
     (web.pid, web.clients, web.user) = (Some(4101), Some(2), "dev".into());
-    web.internet = Some("ngrok");
+    web.opening = public("ngrok");
     let mut api = listener(8000, Some("/work/shop"), "", "");
     (api.pid, api.clients) = (Some(4102), Some(0));
     let mut tunnel = listener(8080, None, "", "");

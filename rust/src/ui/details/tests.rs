@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::app::{App, Part, Show};
-use crate::conn::sample::listener;
+use crate::conn::sample::{listener, public};
 use crate::forward::Forward;
 use crate::reach::keep_local;
 use crate::ui::tests::{screen, text};
@@ -120,11 +120,29 @@ fn a_tunnel_is_told_with_its_tool_and_an_open_database_with_the_way_to_close_it(
     let mut web = listener(3000, None, "", "Vite");
     web.pid = Some(8);
     let mut six = web.clone();
-    (six.ipv6, six.local, six.internet) = (true, "[::1]:3000".into(), Some("cloudflared"));
+    (six.ipv6, six.local, six.opening) = (true, "[::1]:3000".into(), public("cloudflared"));
     let lines = pane(vec![web, six], |_| {});
     assert!(lines[0].ends_with("  Reach    Internet"), "{lines:?}");
     let service = "Service  Vite                                       Tunnel   cloudflared";
     assert_eq!(lines[2], service);
+}
+
+#[test]
+fn a_tunnel_that_does_not_let_everybody_in_says_whom() {
+    for (guests, text) in [
+        (Guests::Unknown, "localtunnel, who gets in is not known"),
+        (Guests::Password, "localtunnel, asks for a password"),
+        (Guests::Token, "localtunnel, asks for a token"),
+        (Guests::Account, "localtunnel, asks for an account"),
+    ] {
+        let mut web = listener(3000, None, "", "Next.js");
+        let tool = "localtunnel";
+        web.opening = Some(Opening { guests, tool });
+        let lines = pane(vec![web], |_| {});
+        assert!(lines[0].ends_with("  Reach    Network"), "{lines:?}");
+        let tunnel = format!("Service  Next.js          Tunnel   {text}");
+        assert_eq!(lines[2], tunnel);
+    }
 }
 
 #[test]

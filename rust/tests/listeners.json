@@ -13,6 +13,8 @@
 
   {"is": "a server that a tunnel opens", "row": {"port": 3000, "local": "127.0.0.1:3000", "internet": "cloudflared"}, "reach": "Internet", "url": "http://127.0.0.1:3000"},
   {"is": "a server at every address that a tunnel opens", "row": {"port": 3000, "local": "*:3000", "internet": "ngrok"}, "reach": "Internet", "url": "http://localhost:3000"},
+  {"is": "a server behind a tunnel that asks for an account", "row": {"port": 3000, "local": "127.0.0.1:3000", "opened_by": "devtunnel", "opened_to": "account"}, "reach": "Network", "url": "http://127.0.0.1:3000"},
+  {"is": "a server behind a tunnel to nobody knows whom", "row": {"port": 3000, "local": "[::1]:3000", "ipv6": true, "opened_by": "ssh", "opened_to": "unknown"}, "reach": "Network", "url": "http://localhost:3000"},
   {"is": "the page of a tunnel's own process", "row": {"port": 4040, "local": "127.0.0.1:4040", "tunnel": "ngrok"}, "reach": "Localhost", "url": "http://127.0.0.1:4040"},
   {"is": "a socket for datagrams, which may be a client's", "row": {"port": 5353, "local": "*:5353", "proto": "UDP"}, "reach": null, "url": null},
   {"is": "a connection", "row": {"port": 3000, "local": "192.0.2.7:3000", "remote": "192.0.2.9:50000", "state": "ESTABLISHED"}, "reach": null, "url": null},
@@ -21,6 +23,8 @@
   {"is": "a database on this computer only", "row": {"port": 5432, "local": "127.0.0.1:5432", "framework": "PostgreSQL"}, "reach": "Localhost", "url": null},
   {"is": "a database that only a tunnel opens", "row": {"port": 5432, "local": "[::1]:5432", "ipv6": true, "framework": "PostgreSQL", "internet": "ngrok"}, "reach": "Internet", "url": null},
   {"is": "a database that a tunnel opens and others can reach", "row": {"port": 5432, "local": "*:5432", "framework": "PostgreSQL", "internet": "ngrok"}, "reach": "Internet", "url": null},
+  {"is": "a database behind a tunnel that asks for a token", "row": {"port": 5432, "local": "127.0.0.1:5432", "framework": "PostgreSQL", "opened_by": "zrok", "opened_to": "token"}, "reach": "Network", "url": null},
+  {"is": "a database behind a tunnel with a password that others can reach", "row": {"port": 5432, "local": "*:5432", "framework": "PostgreSQL", "opened_by": "zrok", "opened_to": "password"}, "reach": "Network", "url": null},
   {"is": "a queue that others can reach", "row": {"port": 5672, "local": "*:5672", "framework": "RabbitMQ", "keep_local": "listeners.tcp.1 = 127.0.0.1:5672"}, "reach": "Network", "url": null},
   {"is": "the page of a queue", "row": {"port": 15672, "local": "*:15672", "framework": "RabbitMQ", "keep_local": "management.tcp.ip = 127.0.0.1"}, "reach": "Network", "url": "http://localhost:15672"},
   {"is": "a database that a browser can talk to", "row": {"port": 9200, "local": "127.0.0.1:9200", "framework": "Elasticsearch"}, "reach": "Localhost", "url": "http://127.0.0.1:9200"},

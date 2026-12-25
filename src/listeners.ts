@@ -22,8 +22,12 @@ export interface SocketRow {
   forward?: { kind: "ssh" | "socks" | "kubectl" | "marked"; tool?: string; target_port?: number };
   /** On the wire only, because extensions up to 0.3.0 drop a frame with another kind of `forward` than theirs. */
   relay?: { kind: string; target_port?: number };
-  /** The tool whose tunnel opens this listener to the internet, as far as its arguments say so. */
+  /** The tool whose tunnel opens this listener, as far as its arguments say so: to the internet, or as `opened_to` says. */
   internet?: string;
+  /** Set unless anybody gets in through the tunnel: what it asks its guests for, or "unknown". */
+  opened_to?: string;
+  /** On the wire only, for the tool of a tunnel with `opened_to`. Extensions up to 0.4.0 take `internet` for anybody. */
+  opened_by?: string;
   /** Set where a process keeps a tunnel open, or a forward that the row does not show: the tool. Both end with it. */
   tunnel?: string;
   /** The setting that closes this database or queue to the network. It is only there if the network can reach it. */
@@ -56,6 +60,8 @@ export function parseSnapshot(text: string): Snapshot | undefined {
     row.project_root &&= row.project_root.replace(/^\\\\\?\\(UNC\\)?/, (_, share) => (share ? "\\\\" : ""));
     if (row.relay) row.forward = { ...row.relay, kind: "marked", tool: row.relay.kind };
     delete row.relay;
+    if (row.opened_by) Object.assign(row, { internet: row.opened_by, opened_to: row.opened_to ?? "unknown" });
+    delete row.opened_by;
   }
   return snapshot;
 }
@@ -79,7 +85,7 @@ export function validSnapshot(value: unknown): value is Snapshot {
       && (row.pid === null || (Number.isInteger(row.pid) && row.pid >= 0 && row.pid <= 0xffffffff))
       && typeof row.ipv6 === "boolean"
       && ["proto", "state", "process", "user", "local", "remote", "service"].every((k) => typeof row[k] === "string")
-      && ["project", "project_root", "framework", "container_engine", "internet", "tunnel", "keep_local"].every((k) => row[k] == null || typeof row[k] === "string")
+      && ["project", "project_root", "framework", "container_engine", "internet", "opened_by", "opened_to", "tunnel", "keep_local"].every((k) => row[k] == null || typeof row[k] === "string")
       && ["started_at", "memory_bytes", "inode"].every((k) => row[k] === undefined || (Number.isSafeInteger(row[k]) && row[k] > 0))
       && ["lastConnected", "marked", "leftover", "watched"].every((k) => row[k] === undefined)
       && (row.clients === undefined || (isListener(row) && Number.isSafeInteger(row.clients) && row.clients >= 0))

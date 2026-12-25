@@ -5,10 +5,10 @@ pub mod container;
 mod daemon;
 mod dotnet;
 #[cfg(test)]
-mod fixture;
+pub mod fixture;
 mod java;
 mod native;
-mod node;
+pub mod node;
 mod php;
 mod project;
 mod python;

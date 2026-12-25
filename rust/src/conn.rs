@@ -3,7 +3,8 @@
 use serde::Serialize;
 
 use crate::detect::Identity;
-use crate::forward::{on_the_wire, Forward};
+use crate::forward::{self, Forward};
+use crate::tunnel::{self, Opening};
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Conn {
@@ -19,11 +20,11 @@ pub struct Conn {
     pub ipv6: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub clients: Option<usize>,
-    #[serde(flatten, serialize_with = "on_the_wire")]
+    #[serde(flatten, serialize_with = "forward::on_the_wire")]
     pub forward: Option<Forward>,
-    /// The tool whose tunnel opens this listener to the internet.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub internet: Option<&'static str>,
+    /// The tunnel that opens this listener.
+    #[serde(flatten, serialize_with = "tunnel::on_the_wire")]
+    pub opening: Option<Opening>,
     /// What the process is if it keeps a tunnel open, or a forward that this row does not show.
     /// Both end with it.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -88,12 +89,21 @@ impl Conn {
 
 #[cfg(test)]
 pub mod sample {
-    use serde_json::Value;
+    use serde_json::{json, Value};
 
     use super::Conn;
     use crate::detect::Identity;
     use crate::forward::Forward;
     use crate::services::well_known;
+    use crate::tunnel::{Guests, Opening};
+
+    pub const GUESTS: [Guests; 5] = [
+        Guests::Anybody,
+        Guests::Unknown,
+        Guests::Password,
+        Guests::Token,
+        Guests::Account,
+    ];
 
     /// The rows of `tests/listeners.json`, each with the case that it is from.
     pub fn cases() -> Vec<(Conn, Value)> {
@@ -106,6 +116,9 @@ pub mod sample {
             let row = &case["row"];
             let forward = row.get("forward").or(row.get("relay"));
             let framework = name(&row["framework"]).unwrap_or_default();
+            let tool = name(&row["internet"]).or(name(&row["opened_by"]));
+            let asks = |guests: &Guests| json!(guests.word()) == row["opened_to"];
+            let guests = GUESTS.into_iter().find(asks).unwrap();
             let usual = listener(number(&row["port"]).unwrap(), None, "", framework);
             let c = Conn {
                 proto: name(&row["proto"]).unwrap_or(usual.proto),
@@ -117,13 +130,19 @@ pub mod sample {
                     kind: name(&forward["kind"]).unwrap(),
                     target_port: number(&forward["target_port"]),
                 }),
-                internet: name(&row["internet"]),
+                opening: tool.map(|tool| Opening { guests, tool }),
                 tunnel: name(&row["tunnel"]),
                 ..usual
             };
             (c, case)
         };
         cases.into_iter().map(row).collect()
+    }
+
+    /// A tunnel that lets anybody in.
+    pub fn public(tool: &'static str) -> Option<Opening> {
+        let guests = Guests::Anybody;
+        Some(Opening { guests, tool })
     }
 
     pub fn listener(port: u16, root: Option<&str>, project: &str, framework: &'static str) -> Conn {
@@ -140,7 +159,7 @@ pub mod sample {
             ipv6: false,
             clients: None,
             forward: None,
-            internet: None,
+            opening: None,
             tunnel: None,
             keep_local: None,
             started_at: None,
