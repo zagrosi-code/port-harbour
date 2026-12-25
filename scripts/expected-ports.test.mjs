@@ -123,7 +123,8 @@ test("no label of a container has this computer look for a folder on another one
   }
   for (const elsewhere of [
     "//evil.example/share", "\\\\evil.example\\share", "/\\evil.example\\share", "\\/evil.example/share", "C:\\\\evil.example\\share",
-    "/net/evil.example/x", "/NET/evil.example/x", "/./net/evil.example/x", "/usr/../net/evil.example/x", "/usr/..", "C:\\..\\x", "shop", "../shop", 5
+    "/net/evil.example/x", "/NET/evil.example/x", "/./net/evil.example/x", "/usr/../net/evil.example/x", "/proc/self/root/net/evil.example/x",
+    "/usr/..", "C:\\..\\x", "shop", "../shop", 5
   ]) assert.equal(folderOf(elsewhere), undefined, String(elsewhere));
 });
 

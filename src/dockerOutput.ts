@@ -32,11 +32,11 @@ export function parseContainers(text: string): DockerContainer[] {
 
 /**
  * An image can bring labels of its own, so none may have this computer look for a folder on another one. Compose writes no
- * dots that lead elsewhere.
+ * dots that lead elsewhere, and in /proc Linux has all folders once more.
  */
 function isLocalFolder(folder: unknown): folder is string {
   return typeof folder === "string" && folder.length <= 1000 && !/[\\/]\.\.?(?:[\\/]|$)/.test(folder)
-    && /^(?:\/(?![\\/]|net\/)|[A-Z]:[\\/](?![\\/]))\P{Cc}*$/iu.test(folder);
+    && /^(?:\/(?![\\/]|(?:net|proc)\/)|[A-Z]:[\\/](?![\\/]))\P{Cc}*$/iu.test(folder);
 }
 
 /**
