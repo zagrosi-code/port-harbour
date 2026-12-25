@@ -2,7 +2,23 @@ import { darken, lighten } from "./colors";
 import { PALETTE } from "./palette";
 import { bellTower, type Building } from "./skyline";
 
-export function drawCathedral(ctx: CanvasRenderingContext2D, b: Building) {
+/** What the tower clock shows. */
+export interface TowerClock {
+  hour: number;
+  minute: number;
+  /** Whether the bells swing. */
+  strikes: boolean;
+}
+
+/** The time of day. Where nothing may move by itself, the clock goes on from hour to hour, and its bells hang still. */
+export function readTowerClock(still: boolean, last?: TowerClock): TowerClock {
+  const now = new Date();
+  const hour = now.getHours() % 12;
+  const minute = still && last?.hour === hour ? last.minute : now.getMinutes();
+  return { hour, minute, strikes: !still && minute === 0 };
+}
+
+export function drawCathedral(ctx: CanvasRenderingContext2D, b: Building, { hour, minute, strikes }: TowerClock) {
   // Big bell tower rising from this building's roof.
   const { x: tx, top: towerTop, height: towerH } = bellTower(b);
   // Body
@@ -18,24 +34,15 @@ export function drawCathedral(ctx: CanvasRenderingContext2D, b: Building) {
   ctx.fillRect(tx + 7, towerTop + 6, 3, 6);
   ctx.fillRect(tx + 3, towerTop + 5, 1, 1);
   ctx.fillRect(tx + 8, towerTop + 5, 1, 1);
-  // Two bells, which hang askew when painted in the first 30s of an hour
-  const nowDate = new Date();
-  if (nowDate.getMinutes() === 0 && nowDate.getSeconds() < 30) {
-    const swing = Math.sin(performance.now() * 0.012) * 1.5;
-    ctx.fillStyle = "#a08038";
-    ctx.fillRect(tx + 3 + Math.round(swing), towerTop + 7, 2, 3);
-    ctx.fillRect(tx + 8 + Math.round(swing * -1), towerTop + 7, 2, 3);
-  } else {
-    ctx.fillStyle = "#a08038";
-    ctx.fillRect(tx + 3, towerTop + 8, 2, 2);
-    ctx.fillRect(tx + 8, towerTop + 8, 2, 2);
+  // Two bells, which hang askew while they swing
+  ctx.fillStyle = "#a08038";
+  for (const x of [tx + 3, tx + 8]) {
+    if (strikes) ctx.fillRect(x - 1, towerTop + 7, 2, 3);
+    else ctx.fillRect(x, towerTop + 8, 2, 2);
   }
-  // Clock face. Its hands show when it was painted.
+  // Clock face
   ctx.fillStyle = "#fdf6e3";
   ctx.fillRect(tx + 3, towerTop + 16, 6, 6);
-  const now = new Date();
-  const hour = now.getHours() % 12;
-  const minute = now.getMinutes();
   const hourAng = ((hour + minute / 60) / 12) * Math.PI * 2 - Math.PI / 2;
   const minAng = (minute / 60) * Math.PI * 2 - Math.PI / 2;
   const ccx = tx + 6;

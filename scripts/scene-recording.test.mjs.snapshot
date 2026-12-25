@@ -431,10 +431,10 @@ exports[`the harbour master's story > a town of one 1`] = `
 exports[`the still layers are painted again only when they change 1`] = `
 {
   "an empty harbour": "8249 lines, 2bd6c61ddb9cb33d",
-  "a town at the stroke of noon": "5228 lines, b00e029456fda7a1",
+  "a town at the stroke of noon": "5228 lines, dafbc4e60b47e61b",
   "the same buildings with more clients": "4110 lines, 44ab791ec81c74c5",
   "a village": "4608 lines, dfd8693bb00ab4d0",
-  "small houses squeezed between large ones": "6464 lines, 4791ec590820410a"
+  "small houses squeezed between large ones": "6464 lines, 2761109f8a942dd6"
 }
 `;
 

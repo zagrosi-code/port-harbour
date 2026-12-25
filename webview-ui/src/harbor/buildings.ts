@@ -1,5 +1,5 @@
 import { clientTotal, type ThemeKind } from "../types";
-import { drawCathedral } from "./cathedral";
+import { drawCathedral, type TowerClock } from "./cathedral";
 import { darken, desat, lighten } from "./colors";
 import type { SkyPalette } from "./daylight";
 import { drawBalcony, drawDoor, drawFlowers, drawLaundry, drawWindows, drawWindowsBack } from "./facades";
@@ -8,7 +8,7 @@ import { addScenicHit } from "./hits";
 import { drawRoof } from "./roofs";
 import { bellTower, type Building, buildingKey } from "./skyline";
 
-export function drawBuilding(ctx: CanvasRenderingContext2D, b: Building, sky: SkyPalette, theme: ThemeKind) {
+export function drawBuilding(ctx: CanvasRenderingContext2D, b: Building, sky: SkyPalette, theme: ThemeKind, clock: TowerClock) {
   const ambient = sky.ambient;
   const nightDarken = (1 - ambient) * 0.45;
   const rawWall = b.back ? desat(b.wallColor, 0.45) : b.wallColor;
@@ -31,7 +31,7 @@ export function drawBuilding(ctx: CanvasRenderingContext2D, b: Building, sky: Sk
 
   drawRoof(ctx, b, theme);
 
-  if (b.isCathedralAnchor) drawCathedral(ctx, b);
+  if (b.isCathedralAnchor) drawCathedral(ctx, b, clock);
 
   if (!b.back) {
     drawWindows(ctx, b, sky);

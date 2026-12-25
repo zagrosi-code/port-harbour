@@ -1,6 +1,7 @@
 import type { ThemeKind } from "../types";
 import { drawBackdrop } from "./backdrop";
 import { drawBuilding } from "./buildings";
+import { readTowerClock, type TowerClock } from "./cathedral";
 import type { SkyPalette, TimeOfDay } from "./daylight";
 import { PIXEL_H, PIXEL_W } from "./palette";
 import type { Building } from "./skyline";
@@ -31,22 +32,26 @@ export function createStillLayers() {
   const paintBackdrop = createLayer();
   const paintBuildings = createLayer();
   let facades: { of?: Building[]; key: string } = { key: "" };
+  let shown: TowerClock | undefined;
 
-  return (buildings: Building[], sky: SkyPalette, tod: TimeOfDay, theme: ThemeKind) => {
-    // Every scan brings fresh socket objects, but only buildings that look different are
-    // painted again. Until then the tower clock, the bell and the princess stand still.
+  return (buildings: Building[], sky: SkyPalette, tod: TimeOfDay, theme: ThemeKind, still: boolean) => {
+    // Every scan brings fresh socket objects, but only buildings that look different are painted again.
     if (facades.of !== buildings) {
       facades = {
         of: buildings,
         key: JSON.stringify(buildings.map((b) => [b.x, b.width, b.height, b.process, b.isCathedralAnchor]))
       };
     }
+    // A tower has a clock, so its town is painted once a minute. In between, the princess in it holds still.
+    const clock = readTowerClock(still, shown);
+    shown = clock;
+    const time = buildings.some((b) => b.isCathedralAnchor) ? JSON.stringify(clock) : "";
     // The sky interpolates each minute before a day/night transition.
     const light = `${tod}|${sky.skyHigh}|${theme}`;
     return {
       bgCache: paintBackdrop(light, (ctx) => drawBackdrop(ctx, sky, theme)),
-      buildingsCache: paintBuildings(`${light}|${facades.key}`, (ctx) => {
-        for (const b of buildings) drawBuilding(ctx, b, sky, theme);
+      buildingsCache: paintBuildings(`${light}|${time}|${facades.key}`, (ctx) => {
+        for (const b of buildings) drawBuilding(ctx, b, sky, theme, clock);
       })
     };
   };
