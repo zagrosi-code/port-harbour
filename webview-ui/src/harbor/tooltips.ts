@@ -1,4 +1,4 @@
-import { NOBODY, purposeLabel } from "../../../src/expected";
+import { NOBODY, presenceLabel, purposeLabel } from "../../../src/expected";
 import { truncate } from "../../../src/text";
 import { forwardLabel, statusLabel } from "../types";
 import type { ScenicHit } from "./hits";
@@ -111,7 +111,10 @@ export function drawSightTooltip(ctx: CanvasRenderingContext2D, sight: Sight, se
 
 /** What there is to say of a berth: what is expected there, and who is. */
 export function berthLines({ port, expected, conn, reach }: Pick<ShipHit, "port" | "expected" | "conn" | "reach">, now?: number): string[] {
-  if (!conn) return [`port ${port}`, ...expected.map(purposeLabel), NOBODY];
+  if (!conn) {
+    const started = new Set(expected.filter(({ start }) => start).map(presenceLabel));
+    return [`port ${port}`, ...expected.map(purposeLabel), ...(started.size ? started : [NOBODY])];
+  }
   const status = statusLabel(conn, now);
   const lines = [
     `port ${port}${conn.framework ? "  " + conn.framework : ""}`,

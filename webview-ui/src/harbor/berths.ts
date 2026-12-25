@@ -2,14 +2,13 @@ import type { ExpectedPort } from "../../../src/expected";
 import { groupRows, isListener } from "../../../src/listeners";
 import { isStill } from "../appearance";
 import { berthKey, type Conn, connKey } from "../types";
-import { boardOf, type EmptyBerth, PLANK_BOTTOM } from "./boards";
+import { emptyBerth, type EmptyBerth, FREE_W, PLANK_BOTTOM } from "./boards";
 import { vesselKind } from "./fleet";
 import { PIXEL_W, ZONE } from "./palette";
 import type { Building } from "./skyline";
-import type { ShipHit, Vessel } from "./vessel";
+import { BOAT_W, type ShipHit, type Vessel } from "./vessel";
 
 const YACHT_W = 54;
-const BOAT_W = 34;
 const GAP = 4;
 
 // Berths are numbered across the rows in this order, so that no vessel lies right in front of another.
@@ -24,8 +23,6 @@ const FULL = 0.8;
 
 // More vessels than that share this much water, from near the quay down to where the Docker events pass.
 const CROWD = { top: 8, depth: 78, rows: 4, mostRows: 12 };
-// What a number of five digits needs between the left ends of two neighbours.
-const NUMBER_W = 25;
 // Up to this many berths, four rows have room for every number.
 const LEGIBLE = 90;
 // How far the vessels of a crowd may reach over the rows behind them before those need plates for their numbers.
@@ -73,22 +70,13 @@ export function placeVessels(
   return berths.flatMap(({ key, width: berthWidth }, berth): (Vessel | EmptyBerth)[] => {
     const guest = guests.get(key);
     if (!guest) return [];
-    const { port, conn } = guest;
+    const { conn } = guest;
     const { middle, calm } = places[berth];
     const width = berthWidth - GAP;
     const cramped = packed || room[berth] < 0;
     const moored = { berth, width, tick, packed, cramped, selected: key === selectedKey };
     const home = { x: middle, y: calm - 5 };
-    if (!conn) {
-      // What stands in the water does not drift. A yacht may have left more room than it needs.
-      const spare = cramped ? 0 : (width - BOAT_W) / 2;
-      const x = Math.round(middle) - width / 2 + spare;
-      const board = boardOf(port, guest.expected, BOAT_W, cramped ? undefined : room[berth] + spare);
-      const around = cramped
-        ? { x: x + board.x, y: calm + board.y, w: board.w, h: board.h, deck: calm }
-        : { x: x + board.x - 1, y: calm - 18, w: board.w + 2, h: 26, deck: calm + board.y + 2 };
-      return [{ ...moored, kind: "empty", x, y: calm, board, hit: { ...guest, ...around, home, history: 0 } }];
-    }
+    if (!conn) return [emptyBerth(moored, { ...guest, home }, calm, room[berth])];
     const kind = vesselKind(conn);
     const yacht = kind === "forward";
     const traffic = clients.get(conn) ?? conn.clients;
@@ -147,7 +135,7 @@ function sideBySide() {
 function inACrowd() {
   let count = CROWD.rows;
   let crowd = rowsOf(count);
-  while (crowd.step * count < NUMBER_W && count < CROWD.mostRows) crowd = rowsOf(++count);
+  while (crowd.step * count < FREE_W && count < CROWD.mostRows) crowd = rowsOf(++count);
 
   const { rows, open, step, pitch } = crowd;
   const places = berths.map(({ width }, berth): Place => {
