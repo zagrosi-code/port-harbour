@@ -22,6 +22,7 @@ mod server;
 mod services;
 mod snapshot;
 mod sockets;
+mod ssh;
 mod terminal;
 mod terminate;
 mod tunnel;
