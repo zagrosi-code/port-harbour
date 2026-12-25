@@ -24,7 +24,8 @@ export interface Starter {
 
 /** Looks for them as often as one click needs, and asks VS Code and the disk only once. */
 export class Search {
-  private tasks: Promise<Starter[]> | undefined;
+  /** By their type. Those of any type have none. */
+  private readonly tasks = new Map<string | undefined, Promise<Starter[]>>();
   private readonly services = new Map<string, Promise<Starter[]>>();
 
   /** Without Docker there are no services. */
@@ -32,7 +33,7 @@ export class Search {
 
   /** All that can start something in these folders. A task of the whole window can do so in each. */
   async all(folders: readonly vscode.WorkspaceFolder[]): Promise<Starter[]> {
-    const found = await Promise.all([this.allTasks(), ...folders.map((folder) => this.servicesIn(folder))]);
+    const found = await Promise.all([this.tasksOf(), ...folders.map((folder) => this.servicesIn(folder))]);
     return found.flat().filter(({ key }) => key.folder === undefined || folderOf(key, folders));
   }
 
@@ -46,13 +47,15 @@ export class Search {
       return (folder && (await this.servicesIn(folder)).find(isIt)) ?? `${name} is gone.`;
     }
     // Whatever offers tasks can take seconds to name them, so at first only the one is asked that had this one.
-    const own = key.type ? (await fetchTasks({ type: key.type })).filter(isIt) : [];
+    const own = key.type ? (await this.tasksOf(key.type)).filter(isIt) : [];
     const [found, ...more] = own.length ? own : (await this.all(folders)).filter(isIt);
     return more.length ? `Several tasks are called ${name}.` : found ?? `${name} is gone.`;
   }
 
-  private allTasks() {
-    return this.tasks ??= fetchTasks();
+  private tasksOf(type?: string) {
+    const found = this.tasks.get(type) ?? fetchTasks(type ? { type } : undefined);
+    this.tasks.set(type, found);
+    return found;
   }
 
   private servicesIn(folder: vscode.WorkspaceFolder) {

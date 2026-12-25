@@ -3,9 +3,10 @@ import { endLabel, presenceLabel, type ExpectedPort, type ExpectedState, type St
 import type { Expectation } from "./expectedSetting";
 import type { Harbour } from "./harbour";
 import { Picks } from "./picks";
+import { canShow, failureOf, resultOf, showRun, terminalOf, type Run } from "./run";
 import { starterName, type StarterKey } from "./starterKey";
 import type { Starter } from "./starters";
-import { TaskRuns, failureOf, resultOf, terminalOf, type Run } from "./taskRuns";
+import { TaskRuns } from "./taskRuns";
 import { plainText, portsLabel } from "./text";
 import { uptime } from "./uptime";
 
@@ -59,7 +60,7 @@ export class Starts {
     const run = starter && this.runs.of(starter);
     const start = run && place.now?.is === "missing" ? this.stateOf(run, place) : undefined;
     return {
-      ...(starter && { starter: starterName(starter) }), ...(start && { start }), ...(run && terminalOf(run) && { hasTerminal: true })
+      ...(starter && { starter: starterName(starter) }), ...(start && { start }), ...(run && canShow(run) && { hasTerminal: true })
     };
   }
 
@@ -80,7 +81,7 @@ export class Starts {
   launch(chosen: readonly { place: Expectation; starter: Starter }[]) {
     const places = this.placesById();
     const wanted = chosen.filter(({ place }) => places.get(idOf(place))?.now?.is === "missing");
-    if (!wanted.length && chosen.length) refuse(places.get(idOf(chosen[0].place)) ?? chosen[0].place);
+    if (!wanted.length && chosen.length) refuse(chosen[0].place, places.get(idOf(chosen[0].place)));
     for (const { place, starter } of wanted) {
       const { key } = starter;
       const running = this.runs.running(key);
@@ -99,7 +100,7 @@ export class Starts {
   showTerminal(place?: Expectation) {
     const starter = place && this.picks.of(place);
     const run = starter && this.runs.of(starter);
-    if (run) terminalOf(run)?.show();
+    if (run) void showRun(run);
   }
 
   /** Takes note of who is at the ports. Every look counts once. */
@@ -168,7 +169,7 @@ export class Starts {
     const terminal = terminalOf(run);
     if (terminal) terminal.show(true);
     // One that was begun just now gets its terminal at any moment, and VS Code shows it.
-    else if (run.from === "earlier") void tellRunning(starterName(run.key), port);
+    else if (run.from === "earlier") void tellRunning(run, port);
   }
 
   private async tellEnd(run: Run, ports: readonly number[]) {
@@ -176,12 +177,12 @@ export class Starts {
     // Whoever has stopped it need not be told.
     if (isStopped) return;
     const text = `${endLabel({ by, code })}, and nothing listens at ${portsLabel(ports)}.`;
-    if (await vscode.window.showWarningMessage(text, ...terminalButton(run))) terminalOf(run)?.show();
+    if (await vscode.window.showWarningMessage(text, ...terminalButton(run))) await showRun(run);
   }
 
   private async tellSilence(run: Run, ports: readonly number[]) {
     const text = `${starterName(run.key)} was started, but nothing listens at ${portsLabel(ports)} yet.`;
-    if (await vscode.window.showInformationMessage(text, ...terminalButton(run))) terminalOf(run)?.show();
+    if (await vscode.window.showInformationMessage(text, ...terminalButton(run))) await showRun(run);
   }
 }
 
@@ -199,7 +200,7 @@ function note(ports: Map<Run, number[]>, run: Run, { port }: Expectation) {
 }
 
 function terminalButton(run: Run) {
-  return terminalOf(run) ? ["Show Terminal"] : [];
+  return canShow(run) ? ["Show Terminal"] : [];
 }
 
 /** Tells whose server has come, once that is clear. */
@@ -210,14 +211,13 @@ function hasArrived(click: Click, { port, now }: Place) {
   return true;
 }
 
-/** Tells why a click came to nothing: somebody is there, or nobody can tell. */
-export function refuse({ port, now }: Place) {
-  vscode.window.showInformationMessage(`Nothing was started. Port ${port}: ${presenceLabel({ now })}.`);
+/** Tells why a click came to nothing: somebody is there, nobody can tell, or the port is not expected any more. */
+export function refuse({ port }: Expectation, place?: Place) {
+  const why = place ? `: ${presenceLabel({ now: place.now })}` : " is not expected here any more";
+  vscode.window.showInformationMessage(`Nothing was started. Port ${port}${why}.`);
 }
 
-async function tellRunning(name: string, port: number) {
-  const text = `${name} runs already, and nothing listens at port ${port} yet.`;
-  if (await vscode.window.showInformationMessage(text, "Show Running Tasks")) {
-    await vscode.commands.executeCommand("workbench.action.tasks.showTasks");
-  }
+async function tellRunning(run: Run, port: number) {
+  const text = `${starterName(run.key)} runs already, and nothing listens at port ${port} yet.`;
+  if (await vscode.window.showInformationMessage(text, "Show Running Tasks")) await showRun(run);
 }

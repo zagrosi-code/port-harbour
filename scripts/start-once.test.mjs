@@ -104,6 +104,21 @@ test("where no terminal is known, VS Code shows what runs", async (t) => {
   assert.deepEqual(again.executed.at(-1), ["workbench.action.tasks.showTasks"]);
 });
 
+test("what ran before Port Harbour did takes no later task for its own", async (t) => {
+  const all = (root) => [compound(root, "Everything"), ...tasks(root)];
+  const host = await remembering(t, { tasks: all, starter: { 3000: "Everything" } });
+  const before = [];
+  const again = await openProject(t, {
+    root: host.root, ports: PORTS, tasks: all, kept: host.kept, running: (all) => { before.push(all[0]); return before; }
+  });
+  assert.deepEqual(again.at(3000).start, { is: "coming" });
+  const api = again.desk.run(again.desk.tasks[2], 92);
+  again.desk.end(api.execution, 1);
+  again.desk.drop(again.desk.running[0]);
+  await again.look(8);
+  assert.deepEqual(again.at(3000).start, { is: "ended", by: "Everything" });
+});
+
 test("a task that only starts others can be started again for those that have ended", async (t) => {
   const all = (root) => [compound(root, "Everything"), ...tasks(root)];
   const host = await openProject(t, { tasks: all, pick: choose("Everything") });
@@ -209,9 +224,14 @@ test("whatever was kept of runs is read as if a stranger had written it", async 
   const [run] = JSON.parse(host.kept["harbour.runs"]);
   for (const kept of [
     null, 7, {}, [null], [{}], [{ ...run, processes: null }], [{ ...run, processes: [null, 7, {}] }], [{ ...run, processes: [{ name: "x", pid: "77" }] }],
-    [{ ...run, processes: [{ name: "x", pid: -77 }] }], [{ ...run, at: "now" }], [{ ...run, at: Date.now() + 1e9 }], [{ ...run, starter: { task: 7 } }]
+    [{ ...run, processes: [{ name: "x", pid: -77 }] }], [{ ...run, processes: [{ name: " ", pid: 77 }] }], [{ ...run, at: "now" }], [{ ...run, at: Date.now() + 1e9 }], [{ ...run, starter: { task: 7 } }]
   ]) {
     const again = await reload(t, host, [77], { kept: { ...host.kept, "harbour.runs": JSON.stringify(kept) } });
     assert.deepEqual(states(again), [undefined, undefined], JSON.stringify(kept));
   }
+  const named = [{ ...run, processes: [{ name: "$(alert) [dev](command:x)\n", pid: 77 }] }];
+  const again = await reload(t, host, [77], { kept: { ...host.kept, "harbour.runs": JSON.stringify(named) } });
+  again.desk.closeTerminal(again.desk.open[0], 1);
+  await again.look(3);
+  assert.deepEqual(again.at(3000).start, { is: "ended", by: "$ (alert) [dev] (command:x)", code: 1 });
 });

@@ -1,50 +1,15 @@
 import * as vscode from "vscode";
 import { fields } from "./fields";
 import { keep } from "./kept";
+import { failureOf, isBusy, processesOf, terminalOf, type Process, type Run } from "./run";
 import { COMPOUND, isSameStarter, keyOf, readKey, starterName, type StarterKey } from "./starterKey";
 import type { Starter } from "./starters";
 import { isRunning } from "./stop";
+import { plainText } from "./text";
 import { uptime } from "./uptime";
 
 const KEPT = "harbour.runs";
 const MOST_KEPT = 50;
-
-/** The process of a task, in a terminal of VS Code. */
-interface Process {
-  name: string;
-  /** Missing if it could not begin. */
-  pid?: number;
-  /** Missing until it is found, and once it was closed or serves another task. */
-  terminal?: vscode.Terminal;
-  hasEnded?: boolean;
-  /** Nobody knows it of a process that was stopped or could not begin. */
-  code?: number;
-}
-
-/** One run of a task. */
-export interface Run {
-  readonly key: StarterKey;
-  /** When it began, by the clock and by the uptime of the computer. */
-  readonly at: number;
-  readonly began: number;
-  /**
-   * Whether it was begun from here or by somebody else, ran before anybody could see it begin, or is from before a reload.
-   * VS Code has forgotten the last ones as tasks.
-   */
-  readonly from: "here" | "elsewhere" | "earlier" | "reload";
-  /** Whether it only starts others, and lasts as long as they do. */
-  readonly isCompound: boolean;
-  execution?: vscode.TaskExecution;
-  hasBegun?: boolean;
-  /** Whether VS Code has told its end, which for a compound can be long before that of its parts. */
-  hasEnded?: boolean;
-  own?: Process;
-  /** The processes of the tasks that VS Code runs for it. */
-  parts: Process[];
-  /** Since when nothing of it runs any more, by the uptime, and how often somebody has looked at the ports since. */
-  rest?: number;
-  looks: number;
-}
 
 /**
  * The runs of the tasks in this window, whoever has begun them. A reload ends no process of a task, but VS Code forgets
@@ -228,36 +193,6 @@ function isCompound({ definition }: vscode.Task) {
   return definition.type === COMPOUND;
 }
 
-/** Whether it is there twice if somebody starts it now. Of a compound, VS Code leaves out those parts that it knows. */
-function isBusy({ from, hasEnded, parts }: Run) {
-  return from === "reload" ? parts.some((part) => !part.hasEnded) : !hasEnded;
-}
-
-function processesOf({ own, parts }: Run) {
-  return own ? [own] : parts;
-}
-
-/** What went wrong first, for all that can be told. */
-export function failureOf(run: Run): Process | undefined {
-  return processesOf(run).find(({ hasEnded, code }) => hasEnded && code !== 0);
-}
-
-/**
- * What has brought a run to its end and with which code, if anybody knows one. Whoever stops a task has VS Code close the
- * terminal with it, and that leaves no code.
- */
-export function resultOf(run: Run) {
-  const failure = failureOf(run);
-  if (failure) return { by: failure.name, code: failure.code, isStopped: failure.code === undefined && !failure.terminal };
-  return { by: starterName(run.key), code: processesOf(run).length ? 0 : undefined, isStopped: false };
-}
-
-/** Where the user can read most of a run: that of what has failed, of what goes on, or any. */
-export function terminalOf(run: Run): vscode.Terminal | undefined {
-  const all = processesOf(run);
-  return [failureOf(run), ...all.filter(({ hasEnded }) => !hasEnded), ...all].find((process) => process?.terminal)?.terminal;
-}
-
 /** Anybody may have written what was kept. A run from before the computer was started has ended, whoever has its number. */
 function readRuns(kept: unknown): Run[] {
   const now = Date.now();
@@ -266,8 +201,9 @@ function readRuns(kept: unknown): Run[] {
     const key = readKey(starter);
     if (!key || typeof at !== "number" || !(at <= now && now - at < uptime()) || !Array.isArray(processes)) return [];
     const parts = processes.flatMap((process: unknown): Process[] => {
-      const { name, pid } = fields(process);
-      return typeof name === "string" && typeof pid === "number" && Number.isInteger(pid) && pid > 0 && isRunning(pid) ? [{ name, pid }] : [];
+      const { name: written, pid } = fields(process);
+      const name = plainText(written);
+      return name && typeof pid === "number" && Number.isInteger(pid) && pid > 0 && isRunning(pid) ? [{ name, pid }] : [];
     });
     return parts.length ? [{ key, at, began: uptime() - (now - at), from: "reload" as const, isCompound: true, parts, looks: 0 }] : [];
   });

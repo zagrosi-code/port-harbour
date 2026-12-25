@@ -42,7 +42,7 @@ export function makeTasks({ tasks = [], terminals = [], running: active = () => 
   const running = active(tasks).map((task) => ({ task }));
   const open = [];
   const desk = {
-    tasks, open,
+    tasks, open, running,
     /** The filter of each time that VS Code was asked for tasks. */
     asked: [],
     /** The runs of all tasks that the extension has started. */

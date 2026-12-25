@@ -31,7 +31,7 @@ export async function choosePort(harbour: Harbour, message: Fields, answered: ()
 async function startAt(harbour: Harbour, place: Place | undefined, key: StarterKey | undefined, answered: () => void) {
   if (!place) return;
   if (place.now?.is !== "missing") {
-    refuse(place);
+    refuse(place, place);
     return;
   }
   await telling(async () => {

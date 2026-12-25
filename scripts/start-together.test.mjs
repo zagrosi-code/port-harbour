@@ -56,6 +56,16 @@ test("all that is ticked starts together, each task once, after the others have 
   assert.deepEqual(host.picks[2].items.map(({ label }) => label), ["6379"]);
 });
 
+test("however many are ticked, VS Code is asked once for the tasks of a type", async (t) => {
+  const { root } = await openProject(t, { ports: {} });
+  const host = await openProject(t, {
+    root, ports: PORTS, tasks, kept: kept(root, { 3000: "npm: dev", 5432: "npm: db", 6379: "npm: cache" }), pick: ticking(3000, 5432, 6379)
+  });
+  await startExpected(host);
+  assert.deepEqual(host.desk.startedNames().sort(), ["cache", "db", "dev"]);
+  assert.deepEqual(host.desk.asked.map((filter) => ({ ...filter })), [{ type: "npm" }]);
+});
+
 test("a port whose list is closed is left out, and the others start", async (t) => {
   const { root } = await openProject(t, { ports: {} });
   const host = await openProject(t, {

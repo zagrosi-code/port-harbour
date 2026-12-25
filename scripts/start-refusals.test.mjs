@@ -72,6 +72,17 @@ test("a port that somebody takes while the list is open is left to them", async 
   assert.equal(host.at(3000).starter, "npm: dev", "the pick is kept for the next time");
 });
 
+test("a port that nobody expects any more when the list closes is not started", async (t) => {
+  const list = Promise.withResolvers();
+  const host = await openProject(t, { tasks, pick: () => list.promise });
+  await host.start();
+  host.configure({ expectedPorts: { 4000: "" } }, host.root);
+  list.resolve(host.picks[0].items[0]);
+  await settle();
+  assert.deepEqual(host.desk.started, []);
+  assert.deepEqual(host.notices.at(-1), ["info", "Nothing was started. Port 3000 is not expected here any more."]);
+});
+
 test("a port that somebody takes while the task is looked for is left to them", async (t) => {
   const host = await remembering(t);
   const search = Promise.withResolvers();

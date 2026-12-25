@@ -240,6 +240,27 @@ test("the way to the terminal leads to the one that the task runs in now, by its
   assert.deepEqual(host.terminal.shown, [false]);
 });
 
+test("what goes on in a terminal that nobody can tell is shown by VS Code, among all that runs", async (t) => {
+  const host = await openProject(t, { tasks, pick: choose("npm: dev"), answer: (_, button) => button });
+  const shown = async () => {
+    host.executed.length = 0;
+    await host.send({ type: "showTerminal", port: 3000 });
+    await settle();
+    return [host.at(3000).hasTerminal, host.executed.flat()];
+  };
+  await host.start();
+  const [run] = host.desk.started;
+  assert.deepEqual(await shown(), [true, ["workbench.action.tasks.showTasks"]], "its process has not begun yet");
+  // Such as one that an extension runs by itself.
+  host.desk.begin(run);
+  assert.deepEqual(await shown(), [true, ["workbench.action.tasks.showTasks"]]);
+  host.view.dispose();
+  host.executed.length = 0;
+  await host.look(62);
+  assert.deepEqual([said(host), host.offers.at(-1)], [["npm: dev was started, but nothing listens at port 3000 yet."], ["Show Terminal"]]);
+  assert.deepEqual(host.executed.flat(), ["workbench.action.tasks.showTasks"]);
+});
+
 test("without a view the first word on a start comes as a message, and then the scanner rests", async (t) => {
   const host = await start(t);
   host.view.dispose();
