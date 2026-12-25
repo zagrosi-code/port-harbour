@@ -60,7 +60,7 @@ impl Drop for Clipboard {
 }
 
 /// Copies with the clipboard of this system.
-#[cfg(feature = "clipboard")]
+#[cfg(all(feature = "clipboard", not(test)))]
 pub fn system() -> impl FnMut(String) -> Outcome {
     // On Linux, the text is gone with the program that copied it. So this stays open as
     // long as the view.
@@ -76,7 +76,8 @@ pub fn system() -> impl FnMut(String) -> Outcome {
     }
 }
 
-#[cfg(not(feature = "clipboard"))]
+/// Tests have none either, whatever they do: what the user copied must not get lost.
+#[cfg(any(test, not(feature = "clipboard")))]
 pub fn system() -> impl FnMut(String) -> Outcome {
     |_| Err("this build has none".into())
 }
