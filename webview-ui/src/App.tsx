@@ -157,6 +157,8 @@ function Harbour({ muted, remote, dockerEnabled, toggleMute }: {
       )}
       <HarbourControls
         status={status}
+        scanMs={snapshot?.scan_ms}
+        still={still}
         remote={remote}
         docker={docker}
         dockerEnabled={dockerEnabled}

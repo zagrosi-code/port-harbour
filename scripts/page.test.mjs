@@ -42,3 +42,18 @@ test("what has not been found yet is written as clearly as the rest", () => {
   const usual = (name) => new RegExp(`^  --${name}: (#[\\da-f]{6});`, "m").exec(css)[1];
   assert.ok(contrast(usual("dim"), usual("panel")) >= 4.5);
 });
+
+test("the footer tells how long a scan took, but not while the harbour is asked to stand still", async (t) => {
+  for (const paused of [false, true]) {
+    const page = await openPage(t, { hasSeenTutorial: true, scene: { paused } });
+    const footer = () => page.all(".scan-status").map((line) => [textOf(line), line.getAttribute("title")]);
+    await page.say(controls());
+    await page.say(snapshot([listenerAt(3000)]));
+    const first = footer();
+    await page.say(snapshot([listenerAt(3000)], { ts: 2, scan_ms: 19 }));
+    const words = (ms) => `live · 1 socket${paused ? "" : ` · scan ${ms}ms`}`;
+    assert.deepEqual([first, footer()], [12, 19].map((ms) => [[words(ms), words(ms)]]));
+    await page.say({ type: "error", message: "no scanner" });
+    assert.deepEqual(footer(), [["error: no scanner", "error: no scanner"]]);
+  }
+});

@@ -19,7 +19,7 @@ export function useHostMessages() {
       switch (msg?.type) {
         case "snapshot":
           setSnapshot(msg.data);
-          setStatus(`live · ${counted(msg.data.conns.length, "socket")} · scan ${msg.data.scan_ms}ms`);
+          setStatus(`live · ${counted(msg.data.conns.length, "socket")}`);
           break;
         case "chimes":
           for (const { port, opening } of msg.chimes) audio.playPortChime(port, opening);
