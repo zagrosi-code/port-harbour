@@ -30,9 +30,13 @@ export function parseContainers(text: string): DockerContainer[] {
   });
 }
 
-/** An image can bring labels of its own, so none may have this computer look for a folder on another one. */
+/**
+ * An image can bring labels of its own, so none may have this computer look for a folder on another one. Compose writes no
+ * dots that lead elsewhere.
+ */
 function isLocalFolder(folder: unknown): folder is string {
-  return typeof folder === "string" && folder.length <= 1000 && /^(?:\/(?!\/|net\/)|[A-Z]:[\\/](?![\\/]))\P{Cc}*$/iu.test(folder);
+  return typeof folder === "string" && folder.length <= 1000 && !/[\\/]\.\.?(?:[\\/]|$)/.test(folder)
+    && /^(?:\/(?![\\/]|net\/)|[A-Z]:[\\/](?![\\/]))\P{Cc}*$/iu.test(folder);
 }
 
 /**

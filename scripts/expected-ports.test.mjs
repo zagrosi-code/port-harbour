@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
-import { BLOG, SHOP, folder, openShop, serverOf, until } from "./expected.mjs";
-import { container, dockerWith, flush, listener, listenerAt } from "./extension-host.mjs";
+import { BLOG, SHOP, folder, loadModule, openShop, serverOf, until } from "./expected.mjs";
+import { container, dockerWith, flush, listener, listenerAt, printed } from "./extension-host.mjs";
 
 /** What becomes of port 3000 or, with a container in it, of 8080, while these rows are there. */
 async function stateOf(t, rows, options) {
@@ -113,6 +113,18 @@ test("a container belongs to the folder that Compose ran in", async (t) => {
     assert.deepEqual(await seeContainer(host), [`8080 Web ${state}`], folder);
     if (state === "taken") assert.deepEqual(host.expected()[0].now.by, { project: "shop", container: "shop-web-1" });
   }
+});
+
+test("no label of a container has this computer look for a folder on another one", async () => {
+  const { parseContainers } = await loadModule("src/dockerOutput.ts");
+  const folderOf = (folder) => parseContainers(printed([container({ folder })]))[0].folder;
+  for (const here of ["/", "/home/dev/shop", "/home/dev/.config/my.shop..", "/net.work/shop", "C:\\work\\shop", "d:/work/.shop"]) {
+    assert.equal(folderOf(here), here);
+  }
+  for (const elsewhere of [
+    "//evil.example/share", "\\\\evil.example\\share", "/\\evil.example\\share", "\\/evil.example/share", "C:\\\\evil.example\\share",
+    "/net/evil.example/x", "/NET/evil.example/x", "/./net/evil.example/x", "/usr/../net/evil.example/x", "/usr/..", "C:\\..\\x", "shop", "../shop", 5
+  ]) assert.equal(folderOf(elsewhere), undefined, String(elsewhere));
 });
 
 test("as long as Docker has not told whose a container is, nobody can tell", async (t) => {

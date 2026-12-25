@@ -1,9 +1,11 @@
 // A window whose projects expect some ports, with folders of its own on the disk.
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { after } from "node:test";
+import { compileFunction } from "node:vm";
 import { build } from "esbuild";
 import { flush, listenerAt, makeView, openHost } from "./extension-host.mjs";
 
@@ -20,10 +22,14 @@ export function folder(...parts) {
 export const SHOP = folder("work", "shop");
 export const BLOG = folder("work", "blog");
 
-/** Loads a module of the extension that needs no VS Code. */
-export async function loadModule(entry) {
-  const { outputFiles: [{ contents }] } = await build({ entryPoints: [entry], bundle: true, write: false, platform: "node", format: "esm" });
-  return import(`data:text/javascript;base64,${Buffer.from(contents).toString("base64")}`);
+const require = createRequire(import.meta.url);
+
+/** Loads a module of the extension that needs no VS Code. `mocks` stand in for modules of node. */
+export async function loadModule(entry, mocks = {}) {
+  const { outputFiles: [{ text }] } = await build({ entryPoints: [entry], bundle: true, write: false, platform: "node", format: "cjs" });
+  const module = { exports: {} };
+  compileFunction(text, ["module", "require"])(module, (id) => mocks[id] ?? require(id));
+  return module.exports;
 }
 
 /** A server that somebody has started in this folder. */
