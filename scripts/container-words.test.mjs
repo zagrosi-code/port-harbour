@@ -2,8 +2,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { SECOND, lookOut, other, published } from "./changes.mjs";
-import { container, dockerWith, listenerAt } from "./extension-host.mjs";
+import { container, dockerWith, listenerAt, printed } from "./extension-host.mjs";
 import { steady, watching } from "./watches.mjs";
+import { loadWebview } from "./webview.mjs";
+
+const { containerActions, isUp, parseContainers } = loadWebview(`
+  export { containerActions, isUp } from "../../src/docker";
+  export { parseContainers } from "../../src/dockerOutput";
+`);
 
 /** The port of a container whose Docker runs as root. Linux does not tell the process, only the number of its socket. */
 const hidden = (inode, extra) => listenerAt(8080, { local: "*:8080", pid: null, process: "?", inode, ...extra });
@@ -61,4 +67,24 @@ test("a watch tells within half a minute that another container has taken the po
   const before = asked();
   await host.see(40, steady, hidden(72));
   assert.ok(asked() - before <= 1, "Docker has said who it is");
+});
+
+test("a container of Podman offers what one of Docker does, whichever words its version has for a state", () => {
+  const read = (state) => parseContainers(printed([container({ state })]))[0];
+  for (const [state, ...words] of [
+    // Podman says "Up" and "Exited" up to 4.5, and since then the word alone. It has more of them than Docker.
+    ["running", "Up 3 hours ago", "Up Less than a second ago", "Up About a minute"],
+    ["exited", "Exited (0) 2 days ago", "Exited (137) Less than a second ago", "stopped"],
+    ["created", "Created", "Initialized", "initialized"],
+    ["paused", "Paused"]
+  ]) {
+    const expected = read(state);
+    assert.equal(expected.state, state);
+    for (const word of words) {
+      assert.deepEqual([word, read(word), isUp(read(word)), containerActions(read(word))], [word, expected, isUp(expected), containerActions(expected)]);
+    }
+  }
+  assert.deepEqual(containerActions(read("Up 3 hours ago")), ["open", "logs", "restart", "stop"]);
+  assert.deepEqual(containerActions(read("Exited (0) 2 days ago")), ["start", "logs"]);
+  for (const word of ["removing", "Removing", "dead", "Unknown", ""]) assert.deepEqual(containerActions(read(word)), [], word);
 });

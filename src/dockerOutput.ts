@@ -12,6 +12,11 @@ export const CONTAINER_FORMAT = '{"id":{{json .ID}},"name":{{json .Names}},"imag
 
 const HEALTH = ["healthy", "unhealthy", "starting"] as const;
 
+/** What Docker calls the states of Podman, by the first word of what that says. */
+const PODMAN_STATES = new Map([
+  ["up", "running"], ["paused", "paused"], ["exited", "exited"], ["stopped", "exited"], ["created", "created"], ["initialized", "created"]
+]);
+
 export function parseContainers(text: string): DockerContainer[] {
   return readLines(text, ({ id, name, image, state, status, ports, project, service, folder }) => {
     if (typeof id !== "string" || !/^[0-9a-f]{64}$/.test(id)) return undefined;
@@ -19,7 +24,7 @@ export function parseContainers(text: string): DockerContainer[] {
       id,
       name: plainText(name),
       image: plainText(image),
-      state: plainText(state),
+      state: readState(state),
       status: plainText(status),
       health: healthIn(String(status)),
       project: plainText(project) || undefined,
@@ -28,6 +33,12 @@ export function parseContainers(text: string): DockerContainer[] {
       ports: parsePorts(String(ports))
     };
   });
+}
+
+/** Up to version 4.5 Podman says it for people, such as "Up 3 hours ago" and "Exited (0) 2 days ago". */
+function readState(state: unknown) {
+  const text = plainText(state);
+  return PODMAN_STATES.get(text.toLowerCase().split(" ", 1)[0]) ?? text;
 }
 
 /**
