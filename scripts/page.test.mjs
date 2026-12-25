@@ -5,7 +5,9 @@ import test from "node:test";
 import { listenerAt } from "./extension-host.mjs";
 import { openPage, textOf } from "./page.mjs";
 import { contrast } from "./scene-paper.mjs";
+import { loadWebview } from "./webview.mjs";
 
+const { ACTION_LABELS } = loadWebview('export { ACTION_LABELS } from "../../src/rows";');
 const source = (file) => readFileSync(new URL(`../webview-ui/src/${file}`, import.meta.url), "utf8");
 const css = source("controls.css");
 const controls = (extra) => ({ type: "controls", muted: false, visible: true, closed: false, docker: true, ...extra });
@@ -56,4 +58,11 @@ test("the footer tells how long a scan took, but not while the harbour is asked 
     await page.say({ type: "error", message: "no scanner" });
     assert.deepEqual(footer(), [["error: no scanner", "error: no scanner"]]);
   }
+});
+
+test("the help says what the log and a watch are for, and names the button as it is", async (t) => {
+  const page = await openPage(t);
+  const [help = ""] = page.all("li").map(textOf).filter((line) => line.startsWith("Open Log "));
+  assert.match(help, /started, stopped, restarted or took over a port/);
+  assert.ok(help.includes(ACTION_LABELS.watch) && help.includes("with every view closed"), help);
 });

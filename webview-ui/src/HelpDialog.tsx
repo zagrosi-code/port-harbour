@@ -76,6 +76,10 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
             belongs to another project or program and lies where this one expects its own.
           </li>
           <li>Open Docker to start, stop or restart a container and follow its logs.</li>
+          <li>
+            Open Log to see what started, stopped, restarted or took over a port. With Watch port in a listener’s details,
+            VS Code tells you when its server stops, comes back or gives way to another one, also with every view closed.
+          </li>
           <li>Mute and Close apply to both harbour views in this window.</li>
           <li>🏛️ Red palazzo = Docker (windows = containers)</li>
           <li>🏘️ Buildings = processes; hover for info</li>
