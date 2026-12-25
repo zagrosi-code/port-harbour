@@ -155,7 +155,10 @@ function isUncollected(pid: number) {
   try {
     const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
     // The name of the program stands before the state, in brackets, and can hold others.
-    return stat[stat.lastIndexOf(")") + 2] === "Z";
+    const [state, ...fields] = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
+    // That is the state of its first thread, and the others can go on without it.
+    const threads = Number(fields[16]);
+    return state === "Z" && threads <= 1;
   } catch {
     // Without an answer the signal tells.
     return false;
