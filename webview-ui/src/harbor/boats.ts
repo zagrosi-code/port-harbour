@@ -52,13 +52,19 @@ export function drawBoats(
     else if (vessel.clients) drawWake(brush(ctx, vessel));
   }
   for (const berth of berths) {
-    if (berth.kind === "empty") drawEmptyBerth(brush(ctx, berth), berth, night);
-    else DRAWINGS[berth.kind](brush(ctx, berth, berth.mirrored), berth, night);
+    if (berth.kind === "empty") {
+      drawEmptyBerth(brush(ctx, berth), berth, night);
+      continue;
+    }
+    DRAWINGS[berth.kind](brush(ctx, berth, berth.mirrored), berth, night);
     if (berth.selected) drawSelectionRing(ctx, berth.hit);
   }
   // Last of all, so that nothing in front of a number hides it.
   for (const vessel of vessels) drawNumber(brush(ctx, vessel), vessel);
-  for (const berth of empty) drawBoard(ctx, berth, colors);
+  for (const berth of empty) {
+    drawBoard(ctx, berth, colors);
+    if (berth.selected) drawSelectionRing(ctx, berth.hit);
+  }
   for (const vessel of vessels) if (vessel.taken && !vessel.packed) drawTaken(ctx, vessel, colors);
   return berths.map(({ hit }) => hit);
 }

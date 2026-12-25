@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { SAMPLES, assertEachIsClear, forwards, sail, town } from "./scene-fleet.mjs";
 import { listener, openHarbour } from "./scene-harness.mjs";
-import { label, open, rows, tooltip } from "./scene-keyboard.mjs";
+import { label, open, portOf, tooltip } from "./scene-keyboard.mjs";
 import { contrast, openPaper } from "./scene-paper.mjs";
 
 const missing = (port, name = "", extra) => ({ port, label: name, now: { is: "missing" }, ...extra });
@@ -102,6 +102,38 @@ test("the server comes to the berth of its port and leaves it empty, and all oth
     for (const [key, place] of during) assert.deepEqual(place, before.get(key));
     assert.deepEqual(places(), before, "empty again");
   }
+});
+
+test("a forward that ends leaves its berth as wide as it was, so that nobody else moves", () => {
+  const { scene } = openHarbour();
+  const boats = town(5).map((conn, i) => listener(conn.port, `boat-${i}`));
+  const tunnel = listener(5432, "ssh", SAMPLES.forward);
+  const expected = [missing(5432, "Database")];
+  const at = (conns) => sail(scene, conns, { expected });
+  const before = at([...boats, tunnel]);
+  const { paper, hits } = at(boats);
+  for (const conn of boats) assert.deepEqual(hits.find(({ key }) => key === scene.connKey(conn)).home, before.of(conn).home, String(conn.port));
+  const empty = hits.find(({ key }) => key === keyOf(5432));
+  assert.deepEqual(empty.home, before.of(tunnel).home);
+  assert.equal(Math.round(empty.x + empty.w / 2), Math.round(empty.home.x), "it lies in the middle of that room");
+  for (const words of ["5432", "Database"]) assertStandsOut(find(scene, paper, words, empty), words);
+  assert.deepEqual(at([...boats, tunnel]).hits, before.hits);
+});
+
+test("a server with two addresses leaves the berth empty that the port had before", () => {
+  const { scene } = openHarbour();
+  const [one, other] = town(2);
+  const expected = [missing(5432)];
+  const twins = [listener(5432, "postgres"), listener(5432, "postgres", { ipv6: true, local: "[::1]:5432" })];
+  const emptyAt = (...conns) => sail(scene, conns, { expected }).hits.find(({ key }) => key === keyOf(5432))?.home;
+  emptyAt(one, other);
+  const before = emptyAt(other);
+  assert.equal(emptyAt(other, ...twins), undefined);
+  assert.deepEqual(emptyAt(other), before);
+  // The one in that berth ends before the other.
+  emptyAt(other, ...twins);
+  const last = sail(scene, [other, twins[1]], { expected }).of(twins[1]).home;
+  assert.deepEqual(emptyAt(other), last);
 });
 
 test("a vessel stays where it is when its port becomes expected, and when it is no longer", () => {
@@ -208,6 +240,22 @@ test("in a crowd, where there is no room for the word, a mark at its number tell
   }
 });
 
+test("a chosen berth has a ring around it, also in a crowd", () => {
+  for (const [conns, count] of [[[], 3], [town(40), 50], [town(150), 50]]) {
+    const { scene } = openHarbour();
+    const expected = berths(count, 30_000);
+    const [plain, chosen] = [undefined, keyOf(30_000)].map((selected) => sail(scene, conns, { expected, selected }));
+    const box = chosen.hits.find(({ key }) => key === keyOf(30_000));
+    const [left, top, right, bottom] = [box.x, box.y, box.x + box.w - 1, box.y + box.h - 1];
+    const colorAt = ({ paper }, x, y) => paper.pixels.get(Math.floor(y) * 1000 + Math.floor(x));
+    for (const corner of [[left, top], [right, top], [left, bottom], [right, bottom]]) {
+      assert.notEqual(colorAt(chosen, ...corner), colorAt(plain, ...corner), `${conns.length}: ${corner}`);
+    }
+    // It is one pixel wide, and leaves the number alone.
+    for (const [x, y] of plain.paper.read(30_000, box).strokes) assert.ok(x > left && x < right && y > top && y < bottom);
+  }
+});
+
 test("a high-contrast theme gives the boards of the harbour its own colours", () => {
   const colors = { background: "#0c141f", border: "#6fc3df", text: "#fefefe" };
   const { scene } = openHarbour();
@@ -273,18 +321,34 @@ test("the keyboard reaches an empty berth in its place among the vessels, and ch
   const expected = berths(4);
   const chosen = [];
   const { scene, enter, here, key, goTo, options, withRole } = await open(conns, { expected, onSelect: (key) => chosen.push(key) });
-  const order = [...Map.groupBy(sail(scene, conns, { expected }).hits, ({ home }) => home.y)].sort(([one], [other]) => one - other)
-    .flatMap(([, hits]) => hits.sort((a, b) => a.home.x - b.home.x).map(({ port }) => port));
+  const rows = [...Map.groupBy(sail(scene, conns, { expected }).hits, ({ home }) => home.y)].sort(([one], [other]) => one - other)
+    .map(([, hits]) => hits.sort((a, b) => a.home.x - b.home.x));
   await enter();
   const heard = [here()];
   while (heard.length < 12 && await key("ArrowRight")) heard.push(here());
-  assert.deepEqual(heard.map((words) => Number(/^port (\d+)/.exec(words)[1])), order);
+  assert.deepEqual(heard.map(portOf), rows.flat().map(({ port }) => port));
+
+  // Up and down lead to whoever is nearest in the next row, a vessel or not.
+  const reached = new Set();
+  for (const [i, row] of rows.entries()) {
+    for (const { port, home: { x } } of row) {
+      for (const [arrow, next = []] of [["ArrowUp", rows[i - 1]], ["ArrowDown", rows[i + 1]]]) {
+        const least = Math.min(...next.map(({ home }) => Math.abs(home.x - x)));
+        const near = next.filter(({ home }) => Math.abs(home.x - x) < least + 0.01).map(({ port }) => port);
+        if (!near.length) continue;
+        await goTo(`port ${port}`);
+        await key(arrow);
+        assert.ok(near.includes(portOf(here())), `${arrow} from ${port} to ${here()}, and not to ${near}`);
+        reached.add(portOf(here()));
+      }
+    }
+  }
+  assert.ok(expected.some(({ port }) => reached.has(port)));
   assert.equal(withRole("group")[0].children.length, 12);
   assert.ok(options().map(label).includes("port 3000, Expected here: Web app, Nothing listens"));
   await goTo("port 3111");
   await key("Enter");
   assert.deepEqual(chosen, [keyOf(3111)]);
-  assert.ok(rows(scene, conns).length > 0);
 });
 
 test("the keyboard stays at a berth while its server comes, starts again and goes", async () => {
@@ -319,7 +383,8 @@ test("the picture counts what is there of what is expected, and a berth is no ve
     return draw();
   };
   const told = await drawn([held("up", conn), missing(4000), missing(5000), { ...held("unclear", conn), label: "again", folder: "b" }]);
-  assert.match(told, /fillText\(Port Harbour  listen=1  clients=\?  containers=0  expected=2\/4,/);
+  // A narrow view shows only the beginning of the line.
+  assert.match(told, /fillText\(Port Harbour  expected=2\/4  listen=1  clients=\?  containers=0,/);
   assert.match(told, /fillText\(map 0c 1b,/);
   assert.doesNotMatch(told, /strokeStyle = rgba\(0,245,255/, "nothing is joined to an empty berth");
   assert.doesNotMatch(await drawn([]), /expected=/);

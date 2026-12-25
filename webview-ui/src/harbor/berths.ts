@@ -80,9 +80,10 @@ export function placeVessels(
     const moored = { berth, width, tick, packed, cramped, selected: key === selectedKey };
     const home = { x: middle, y: calm - 5 };
     if (!conn) {
-      // What stands in the water does not drift.
-      const x = Math.round(middle) - width / 2;
-      const board = boardOf(port, guest.expected, width, cramped ? undefined : room[berth]);
+      // What stands in the water does not drift. A yacht may have left more room than it needs.
+      const spare = cramped ? 0 : (width - BOAT_W) / 2;
+      const x = Math.round(middle) - width / 2 + spare;
+      const board = boardOf(port, guest.expected, BOAT_W, cramped ? undefined : room[berth] + spare);
       const around = cramped
         ? { x: x + board.x, y: calm + board.y, w: board.w, h: board.h, deck: calm }
         : { x: x + board.x - 1, y: calm - 18, w: board.w + 2, h: 26, deck: calm + board.y + 2 };
@@ -211,12 +212,17 @@ function moor(guests: ReadonlyMap<string, Guest>) {
     if (berth) berth.key = key;
     else berths.push({ key, width: 0 });
   }
+  // Of several servers at one expected port, the one that lies in its berth leaves that empty.
+  const own = new Map<number, string>();
+  for (const { key, port } of berths) {
+    const guest = guests.get(key);
+    if (guest?.expected.length && (port === guest.port || !own.has(guest.port))) own.set(guest.port, key);
+  }
   for (const berth of berths) {
     const guest = guests.get(berth.key);
-    if (!guest) continue;
-    const { port, expected, conn } = guest;
-    berth.port = expected.length ? port : undefined;
-    berth.width = (conn && vesselKind(conn) === "forward" ? YACHT_W : BOAT_W) + GAP;
+    berth.port = guest && own.get(guest.port) === berth.key ? guest.port : undefined;
+    // An empty berth stays as wide as it was, or all others would move.
+    if (guest?.conn || !berth.width) berth.width = (guest?.conn && vesselKind(guest.conn) === "forward" ? YACHT_W : BOAT_W) + GAP;
   }
 }
 

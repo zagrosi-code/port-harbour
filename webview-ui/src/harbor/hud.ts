@@ -57,9 +57,10 @@ export function drawHud(
   ctx.fillStyle = "#fffbe6";
   ctx.font = "6px monospace";
   ctx.textBaseline = "top";
+  // A narrow view shows only the beginning.
   ctx.fillText(
-    `Port Harbour  listen=${listen}  clients=${clients}  containers=${containers}`
-      + (present === undefined ? "" : `  expected=${present}/${expected.length}`),
+    `Port Harbour${present === undefined ? "" : `  expected=${present}/${expected.length}`}`
+      + `  listen=${listen}  clients=${clients}  containers=${containers}`,
     8,
     7
   );

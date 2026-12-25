@@ -556,15 +556,15 @@ exports[`vessels 1`] = `
     "targets": "319 lines, c6314175c6244083"
   },
   "expected ports": {
-    "drawn": "4041 lines, 716f7d0c4e9337b7",
+    "drawn": "4041 lines, 60507efaea95344f",
     "targets": "302 lines, 5d1dadda96801e6d"
   },
   "expected ports at night": {
-    "drawn": "19488 lines, 0c58924b67edc529",
+    "drawn": "19488 lines, 454efc445c4f3a1f",
     "targets": "323 lines, e02399a2c04d01f6"
   },
   "expected ports in a crowd": {
-    "drawn": "4214 lines, b2d9b96d38bbd4ca",
+    "drawn": "4214 lines, 9f7559915d6abdac",
     "targets": "484 lines, 901a89f9ec325400"
   }
 }
