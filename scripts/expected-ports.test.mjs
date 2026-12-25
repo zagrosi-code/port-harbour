@@ -167,6 +167,24 @@ test("while the scanner does not run nobody can tell", async (t) => {
   assert.deepEqual(host.lines(), ["3000 Web app missing"]);
 });
 
+test("after a time in which nobody looked, nothing from before it is claimed", async (t) => {
+  const host = openShop(t, { 3000: "Web app", 4000: "API" });
+  const [own, other] = [serverOf(SHOP, 3000), serverOf(BLOG, 4000)];
+  await host.see(own, other);
+  const reopenAfter = (seconds) => {
+    host.view.dispose();
+    host.now += seconds * 1000;
+    host.uptime += seconds;
+    host.show();
+    return host.lines();
+  };
+  assert.deepEqual(reopenAfter(5), ["3000 Web app up", "4000 API taken"]);
+  host.publish(own, other);
+  assert.deepEqual(reopenAfter(7200), ["3000 Web app", "4000 API"]);
+  host.publish(other);
+  assert.deepEqual(host.lines(), ["3000 Web app missing", "4000 API taken"], "what the first look misses has gone at some time");
+});
+
 test("without a view nothing runs for an expected port", async (t) => {
   const host = openShop(t, { 3000: "Web app" }, { isShown: false });
   await flush();

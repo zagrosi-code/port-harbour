@@ -62,9 +62,9 @@ export class Changes {
   /** When Docker was last to be asked, by the computer's uptime. */
   private asked = 0;
 
-  /** Until the first look nobody knows who listens. */
-  get hasLooked() {
-    return this.looks > 0;
+  /** Whether somebody has looked just now. Until then nobody knows who listens. */
+  isCurrent(uptime: number) {
+    return this.last !== undefined && uptime - this.last.uptime <= UNSEEN;
   }
 
   /**
@@ -102,7 +102,7 @@ export class Changes {
   }
 
   /** Who listens at a TCP port. A server that only one frame has missed still counts, and a name that is a guess does not. */
-  serversAt(port: number): readonly Sight[] {
+  serversAt(port: number): readonly Server[] {
     const here = this.ports.get(`TCP ${port}`)?.filter(({ gone }) => gone?.id === undefined) ?? [];
     return here.map((server) => (server.isTold ? server : { ...server, container: undefined }));
   }

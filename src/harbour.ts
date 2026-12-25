@@ -80,7 +80,7 @@ export class Harbour {
 
   /** Whether anybody can tell who listens now. */
   get isLooking(): boolean {
-    return this.changes.hasLooked && this.scanner.running;
+    return this.scanner.running && this.changes.isCurrent(uptime());
   }
 
   showPanel() {

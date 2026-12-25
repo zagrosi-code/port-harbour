@@ -120,12 +120,17 @@ export class Expectations {
 
   /** Whether somebody listens at a port, or a project wants to. */
   private isUsed(port: number) {
-    return this.setting.ports.some((known) => known.port === port) || this.harbour.changes.serversAt(port).length > 0;
+    return this.setting.ports.some((known) => known.port === port) || this.serversAt(port).length > 0;
+  }
+
+  /** What the first look after a long time has missed went at some time before it. */
+  private serversAt(port: number) {
+    return this.harbour.changes.serversAt(port).filter(({ gone }) => gone?.from === undefined);
   }
 
   /** The project's own server counts first, and only if all are somebody else's the port is taken. */
   private stateOf(port: number, folder?: vscode.WorkspaceFolder): ExpectedState {
-    const servers = this.harbour.changes.serversAt(port).map((server) => ({ server, isOwn: this.isOwn(server, folder) }));
+    const servers = this.serversAt(port).map((server) => ({ server, isOwn: this.isOwn(server, folder) }));
     const first = servers.find(({ isOwn }) => isOwn) ?? servers.find(({ isOwn }) => isOwn === undefined) ?? servers[0];
     if (!first) return { is: "missing" };
     const { server, isOwn } = first;
