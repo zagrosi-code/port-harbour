@@ -84,6 +84,19 @@ fn processes_that_share_a_socket_are_looked_at_again_only_once() {
     assert_eq!(read(&mut sockets, &looks), (shared.clone(), 3));
     assert_eq!(read(&mut sockets, &looks), (shared.clone(), 1));
 
+    // A connection of one of them can come in between, and go again.
+    let between = vec![
+        tcp(7, WEB),
+        udp(7, 5000),
+        tcp(8, WEB),
+        udp(8, 5001),
+        tcp(9, WEB),
+    ];
+    for list in [between, shared.clone()] {
+        let looks = [list.clone(), list.clone(), list.clone()];
+        assert_eq!(read(&mut sockets, &looks), (list, 1));
+    }
+
     // Whoever comes later has to show it too.
     let mut more = shared.clone();
     more.push(tcp(10, WEB));

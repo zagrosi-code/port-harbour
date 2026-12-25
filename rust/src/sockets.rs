@@ -38,9 +38,10 @@ impl Sockets {
             pair[0].protocol_socket_info == pair[1].protocol_socket_info
                 && pair[0].associated_pids != pair[1].associated_pids
         });
-        let (mut shared, mut unclear): (Vec<_>, Vec<_>) = alike
+        let mut unclear: Vec<_> = alike
             .map(|pair| pair[1].clone())
-            .partition(|socket| self.shared.contains(socket));
+            .filter(|socket| !self.shared.contains(socket))
+            .collect();
         for _ in 1..LOOKS {
             if unclear.is_empty() {
                 break;
@@ -52,8 +53,9 @@ impl Sockets {
             sockets.retain(|socket| !copies.contains(socket));
             unclear = there;
         }
-        shared.extend(unclear);
-        self.shared = shared;
+        // Another socket can come between two that are alike, and go again.
+        self.shared.retain(|socket| sockets.contains(socket));
+        self.shared.extend(unclear);
         Ok(sockets)
     }
 }
