@@ -41,6 +41,8 @@ interface SceneState {
   buildings: Building[];
   listenConns: Conn[];
   expected: readonly ExpectedPort[];
+  /** The listeners that Docker names a container for. */
+  published: ReadonlyMap<Conn, unknown>;
   clients: ReadonlyMap<Conn, number>;
   total: string;
   runningContainers: DockerContainer[];
@@ -133,7 +135,7 @@ export function drawScene(
   drawMermaid(ctx, frame, tod);
 
   // The vessels, with nothing that swims or drifts in front of them
-  const ships = drawBoats(ctx, front, s.clients, s.selectedKey, frame, tod, s.listenConns, s.expected, s.colors);
+  const ships = drawBoats(ctx, front, s.clients, s.selectedKey, frame, tod, s.listenConns, s.expected, s.colors, s.published);
   const vessels = ships.filter((hit): hit is VesselHit => hit.conn !== undefined);
 
   // The sky and the weather

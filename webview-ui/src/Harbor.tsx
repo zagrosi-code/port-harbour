@@ -80,10 +80,11 @@ export function Harbor({
     listenConns.filter(c => c.clients !== undefined).map(c => [c, c.clients!])
   ), [listenConns]);
 
-  const reaches = useMemo(() => {
-    const published = containersAt(listenConns, docker?.containers ?? []);
-    return new Map(listenConns.map((conn) => [conn, reachOf(conn, published.get(conn))]));
-  }, [listenConns, docker]);
+  const published = useMemo(() => containersAt(listenConns, docker?.containers ?? []), [listenConns, docker]);
+  const reaches = useMemo(
+    () => new Map(listenConns.map((conn) => [conn, reachOf(conn, published.get(conn))])),
+    [listenConns, published]
+  );
 
   useEffect(() => {
     recordPortTraffic(clients, still);
@@ -180,6 +181,7 @@ export function Harbor({
       listenConns,
       // Before the first scan nobody knows which of them are empty.
       expected: snapshot ? expected : [],
+      published,
       clients,
       total,
       runningContainers,
@@ -218,6 +220,7 @@ export function Harbor({
     expected,
     buildings,
     listenConns,
+    published,
     reaches,
     clients,
     total,

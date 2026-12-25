@@ -54,7 +54,8 @@ export function placeVessels(
   clients: ReadonlyMap<Conn, number>,
   selectedKey: string | null,
   frame: number,
-  expected: readonly ExpectedPort[]
+  expected: readonly ExpectedPort[],
+  published: ReadonlyMap<Conn, unknown>
 ): (Vessel | EmptyBerth)[] {
   // They arrive in the order of the houses of their processes.
   const guests = guestsOf([...buildings.flatMap((b) => b.ports), ...listeners], expected);
@@ -77,7 +78,7 @@ export function placeVessels(
     const moored = { berth, width, tick, packed, cramped, selected: key === selectedKey };
     const home = { x: middle, y: calm - 5 };
     if (!conn) return [emptyBerth(moored, { ...guest, home }, calm, room[berth])];
-    const kind = vesselKind(conn);
+    const kind = vesselKind(conn, published.has(conn));
     const yacht = kind === "forward";
     const traffic = clients.get(conn) ?? conn.clients;
     const reach = yacht ? (traffic ? 18 : 0) : (traffic ? 10 : 3);
