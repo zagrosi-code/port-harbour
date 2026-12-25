@@ -108,7 +108,9 @@ export function foldersOrHint() {
   return folders;
 }
 
-/** Shows the setting where people can edit it as a table. */
+/** Shows the setting where people can edit it as a table. With several folders VS Code asks for one, as each has its own. */
 export async function openSetting() {
-  if (foldersOrHint().length) await vscode.commands.executeCommand("workbench.action.openWorkspaceSettings", SETTING);
+  if (!foldersOrHint().length) return;
+  const command = vscode.workspace.workspaceFile ? "openFolderSettings" : "openWorkspaceSettings";
+  await vscode.commands.executeCommand(`workbench.action.${command}`, { query: SETTING });
 }

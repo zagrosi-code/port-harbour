@@ -99,7 +99,7 @@ test("an entry that makes no sense is named once, with a way to the setting", as
   assert.equal(told(host).length, 1);
   assert.match(told(host)[0], /"web" is not a port/);
   assert.deepEqual(host.offers.at(-1), ["Open Setting"]);
-  assert.deepEqual(opened.at(-1), ["workbench.action.openWorkspaceSettings", "harbour.expectedPorts"]);
+  assert.deepEqual(opened.at(-1), ["workbench.action.openWorkspaceSettings", { query: "harbour.expectedPorts" }]);
   host.publish();
   host.publish();
   await flush();
@@ -169,9 +169,12 @@ test("a view that opens later is told what is expected before it draws the first
 });
 
 test("the inspector leads to the setting, in the folder that it belongs to", async (t) => {
-  const host = openShop(t, undefined);
-  await host.send({ type: "openExpected" });
-  assert.deepEqual(host.executed.at(-1), ["workbench.action.openWorkspaceSettings", "harbour.expectedPorts"]);
+  // The settings of a window with several folders do not show what the folders expect. VS Code asks for one of them.
+  for (const [workspaceFile, command] of [[undefined, "openWorkspaceSettings"], ["/work/both.code-workspace", "openFolderSettings"]]) {
+    const host = openShop(t, undefined, { workspaceFile });
+    await host.send({ type: "openExpected" });
+    assert.deepEqual(host.executed.at(-1), [`workbench.action.${command}`, { query: "harbour.expectedPorts" }]);
+  }
   const none = openShop(t, undefined, { folders: undefined });
   await none.send({ type: "openExpected" });
   assert.deepEqual(none.executed, []);

@@ -84,14 +84,14 @@ export function makeView() {
  * `listening` tells who is at a port that no row shows: somebody who "answers" there, or who only keeps it "busy".
  * `answer` answers a message with buttons, `save` the dialog that asks where to save, and `write` is what a disk does.
  * `kept` is what VS Code keeps for the open workspace. Another host with the same is this window after a reload.
- * `documents` are the files that VS Code has open.
+ * `documents` are the files that VS Code has open. A window that can hold several folders has a `workspaceFile`.
  */
 export function openHost({
   settings = {}, stored = {}, remoteName, extensionMode = 1, exists = () => true, html = "<head></head>",
   confirm = () => undefined, pick = () => undefined, scan, docker = () => "", external = (uri) => uri,
   execute = () => undefined, spawn = () => {}, kill = () => true, lives, folders, home = "/home/dev", account = () => "dev", uptime = 0,
   answer = () => undefined, save = () => undefined, write = () => {}, kept = {},
-  workspaceSettings, folderSettings = {}, update = () => {}, listening = () => undefined, documents = []
+  workspaceSettings, folderSettings = {}, update = () => {}, listening = () => undefined, documents = [], workspaceFile
 } = {}) {
   const configured = { binaryPath: "portharbour", docker: false, intervalMs: 700, ...settings };
   const commands = new Map();
@@ -192,6 +192,7 @@ export function openHost({
       },
       onDidChangeWorkspaceFolders: (callback) => { folderListeners.push(callback); },
       textDocuments: documents,
+      workspaceFile: workspaceFile && uri(`file://${workspaceFile}`, workspaceFile),
       fs: {
         async writeFile({ fsPath }, bytes) {
           write(fsPath);
