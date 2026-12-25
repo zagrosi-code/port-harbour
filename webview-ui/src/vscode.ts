@@ -1,7 +1,7 @@
-import type { WebviewMessage } from "./types";
+import type { LogRequest, WebviewMessage } from "./types";
 
 interface VsCodeApi {
-  postMessage(msg: WebviewMessage): void;
+  postMessage(msg: WebviewMessage | LogRequest): void;
   setState(state: unknown): void;
   getState(): unknown;
 }
@@ -20,7 +20,7 @@ export function vscode(): VsCodeApi {
     cached = window.acquireVsCodeApi();
   } else {
     cached = {
-      postMessage: (m: WebviewMessage) => console.log("[mock postMessage]", m),
+      postMessage: (m) => console.log("[mock postMessage]", m),
       setState: () => {},
       getState: () => undefined
     };

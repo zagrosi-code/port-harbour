@@ -5,7 +5,7 @@ import { followEvents, listContainers, listImages, LOOK_SECONDS } from "./docker
 import { parseEvent } from "./dockerOutput";
 
 type DockerMessage =
-  | { type: "snapshot"; data: DockerSnapshot }
+  | { type: "snapshot"; data: DockerSnapshot; engine?: string }
   | { type: "event"; data: DockerEvent };
 
 export class DockerScanner {
@@ -57,9 +57,11 @@ export class DockerScanner {
     AbortSignal.timeout(LOOK_SECONDS * 1000).addEventListener("abort", () => poll.abort());
     const started = Date.now();
     let found: Omit<DockerSnapshot, "scan_ms">;
+    let engine: string | undefined;
     try {
-      const [containers, images] = await Promise.all([listContainers(poll.signal), listImages(poll.signal)]);
-      found = { available: true, containers, images };
+      const [listed, images] = await Promise.all([listContainers(poll.signal), listImages(poll.signal)]);
+      found = { available: true, containers: listed.containers, images };
+      engine = listed.engine;
     } catch (err) {
       // A failed command invalidates the pair; release its still-running sibling.
       poll.abort();
@@ -68,7 +70,7 @@ export class DockerScanner {
     if (this.poll !== poll) return;
     this.poll = undefined;
     if (found.available && !this.eventsChild) this.startEventsStream();
-    this.listener({ type: "snapshot", data: { ...found, scan_ms: Date.now() - started } });
+    this.listener({ type: "snapshot", data: { ...found, scan_ms: Date.now() - started }, engine });
   }
 
   private startEventsStream() {

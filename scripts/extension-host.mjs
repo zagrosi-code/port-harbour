@@ -78,11 +78,14 @@ export function makeView() {
  * `lives` tells whether a process still runs, which otherwise ends with its signal.
  * `folders` are open in the window, as paths or as URIs. `home` and `account` are the user's own folder and name, and
  * the computer is up for `uptime` seconds.
+ * `answer` answers a message with buttons, `save` the dialog that asks where to save, and `write` is what a disk does.
+ * `kept` is what VS Code keeps for the open workspace. Another host with the same is this window after a reload.
  */
 export function openHost({
   settings = {}, stored = {}, remoteName, extensionMode = 1, exists = () => true, html = "<head></head>",
   confirm = () => undefined, pick = () => undefined, scan, docker = () => "", external = (uri) => uri,
-  execute = () => undefined, spawn = () => {}, kill = () => true, lives, folders, home = "/home/dev", account = () => "dev", uptime = 0
+  execute = () => undefined, spawn = () => {}, kill = () => true, lives, folders, home = "/home/dev", account = () => "dev", uptime = 0,
+  answer = () => undefined, save = () => undefined, write = () => {}, kept = {}
 } = {}) {
   const configured = { binaryPath: "portharbour", docker: false, intervalMs: 700, ...settings };
   const commands = new Map();
@@ -92,6 +95,11 @@ export function openHost({
     folders,
     /** The scanner's clock for the frames to come. */
     now: 42,
+    /** How many seconds the computer is up. */
+    uptime,
+    kept,
+    /** The buttons of every message, the dialogs that asked where to save, and the files written since. */
+    offers: [], saves: [], files: [],
     /** How many milliseconds the extension has waited. No test waits for them. */
     waited: 0,
     /** The processes that a signal has ended. */
@@ -101,7 +109,11 @@ export function openHost({
     dockerRuns: [], dockerChildren: [], progress: [], stored, panels: [], statusBarItem: { show() { this.shown = true; } }
   };
   const uri = (value, fsPath) => ({ fsPath, toString: () => value });
-  const notify = (kind) => async (text) => { host.notices.push([kind, text]); };
+  const notify = (kind) => async (text, ...buttons) => {
+    host.notices.push([kind, text]);
+    host.offers.push(buttons);
+    return answer(text, ...buttons);
+  };
   const vscode = {
     ExtensionMode: { Development: 2 }, StatusBarAlignment: { Left: 1 }, ViewColumn: { Active: 1 },
     ProgressLocation: { Window: 10 },
@@ -145,6 +157,11 @@ export function openHost({
         host.picks.push({ items: shown, options });
         return pick(shown, options);
       },
+      showSaveDialog: async (options) => {
+        host.saves.push(options);
+        const chosen = await save(options);
+        return chosen && uri(`file://${chosen}`, chosen);
+      },
       withProgress: async ({ title }, task) => { host.progress.push(title); return task(); },
       createTerminal: (options) => {
         const terminal = { options, show() { this.shown = true; }, dispose() { this.disposed = true; } };
@@ -156,6 +173,12 @@ export function openHost({
       /** A fresh copy at each look, as in VS Code. */
       get workspaceFolders() {
         return host.folders?.map((at) => ({ uri: typeof at === "string" ? { scheme: "file", ...uri(`file://${at}`, at) } : at }));
+      },
+      fs: {
+        async writeFile({ fsPath }, bytes) {
+          write(fsPath);
+          host.files.push({ path: fsPath, text: new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes) });
+        }
       },
       getConfiguration: () => ({ get: (key, fallback) => configured[key] ?? fallback }),
       onDidChangeConfiguration: (callback) => { configListeners.push(callback); }
@@ -175,7 +198,7 @@ export function openHost({
     vscode,
     "node:fs": { existsSync: exists, readFileSync: () => html },
     "node:timers/promises": { setTimeout: async (ms) => { host.waited += ms; } },
-    "node:os": { homedir: () => home, userInfo: () => ({ username: account() }), uptime: () => uptime },
+    "node:os": { homedir: () => home, userInfo: () => ({ username: account() }), uptime: () => host.uptime },
     "node:child_process": {
       execFile,
       spawn(binary, args) {
@@ -206,7 +229,12 @@ export function openHost({
   });
   module.exports.activate({
     subscriptions: [], extensionUri: { fsPath: "." }, extensionPath: ".", extensionMode,
-    globalState: { get: (key) => stored[key], update: async (key, value) => { stored[key] = value; } }
+    globalState: { get: (key) => stored[key], update: async (key, value) => { stored[key] = value; } },
+    // Unlike the other, this one keeps what a file could: the text of a value.
+    workspaceState: {
+      get: (key) => kept[key] && JSON.parse(kept[key]),
+      update: async (key, value) => { kept[key] = JSON.stringify(value); }
+    }
   });
   return Object.assign(host, {
     deactivate: module.exports.deactivate,

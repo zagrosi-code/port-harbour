@@ -1,6 +1,9 @@
+import type { Change, Chime } from "../../src/changes";
 import type { ContainerAction, DockerContainer, DockerEvent, DockerImage, DockerSnapshot } from "../../src/docker";
 import { isListener, type RowRef, type SocketRow as Conn, type Snapshot } from "../../src/listeners";
+import type { LogScope } from "../../src/log";
 import type { RowAction } from "../../src/rows";
+import type { WatchedPort } from "../../src/watches";
 export type { Conn, DockerContainer, DockerEvent, DockerImage, DockerSnapshot, Snapshot };
 export { activityLabel, ageLabel, forwardLabel, routeLabel, statusLabel } from "../../src/rows";
 
@@ -78,3 +81,17 @@ export function clientTotal(rows: Conn[]): string {
   if (!unknown) return String(total);
   return known ? total + "+" : "?";
 }
+
+export type { Change, WatchedPort };
+
+/** What the host says about the log and the watches. `show` asks for a listener or, without one, for the log. */
+export type LogMessage =
+  | { type: "log"; entries: Change[] }
+  | { type: "watches"; watches: WatchedPort[] }
+  | { type: "chimes"; chimes: Chime[] }
+  | { type: "show"; row?: Conn };
+
+export type LogRequest =
+  | { type: "exportLog"; scope: LogScope; query: string }
+  | { type: "clearLog" }
+  | { type: "endWatch"; port: number };

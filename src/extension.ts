@@ -1,7 +1,9 @@
 import * as vscode from "vscode";
 import { Harbour } from "./harbour";
+import { endWatches, watchPort } from "./lookout";
 import { handleWebviewMessage } from "./messages";
 import { findPort, stopProcess } from "./palette";
+import { StatusBar } from "./statusBar";
 import { tidyUp } from "./tidy";
 import { SIDEBAR_VIEW_ID } from "./views";
 
@@ -10,15 +12,11 @@ const OPEN_SIDEBAR_COMMAND = "harbour.openSidebar";
 let harbour: Harbour | undefined;
 
 export function activate(context: vscode.ExtensionContext) {
-  const active = new Harbour(context, handleWebviewMessage);
+  const statusBar = new StatusBar(OPEN_SIDEBAR_COMMAND);
+  const active = new Harbour(context, statusBar, handleWebviewMessage);
   harbour = active;
-
-  const statusBarItem = vscode.window.createStatusBarItem("port-harbour.open", vscode.StatusBarAlignment.Left, 90);
-  statusBarItem.name = "Port Harbour";
-  statusBarItem.text = "$(plug) Port Harbour";
-  statusBarItem.tooltip = "Open Port Harbour";
-  statusBarItem.command = OPEN_SIDEBAR_COMMAND;
-  statusBarItem.show();
+  // Ports that were watched before a reload still are.
+  active.tend();
 
   context.subscriptions.push(
     vscode.commands.registerCommand("harbour.show", () => active.showPanel()),
@@ -28,13 +26,17 @@ export function activate(context: vscode.ExtensionContext) {
     vscode.commands.registerCommand("harbour.findPort", () => findPort(active)),
     vscode.commands.registerCommand("harbour.stopProcess", () => stopProcess(active)),
     vscode.commands.registerCommand("harbour.tidyUp", () => tidyUp(active)),
+    vscode.commands.registerCommand("harbour.watchPort", () => watchPort(active)),
+    vscode.commands.registerCommand("harbour.endWatch", () => endWatches(active)),
+    vscode.commands.registerCommand("harbour.showLog", () => active.show()),
+    vscode.commands.registerCommand("harbour.exportLog", () => active.log.export()),
     vscode.workspace.onDidChangeConfiguration((change) => {
       if (change.affectsConfiguration("harbour.docker")) active.applyDockerSetting();
     }),
     vscode.window.registerWebviewViewProvider(SIDEBAR_VIEW_ID, active.views, {
       webviewOptions: { retainContextWhenHidden: true }
     }),
-    statusBarItem
+    statusBar.item
   );
 }
 
