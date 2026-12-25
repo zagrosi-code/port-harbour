@@ -1,7 +1,6 @@
 //! Who gets in through the tunnels of each tool.
 
 use super::{opens, tunnel, Guests, Opening, Program};
-use crate::detect::fixture::Fixture;
 
 #[test]
 fn the_arguments_of_a_tool_name_the_port_and_who_gets_in() {
@@ -13,20 +12,29 @@ fn the_arguments_of_a_tool_name_the_port_and_who_gets_in() {
                 "node --no-warnings node_modules/.bin/../localtunnel/bin/lt.js -p3000 -o",
                 r"node.exe C:\npm\node_modules\localtunnel\bin\lt.js --local-https -p=3000",
                 "node localtunnel/bin/lt.js -l 127.0.0.1 -h https://localtunnel.me/ -p 3000",
+                "nodejs node_modules/localtunnel/bin/lt.js -p 3000 --local-https false",
+                "bun node_modules/localtunnel/bin/lt.js --port 3000",
                 "bore local 3000 --to bore.pub",
                 "bore local --to=BORE.PUB -sprivate -p 8080 3000",
                 "bore local -tbore.pub --local-host 0.0.0.0 -- 3000",
                 "zrok share public 3000",
                 "zrok -v share public --headless --insecure -b proxy localhost:3000",
                 "zrok2.exe share public http://127.0.0.1:3000/app -n public:work",
+                // Nothing is asked for.
+                "zrok share public 3000 --oauth-provider= --basic-auth",
+                "zrok2 share public --basic-auth-from-stdin=false --basic-auth-file= 3000",
                 "devtunnel host -p 3000 --allow-anonymous",
                 "devtunnel host work --verbose -p:5000 -p:3000 -a",
                 "devtunnel.exe host -ap5000 3000",
+                "devtunnel host --allow-anonymous True -p 3000",
                 "tailscale funnel 3000",
                 "tailscale --socket /tmp/ts funnel --set-path /app --yes localhost:3000",
                 "tailscale funnel -bg=false --tcp 443 tcp://localhost:3000",
+                "tailscale funnel --bg=F 3000",
+                "tailscale funnel -bg=0 -yes 3000",
                 "Tailscale funnel --https=8443 https+insecure://localhost:3000",
                 "ngrok http 3000 --cidr-allow 192.0.2.0/24",
+                "ngrok http 3000 --oauth= --oidc --basic-auth",
             ][..],
         ),
         (
@@ -71,6 +79,8 @@ fn the_arguments_of_a_tool_name_the_port_and_who_gets_in() {
                 "devtunnel host -p 3000",
                 "devtunnel host --port-numbers 5000 3000 --protocol https --expiration 2d",
                 "devtunnel host --allow-anonymous=false -p 3000",
+                "devtunnel host --allow-anonymous False -p 3000",
+                "devtunnel host -p 3000 -a:FALSE",
                 "tailscale serve 3000",
                 "tailscale serve --http 80 --bg=false http://localhost:3000",
                 "ngrok http 3000 --oauth google",
@@ -147,7 +157,7 @@ fn a_forward_in_an_option_of_ssh_counts_too() {
 #[cfg(unix)]
 #[test]
 fn a_link_to_localtunnel_is_followed() {
-    let root = Fixture::new();
+    let root = crate::detect::fixture::Fixture::new();
     root.file("lib/node_modules/localtunnel/bin/lt.js", "");
     root.file("lib/node_modules/other/bin/lt.js", "");
     std::fs::create_dir(root.0.join("bin")).unwrap();

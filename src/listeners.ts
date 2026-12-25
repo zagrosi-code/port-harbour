@@ -26,7 +26,10 @@ export interface SocketRow {
   internet?: string;
   /** Set unless anybody gets in through the tunnel: what it asks its guests for, or "unknown". */
   opened_to?: string;
-  /** On the wire only, for the tool of a tunnel with `opened_to`. Extensions up to 0.4.0 take `internet` for anybody. */
+  /**
+   * On the wire only, for the tool of a tunnel with `opened_to`. Extensions up to 0.4.0 take `internet` for anybody. ngrok
+   * comes as that all the same, since they know it and would call the port local.
+   */
   opened_by?: string;
   /** Set where a process keeps a tunnel open, or a forward that the row does not show: the tool. Both end with it. */
   tunnel?: string;

@@ -25,12 +25,14 @@ pub fn read(args: &[&str]) -> Option<Tunnel> {
         ],
         &[],
     );
-    let has = |names: &[&str]| line.option(names).is_some();
+    let has_password = line.has("basic-auth")
+        || line.has("basic-auth-file")
+        || line.is_on(&["basic-auth-from-stdin"]);
     let (guests, leads_to) = match line.words[..] {
         ["share", "public", ref rest @ ..] => {
-            let guests = if has(&["oauth-provider"]) {
+            let guests = if line.has("oauth-provider") {
                 Guests::Account
-            } else if has(&["basic-auth", "basic-auth-file", "basic-auth-from-stdin"]) {
+            } else if has_password {
                 Guests::Password
             } else {
                 Guests::Anybody

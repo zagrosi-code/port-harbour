@@ -151,6 +151,8 @@ fn opening(row: &Value) -> [Value; 3] {
 fn told(tool: &str, guests: Option<&str>) -> [Value; 3] {
     match guests {
         None => [json!(tool), json!(null), json!(null)],
+        // Extensions up to 0.4.0 know this one, and call all of its tunnels open.
+        Some(guests) if tool == "ngrok" => [json!(tool), json!(null), json!(guests)],
         Some(guests) => [json!(null), json!(tool), json!(guests)],
     }
 }

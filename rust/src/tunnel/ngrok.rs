@@ -32,9 +32,9 @@ pub fn read(args: &[&str]) -> Option<Tunnel> {
             let host = address.split(['/', ':']).next().unwrap_or_default();
             host.ends_with(".internal")
         });
-    let guests = if line.option(&["oauth", "oidc"]).is_some() {
+    let guests = if line.has("oauth") || line.has("oidc") {
         Guests::Account
-    } else if line.option(&["basic-auth"]).is_some() {
+    } else if line.has("basic-auth") {
         Guests::Password
     } else {
         Guests::Anybody

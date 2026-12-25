@@ -2,7 +2,8 @@
 
 /// A command line taken apart. An option that is none of the switches takes the next word
 /// along, unless that is an option too. So a server can be missed, but nobody's value is
-/// taken for a port.
+/// taken for a port. A switch takes only `true` or `false`, as with .NET and Node. The other
+/// tools have no use for such a word.
 #[derive(Default)]
 pub struct Line<'a> {
     pub words: Vec<&'a str>,
@@ -40,12 +41,14 @@ impl<'a> Line<'a> {
                 None if has_letters => line.letters(option, switches),
                 None => named(option),
             };
-            let mut next = || args.next_if(|word| !word.starts_with('-'));
-            let value = match value {
-                Some(value) => value,
-                None if switches.contains(&name) => "",
-                None => next().unwrap_or_default(),
+            let is_switch = switches.contains(&name);
+            let is_answer = |word: &str| {
+                let answers = ["true", "false"];
+                answers.iter().any(|one| word.eq_ignore_ascii_case(one))
             };
+            let is_value = |word: &&str| !word.starts_with('-') && (!is_switch || is_answer(word));
+            let mut next = || args.next_if(is_value);
+            let value = value.or_else(&mut next).unwrap_or_default();
             line.options.push((name, value));
             if lists.contains(&name) {
                 let more = std::iter::from_fn(next).map(|value| (name, value));
@@ -64,8 +67,9 @@ impl<'a> Line<'a> {
             if rest.is_empty() {
                 return (name, None);
             }
-            if !switches.contains(&name) {
-                return (name, Some(rest.strip_prefix(['=', ':']).unwrap_or(rest)));
+            let value = rest.strip_prefix(['=', ':']);
+            if value.is_some() || !switches.contains(&name) {
+                return (name, Some(value.unwrap_or(rest)));
             }
             self.options.push((name, ""));
             letters = rest;
@@ -84,9 +88,20 @@ impl<'a> Line<'a> {
         self.all(names).pop()
     }
 
+    /// Whether the option with this name says something. A variable that is not set leaves it
+    /// empty.
+    pub fn has(&self, name: &str) -> bool {
+        self.option(&[name]).is_some_and(|value| !value.is_empty())
+    }
+
     /// Whether the switch with these names is on.
     pub fn is_on(&self, names: &[&str]) -> bool {
-        self.option(names).is_some_and(|value| value != "false")
+        // Go takes all of these for no.
+        let is_no = |value: &str| {
+            let no = ["false", "f", "0"];
+            no.iter().any(|no| value.eq_ignore_ascii_case(no))
+        };
+        self.option(names).is_some_and(|value| !is_no(value))
     }
 }
 

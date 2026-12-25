@@ -26,6 +26,8 @@ test("only a tunnel that lets anybody in opens a server to the internet", () => 
     [undefined, UNKNOWN]
   ]) assert.deepEqual(says(taken({ opened_by: "zrok", opened_to })), ["Network", note], opened_to);
   assert.deepEqual(says(taken({ internet: "zrok" })), ["Internet", "zrok opens it to the internet through a tunnel."]);
+  // It comes like this for the sake of older extensions.
+  assert.deepEqual(says(taken({ internet: "ngrok", opened_to: "password" })), ["Network", "ngrok opens it through a tunnel that asks for a password."]);
 });
 
 test("the note tells of the network too, if the address is open to it", () => {

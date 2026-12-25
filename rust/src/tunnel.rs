@@ -54,19 +54,20 @@ pub struct Opening {
 }
 
 /// Writes the tool of a tunnel as `internet` if anybody gets in, which is all that extensions
-/// up to 0.4.0 know. For any other, `opened_to` tells what `opened_by` asks for.
+/// up to 0.4.0 know. For any other, `opened_to` tells what `opened_by` asks for. ngrok is
+/// `internet` in any case: they knew it before, and would call the port local without it.
 pub fn on_the_wire<S: Serializer>(
     opening: &Option<Opening>,
     serializer: S,
 ) -> Result<S::Ok, S::Error> {
     let mut fields = serializer.serialize_map(None)?;
     if let Some(Opening { guests, tool }) = opening {
-        match guests.word() {
-            None => fields.serialize_entry("internet", tool)?,
-            Some(word) => {
-                fields.serialize_entry("opened_by", tool)?;
-                fields.serialize_entry("opened_to", word)?;
-            }
+        let word = guests.word();
+        let is_known = word.is_none() || *tool == "ngrok";
+        let key = if is_known { "internet" } else { "opened_by" };
+        fields.serialize_entry(key, tool)?;
+        if let Some(word) = word {
+            fields.serialize_entry("opened_to", word)?;
         }
     }
     fields.end()
@@ -140,7 +141,15 @@ pub fn is_likely(name: &str) -> bool {
         "cloud_sql_proxy",
         "alloydb-auth-pr",
     ];
-    let whole = ["bore", "devtunnel", "mainthread", "node", "zrok"];
+    let whole = [
+        "bore",
+        "bun",
+        "devtunnel",
+        "mainthread",
+        "node",
+        "nodejs",
+        "zrok",
+    ];
     is_quiet(&name)
         || starts.iter().any(|tool| name.starts_with(tool))
         || whole.contains(&unversioned(&name))
