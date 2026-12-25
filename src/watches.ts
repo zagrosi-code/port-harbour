@@ -4,13 +4,6 @@ import type { Changes, News, Renamed } from "./changes";
 import { isNameless, nameOf, serverName, type ServerName, type Sight } from "./identity";
 import { clockLabel, isUnseen, otherLabel } from "./log";
 
-declare module "./listeners" {
-  interface SocketRow {
-    /** Set on every listener at a port that this window watches. */
-    watched?: boolean;
-  }
-}
-
 /** A change counts once it has lasted this long, so a quick restart is none. */
 const LASTING = 10_000;
 /** What is ready waits this long for others that have only just changed, to be one message with them. */
