@@ -1,4 +1,4 @@
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::time::Duration;
 
 use super::*;
@@ -7,26 +7,53 @@ use super::*;
 /// is hidden.
 #[derive(Default)]
 struct Imagined {
-    processes: HashMap<u32, (u32, Option<Usage>)>,
+    processes: RefCell<HashMap<u32, (u32, Option<Usage>)>>,
     /// Whose parent somebody asked for, and whose usage.
     asked: RefCell<Vec<u32>>,
     used: RefCell<Vec<u32>>,
+    /// Right after a question about the first one, the second one ends. The last of them comes first.
+    ends: RefCell<Vec<(u32, u32)>>,
+    /// Whether the system does not tell who is there.
+    is_silent: Cell<bool>,
+}
+
+impl Imagined {
+    /// Whoever ends leaves its time to its parent, and its children to the first process.
+    fn end(&self, pid: u32) {
+        let mut processes = self.processes.borrow_mut();
+        let (parent, usage) = processes.remove(&pid).unwrap();
+        if let (Some(usage), Some((_, Some(parent)))) = (usage, processes.get_mut(&parent)) {
+            parent.left_by_children += usage.time + usage.left_by_children;
+        }
+        for (parent, _) in processes.values_mut() {
+            if *parent == pid {
+                *parent = FIRST;
+            }
+        }
+    }
 }
 
 impl Table for Imagined {
     fn all(&self) -> Vec<u32> {
-        self.processes.keys().copied().collect()
+        if self.is_silent.get() {
+            return Vec::new();
+        }
+        self.processes.borrow().keys().copied().collect()
     }
 
     fn parent(&self, pid: u32) -> Option<u32> {
         self.asked.borrow_mut().push(pid);
-        self.processes.get(&pid).map(|(parent, _)| *parent)
+        self.processes.borrow().get(&pid).map(|(parent, _)| *parent)
     }
 
     fn usage(&self, pid: u32) -> Result<Usage, Missing> {
         self.used.borrow_mut().push(pid);
-        let (_, usage) = self.processes.get(&pid).ok_or(Missing::Ended)?;
-        usage.ok_or(Missing::Hidden)
+        let process = self.processes.borrow().get(&pid).copied();
+        let end = self.ends.borrow_mut().pop_if(|(asked, _)| *asked == pid);
+        if let Some((_, ending)) = end {
+            self.end(ending);
+        }
+        process.ok_or(Missing::Ended)?.1.ok_or(Missing::Hidden)
     }
 }
 
@@ -55,12 +82,15 @@ impl Trial {
             time: Duration::ZERO,
             left_by_children: Duration::ZERO,
         };
-        let process = (parent, Some(usage));
-        self.loads.table.processes.insert(pid, process);
+        self.processes().insert(pid, (parent, Some(usage)));
+    }
+
+    fn processes(&mut self) -> &mut HashMap<u32, (u32, Option<Usage>)> {
+        self.loads.table.processes.get_mut()
     }
 
     fn usage(&mut self, pid: u32) -> &mut Usage {
-        let (_, usage) = self.loads.table.processes.get_mut(&pid).unwrap();
+        let (_, usage) = self.processes().get_mut(&pid).unwrap();
         usage.as_mut().unwrap()
     }
 
@@ -68,17 +98,8 @@ impl Trial {
         self.usage(pid).time += Duration::from_secs_f64(seconds);
     }
 
-    /// Whoever ends leaves its time to its parent, and its children to the first process.
     fn end(&mut self, pid: u32) {
-        let (parent, usage) = self.loads.table.processes.remove(&pid).unwrap();
-        if let (Some(usage), true) = (usage, self.loads.table.processes.contains_key(&parent)) {
-            self.usage(parent).left_by_children += usage.time + usage.left_by_children;
-        }
-        for (parent, _) in self.loads.table.processes.values_mut() {
-            if *parent == pid {
-                *parent = FIRST;
-            }
-        }
+        self.loads.table.end(pid);
     }
 
     /// Looks again after this many seconds.
@@ -197,7 +218,7 @@ fn looks_far_apart_say_what_was_between_them() {
 #[test]
 fn all_servers_are_looked_at_together_and_not_at_every_scan() {
     let mut trial = Trial::of(&[(1, 0, 20), (100, 1, 10), (200, 1, 20), (300, 1, 30)]);
-    trial.loads.table.processes.insert(201, (200, None));
+    trial.processes().insert(201, (200, None));
     let mut used = |seconds, servers: &[&[u32]]| {
         trial.look(seconds, servers);
         let mut used = trial.loads.table.used.take();
@@ -252,6 +273,85 @@ fn a_child_that_goes_on_without_its_server_takes_its_time_along() {
     assert_eq!(load.unwrap().cpu_percent, Some(100));
 }
 
+/// Its time goes to nobody here, so it must not hide what another child did.
+#[test]
+fn a_child_that_goes_on_hides_no_work_of_one_that_ended() {
+    let mut trial = Trial::of(&[
+        (1, 0, 1),
+        (100, 1, 10),
+        (101, 100, 10),
+        (102, 101, 10),
+        (103, 100, 10),
+    ]);
+    trial.work(102, 60.0);
+    trial.cpu(0.0, 100);
+    trial.work(103, 3.0);
+    trial.end(103);
+    trial.end(101);
+    assert_eq!(trial.cpu(3.0, 100), Some(100));
+}
+
+/// A debugger on macOS is the parent of what it looks into, for as long as it does.
+#[test]
+fn whoever_joins_a_server_does_not_bring_its_past_along() {
+    let mut trial = Trial::of(&[(1, 0, 1), (100, 1, 10), (101, 1, 20)]);
+    trial.work(101, 60.0);
+    trial.cpu(0.0, 100);
+    trial.processes().get_mut(&101).unwrap().0 = 100;
+    let load = trial.look(IDENTITY_TTL.as_secs_f64(), &[&[100]])[0];
+    assert_eq!(
+        (size(&load), load.unwrap().cpu_percent),
+        (Some((30, 2)), Some(0))
+    );
+    trial.work(101, 9.0);
+    assert_eq!(trial.cpu(9.0, 100), Some(100));
+}
+
+/// By itself and by what it left to its parent, it would count twice or not at all.
+#[test]
+fn whoever_ends_during_a_look_counts_once() {
+    // The questions come in any order.
+    for asked in [100, 101].repeat(20) {
+        let mut trial = Trial::of(&[(1, 0, 1), (100, 1, 10), (101, 100, 10), (102, 100, 10)]);
+        trial.work(101, 60.0);
+        trial.cpu(0.0, 100);
+        trial.work(101, 1.5);
+        trial.loads.table.ends = vec![(asked, 101)].into();
+        let shares = [3.0, 3.0, 3.0].map(|seconds| trial.cpu(seconds, 100).unwrap());
+        assert_eq!(shares, [50, 26, 0]);
+    }
+}
+
+#[test]
+fn a_look_has_an_end_though_somebody_ends_each_time() {
+    for _ in 0..20 {
+        let mut trial = Trial::of(&[(1, 0, 1), (100, 1, 10)]);
+        trial.cpu(0.0, 100);
+        for pid in 201..=TRIES as u32 + 200 {
+            trial.start(pid, 100, 10);
+            trial.work(pid, 0.6);
+            trial.loads.table.ends.get_mut().push((100, pid));
+        }
+        let shares = [6.0, 6.0].map(|seconds| trial.cpu(seconds, 100).unwrap());
+        assert!(trial.loads.table.ends.get_mut().is_empty());
+        // The time of the last one is known at once, or as soon as its parent has it.
+        assert_eq!(shares.iter().sum::<u64>(), 30, "{shares:?}");
+    }
+}
+
+#[test]
+fn nothing_is_known_while_the_system_does_not_tell_who_is_there() {
+    let mut trial = Trial::of(&[(1, 0, 1), (100, 1, 10), (101, 100, 20)]);
+    trial.work(101, 60.0);
+    trial.cpu(0.0, 100);
+    trial.loads.table.is_silent.set(true);
+    assert_eq!(trial.look(3.0, &[&[100]]), [None]);
+    trial.loads.table.is_silent.set(false);
+    let load = trial.look(1.0, &[&[100]])[0].unwrap();
+    assert_eq!((load.processes, load.cpu_percent), (2, None));
+    assert_eq!(trial.cpu(1.0, 100), Some(0));
+}
+
 #[test]
 fn a_number_that_is_given_out_again_starts_anew() {
     let mut trial = Trial::of(&[(1, 0, 1), (100, 1, 10), (101, 100, 10)]);
@@ -290,7 +390,7 @@ fn a_parent_is_asked_for_once_and_after_a_while_again() {
 #[test]
 fn nothing_is_said_about_a_sum_that_lacks_a_part() {
     let mut trial = Trial::of(&[(1, 0, 20), (100, 1, 10), (101, 100, 20), (200, 1, 50)]);
-    trial.loads.table.processes.insert(102, (101, None));
+    trial.processes().insert(102, (101, None));
     let servers: [&[u32]; 5] = [&[100], &[102], &[1], &[999], &[200]];
     // The first process of the system would have to answer for the whole computer.
     let sizes: Vec<_> = trial.look(0.0, &servers).iter().map(size).collect();
@@ -315,7 +415,7 @@ fn whoever_has_ended_is_no_process_any_more() {
     // It ended between two questions.
     let ended = HashMap::from([(100, Err(Missing::Ended))]);
     let mut known = Known::default();
-    known.look(trial.now, &[100].into(), &ended);
+    known.look(trial.now, &[100].into(), &ended, &HashMap::new());
     assert_eq!(known.load, None);
 }
 

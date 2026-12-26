@@ -38,12 +38,17 @@ struct Stat {
 impl Files {
     fn stat(&self, pid: u32) -> Result<Stat, Missing> {
         let line = fs::read(self.folder.join(pid.to_string()).join("stat"));
-        let line = line.map_err(|error| match error.kind() {
-            // Anybody may read it, unless the folder is mounted with `hidepid`.
-            ErrorKind::PermissionDenied => Missing::Hidden,
-            _ => Missing::Ended,
+        let line = line.map_err(|error| {
+            let is_gone = error.kind() == ErrorKind::NotFound;
+            // The other one comes if it ends after the file was opened.
+            if is_gone || error.raw_os_error() == Some(libc::ESRCH) {
+                Missing::Ended
+            } else {
+                // Anybody may read it, unless the folder is mounted with `hidepid`.
+                Missing::Hidden
+            }
         })?;
-        parse(&line).ok_or(Missing::Ended)
+        parse(&line).ok_or(Missing::Hidden)
     }
 }
 
@@ -129,9 +134,14 @@ mod tests {
         all.sort_unstable();
         let [parent, no_parent] = [4242, 77].map(|pid| files.parent(pid));
         let [usage, ended] = [4242, 77].map(|pid| files.usage(pid));
+        // It is there, but cannot be read or understood.
+        fs::create_dir(folder.join("77/stat")).unwrap();
+        fs::write(folder.join("4242/stat"), "4242 (node) S 41").unwrap();
+        let unclear = [4242, 77].map(|pid| files.usage(pid));
         fs::remove_dir_all(folder).unwrap();
 
         assert_eq!(all, [77, 4242]);
+        assert_eq!(unclear, [Err(Missing::Hidden); 2]);
         assert_eq!((parent, no_parent), (Some(41), None));
         let expected = Usage {
             memory: 12_288_000,

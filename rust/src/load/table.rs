@@ -19,7 +19,7 @@ pub use macos::Calls as SystemTable;
 pub use windows::Taken as SystemTable;
 
 /// What a process takes.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Usage {
     /// In bytes. Whoever has ended has none, even if its parent has not noticed yet.
     pub memory: u64,

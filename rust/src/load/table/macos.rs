@@ -75,10 +75,10 @@ impl Table for Calls {
         // SAFETY: this version of the question fills this version of the struct.
         let failed = unsafe { libc::proc_pid_rusage(pid as c_int, libc::RUSAGE_INFO_V1, buffer) };
         if failed != 0 {
-            // It tells about the processes of other users to root only.
             return Err(match Error::last_os_error().raw_os_error() {
-                Some(libc::EPERM) => Missing::Hidden,
-                _ => Missing::Ended,
+                Some(libc::ESRCH) => Missing::Ended,
+                // It tells about the processes of other users to root only.
+                _ => Missing::Hidden,
             });
         }
         // SAFETY: the system has filled all of these plain numbers.

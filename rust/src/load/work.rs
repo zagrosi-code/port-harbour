@@ -21,9 +21,16 @@ pub struct Work {
 }
 
 impl Work {
-    pub fn add(&mut self, now: Instant, usages: HashMap<u32, Usage>) {
-        if !self.looks.is_empty() {
-            self.total += spent(&self.last, &usages);
+    /// `since` tells when a process was on the system's list for the first time, if it is still
+    /// there.
+    pub fn add(
+        &mut self,
+        now: Instant,
+        usages: HashMap<u32, Usage>,
+        since: impl Fn(u32) -> Option<Instant>,
+    ) {
+        if let Some((last_look, _)) = self.looks.back() {
+            self.total += spent(&self.last, &usages, since, *last_look);
         }
         self.last = usages;
         self.looks.push_back((now, self.total));
@@ -40,21 +47,40 @@ impl Work {
     }
 }
 
-/// The time that they had between two looks. Whoever is new had all of its time since the first
-/// one. Whoever has ended has left its time to its parent, with the part that was known before.
-fn spent(before: &HashMap<u32, Usage>, after: &HashMap<u32, Usage>) -> Duration {
-    let mut own: Duration = after.values().map(|usage| usage.time).sum();
-    let mut left: Duration = after.values().map(|usage| usage.left_by_children).sum();
-    let mut known = Duration::ZERO;
-    for (pid, before) in before {
-        // Time never goes back, so with less of it this is another process with the same number.
-        let goes_on = |after: &Usage| after.time >= before.time;
-        if after.get(pid).is_some_and(goes_on) {
-            own = own.saturating_sub(before.time);
-            left = left.saturating_sub(before.left_by_children);
-        } else {
-            known += before.time + before.left_by_children;
-        }
+/// The time that they had between the last look and the one after it.
+fn spent(
+    before: &HashMap<u32, Usage>,
+    after: &HashMap<u32, Usage>,
+    since: impl Fn(u32) -> Option<Instant>,
+    last_look: Instant,
+) -> Duration {
+    let mut own = Duration::ZERO;
+    let mut left = Duration::ZERO;
+    let was_there = |pid| since(pid).is_some_and(|since| since <= last_look);
+    for (pid, usage) in after {
+        let start = match before.get(pid) {
+            Some(before) if goes_on(before, usage) => *before,
+            // Until now, its work was not that of this server.
+            None if was_there(*pid) => *usage,
+            _ => Usage::default(),
+        };
+        own += usage.time - start.time;
+        left += usage.left_by_children - start.left_by_children;
     }
+    // Whoever has ended has left its time to its parent, with the part that was known before.
+    // Whoever is still there, but not with this server, has left it nothing.
+    let has_ended = |pid: &u32, before: &Usage| match after.get(pid) {
+        Some(usage) => !goes_on(before, usage),
+        None => since(*pid).is_none(),
+    };
+    let ended = before.iter().filter(|(pid, before)| has_ended(pid, before));
+    let known: Duration = ended
+        .map(|(_, before)| before.time + before.left_by_children)
+        .sum();
     own + left.saturating_sub(known)
+}
+
+/// Time never goes back, so with less of it this is another process with the same number.
+fn goes_on(before: &Usage, after: &Usage) -> bool {
+    after.time >= before.time && after.left_by_children >= before.left_by_children
 }
