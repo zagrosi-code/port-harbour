@@ -12,6 +12,7 @@ import { NOW, OLD_SHOP, SHOP, forgotten, openWindow } from "./leftovers.mjs";
 const HOUR = 60;
 const LEAVE = "[harbour] failed to leave word for other windows: EACCES";
 const LOOK = "[harbour] failed to look for other windows: EACCES";
+const LATE = "[harbour] failed to look for other windows: ETIMEDOUT";
 
 let desks = 0;
 
@@ -406,7 +407,59 @@ test("the storage can lie on a network drive, where only the address of a file l
   assert.deepEqual([desk.names().length, fs.readdirSync(astray)], [1, []]);
 });
 
+test("while a storage takes its time, the last words of the others count until they are old", async (t) => {
+  const said = t.mock.method(console, "error", () => {});
+  const admin = folder("home", "admin");
+  const desk = openDesk(t, [serverOf(5189, admin), serverOf(5190, OLD_SHOP)]);
+  let answer;
+  const host = await desk.openHeard([SHOP], {
+    disk: {
+      async readdir(at, how) {
+        if (at === desk.windows) await answer?.promise;
+        return fsPromises.readdir(at, how);
+      }
+    }
+  });
+  await desk.openHeard([OLD_SHOP]);
+  assert.deepEqual(await leftIn(host), ["admin"]);
+
+  const late = answer = Promise.withResolvers();
+  await desk.openHeard([admin]);
+  assert.deepEqual(await leftIn(host), ["admin"], "that window has come since");
+  answer = Promise.withResolvers();
+  late.resolve();
+  await until(() => !host.busy);
+  assert.deepEqual(await leftIn(host), [], "an answer that came late counts for the next time");
+  for (const [turn, left] of [[1, []], [2, []], [3, ["admin", "old-shop"]]]) {
+    const { written } = host;
+    desk.sleep(1);
+    t.mock.timers.tick(60_000);
+    await until(() => host.written > written);
+    assert.deepEqual(await leftIn(host), left, `after ${turn} minutes`);
+  }
+  assert.deepEqual(said.mock.calls.map(({ arguments: args }) => args), [[LATE]], "once");
+});
+
+test("a word that cannot be read for a moment counts as it was", async (t) => {
+  const desk = openDesk(t);
+  let isTaken = false;
+  const host = await desk.openHeard([SHOP], {
+    disk: {
+      async open(...args) {
+        // Windows says so while another file takes the place of this one.
+        if (isTaken) throw Object.assign(new Error("EPERM: operation not permitted"), { code: "EPERM" });
+        return fsPromises.open(...args);
+      }
+    }
+  });
+  await desk.openHeard([OLD_SHOP]);
+  assert.deepEqual(await leftIn(host), []);
+  isTaken = true;
+  assert.deepEqual(await leftIn(host), []);
+});
+
 test("a storage that does not answer holds nobody up for long", async (t) => {
+  const said = t.mock.method(console, "error", () => {});
   const desk = openDesk(t);
   let asked = 0;
   const host = desk.open([SHOP], {
@@ -424,6 +477,7 @@ test("a storage that does not answer holds nobody up for long", async (t) => {
   assert.deepEqual(await leftIn(host), ["old-shop"]);
   assert.ok(performance.now() - start < 1000, "the second time it does not wait again");
   assert.equal(asked, 1, "one question at a time");
+  assert.deepEqual(said.mock.calls.map(({ arguments: args }) => args), [[LATE]]);
 });
 
 test("without a storage that works everything is as if no other window were there", async (t) => {

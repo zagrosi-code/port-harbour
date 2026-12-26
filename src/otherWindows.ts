@@ -12,8 +12,9 @@ import { uptime } from "./uptime";
 const MINUTE = 60_000;
 /** How long the file of a window that crashed stays there. */
 const KEPT = 60 * MINUTE;
-/** A storage that takes longer to answer, as on a drive that is gone, has no news. */
+/** Nobody waits any longer for the storage. On a drive that is gone it never answers. */
 const ASK_MS = 2000;
+const ASKING = "look for other windows";
 /** Another version may leave word in another way. */
 const FORMAT = 1;
 
@@ -50,6 +51,8 @@ export class OtherWindows {
   /** One word is written after the other. */
   private writing = Promise.resolve();
   private isAsking = false;
+  /** The last word of each other window, by its file. */
+  private heard = new Map<string, Word>();
   private isClosed = false;
   private readonly faults = new Set<string>();
 
@@ -75,22 +78,33 @@ export class OtherWindows {
     this.renew();
   }
 
-  /** Where the folders of all the others are, as far as anybody can tell in time. */
+  /** Where the folders of all the others are. While their words cannot be read, the last ones count until they are old. */
   async ask(): Promise<Place[]> {
-    // Each one that waits for a drive blocks a thread of VS Code's.
-    if (this.isAsking) return [];
-    this.isAsking = true;
-    return await inTime(this.read().finally(() => { this.isAsking = false; }), ASK_MS) ?? [];
+    if (!this.isAsking) {
+      await inTime(this.listen(), ASK_MS);
+      // An answer that comes late does for the next time.
+      if (this.isAsking) this.report(ASKING, { code: "ETIMEDOUT" });
+    }
+    const isYoung = ({ at }: Word) => at >= this.turns[0] && at <= uptime() + MINUTE;
+    return [...this.heard.values()].filter((word) => isYoung(word) && isRunning(word.pid)).flatMap(({ places }) => places);
   }
 
-  private async read(): Promise<Place[]> {
-    const places: Place[] = [];
-    for (const file of await this.list()) {
-      const word = await attempt(() => readWord(file));
-      if (!word || !isRunning(word.pid)) await attempt(() => clear(file));
-      else if (word.at >= this.turns[0] && word.at <= uptime() + MINUTE) places.push(...word.places);
+  /** Only once at a time, because each that waits for a drive blocks a thread of VS Code's. */
+  private async listen() {
+    this.isAsking = true;
+    try {
+      const heard = new Map<string, Word>();
+      for (const file of await this.list()) {
+        const word = await attempt(() => readWord(file)) ?? this.heard.get(file);
+        if (word) heard.set(file, word);
+        if (!word || !isRunning(word.pid)) await attempt(() => clear(file));
+      }
+      this.heard = heard;
+    } catch (err) {
+      this.report(ASKING, err);
+    } finally {
+      this.isAsking = false;
     }
-    return places;
   }
 
   /** A window that closes waits for no disk. */
@@ -101,14 +115,9 @@ export class OtherWindows {
   }
 
   private async list(): Promise<string[]> {
-    try {
-      const entries = await readdir(this.folder, { withFileTypes: true }).catch(unlessMissing) ?? [];
-      return entries.filter((entry) => entry.isFile() && NAME.test(entry.name) && !entry.name.startsWith(this.name))
-        .slice(0, MOST_WINDOWS).map(({ name }) => path.join(this.folder, name));
-    } catch (err) {
-      this.report("look for other windows", err);
-      return [];
-    }
+    const entries = await readdir(this.folder, { withFileTypes: true }).catch(unlessMissing) ?? [];
+    return entries.filter((entry) => entry.isFile() && NAME.test(entry.name) && !entry.name.startsWith(this.name))
+      .slice(0, MOST_WINDOWS).map(({ name }) => path.join(this.folder, name));
   }
 
   private renew() {
