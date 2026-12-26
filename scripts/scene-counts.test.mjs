@@ -99,7 +99,7 @@ test("in a wide view all counts stand on one line after the name, however large 
   const [, line] = picture.match(/fillText\((.*listen=.*),8,7\)/);
   assert.match(line, /^Port Harbour  listen=150  clients=\S+  containers=100$/);
   const [x, , width] = boxAfter(picture, "rgba(36,26,16,0.55)");
-  assert.ok(8 + line.length * 3.7 <= x + width, `${line.length} characters on ${width} pixels`);
+  assert.ok(8 + line.length * 4 <= x + width, `${line.length} characters on ${width} pixels`);
 });
 
 test("the word of a Docker event does not lie on the small map", async () => {

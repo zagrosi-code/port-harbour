@@ -29,12 +29,13 @@ export function layOutCounts(
   const all = ["Port Harbour", ...counts].join("  ");
   const most = Math.max(60, room - 4);
   // A line begins four pixels after its plate.
-  const fits = (line: string) => 4 + line.length * CHARACTER_W <= most;
+  const plateOf = (line: string) => 4 + line.length * CHARACTER_W;
+  const fits = (line: string) => plateOf(line) <= most;
   const lines = fits(all) ? [all] : counts.reduce<string[]>((lines, count) => {
     const longer = [...lines.slice(-1), count].join("  ");
     return fits(longer) ? [...lines.slice(0, -1), longer] : [...lines, count];
   }, []);
-  const width = Math.min(most, Math.max(present === undefined ? 200 : 260, all.length * CHARACTER_W));
+  const width = Math.min(most, Math.max(present === undefined ? 200 : 260, plateOf(all)));
   return { lines, width, height: 3 + lines.length * 9 };
 }
 
