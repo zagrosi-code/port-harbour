@@ -39,12 +39,23 @@ export interface SocketRow {
   started_at?: number;
   /** What its process holds in memory. It can be some seconds old. */
   memory_bytes?: number;
+  /** Missing for a container engine, and where the system does not tell all of it. */
+  load?: Load;
   lastConnected?: number;
   marked?: boolean;
   /** Set on every listener of a server that was forgotten from earlier work. */
   leftover?: boolean;
   /** Set on every listener at a port that this window watches. */
   watched?: boolean;
+}
+
+/** What a server takes of the computer, together with all that it started. */
+export interface Load {
+  memory_bytes: number;
+  /** How many processes that is. */
+  processes: number;
+  /** 100 is one core that is busy all the time, so several make more. A single scan does not know it. */
+  cpu_percent?: number;
 }
 
 export interface Snapshot {
@@ -78,6 +89,16 @@ function validForward(row: SocketRow, { target_port }: { target_port?: number })
   return isListener(row) && (target_port === undefined || (validPort(target_port) && target_port > 0));
 }
 
+/** A number of bytes or of anything else, of which there are at least so many. */
+function isWhole(value: unknown, least: number) {
+  return Number.isSafeInteger(value) && Number(value) >= least;
+}
+
+function validLoad(load: Partial<Load> | null) {
+  return isWhole(load?.memory_bytes, 1) && isWhole(load?.processes, 1)
+    && (load?.cpu_percent === undefined || isWhole(load.cpu_percent, 0));
+}
+
 export function validSnapshot(value: unknown): value is Snapshot {
   if (!value || typeof value !== "object") return false;
   const frame = value as Record<string, unknown>;
@@ -89,9 +110,10 @@ export function validSnapshot(value: unknown): value is Snapshot {
       && typeof row.ipv6 === "boolean"
       && ["proto", "state", "process", "user", "local", "remote", "service"].every((k) => typeof row[k] === "string")
       && ["project", "project_root", "framework", "container_engine", "internet", "opened_by", "opened_to", "tunnel", "keep_local"].every((k) => row[k] == null || typeof row[k] === "string")
-      && ["started_at", "memory_bytes", "inode"].every((k) => row[k] === undefined || (Number.isSafeInteger(row[k]) && row[k] > 0))
+      && ["started_at", "memory_bytes", "inode"].every((k) => row[k] === undefined || isWhole(row[k], 1))
+      && (row.load === undefined || validLoad(row.load))
       && ["lastConnected", "marked", "leftover", "watched"].every((k) => row[k] === undefined)
-      && (row.clients === undefined || (isListener(row) && Number.isSafeInteger(row.clients) && row.clients >= 0))
+      && (row.clients === undefined || (isListener(row) && isWhole(row.clients, 0)))
       && (row.forward === undefined || (["ssh", "socks", "kubectl"].includes(row.forward?.kind) && validForward(row, row.forward)))
       && (row.relay === undefined || (row.relay?.kind && typeof row.relay.kind === "string" && validForward(row, row.relay))));
 }

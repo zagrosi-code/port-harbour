@@ -1,11 +1,15 @@
 import { NEON } from "./colors";
 
 /** A row of a list that can be chosen. Its details open above the list. */
-export function RowButton({ columns, chosen, buttonRef, onClick, children }: {
+export function RowButton({ columns, chosen, description, buttonRef, onClick, onFocus, onBlur, children }: {
   columns: string;
   chosen: boolean;
+  /** What a screen reader says after its name. */
+  description?: string;
   buttonRef?: React.Ref<HTMLButtonElement>;
   onClick: () => void;
+  onFocus?: () => void;
+  onBlur?: () => void;
   children: React.ReactNode;
 }) {
   return (
@@ -13,7 +17,10 @@ export function RowButton({ columns, chosen, buttonRef, onClick, children }: {
       ref={buttonRef}
       data-anchor
       onClick={onClick}
+      onFocus={onFocus}
+      onBlur={onBlur}
       aria-pressed={chosen}
+      aria-description={description}
       style={{
         display: "grid",
         gridTemplateColumns: columns,

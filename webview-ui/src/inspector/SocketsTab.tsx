@@ -8,6 +8,7 @@ import { vscode } from "../vscode";
 import { NEON, portColor } from "./colors";
 import { ActionButton, FilterInput, ScopeButtons, Section } from "./controls";
 import { ExpectedSection } from "./ExpectedList";
+import { ORDERS, heaviestFirst, loadDescription, loadLabel, type Order } from "./load";
 import { RowButton } from "./RowButton";
 import { SelectedBerth } from "./SelectedBerth";
 import { SelectedSocket } from "./SelectedSocket";
@@ -34,11 +35,15 @@ export function SocketsTab({
   onSelect: (key: string | null) => void;
 }) {
   const [scope, setScope] = useState<Scope>("All");
+  const [order, setOrder] = useState<Order>("By project");
   const query = filterText.trim().toLowerCase();
   const conns = snapshot?.conns ?? [];
   const published = useMemo(() => containersAt(snapshot?.conns ?? [], containers ?? []), [snapshot, containers]);
   const filtered = filterSockets(conns, published, scope, query);
-  const groups = groupSockets(filtered);
+  // An older scanner tells no load, and then there is nothing to sort by.
+  const hasLoads = conns.some(({ load }) => load);
+  const groups = !hasLoads || order === "By project" ? groupSockets(filtered)
+    : [{ root: "", name: "", sockets: heaviestFirst(filtered, order) }];
   const leftovers = filterSockets(conns, published, "Leftover", query).length;
   const port = selected?.port ?? berth?.port;
   const selectedKey = selected ? connKey(selected) : berth ? berthKey(berth.port) : null;
@@ -104,6 +109,7 @@ export function SocketsTab({
         />
       )}
       <Section title={`SOCKETS (${filtered.length})`} color={NEON.cyan}>
+        {hasLoads && <ScopeButtons label="Sort sockets" scopes={ORDERS} value={order} onChange={setOrder} />}
         {groups.map(({ root, name, sockets }) => (
           <div key={root} role="group" aria-label={name}>
             {name && (
@@ -161,8 +167,19 @@ function SocketRow({ conn, now, published, selected, buttonRef, onSelect }: {
   const reach = reachOf(conn, published);
   const note = noteLabel(conn, published);
   const status = statusLabel(conn, now);
+  const description = conn.load && loadDescription(conn.load);
+  /** What was said of the row when the keyboard came. It stays so until the keyboard leaves: nobody wants to hear each change. */
+  const [told, setTold] = useState<string>();
   return (
-    <RowButton columns="5ch 3ch minmax(0, 1fr)" chosen={selected} buttonRef={buttonRef} onClick={onSelect}>
+    <RowButton
+      columns="5ch 3ch minmax(0, 1fr)"
+      chosen={selected}
+      description={told ?? description}
+      buttonRef={buttonRef}
+      onClick={onSelect}
+      onFocus={() => setTold(description ?? "")}
+      onBlur={() => setTold(undefined)}
+    >
       <span style={{ color: portColor(conn.port) }}>{conn.port}</span>
       <span style={{ color: NEON.dim }}>{conn.proto}</span>
       {/* If that leaves less than 12ch for the name, the reach goes below it. */}
@@ -175,9 +192,11 @@ function SocketRow({ conn, now, published, selected, buttonRef, onSelect }: {
         </span>
         {reach && <span style={{ color: REACH_COLORS[reach] }}>{reach}</span>}
       </span>
-      {(note || status) && (
+      {(conn.load || note || status) && (
         <span style={{ gridColumn: "1 / -1", display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 4 }}>
-          <span style={{ color: NEON.yellow }}>{note}</span>
+          {/* As wide as the longest one, so that no line breaks elsewhere because a number has changed. */}
+          {conn.load && <span aria-hidden="true" style={{ flexBasis: "26ch", color: NEON.dim }}>{loadLabel(conn.load)}</span>}
+          {note && <span style={{ color: NEON.yellow }}>{note}</span>}
           <span style={{ marginLeft: "auto", color: conn.clients ? "#87e7bd" : "#b1a6d1" }}>{status}</span>
         </span>
       )}

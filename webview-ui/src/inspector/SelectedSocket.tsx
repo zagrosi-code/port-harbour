@@ -9,6 +9,7 @@ import { NEON, portColor, stateColor } from "./colors";
 import { progressLabel } from "./containers";
 import { ActionButton, DetailRow, Section, btnStyle } from "./controls";
 import { ExpectedHere } from "./ExpectedList";
+import { LoadDetails } from "./LoadDetails";
 import { startable, StartControls } from "./StartControls";
 import { REACH_COLORS } from "./sockets";
 
@@ -57,6 +58,7 @@ export function SelectedSocket({ conn, conns, expected, now, published, onClear 
       {container && <DetailRow label="image" value={container.image} />}
       {route && <DetailRow label="route" value={route} color={NEON.cyan} />}
       {age && <DetailRow label="started" value={`${age} ago`} />}
+      <LoadDetails conn={conn} conns={conns} />
       {activityLabel(conn) && (
         <>
           <DetailRow label="clients" value={activityLabel(conn)} />
