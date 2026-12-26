@@ -17,8 +17,8 @@ export function leaveList() {
 /**
  * What somebody has asked for, with the lists that it takes. They have the keyboard, and the page that has opened them gets
  * it back at the end, unless something else has taken the place of the last one, such as another list or a click into a
- * file. VS Code does not say what has closed a list, so a key binding of ours does if it was Escape. Where no key binding
- * can, it counts as Escape.
+ * file. VS Code does not say what has closed a list, so a key binding of ours does if it was Escape in the list. Where no
+ * key binding can, it counts as Escape.
  */
 export class Errand {
   /** Whether a list has given way, and the user is busy with something else. */
