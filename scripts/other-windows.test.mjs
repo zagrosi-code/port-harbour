@@ -82,7 +82,7 @@ function openDesk(t, servers = [forgotten()]) {
           ...all,
           open: async (...args) => counted(await all.open(...args), ["stat", "readFile", "close"]),
           async rename(...args) {
-            await fsPromises.rename(...args);
+            await all.rename(...args);
             written++;
           }
         }, ["mkdir", "open", "readdir", "readFile", "realpath", "rename", "rm", "stat", "writeFile"]),
@@ -370,6 +370,28 @@ test("a word counts also while it is renewed", async (t) => {
   held.resolve();
 });
 
+test("a word takes the place of the last one also where another window reads that at the moment", async (t) => {
+  const said = t.mock.method(console, "error", () => {});
+  const desk = openDesk(t);
+  const host = await desk.openHeard([SHOP]);
+  let refusals = 5;
+  const other = await desk.openHeard([OLD_SHOP], {
+    disk: {
+      async rename(...args) {
+        // Windows says so then.
+        if (refusals-- > 0) throw Object.assign(new Error("EPERM: operation not permitted"), { code: "EPERM" });
+        return fsPromises.rename(...args);
+      }
+    }
+  });
+  assert.deepEqual(await leftIn(host), []);
+  assert.equal(other.waited, 250, "it gives the other one time");
+  refusals = Infinity;
+  other.openFolders(SHOP);
+  await until(() => said.mock.callCount());
+  assert.deepEqual(said.mock.calls[0].arguments, ["[harbour] failed to leave word for other windows: EPERM"]);
+});
+
 test("a window does not take its own word for that of another", async (t) => {
   t.mock.method(console, "error", () => {});
   const desk = openDesk(t);
@@ -507,22 +529,27 @@ test("only the user can read what a window has left", { skip: process.platform =
   assert.deepEqual([file, desk.windows].map((at) => (fs.statSync(at).mode & 0o777).toString(8)), ["600", "700"]);
 });
 
-test("a window that closes while it writes leaves nothing behind", async (t) => {
+test("a window that closes while it writes leaves nothing behind, and calls that no fault", async (t) => {
+  const said = t.mock.method(console, "error", () => {});
   const desk = openDesk(t);
-  const held = Promise.withResolvers();
-  let isWriting = false;
-  const host = desk.open([SHOP], {
-    disk: {
-      async writeFile(...args) {
-        isWriting = true;
-        await held.promise;
-        return fsPromises.writeFile(...args);
+  for (const isWritten of [false, true]) {
+    const held = Promise.withResolvers();
+    let isWriting = false;
+    const host = desk.open([SHOP], {
+      disk: {
+        async writeFile(...args) {
+          if (isWritten) await fsPromises.writeFile(...args);
+          isWriting = true;
+          await held.promise;
+          if (!isWritten) await fsPromises.writeFile(...args);
+        }
       }
-    }
-  });
-  await until(() => isWriting);
-  desk.close(host);
-  held.resolve();
-  await until(() => host.written);
-  assert.deepEqual(desk.names(), []);
+    });
+    await until(() => isWriting);
+    desk.close(host);
+    held.resolve();
+    await until(() => !host.busy);
+    assert.deepEqual(desk.names(), []);
+  }
+  assert.equal(said.mock.callCount(), 0);
 });

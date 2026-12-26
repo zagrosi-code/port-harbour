@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { rmSync } from "node:fs";
 import { mkdir, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import * as path from "node:path";
+import { setTimeout as wait } from "node:timers/promises";
 import { isDeepStrictEqual } from "node:util";
 import { fields, isText } from "./fields";
 import { attempt, inTime, unlessMissing, type Place } from "./places";
@@ -121,7 +122,10 @@ export class OtherWindows {
   }
 
   private renew() {
-    this.writing = this.writing.then(() => this.write()).catch((err) => this.report("leave word for other windows", err));
+    this.writing = this.writing.then(() => this.write()).catch((err) => {
+      // A window that closes takes away what it still writes.
+      if (!this.isClosed) this.report("leave word for other windows", err);
+    });
   }
 
   private async write() {
@@ -134,7 +138,7 @@ export class OtherWindows {
     await mkdir(this.folder, { recursive: true, mode: 0o700 });
     // The file takes its place as a whole, so nobody reads half a word.
     await writeFile(draft, wordOf(this.places), { mode: 0o600 });
-    await rename(draft, file);
+    await replace(file, draft);
     if (this.isClosed) this.takeBack();
   }
 
@@ -156,6 +160,15 @@ export class OtherWindows {
     if (!this.faults.has(fault)) console.error(fault);
     this.faults.add(fault);
   }
+}
+
+/** For as long as somebody reads the old file, such as another window or a virus scanner, Windows refuses this. */
+async function replace(file: string, draft: string) {
+  for (let left = 20; left; left--) {
+    if (await attempt(() => rename(draft, file).then(() => true))) return;
+    await wait(50);
+  }
+  await rename(draft, file);
 }
 
 /** Leaves out the last places until the rest has room. */
