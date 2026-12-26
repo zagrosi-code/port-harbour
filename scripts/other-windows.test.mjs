@@ -120,7 +120,7 @@ function openDesk(t, servers = [forgotten()]) {
       running.delete(host.pid);
       return stall(host);
     },
-    /** Gives every window so many turns, each a minute or so many seconds after the last one. */
+    /** Gives every window so many turns, and lets a minute or so many seconds pass before each. */
     async pass(turns, seconds) {
       for (; turns; turns--) {
         const before = [...awake].map((host) => [host, host.written]);
