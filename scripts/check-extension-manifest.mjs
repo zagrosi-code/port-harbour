@@ -40,6 +40,7 @@ assert.equal(settings["harbour.binaryPath"].scope, "machine", "The settings of a
 const leftoverHours = settings["harbour.leftoverHours"];
 // src/leftovers.ts has the same two numbers.
 assert.deepEqual([leftoverHours.default, leftoverHours.minimum], [12, 1], "The setting for leftovers is wrong");
+assert.match(leftoverHours.description, /not open in any window that Port Harbour knows of/, "It does not know every window");
 
 const activityContainers = manifest.contributes.viewsContainers.activitybar;
 assert.ok(

@@ -16,6 +16,9 @@ const LATE = "[harbour] failed to look for other windows: ETIMEDOUT";
 
 let desks = 0;
 
+/** What a disk says that does not do as it is told. It names the file. */
+const refuse = async (code, at) => { throw Object.assign(new Error(`${code}: refused, '${at}'`), { code }); };
+
 /** A server of this project, a day old and without a client. */
 const serverOf = (pid, project_root) => forgotten({
   pid, port: pid, local: `127.0.0.1:${pid}`, project: path.basename(project_root), project_root
@@ -32,13 +35,14 @@ function openDesk(t, servers = [forgotten()]) {
   const awake = new Set();
   let uptime = 30 * 24 * 3600;
   let pid = 7000;
+  let left = 0;
 
   const names = () => (fs.existsSync(windows) ? fs.readdirSync(windows) : []);
   /** The file that a window has left there. */
   const fileOf = (host) => names().filter((name) => name.endsWith(".json")).map((name) => path.join(windows, name))
     .find((file) => JSON.parse(fs.readFileSync(file)).pid === host.pid);
   /** Leaves a word there, as a window with the old shop does whose process runs. Gives its file. */
-  const leave = (change, name = `${String(names().length).padStart(36, "0")}.json`) => {
+  const leave = (change, name = `${String(++left).padStart(36, "0")}.json`) => {
     const word = { format: 1, pid: servers[0].pid, at: uptime * 1000, places: [{ path: OLD_SHOP }], ...change };
     const file = path.join(windows, name);
     fs.mkdirSync(windows, { recursive: true });
@@ -50,6 +54,11 @@ function openDesk(t, servers = [forgotten()]) {
     uptime += minutes * 60;
     for (const host of awake) host.uptime = uptime;
   };
+  /** The next turn of every window, whatever comes of it. */
+  const turn = (seconds = 60) => {
+    sleep(seconds / 60);
+    t.mock.timers.tick(60_000);
+  };
   /** Stops a window where it stands. Its word stays there, and gives no sign of that. */
   const stall = async (host) => {
     const word = fs.readFileSync(fileOf(host), "utf8");
@@ -59,7 +68,7 @@ function openDesk(t, servers = [forgotten()]) {
   };
 
   return {
-    windows, running, names, fileOf, leave, sleep, stall,
+    windows, running, names, fileOf, leave, sleep, turn, stall,
     /**
      * Opens a window. `written` tells how often it has left word, so that nobody has to look into a file meanwhile, and
      * `busy` how much it waits for on the disk. Between one such thing and the next no test has a turn.
@@ -111,12 +120,11 @@ function openDesk(t, servers = [forgotten()]) {
       running.delete(host.pid);
       return stall(host);
     },
-    /** In each of these minutes every window has its turn. */
-    async pass(minutes) {
-      for (; minutes; minutes--) {
+    /** Gives every window so many turns, and lets a minute or so many seconds pass before each. */
+    async pass(turns, seconds) {
+      for (; turns; turns--) {
         const before = [...awake].map((host) => [host, host.written]);
-        sleep(1);
-        t.mock.timers.tick(60_000);
+        turn(seconds);
         await until(() => before.every(([host, written]) => host.written > written && !host.busy));
       }
     }
@@ -172,9 +180,20 @@ test("a window that crashes protects nothing, and what it has left goes after an
   const file = await desk.crash(other);
   assert.deepEqual(await leftIn(host), ["old-shop"], "at once");
   desk.running.add(other.pid);
-  await desk.pass(2);
-  assert.deepEqual(await leftIn(host), [], "another process has its number, which nobody can tell yet");
   await desk.pass(1);
+  /** Changes the folders between two turns, which makes no turn. */
+  const change = async (...folders) => {
+    const { written } = host;
+    desk.sleep(0.75);
+    host.openFolders(SHOP, ...folders);
+    await until(() => host.written > written && !host.busy);
+  };
+  await change(folder("home", "admin"));
+  await desk.pass(1, 15);
+  await change();
+  assert.deepEqual(await leftIn(host), [], "another process has its number, which nobody can tell yet");
+  // A turn comes 59 seconds after the last one, by a clock of whole seconds.
+  await desk.pass(1, 14);
   assert.deepEqual(await leftIn(host), ["old-shop"], "nobody has renewed its word for three turns");
   desk.running.delete(other.pid);
 
@@ -193,7 +212,11 @@ test("a computer that has slept makes nobody's word old", async (t) => {
   desk.sleep(8 * HOUR);
   fs.utimesSync(file, 0, 0);
   assert.deepEqual(await leftIn(host), [], "before any window had a turn");
-  await desk.pass(2);
+  const opened = await desk.openHeard([SHOP]);
+  assert.deepEqual(await leftIn(opened), [], "in a window that opens then");
+  await desk.pass(1);
+  assert.deepEqual(await leftIn(opened), [], "after its first turn");
+  await desk.pass(1);
   assert.deepEqual(await leftIn(host), [], "before the other one had its turn");
   assert.ok(fs.existsSync(file));
 });
@@ -272,6 +295,24 @@ test("a word follows the folders of its window, and without a folder on this com
   assert.deepEqual(await leftIn(host), ["old-shop"]);
 });
 
+test("a window without a folder has no turns, calls nothing left over, and knows the others once it has one", async (t) => {
+  const desk = openDesk(t);
+  const other = await desk.openHeard([OLD_SHOP]);
+  const host = desk.open([]);
+  for (let minutes = 1; minutes <= 4; minutes++) {
+    const { written } = other;
+    desk.turn();
+    await until(() => other.written > written && !host.busy);
+  }
+  assert.match((await host.tidyUp())[0][1], /^Open a folder first\./);
+  host.openFolders(SHOP);
+  await until(() => host.written && !host.busy);
+  assert.deepEqual(await leftIn(host), []);
+  await desk.stall(other);
+  await desk.pass(3);
+  assert.deepEqual(await leftIn(host), ["old-shop"], "nobody has renewed that word for three turns");
+});
+
 test("a window tells also of what comes into its folders later, within a minute", async (t) => {
   const drive = path.join(folder("home", "drives"), "drive");
   const gathered = folder("home", "gathered");
@@ -304,8 +345,7 @@ test("a folder that does not answer is told all the same, and holds up no other"
   await until(() => other.written === 3);
   assert.deepEqual(await leftIn(host), ["hung"]);
   // Its word stays young.
-  desk.sleep(1);
-  t.mock.timers.tick(60_000);
+  desk.turn();
   await until(() => other.written === 4);
 });
 
@@ -323,6 +363,8 @@ test("a window with more links than there is room for still tells of all its fol
 test("only a sound word is believed, and none is in the way of another", async (t) => {
   const desk = openDesk(t);
   const host = await desk.openHeard([SHOP]);
+  // Before its third turn a window calls no word old.
+  await desk.pass(2);
   const now = host.uptime * 1000;
   const good = { path: OLD_SHOP };
   // For the system, 0 and what is negative stand for several processes.
@@ -380,7 +422,7 @@ test("a word takes the place of the last one also where another window reads tha
     disk: {
       async rename(...args) {
         // Windows says so then.
-        if (refusals-- > 0) throw Object.assign(new Error("EPERM: operation not permitted"), { code: "EPERM" });
+        if (refusals-- > 0) return refuse("EPERM", args[0]);
         return fsPromises.rename(...args);
       }
     }
@@ -402,7 +444,7 @@ test("a window does not take its own word for that of another", async (t) => {
   const host = await desk.openHeard([SHOP, OLD_SHOP], {
     disk: {
       async writeFile(...args) {
-        if (isFull) throw Object.assign(new Error("ENOSPC: no space left on device"), { code: "ENOSPC" });
+        if (isFull) return refuse("ENOSPC", args[0]);
         return fsPromises.writeFile(...args);
       }
     }
@@ -432,7 +474,7 @@ test("the storage can lie on a network drive, where only the address of a file l
   assert.deepEqual([desk.names().length, fs.readdirSync(astray)], [1, []]);
 });
 
-test("while a storage takes its time, the last words of the others count until they are old", async (t) => {
+test("while a storage takes its time, the last words of the others count for as long as those run", async (t) => {
   const said = t.mock.method(console, "error", () => {});
   const admin = folder("home", "admin");
   const desk = openDesk(t, [serverOf(5189, admin), serverOf(5190, OLD_SHOP)]);
@@ -445,34 +487,106 @@ test("while a storage takes its time, the last words of the others count until t
       }
     }
   });
-  await desk.openHeard([OLD_SHOP]);
+  const old = await desk.openHeard([OLD_SHOP]);
   assert.deepEqual(await leftIn(host), ["admin"]);
 
-  const late = answer = Promise.withResolvers();
-  await desk.openHeard([admin]);
-  assert.deepEqual(await leftIn(host), ["admin"], "that window has come since");
+  /** Lets the look go on that waits, and the next one wait instead. */
+  const answerLate = async () => {
+    const late = answer;
+    answer = Promise.withResolvers();
+    late.resolve();
+    await until(() => !host.busy);
+  };
   answer = Promise.withResolvers();
-  late.resolve();
-  await until(() => !host.busy);
+  const other = await desk.openHeard([admin]);
+  assert.deepEqual(await leftIn(host), ["admin"], "that window has come since");
+  await answerLate();
   assert.deepEqual(await leftIn(host), [], "an answer that came late counts for the next time");
-  for (const [turn, left] of [[1, []], [2, []], [3, ["admin", "old-shop"]]]) {
+  await desk.stall(old);
+  for (let minutes = 1; minutes <= 4; minutes++) {
     const { written } = host;
-    desk.sleep(1);
-    t.mock.timers.tick(60_000);
+    desk.turn();
     await until(() => host.written > written);
-    assert.deepEqual(await leftIn(host), left, `after ${turn} minutes`);
+    assert.deepEqual(await leftIn(host), [], `after ${minutes} minutes`);
   }
+  await answerLate();
+  assert.deepEqual(await leftIn(host), [], "a look judges by the turns before it");
+  await desk.crash(other);
+  assert.deepEqual(await leftIn(host), ["admin"], "its process has ended");
+  answer.resolve();
+  await until(() => !host.busy);
+  assert.deepEqual(await leftIn(host), ["admin", "old-shop"], "nobody has renewed that word for three turns");
   assert.deepEqual(said.mock.calls.map(({ arguments: args }) => args), [[LATE]], "once");
 });
 
-test("a word that cannot be read for a moment counts as it was", async (t) => {
+test("while the disk is full, nobody can renew a word, and none gets old", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const desk = openDesk(t);
+  let isFull = false;
+  let refused = 0;
+  const disk = {
+    async writeFile(...args) {
+      if (!isFull) return fsPromises.writeFile(...args);
+      refused++;
+      return refuse("ENOSPC", args[0]);
+    }
+  };
+  const host = await desk.openHeard([SHOP], { disk });
+  const other = await desk.openHeard([OLD_SHOP], { disk });
+  assert.deepEqual(await leftIn(host), []);
+  isFull = true;
+  for (let minutes = 1; minutes <= 4; minutes++) {
+    desk.turn();
+    await until(() => refused === 2 * minutes);
+    assert.deepEqual(await leftIn(host), [], `after ${minutes} minutes`);
+  }
+  isFull = false;
+  await desk.stall(other);
+  await desk.pass(3);
+  assert.deepEqual(await leftIn(host), ["old-shop"], "with room again, a word gets old that nobody renews");
+});
+
+test("a disk that answers again after minutes gives each window its turn before any word gets old", async (t) => {
+  const desk = openDesk(t);
+  const held = new Map();
+  const hold = (at) => held.set(at, Promise.withResolvers());
+  const [host] = await Promise.all([SHOP, OLD_SHOP].map((at) => desk.openHeard([at], {
+    disk: {
+      async writeFile(...args) {
+        const hung = held.get(at);
+        if (hung) hung.isReached = true;
+        await hung?.promise;
+        return fsPromises.writeFile(...args);
+      }
+    }
+  })));
+  await desk.pass(2);
+  // It hangs between the turn of the one and that of the other.
+  hold(OLD_SHOP);
+  desk.turn();
+  await until(() => host.written === 4 && !host.busy);
+  hold(SHOP);
+  desk.turn();
+  await until(() => held.get(SHOP).isReached);
+  for (let minutes = 2; minutes <= 4; minutes++) desk.turn();
+  desk.sleep(59 / 60);
+  held.get(SHOP).resolve();
+  await until(() => host.written === 8 && !host.busy);
+  assert.deepEqual(await leftIn(host), [], "it has not answered the other one yet");
+  desk.turn(1);
+  await until(() => host.written === 9 && !host.busy);
+  assert.deepEqual(await leftIn(host), [], "nor a second later, when it was time for the next turn");
+  held.get(OLD_SHOP).resolve();
+});
+
+test("a word that cannot be read counts as it was", async (t) => {
   const desk = openDesk(t);
   let isTaken = false;
   const host = await desk.openHeard([SHOP], {
     disk: {
       async open(...args) {
         // Windows says so while another file takes the place of this one.
-        if (isTaken) throw Object.assign(new Error("EPERM: operation not permitted"), { code: "EPERM" });
+        if (isTaken) return refuse("EPERM", args[0]);
         return fsPromises.open(...args);
       }
     }
@@ -481,6 +595,19 @@ test("a word that cannot be read for a moment counts as it was", async (t) => {
   assert.deepEqual(await leftIn(host), []);
   isTaken = true;
   assert.deepEqual(await leftIn(host), []);
+  await desk.pass(4);
+  assert.deepEqual(await leftIn(host), [], "nobody knows whether its window has renewed it");
+});
+
+test("a storage that has gone says nothing about anybody", async (t) => {
+  const desk = openDesk(t);
+  const host = await desk.openHeard([SHOP]);
+  const other = await desk.openHeard([OLD_SHOP]);
+  assert.deepEqual(await leftIn(host), []);
+  fs.rmSync(desk.windows, { recursive: true });
+  assert.deepEqual(await leftIn(host), []);
+  await desk.close(other);
+  assert.deepEqual(await leftIn(host), ["old-shop"], "that window is closed");
 });
 
 test("a storage that does not answer holds nobody up for long", async (t) => {
@@ -513,11 +640,10 @@ test("without a storage that works everything is as if no other window were ther
   const desk = openDesk(t);
   await desk.openHeard([OLD_SHOP]);
   let tries = 0;
-  const refuse = async (at) => { throw Object.assign(new Error(`EACCES: permission denied, '${at}'`), { code: "EACCES" }); };
   const host = desk.open([SHOP], {
     disk: {
-      mkdir(at) { tries++; return refuse(at); },
-      readdir: (at, how) => (at === desk.windows ? refuse : fsPromises.readdir)(at, how)
+      mkdir(at) { tries++; return refuse("EACCES", at); },
+      readdir: (at, how) => (at === desk.windows ? refuse("EACCES", at) : fsPromises.readdir(at, how))
     }
   });
   assert.deepEqual(await leftIn(host), ["old-shop"]);
@@ -527,6 +653,19 @@ test("without a storage that works everything is as if no other window were ther
   }
   await leftIn(host);
   assert.deepEqual(said.mock.calls.map(({ arguments: args }) => args).sort(), [[LEAVE], [LOOK]], "each once, and without a folder");
+});
+
+test("the question exempts no window, because one may be open that nobody could ask", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const desk = openDesk(t);
+  await desk.openHeard([OLD_SHOP]);
+  const host = desk.open([SHOP], {
+    pick: (items) => items, confirm: () => undefined,
+    disk: { readdir: (at, how) => (at === desk.windows ? refuse("EACCES", at) : fsPromises.readdir(at, how)) }
+  });
+  await host.tidyUp();
+  assert.match(host.prompts[0][1].detail, /^old-shop .*\n\nMake sure that no other window or editor still needs it\.$/);
+  assert.deepEqual(host.kills, []);
 });
 
 test("only the user can read what a window has left", { skip: process.platform === "win32" && "Windows keeps it in the user's own folder" }, async (t) => {

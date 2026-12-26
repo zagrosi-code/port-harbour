@@ -62,7 +62,7 @@ test("Tidy up lists the leftovers with nothing ticked, and asks once for all tha
   assert.deepEqual(host.prompts, [["Stop 2 leftover servers?", {
     modal: true,
     detail: "old-admin (PID 200) · port 5190 · started 13 h ago\nold-api (PID 201) · port 5191 · started 37 h ago\n\n"
-      + "Make sure that no other editor and no window without Port Harbour still needs them."
+      + "Make sure that no other window or editor still needs them."
   }, "Stop"]]);
   assert.deepEqual(host.kills, [[200, "SIGTERM"], [201, "SIGTERM"]]);
   assert.deepEqual(host.scans.map(({ args }) => args.slice(1)), [[], ["--all"], ["--all"], ["--all"]]);
@@ -79,7 +79,7 @@ test("nothing is signalled without a choice and a yes", async () => {
 });
 
 test("with nothing left over it says what would be", async () => {
-  assert.match((await tidyUp(open([ours])))[0].join(" "), /^info No leftover servers\. .*more than 12 h ago/);
+  assert.match((await tidyUp(open([ours])))[0].join(" "), /^info No leftover servers\. .*not open in any window that Port Harbour knows of, .*more than 12 h ago/);
   assert.match((await tidyUp(open([admin], { settings: { leftoverHours: 100 } })))[0][1], /more than 100 h ago/);
   const remote = { scheme: "vscode-vfs", fsPath: here, toString: () => "vscode-vfs://github/shop" };
   for (const [folders, said] of [
