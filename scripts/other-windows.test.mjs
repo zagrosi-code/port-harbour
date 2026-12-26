@@ -120,9 +120,9 @@ function openDesk(t, servers = [forgotten()]) {
       running.delete(host.pid);
       return stall(host);
     },
-    /** In each of these minutes every window has its turn. */
-    async pass(minutes, seconds) {
-      for (; minutes; minutes--) {
+    /** Gives every window so many turns, each a minute or so many seconds after the last one. */
+    async pass(turns, seconds) {
+      for (; turns; turns--) {
         const before = [...awake].map((host) => [host, host.written]);
         turn(seconds);
         await until(() => before.every(([host, written]) => host.written > written && !host.busy));
@@ -553,7 +553,9 @@ test("a disk that answers again after minutes gives each window its turn before 
   const [host] = await Promise.all([SHOP, OLD_SHOP].map((at) => desk.openHeard([at], {
     disk: {
       async writeFile(...args) {
-        await held.get(at)?.promise;
+        const hung = held.get(at);
+        if (hung) hung.isReached = true;
+        await hung?.promise;
         return fsPromises.writeFile(...args);
       }
     }
@@ -564,7 +566,9 @@ test("a disk that answers again after minutes gives each window its turn before 
   desk.turn();
   await until(() => host.written === 4 && !host.busy);
   hold(SHOP);
-  for (let minutes = 1; minutes <= 4; minutes++) desk.turn();
+  desk.turn();
+  await until(() => held.get(SHOP).isReached);
+  for (let minutes = 2; minutes <= 4; minutes++) desk.turn();
   desk.sleep(59 / 60);
   held.get(SHOP).resolve();
   await until(() => host.written === 8 && !host.busy);
