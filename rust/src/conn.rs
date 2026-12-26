@@ -4,6 +4,7 @@ use serde::Serialize;
 
 use crate::detect::Identity;
 use crate::forward::{self, Forward};
+use crate::load::Load;
 use crate::tunnel::{self, Opening};
 
 #[derive(Debug, Clone, Serialize)]
@@ -35,9 +36,13 @@ pub struct Conn {
     /// When a listener's process started, in Unix milliseconds.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub started_at: Option<u64>,
-    /// The memory a listener's process occupied when `identity` was read.
+    /// The memory a listener's process occupied when `identity` was read, without those that it
+    /// started.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub memory_bytes: Option<u64>,
+    /// What a listener's process takes together with those that it started.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub load: Option<Load>,
     /// The container engine, in lower case, that the process belongs to.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub container_engine: Option<&'static str>,
@@ -172,6 +177,7 @@ pub mod sample {
             keep_local: None,
             started_at: None,
             memory_bytes: None,
+            load: None,
             container_engine: None,
             inode: None,
             identity: Identity {

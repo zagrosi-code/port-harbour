@@ -7,6 +7,7 @@ use std::net::{IpAddr, SocketAddr};
 use crate::activity::Clients;
 use crate::conn::Conn;
 use crate::detect::container;
+use crate::load::Loads;
 use crate::processes::Processes;
 use crate::program::Program;
 use crate::reach::keep_local;
@@ -19,6 +20,7 @@ use sysinfo::Pid;
 pub struct Scanner {
     pub processes: Processes,
     sockets: Sockets,
+    loads: Loads,
 }
 
 impl Scanner {
@@ -26,6 +28,7 @@ impl Scanner {
         Self {
             processes: Processes::new(),
             sockets: Sockets::default(),
+            loads: Loads::default(),
         }
     }
 
@@ -149,6 +152,7 @@ impl Scanner {
                 // The system reports 0 for what it does not know.
                 started_at: listener.map(|o| o.start_time * 1000).filter(|&at| at > 0),
                 memory_bytes: listener.map(|o| o.memory).filter(|&size| size > 0),
+                load: None,
                 container_engine,
                 inode,
                 identity: owner.map(|o| o.identity.clone()).unwrap_or_default(),
@@ -157,7 +161,27 @@ impl Scanner {
             conn.keep_local = keep_local(&conn);
             out.push(conn);
         }
+        self.weigh(&mut out);
         Ok(out)
+    }
+
+    /// Adds the load to each listener. The process of a container engine holds the ports of all
+    /// containers, so its load is not that of a server.
+    fn weigh(&mut self, rows: &mut [Conn]) {
+        let is_server = |row: &&mut Conn| row.state == "LISTEN" && row.container_engine.is_none();
+        let mut servers: Vec<_> = rows.iter_mut().filter(is_server).collect();
+        for server in &mut servers {
+            server.owners.sort_unstable();
+            server.owners.dedup();
+        }
+        if cfg!(windows) {
+            self.loads.read(&self.processes.sys);
+        }
+        let owners = servers.iter().map(|server| server.owners.clone());
+        self.loads.refresh(owners.collect());
+        for server in servers {
+            server.load = self.loads.of(&server.owners);
+        }
     }
 }
 

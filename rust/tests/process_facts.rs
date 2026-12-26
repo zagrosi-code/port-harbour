@@ -1,5 +1,8 @@
 //! What a row says about its process.
 
+#[cfg(unix)]
+#[path = "support/stream.rs"]
+mod stream;
 mod support;
 
 use std::net::{TcpListener, TcpStream, UdpSocket};
@@ -132,54 +135,14 @@ fn an_engine_that_listens_nowhere_is_named_too() {
 /// number that a running scanner knows already.
 #[cfg(unix)]
 mod successors {
-    use std::io::{BufRead, BufReader, Write};
-    use std::process::{Child, ChildStdout, Command, Stdio};
-    use std::time::{SystemTime, UNIX_EPOCH};
+    use std::io::Write;
+    use std::process::Command;
 
-    use serde_json::{json, Value};
+    use serde_json::json;
 
+    use crate::stream::Stream;
     use crate::support::rows_on;
     use crate::support::server::{turn, Program, Server, SERVE};
-
-    struct Stream {
-        scanner: Child,
-        output: BufReader<ChildStdout>,
-    }
-
-    impl Stream {
-        fn start() -> Self {
-            let mut scanner = Command::new(env!("CARGO_BIN_EXE_portharbour"))
-                .args(["--stream", "--interval", "100"])
-                .stdin(Stdio::null())
-                .stdout(Stdio::piped())
-                .spawn()
-                .unwrap();
-            let output = BufReader::new(scanner.stdout.take().unwrap());
-            Self { scanner, output }
-        }
-
-        /// A frame whose scan began after this call.
-        fn frame(&mut self) -> Vec<u8> {
-            let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
-            loop {
-                let mut line = Vec::new();
-                self.output.read_until(b'\n', &mut line).unwrap();
-                let frame: Value = serde_json::from_slice(&line).expect("one JSON frame");
-                let [ended, took] = ["ts", "scan_ms"].map(|key| frame[key].as_u64().unwrap());
-                // Both are rounded down, so the start can seem a millisecond later.
-                if u128::from(ended - took) > now.as_millis() + 1 {
-                    return line;
-                }
-            }
-        }
-    }
-
-    impl Drop for Stream {
-        fn drop(&mut self) {
-            let _ = self.scanner.kill();
-            let _ = self.scanner.wait();
-        }
-    }
 
     #[test]
     fn a_running_scanner_sees_what_a_process_became() {

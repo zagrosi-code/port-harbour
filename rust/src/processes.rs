@@ -19,7 +19,7 @@ use crate::tunnel::{self, Opening, Tunnel};
 
 // Re-read project files periodically so a rename or a changed manifest appears
 // in streaming mode without doing filesystem work on every socket tick.
-const IDENTITY_TTL: Duration = Duration::from_secs(15);
+pub const IDENTITY_TTL: Duration = Duration::from_secs(15);
 
 /// What the scanner keeps of a process that it has looked at.
 pub struct CachedIdentity {
@@ -38,7 +38,7 @@ pub struct CachedIdentity {
 
 /// The processes of the last scan, and what is known of those that it looked at.
 pub struct Processes {
-    sys: System,
+    pub sys: System,
     /// Whoever holds a socket, or may keep a tunnel without one. A process in a container has a
     /// network of its own, so its sockets are not among those of this computer.
     holders: HashSet<Pid>,
@@ -81,6 +81,8 @@ impl Processes {
         self.holders = holders.map(|&pid| Pid::from_u32(pid)).collect();
         let kind = ProcessRefreshKind::new().with_user(UpdateKind::OnlyIfNotSet);
         if cfg!(windows) {
+            // The loads of the servers are read from the same table.
+            let kind = kind.with_memory().with_cpu();
             self.sys
                 .refresh_processes_specifics(ProcessesToUpdate::All, true, kind);
             self.holders.extend(quiet::among(&self.sys));

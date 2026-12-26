@@ -57,7 +57,8 @@ fn table(conns: &[Conn], now: u64) -> String {
             c.identity.project.clone().unwrap_or_else(unknown),
             c.started_at
                 .map_or_else(unknown, |at| units::age(now.saturating_sub(at))),
-            c.memory_bytes.map_or_else(unknown, units::size),
+            c.load
+                .map_or_else(unknown, |load| units::size(load.memory_bytes)),
             reach::of(c).map_or_else(unknown, |reach| reach.label().into()),
             c.local.clone(),
         ]
@@ -70,18 +71,24 @@ fn table(conns: &[Conn], now: u64) -> String {
 mod tests {
     use super::*;
     use crate::conn::sample::listener;
+    use crate::load::Load;
 
     #[test]
     fn table_lines_up_and_shows_what_is_known() {
         let mut web = listener(3000, None, "shop", "Next.js");
-        (web.pid, web.started_at, web.memory_bytes) = (Some(41), Some(1_000), Some(182_400_000));
+        (web.pid, web.started_at) = (Some(41), Some(1_000));
+        web.load = Some(Load {
+            memory_bytes: 180_000_000,
+            cpu_percent: None,
+            processes: 5,
+        });
         let mut other = listener(53570, None, "", "");
         (other.ipv6, other.process) = (true, "evil\u{1b}[2J".into());
         let mut datagrams = listener(53571, None, "", "");
         (datagrams.proto, datagrams.local) = ("UDP", "*:53571".into());
         let expected = "
 PORT   PROTO  PID  PROCESS   SERVICE  PROJECT  AGE  MEMORY  REACH      ADDRESS
-3000   TCP    41   node      Next.js  shop     2h   182MB   Localhost  127.0.0.1:3000
+3000   TCP    41   node      Next.js  shop     2h   180MB   Localhost  127.0.0.1:3000
 53570  TCP6   -    evil\u{fffd}[2J  -        -        -    -       Localhost  127.0.0.1:53570
 53571  UDP    -    node      -        -        -    -       -          *:53571";
         assert_eq!(table(&[web, other, datagrams], 7_201_000), expected[1..]);
