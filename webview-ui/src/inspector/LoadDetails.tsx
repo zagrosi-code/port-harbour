@@ -1,3 +1,4 @@
+import { isListener } from "../../../src/listeners";
 import { counted, portsLabel } from "../../../src/text";
 import type { Conn } from "../types";
 import { NEON } from "./colors";
@@ -7,10 +8,10 @@ import { processorLabel, sizeLabel } from "./load";
 /** What a server takes of the computer, and what these numbers count. */
 export function LoadDetails({ conn: { load, pid, port }, conns }: { conn: Conn; conns: readonly Conn[] }) {
   if (!load) return null;
-  const started = load.processes - 1;
-  const ports = new Set(conns.filter((row) => pid !== null && row.pid === pid && row.port !== port).map((row) => row.port));
+  const others = load.processes - 1;
+  const ports = new Set(conns.filter((row) => pid !== null && row.pid === pid && row.port !== port && isListener(row)).map((row) => row.port));
   const notes = [
-    started > 0 && `Together with ${counted(started, "process", "processes")} that it started. Memory that they share counts for each of them.`,
+    others > 0 && `Together with ${counted(others, "other process", "other processes")}, started by it or at the same port. Memory that they share counts for each of them.`,
     ports.size > 0 && `The same process also has ${portsLabel([...ports].sort((a, b) => a - b))}.`
   ].filter(Boolean);
   return (

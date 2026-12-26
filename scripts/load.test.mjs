@@ -117,8 +117,9 @@ test("the details say what the numbers mean", () => {
   assert.match(alone, /memory480 MBprocessor85% of one core/);
   assert.doesNotMatch(alone, /Together|same process/);
   const several = details(listener({ load: load(480, 400, 5) }));
-  assert.match(several, /processor400% of one core.*Together with 4 processes that it started\. Memory that they share counts for each of them\./);
-  assert.match(details(listener({ load: load(480, 0, 2) })), /processor0% of one core.*Together with 1 process that it started\./);
+  // Those that hold the same port need not come from this one.
+  assert.match(several, /processor400% of one core.*Together with 4 other processes, started by it or at the same port\. Memory that they share counts for each of them\./);
+  assert.match(details(listener({ load: load(480, 0, 2) })), /processor0% of one core.*Together with 1 other process, started by it or at the same port\./);
   assert.match(
     details(listener({ load: load(480, 0) }), listenerAt(9229), listenerAt(4000), listenerAt(5000, { pid: 7 })),
     /The same process also has ports 4000, 9229\./
@@ -126,6 +127,12 @@ test("the details say what the numbers mean", () => {
   // One scan tells no processor time, and a hidden process nothing at all.
   assert.doesNotMatch(details(listener({ load: load(480) })), /processor/);
   assert.doesNotMatch(details(listener()), /memory|processor|same process/);
+});
+
+test("the ends of connections are no ports that a server has", () => {
+  const toDatabase = listenerAt(54321, { state: "ESTABLISHED", remote: "192.0.2.5:5432", clients: undefined });
+  const lookup = listenerAt(54322, { proto: "UDP", clients: undefined });
+  assert.doesNotMatch(details(listener({ load: load(480, 0) }), toDatabase, lookup), /same process/);
 });
 
 test("a size has two digits that count, as the scanner sends it", () => {
