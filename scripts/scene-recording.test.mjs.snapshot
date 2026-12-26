@@ -157,31 +157,31 @@ exports[`as time goes by 1`] = `
 
 exports[`every hour, theme and weather 1`] = `
 {
-  "dawn, mediterranean, storm": "9937 lines, ce8e894513f2bf63",
-  "dawn, tokyo, rain": "9867 lines, c954fb661b2c2466",
-  "dawn, caribbean, fog": "10226 lines, 66054eec29e29003",
-  "dawn, scandinavian, clear": "9771 lines, f70a54d4baf2bcf6",
-  "day, mediterranean, rain": "9696 lines, c4794fe1ec99dd2a",
-  "day, tokyo, fog": "10067 lines, e4cb47892f4f2d4c",
-  "day, caribbean, clear": "9633 lines, 2e51816df1fccf28",
-  "day, scandinavian, storm": "9774 lines, 4451453dfe3186ca",
-  "goldenHour, mediterranean, fog": "10142 lines, 20914041e7761777",
-  "goldenHour, tokyo, clear": "9675 lines, 9fcf62ef50c7fca3",
-  "goldenHour, caribbean, storm": "9915 lines, 4ccb3da83fa0410a",
-  "goldenHour, scandinavian, rain": "9822 lines, dd95e39f9f09fda9",
-  "dusk, mediterranean, clear": "9781 lines, 8baba0ada4b44265",
-  "dusk, tokyo, storm": "9973 lines, 8163d1a4bda64f70",
-  "dusk, caribbean, rain": "9915 lines, 4504bcd2765d08f8",
-  "dusk, scandinavian, fog": "10305 lines, 44ec247b1eeaff70",
-  "night, mediterranean, storm": "25254 lines, 8a6e8be5f331d148",
-  "night, tokyo, rain": "25207 lines, b213129903aa76c4",
-  "night, caribbean, fog": "25560 lines, a37ffeb1abe5a270",
-  "night, scandinavian, clear": "25100 lines, 466f3c30d1ec3147",
-  "4:45": "25158 lines, cac33b7eee84bebd",
-  "6:45": "9702 lines, 6b94d7a4c6e7a351",
-  "16:45": "9641 lines, a0ed8f85a2ee89bc",
-  "18:45": "9677 lines, 43963538adcf24e1",
-  "20:45": "9715 lines, 2d534254e5988245"
+  "dawn, mediterranean, storm": "9937 lines, c00fcad0910ffa0b",
+  "dawn, tokyo, rain": "9867 lines, a2e74ab9b4a0d526",
+  "dawn, caribbean, fog": "10226 lines, 643fe1d2ceb82f5c",
+  "dawn, scandinavian, clear": "9771 lines, 9e6d3953942745ef",
+  "day, mediterranean, rain": "9696 lines, 766cd7768cfed4a3",
+  "day, tokyo, fog": "10067 lines, 5864497071e8e8bf",
+  "day, caribbean, clear": "9633 lines, 173f80a222034fea",
+  "day, scandinavian, storm": "9774 lines, 4e82c148f37b50fb",
+  "goldenHour, mediterranean, fog": "10142 lines, 6c70576066380efa",
+  "goldenHour, tokyo, clear": "9675 lines, 3f5b363946d16974",
+  "goldenHour, caribbean, storm": "9915 lines, 94c85871812617f2",
+  "goldenHour, scandinavian, rain": "9822 lines, e20754bb16286449",
+  "dusk, mediterranean, clear": "9781 lines, b04e7e0c33b40a5d",
+  "dusk, tokyo, storm": "9973 lines, 531160c6de4d5a43",
+  "dusk, caribbean, rain": "9915 lines, 54ebc084c0313cce",
+  "dusk, scandinavian, fog": "10305 lines, 816679f20700af3f",
+  "night, mediterranean, storm": "25254 lines, ad3e7da315ccda12",
+  "night, tokyo, rain": "25207 lines, d5c8ee51aec3ba2f",
+  "night, caribbean, fog": "25560 lines, 29b0d6442b8b210f",
+  "night, scandinavian, clear": "25100 lines, 1685feac6663ceef",
+  "4:45": "25158 lines, 5c80dfc60b1183a5",
+  "6:45": "9702 lines, bca2ec3f4895f5b8",
+  "16:45": "9641 lines, 385655aa441869b3",
+  "18:45": "9677 lines, f758efddd3e58c86",
+  "20:45": "9715 lines, ed97d542600c7600"
 }
 `;
 
@@ -431,7 +431,7 @@ exports[`the harbour master's story > a town of one 1`] = `
 exports[`the still layers are painted again only when they change 1`] = `
 {
   "an empty harbour": "8251 lines, e3bb20b164aa15bc",
-  "a town at the stroke of noon": "5230 lines, a600201573cd2027",
+  "a town at the stroke of noon": "5230 lines, 811a8ebe437839e7",
   "the same buildings with more clients": "4110 lines, 44ab791ec81c74c5",
   "a village": "4610 lines, d94214f4bac9a44d",
   "small houses squeezed between large ones": "6466 lines, ba83915a858a2821"
