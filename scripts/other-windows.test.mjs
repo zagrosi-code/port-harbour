@@ -16,8 +16,8 @@ const LATE = "[harbour] failed to look for other windows: ETIMEDOUT";
 
 let desks = 0;
 
-/** What a disk says of a file that nobody may touch. */
-const refuse = async (at) => { throw Object.assign(new Error(`EACCES: permission denied, '${at}'`), { code: "EACCES" }); };
+/** What a disk says that does not do as it is told. It names the file. */
+const refuse = async (code, at) => { throw Object.assign(new Error(`${code}: refused, '${at}'`), { code }); };
 
 /** A server of this project, a day old and without a client. */
 const serverOf = (pid, project_root) => forgotten({
@@ -35,13 +35,14 @@ function openDesk(t, servers = [forgotten()]) {
   const awake = new Set();
   let uptime = 30 * 24 * 3600;
   let pid = 7000;
+  let left = 0;
 
   const names = () => (fs.existsSync(windows) ? fs.readdirSync(windows) : []);
   /** The file that a window has left there. */
   const fileOf = (host) => names().filter((name) => name.endsWith(".json")).map((name) => path.join(windows, name))
     .find((file) => JSON.parse(fs.readFileSync(file)).pid === host.pid);
   /** Leaves a word there, as a window with the old shop does whose process runs. Gives its file. */
-  const leave = (change, name = `${String(names().length).padStart(36, "0")}.json`) => {
+  const leave = (change, name = `${String(++left).padStart(36, "0")}.json`) => {
     const word = { format: 1, pid: servers[0].pid, at: uptime * 1000, places: [{ path: OLD_SHOP }], ...change };
     const file = path.join(windows, name);
     fs.mkdirSync(windows, { recursive: true });
@@ -414,7 +415,7 @@ test("a word takes the place of the last one also where another window reads tha
     disk: {
       async rename(...args) {
         // Windows says so then.
-        if (refusals-- > 0) throw Object.assign(new Error("EPERM: operation not permitted"), { code: "EPERM" });
+        if (refusals-- > 0) return refuse("EPERM", args[0]);
         return fsPromises.rename(...args);
       }
     }
@@ -436,7 +437,7 @@ test("a window does not take its own word for that of another", async (t) => {
   const host = await desk.openHeard([SHOP, OLD_SHOP], {
     disk: {
       async writeFile(...args) {
-        if (isFull) throw Object.assign(new Error("ENOSPC: no space left on device"), { code: "ENOSPC" });
+        if (isFull) return refuse("ENOSPC", args[0]);
         return fsPromises.writeFile(...args);
       }
     }
@@ -520,11 +521,11 @@ test("while the disk is full, nobody can renew a word, and none gets old", async
     async writeFile(...args) {
       if (!isFull) return fsPromises.writeFile(...args);
       refused++;
-      throw Object.assign(new Error("ENOSPC: no space left on device"), { code: "ENOSPC" });
+      return refuse("ENOSPC", args[0]);
     }
   };
   const host = await desk.openHeard([SHOP], { disk });
-  await desk.openHeard([OLD_SHOP], { disk });
+  const other = await desk.openHeard([OLD_SHOP], { disk });
   assert.deepEqual(await leftIn(host), []);
   isFull = true;
   for (let minutes = 1; minutes <= 4; minutes++) {
@@ -532,6 +533,10 @@ test("while the disk is full, nobody can renew a word, and none gets old", async
     await until(() => refused === 2 * minutes);
     assert.deepEqual(await leftIn(host), [], `after ${minutes} minutes`);
   }
+  isFull = false;
+  await desk.stall(other);
+  await desk.pass(3);
+  assert.deepEqual(await leftIn(host), ["old-shop"], "with room again, a word gets old that nobody renews");
 });
 
 test("a disk that answers again after minutes gives each window its turn before any word gets old", async (t) => {
@@ -563,7 +568,7 @@ test("a word that cannot be read counts as it was", async (t) => {
     disk: {
       async open(...args) {
         // Windows says so while another file takes the place of this one.
-        if (isTaken) throw Object.assign(new Error("EPERM: operation not permitted"), { code: "EPERM" });
+        if (isTaken) return refuse("EPERM", args[0]);
         return fsPromises.open(...args);
       }
     }
@@ -608,8 +613,8 @@ test("without a storage that works everything is as if no other window were ther
   let tries = 0;
   const host = desk.open([SHOP], {
     disk: {
-      mkdir(at) { tries++; return refuse(at); },
-      readdir: (at, how) => (at === desk.windows ? refuse : fsPromises.readdir)(at, how)
+      mkdir(at) { tries++; return refuse("EACCES", at); },
+      readdir: (at, how) => (at === desk.windows ? refuse("EACCES", at) : fsPromises.readdir(at, how))
     }
   });
   assert.deepEqual(await leftIn(host), ["old-shop"]);
@@ -627,7 +632,7 @@ test("the question exempts no window, because one may be open that nobody could 
   await desk.openHeard([OLD_SHOP]);
   const host = desk.open([SHOP], {
     pick: (items) => items, confirm: () => undefined,
-    disk: { readdir: (at, how) => (at === desk.windows ? refuse : fsPromises.readdir)(at, how) }
+    disk: { readdir: (at, how) => (at === desk.windows ? refuse("EACCES", at) : fsPromises.readdir(at, how)) }
   });
   await host.tidyUp();
   assert.match(host.prompts[0][1].detail, /^old-shop .*\n\nMake sure that no other window or editor still needs it\.$/);
