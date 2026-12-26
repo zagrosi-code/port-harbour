@@ -171,7 +171,8 @@ test("a list that closes because there is nothing in it gives the keyboard back"
 
 test("Escape has a word of ours only in a list of ours, and nobody finds it in the palette", async (t) => {
   assert.deepEqual(keybindings, ["escape", "shift+escape"].map((key) => ({
-    key, when: `inQuickOpen && ${KEY}`, command: "runCommands",
+    // The list of Tidy Up stays open while a file has the keyboard, and Escape there is not about the page.
+    key, when: `inQuickInput && ${KEY}`, command: "runCommands",
     args: { commands: ["workbench.action.closeQuickOpen", LEAVE] }
   })));
   assert.ok(!commands.some(({ command }) => command === LEAVE));

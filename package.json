@@ -125,7 +125,7 @@
     "keybindings": [
       {
         "key": "escape",
-        "when": "inQuickOpen && harbour.isListOpen",
+        "when": "inQuickInput && harbour.isListOpen",
         "command": "runCommands",
         "args": {
           "commands": [
@@ -136,7 +136,7 @@
       },
       {
         "key": "shift+escape",
-        "when": "inQuickOpen && harbour.isListOpen",
+        "when": "inQuickInput && harbour.isListOpen",
         "command": "runCommands",
         "args": {
           "commands": [
