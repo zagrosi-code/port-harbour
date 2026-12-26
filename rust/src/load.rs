@@ -43,6 +43,7 @@ pub struct Loads<T = SystemTable> {
     /// The parent of every process, which costs less to know than to ask.
     parents: HashMap<u32, u32>,
     asked_at: Option<Instant>,
+    /// What is known of each server, by its `heads`.
     known: HashMap<Vec<u32>, Known>,
 }
 
@@ -67,36 +68,57 @@ impl<T: Table> Loads<T> {
 
     /// The load of the processes that hold a socket, as far as the system tells it.
     pub fn of(&self, owners: &[u32]) -> Option<Load> {
-        self.known.get(owners)?.load
+        self.known.get(&self.heads(owners))?.load
     }
 
-    fn refresh_at(&mut self, now: Instant, mut servers: HashSet<Vec<u32>>) {
+    fn refresh_at(&mut self, now: Instant, servers: HashSet<Vec<u32>>) {
         let began_at = *self.began_at.get_or_insert(now);
         let round = (now - began_at).as_secs() / ROUND;
-        self.known.retain(|owners, _| servers.contains(owners));
-        servers.retain(|owners| {
-            let known = self.known.get(owners);
-            !known.is_some_and(|known| known.is_enough_for(round))
-        });
-        if servers.is_empty() {
+        let is_done = |owners: &Vec<u32>| {
+            let has_parent = |pid| self.parents.contains_key(pid);
+            owners.iter().all(has_parent) && self.is_done(&self.heads(owners), round)
+        };
+        if servers.iter().all(is_done) {
             return;
         }
         self.refresh_parents(now);
+        let mut servers: HashSet<_> = servers.iter().map(|owners| self.heads(owners)).collect();
+        self.known.retain(|heads, _| servers.contains(heads));
+        servers.retain(|heads| !self.is_done(heads, round));
         let mut children: HashMap<u32, Vec<u32>> = HashMap::new();
         for (&pid, &parent) in &self.parents {
             children.entry(parent).or_default().push(pid);
         }
         // Several servers can have the same process below them.
         let mut usages = HashMap::new();
-        for owners in servers {
-            let family = family(&owners, &children);
+        for heads in servers {
+            let family = family(&heads, &children);
             for &pid in &family {
                 usages.entry(pid).or_insert_with(|| self.table.usage(pid));
             }
-            let known = self.known.entry(owners).or_default();
+            let known = self.known.entry(heads).or_default();
             known.round = round;
             known.look(now, &family, &usages);
         }
+    }
+
+    /// Those of the `owners` that no other one of them started. The helpers of a server can hold its
+    /// socket too, and it stays the same one while they come and go.
+    fn heads(&self, owners: &[u32]) -> Vec<u32> {
+        let is_head = |pid: &&u32| {
+            let parent = self.parents.get(pid);
+            !parent.is_some_and(|parent| owners.contains(parent))
+        };
+        owners.iter().filter(is_head).copied().collect()
+    }
+
+    /// Whether a server needs no look in this round. Whoever has just come does not wait for its
+    /// processor time until the next one.
+    fn is_done(&self, heads: &[u32], round: u64) -> bool {
+        self.known.get(heads).is_some_and(|known| {
+            let is_complete = known.load.is_none_or(|load| load.cpu_percent.is_some());
+            is_complete && known.round == round
+        })
     }
 
     /// Finds out who started whom.
@@ -121,12 +143,6 @@ impl<T: Table> Loads<T> {
 }
 
 impl Known {
-    /// Whoever has just come does not wait for its processor time until the next round.
-    fn is_enough_for(&self, round: u64) -> bool {
-        let is_complete = self.load.is_none_or(|load| load.cpu_percent.is_some());
-        is_complete && self.round == round
-    }
-
     /// Nothing is known if one of the `family` is hidden, since the rest would pass for the whole.
     fn look(
         &mut self,
@@ -166,13 +182,13 @@ impl Known {
     }
 }
 
-/// `owners` and all below them, or nobody if that is everybody.
-fn family(owners: &[u32], children: &HashMap<u32, Vec<u32>>) -> HashSet<u32> {
+/// `heads` and all below them, or nobody if that is everybody.
+fn family(heads: &[u32], children: &HashMap<u32, Vec<u32>>) -> HashSet<u32> {
     let mut family = HashSet::new();
-    if owners.contains(&FIRST) {
+    if heads.contains(&FIRST) {
         return family;
     }
-    let mut open = owners.to_vec();
+    let mut open = heads.to_vec();
     while let Some(pid) = open.pop() {
         if family.insert(pid) {
             open.extend(children.get(&pid).into_iter().flatten());

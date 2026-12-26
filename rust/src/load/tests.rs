@@ -137,6 +137,27 @@ fn each_process_counts_once_however_many_hold_the_port() {
 }
 
 #[test]
+fn a_server_stays_the_same_while_helpers_that_hold_its_socket_come_and_go() {
+    let mut trial = Trial::of(&[(1, 0, 1), (100, 1, 10), (101, 100, 20), (102, 100, 20)]);
+    trial.work(101, 60.0);
+    trial.look(0.0, &[&[100, 101, 102]]);
+    trial.work(102, 1.5);
+    let mut seen = Vec::new();
+    let mut look = |trial: &mut Trial, owners: &[u32]| {
+        let load = trial.look(1.0, &[owners])[0];
+        seen.push((size(&load), load.unwrap().cpu_percent));
+    };
+    look(&mut trial, &[100, 101, 102]);
+    trial.end(101);
+    look(&mut trial, &[100, 102]);
+    trial.start(103, 100, 20);
+    look(&mut trial, &[100, 102, 103]);
+    let steady = (Some((50, 3)), Some(150));
+    assert_eq!(seen[..2], [steady; 2]);
+    assert_eq!(seen[2], (Some((50, 3)), Some(50)));
+}
+
+#[test]
 fn processor_time_is_the_mean_of_the_last_seconds() {
     let mut trial = Trial::of(&[(100, 1, 10)]);
     trial.work(100, 50.0);
