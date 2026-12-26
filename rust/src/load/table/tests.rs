@@ -1,3 +1,4 @@
+use std::io::{stdin, Read};
 use std::process::{Child, Command, Stdio};
 use std::time::Instant;
 use std::{env, process, thread};
@@ -17,20 +18,37 @@ fn work(time: Duration) {
     }
 }
 
-/// Does nothing in an ordinary test run.
+/// Does nothing in an ordinary test run. It ends with its input.
 #[test]
 fn work_as_a_child() {
     if env::var_os(WORKS).is_some() {
-        work(Duration::from_millis(900));
+        thread::spawn(|| work(Duration::MAX));
+        stdin().read_to_end(&mut Vec::new()).unwrap();
     }
 }
 
+/// One that works until somebody waits for it.
 fn child() -> Child {
     let mut child = Command::new(env::current_exe().unwrap());
     child.arg("work_as_a_child").env(WORKS, "1");
-    child.stdin(Stdio::null()).stdout(Stdio::null());
+    child.stdin(Stdio::piped()).stdout(Stdio::null());
     child.spawn().unwrap()
 }
+
+/// Asks until the answer is as expected. Others can want the processors too.
+fn ask_until(mut ask: impl FnMut() -> Usage, is: impl Fn(&Usage) -> bool) -> Usage {
+    let end = Instant::now() + Duration::from_secs(30);
+    loop {
+        let usage = ask();
+        if is(&usage) {
+            return usage;
+        }
+        assert!(Instant::now() < end, "{usage:?}");
+        thread::sleep(Duration::from_millis(20));
+    }
+}
+
+const SOME: Duration = Duration::from_millis(100);
 
 /// The processor time of this process or of its children, by another way than the tables take.
 #[cfg(unix)]
@@ -50,8 +68,11 @@ fn time_of(who: libc::c_int) -> Duration {
 fn the_system_is_understood() {
     let own = process::id();
     let table = SystemTable::default();
-    child().wait().unwrap();
-    while time_of(libc::RUSAGE_SELF) < Duration::from_millis(500) {
+    let mut child = child();
+    let of_child = || table.usage(child.id()).unwrap();
+    ask_until(of_child, |usage| usage.time > SOME);
+    child.wait().unwrap();
+    while time_of(libc::RUSAGE_SELF) < SOME {
         work(Duration::from_millis(50));
     }
     let times = || [libc::RUSAGE_SELF, libc::RUSAGE_CHILDREN].map(time_of);
@@ -62,7 +83,7 @@ fn the_system_is_understood() {
     let slack = Duration::from_millis(30);
     let told = [usage.time, usage.left_by_children];
     for ((before, told), after) in before.into_iter().zip(told).zip(after) {
-        assert!(before > Duration::from_millis(100), "{before:?}");
+        assert!(before > SOME, "{before:?}");
         assert!(
             told + slack >= before && told <= after + slack,
             "{told:?} is not between {before:?} and {after:?}"
@@ -83,18 +104,16 @@ fn the_system_is_understood() {
 fn an_ended_child_has_its_time_and_no_memory() {
     let table = SystemTable::default();
     let mut child = child();
-    let until = Instant::now() + Duration::from_secs(30);
-    let usage = loop {
-        thread::sleep(Duration::from_millis(20));
-        let usage = table.usage(child.id()).unwrap();
-        if usage.memory == 0 {
-            break usage;
-        }
-        assert!(Instant::now() < until, "{usage:?}");
-    };
-    assert!(usage.time > Duration::from_millis(100), "{usage:?}");
+    let pid = child.id();
+    let ask = || table.usage(pid).unwrap();
+    ask_until(ask, |usage| usage.time > SOME);
+    drop(child.stdin.take());
+    let usage = ask_until(ask, |usage| usage.memory == 0);
+    assert!(usage.time > SOME, "{usage:?}");
+    assert!(table.all().contains(&pid));
     child.wait().unwrap();
-    assert_eq!(table.usage(child.id()), Err(Missing::Ended));
+    assert!(!table.all().contains(&pid));
+    assert_eq!(table.usage(pid), Err(Missing::Ended));
 }
 
 /// Only root hears more there.
@@ -116,30 +135,28 @@ fn the_shares_that_sysinfo_tells_add_up_to_a_time() {
     let mut table = windows::Taken::default();
     let mut child = child();
     let mut look = |pid| {
+        // sysinfo wants some time between two looks.
+        thread::sleep(Duration::from_millis(250));
         let kind = ProcessRefreshKind::new().with_memory().with_cpu();
         system.refresh_processes_specifics(ProcessesToUpdate::All, true, kind);
         table.read(&system);
         assert!(table.all().contains(&own));
         assert_eq!(table.usage(i32::MAX as u32), Err(Missing::Ended));
-        (table.usage(pid), table.parent(pid))
+        (table.usage(pid).unwrap(), table.parent(pid))
     };
     let start = Instant::now();
     let (first, parent) = look(child.id());
     assert_eq!(parent, Some(own));
     // The share of the first look has no beginning.
-    assert_eq!(first.unwrap().time, Duration::ZERO);
-    // macOS, where only this test asks sysinfo, tells the first share one look later.
-    for _ in 0..2 {
-        thread::sleep(Duration::from_millis(250));
-        let memory = look(own).0.unwrap().memory;
-        assert!((100_000..1 << 40).contains(&memory), "{memory}");
-    }
-    let seen = look(child.id()).0.unwrap().time;
-    assert!(seen > Duration::from_millis(30), "{seen:?}");
+    assert_eq!(first.time, Duration::ZERO);
+    let seen = ask_until(|| look(child.id()).0, |usage| usage.time > SOME).time;
     assert!(seen < start.elapsed() * 2, "{seen:?}");
 
-    let before = look(own).0.unwrap().left_by_children;
+    let before = look(own).0;
+    let memory = before.memory;
+    assert!((100_000..1 << 40).contains(&memory), "{memory}");
     child.wait().unwrap();
-    let after = look(own).0.unwrap().left_by_children;
-    assert!(after - before >= seen, "{after:?} - {before:?} < {seen:?}");
+    let after = look(own).0.left_by_children;
+    let left = after - before.left_by_children;
+    assert!(left >= seen, "{left:?} < {seen:?}");
 }

@@ -141,7 +141,7 @@ fn a_server_is_busy_while_its_child_works() {
 
     let say_a_line = |server: &Server| writeln!(server.process.stdin.as_ref().unwrap());
     say_a_line(&server).unwrap();
-    let is_idle = |load: &Value| load["cpu_percent"].as_u64() < Some(3);
+    let is_idle = |load: &Value| load["cpu_percent"].as_u64().is_some_and(|share| share < 3);
     wait_for(&server, || stream.frame(), is_idle);
     say_a_line(&server).unwrap();
     wait_for(&server, || stream.frame(), |load| load["processes"] == 1);
