@@ -54,9 +54,9 @@ function openDesk(t, servers = [forgotten()]) {
     uptime += minutes * 60;
     for (const host of awake) host.uptime = uptime;
   };
-  /** A minute in which every window has its turn, whatever comes of it. */
-  const turn = () => {
-    sleep(1);
+  /** The next turn of every window, whatever comes of it. */
+  const turn = (seconds = 60) => {
+    sleep(seconds / 60);
     t.mock.timers.tick(60_000);
   };
   /** Stops a window where it stands. Its word stays there, and gives no sign of that. */
@@ -121,10 +121,10 @@ function openDesk(t, servers = [forgotten()]) {
       return stall(host);
     },
     /** In each of these minutes every window has its turn. */
-    async pass(minutes) {
+    async pass(minutes, seconds) {
       for (; minutes; minutes--) {
         const before = [...awake].map((host) => [host, host.written]);
-        turn();
+        turn(seconds);
         await until(() => before.every(([host, written]) => host.written > written && !host.busy));
       }
     }
@@ -181,12 +181,19 @@ test("a window that crashes protects nothing, and what it has left goes after an
   assert.deepEqual(await leftIn(host), ["old-shop"], "at once");
   desk.running.add(other.pid);
   await desk.pass(1);
-  const { written } = host;
-  host.openFolders(SHOP, folder("home", "admin"));
-  await until(() => host.written > written && !host.busy);
-  await desk.pass(1);
+  /** Changes the folders between two turns, which makes no turn. */
+  const change = async (...folders) => {
+    const { written } = host;
+    desk.sleep(0.75);
+    host.openFolders(SHOP, ...folders);
+    await until(() => host.written > written && !host.busy);
+  };
+  await change(folder("home", "admin"));
+  await desk.pass(1, 15);
+  await change();
   assert.deepEqual(await leftIn(host), [], "another process has its number, which nobody can tell yet");
-  await desk.pass(1);
+  // A turn comes 59 seconds after the last one, by a clock of whole seconds.
+  await desk.pass(1, 14);
   assert.deepEqual(await leftIn(host), ["old-shop"], "nobody has renewed its word for three turns");
   desk.running.delete(other.pid);
 
@@ -541,24 +548,31 @@ test("while the disk is full, nobody can renew a word, and none gets old", async
 
 test("a disk that answers again after minutes gives each window its turn before any word gets old", async (t) => {
   const desk = openDesk(t);
-  const held = [Promise.withResolvers(), Promise.withResolvers()];
-  let isHeld = false;
-  const [host, other] = await Promise.all([SHOP, OLD_SHOP].map((at, nth) => desk.openHeard([at], {
+  const held = new Map();
+  const hold = (at) => held.set(at, Promise.withResolvers());
+  const [host] = await Promise.all([SHOP, OLD_SHOP].map((at) => desk.openHeard([at], {
     disk: {
       async writeFile(...args) {
-        if (isHeld) await held[nth].promise;
+        await held.get(at)?.promise;
         return fsPromises.writeFile(...args);
       }
     }
   })));
-  isHeld = true;
+  await desk.pass(2);
+  // It hangs between the turn of the one and that of the other.
+  hold(OLD_SHOP);
+  desk.turn();
+  await until(() => host.written === 4 && !host.busy);
+  hold(SHOP);
   for (let minutes = 1; minutes <= 4; minutes++) desk.turn();
-  await until(() => host.busy && other.busy);
-  const { written } = host;
-  held[0].resolve();
-  await until(() => host.written === written + 4 && !host.busy);
-  assert.deepEqual(await leftIn(host), [], "the disk has not answered the other one yet");
-  held[1].resolve();
+  desk.sleep(59 / 60);
+  held.get(SHOP).resolve();
+  await until(() => host.written === 8 && !host.busy);
+  assert.deepEqual(await leftIn(host), [], "it has not answered the other one yet");
+  desk.turn(1);
+  await until(() => host.written === 9 && !host.busy);
+  assert.deepEqual(await leftIn(host), [], "nor a second later, when it was time for the next turn");
+  held.get(OLD_SHOP).resolve();
 });
 
 test("a word that cannot be read counts as it was", async (t) => {

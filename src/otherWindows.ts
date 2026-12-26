@@ -48,8 +48,6 @@ export class OtherWindows {
    * window calls none old before its third turn. One without a folder has no word, and calls no server left over.
    */
   private turns: readonly number[] = [0, 0, 0];
-  /** When this window has had its turn, until its word is written. */
-  private due = uptime();
   private readonly timer: NodeJS.Timeout;
   /** One word is written after the other. */
   private writing = Promise.resolve();
@@ -63,7 +61,6 @@ export class OtherWindows {
   constructor(storage: string, onTurn: () => void) {
     this.folder = path.join(storage, "windows");
     this.timer = setInterval(() => {
-      this.due = uptime();
       this.renew();
       onTurn();
     }, MINUTE);
@@ -141,9 +138,10 @@ export class OtherWindows {
     // The file takes its place as a whole, so nobody reads half a word.
     await writeFile(draft, wordOf(this.places), { mode: 0o600 });
     await replace(file, draft);
-    // A disk that answers again after minutes writes at once whatever has waited. That is one turn.
-    if (this.due) this.turns = [...this.turns.slice(1), this.due];
-    this.due = 0;
+    // A minute has one turn, however many words are written in it, such as all that have waited for a disk that hung. It can
+    // be a little shorter, because one write takes longer than another, and some systems count whole seconds.
+    const now = uptime();
+    if (now - this.turns[2] > 0.9 * MINUTE) this.turns = [...this.turns.slice(1), now];
   }
 
   private async takeBack() {
