@@ -15,33 +15,47 @@ use crate::conn::Conn;
 use crate::reach::Reach;
 use crate::units;
 
-const TITLES: [&str; 12] = [
-    "  PORT",
-    "SERVICE / HINT",
-    "PROJECT / PROCESS",
-    "REACH",
-    "  CPU",
-    " MEMORY",
-    "STATE",
-    "PROTO",
-    "PID",
-    "USER",
-    "LOCAL",
-    "REMOTE",
+/// The title of each column, and how wide the list is where it comes. The second width is for a
+/// list with connections: they have no load, and only their ends tell them apart.
+const COLUMNS: [(&str, u16, u16); 12] = [
+    ("  PORT", 0, 0),
+    ("SERVICE / HINT", 0, 0),
+    ("PROJECT / PROCESS", 0, 0),
+    ("REACH", 46, 46),
+    ("  CPU", 54, 126),
+    (" MEMORY", 62, 132),
+    ("STATE", 78, 60),
+    ("PROTO", 84, 66),
+    ("PID", 92, 78),
+    ("USER", 103, 89),
+    ("LOCAL", 121, 107),
+    ("REMOTE", 132, 118),
 ];
 
-/// Without the details below it, the list shows the folder of the selected line itself.
+const CPU: usize = 4;
+const CPU_NOTE: &str = " 100% is one core ";
+
+/// Without the details below it, the list itself says on its edge what they would say about the
+/// selected line and its numbers.
 pub fn draw(f: &mut Frame, area: Rect, app: &mut App, is_alone: bool) {
     let mut block = neon_block("PORTS", p::NEON_PINK);
     if !is_alone {
         block = block.borders(Borders::ALL - Borders::BOTTOM);
-    } else if let Some(Project::Folder(folder)) = app.selected_project() {
-        let room = usize::from(area.width).saturating_sub(12);
-        let folder = text::cut_start(&plain_path(&folder), room);
-        let title = Line::styled(format!(" {folder} "), Style::default().fg(p::TEXT));
-        block = block.title_bottom(title.right_aligned());
     }
     let inner = block.inner(area);
+    let columns = columns(inner, app);
+    if is_alone {
+        let mut room = usize::from(area.width).saturating_sub(12);
+        if columns[CPU].width > 0 {
+            block = block.title_bottom(Line::styled(CPU_NOTE, p::TEXT_DIM));
+            room = room.saturating_sub(CPU_NOTE.len());
+        }
+        if let Some(Project::Folder(folder)) = app.selected_project() {
+            let folder = text::cut_start(&plain_path(&folder), room);
+            let title = Line::styled(format!(" {folder} "), Style::default().fg(p::TEXT));
+            block = block.title_bottom(title.right_aligned());
+        }
+    }
     f.render_widget(block, area);
     // If there is only one line, it is for the selected row.
     let titles = Constraint::Length(u16::from(inner.height > 1));
@@ -51,14 +65,12 @@ pub fn draw(f: &mut Frame, area: Rect, app: &mut App, is_alone: bool) {
         return;
     }
 
-    // Listeners have no other end.
-    let columns = columns(inner, !app.listening_only && !app.network_only);
     let cell_of = |line: Rect, column: &Rect| Rect {
         x: column.x,
         width: column.width,
         ..line
     };
-    for (mut title, column) in TITLES.into_iter().zip(&columns) {
+    for ((mut title, ..), column) in COLUMNS.into_iter().zip(&columns) {
         if title.len() > column.width.into() {
             title = title.split(" / ").next().unwrap_or_default();
         }
@@ -110,21 +122,12 @@ fn nothing(app: &App) -> &'static str {
     }
 }
 
-/// The columns that fit into `list`, those of the owner first.
-fn columns(list: Rect, has_remote: bool) -> Vec<Rect> {
-    let count = match list.width {
-        0..=45 => 3,
-        46..=53 => 4,
-        54..=61 => 5,
-        62..=77 => 6,
-        78..=83 => 7,
-        84..=91 => 8,
-        92..=102 => 9,
-        103..=120 => 10,
-        121..=127 => 11,
-        128..=131 if has_remote => 11,
-        _ => 12,
-    };
+/// The place of each column in `list`. Those that do not fit have no width.
+fn columns(list: Rect, app: &App) -> [Rect; 12] {
+    // Listeners have no other end.
+    let has_remote = !app.listening_only && !app.network_only;
+    // Whoever sorts by the load wants to see it.
+    let has_ends_first = has_remote && !app.sort_key.starts_with_largest();
     let (rest, wide) = (Constraint::Fill(1), list.width > 38);
     let widths = [
         Constraint::Length(7),
@@ -150,8 +153,18 @@ fn columns(list: Rect, has_remote: bool) -> Vec<Rect> {
         width: list.width.saturating_sub(2),
         ..list
     };
-    let areas = Layout::horizontal(&widths[..count]).spacing(1).split(cells);
-    areas.to_vec()
+    let fits = |column: &usize| {
+        let (_, servers, connections) = COLUMNS[*column];
+        list.width >= if has_ends_first { connections } else { servers }
+    };
+    let shown: Vec<_> = (0..COLUMNS.len()).filter(fits).collect();
+    let widths = shown.iter().map(|&column| widths[column]);
+    let areas = Layout::horizontal(widths).spacing(1).split(cells);
+    let mut columns = [Rect::default(); 12];
+    for (column, area) in shown.into_iter().zip(areas.iter()) {
+        columns[column] = *area;
+    }
+    columns
 }
 
 /// The first line in view. It moves no further than the selected line needs.
@@ -197,10 +210,10 @@ fn header(app: &App, group: &Group, width: u16) -> Line<'static> {
     ])
 }
 
-/// What a row has in each of the `columns`, and in those that do not fit.
-fn cells(app: &App, entry: Entry, columns: &[Rect]) -> [Line<'static>; 12] {
+/// What a row has in each of the `columns`.
+fn cells(app: &App, entry: Entry, columns: &[Rect; 12]) -> [Line<'static>; 12] {
     let c = &app.conns[entry.first];
-    let width = |column: usize| columns.get(column).map_or(0, |area| area.width.into());
+    let width = |column: usize| columns[column].width.into();
     let cell = |column, text: &str, color| {
         let text = text::cut(text, width(column));
         Line::styled(text, Style::default().fg(color))
@@ -226,7 +239,7 @@ fn cells(app: &App, entry: Entry, columns: &[Rect]) -> [Line<'static>; 12] {
         ),
         owner(app, c, width(2)),
         cell(3, reach.map_or("·", Reach::label), p::reach_color(reach)),
-        cell(4, &format!("{cpu:>5}"), p::TEXT),
+        cell(CPU, &format!("{cpu:>5}"), p::TEXT),
         cell(5, &format!("{memory:>7}"), p::TEXT),
         cell(6, &state, p::state_color(&c.state)),
         cell(7, &app.proto(entry), p::NEON_ORANGE),

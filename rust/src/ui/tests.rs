@@ -124,7 +124,7 @@ fn wide_screen_shows_every_panel_and_column() {
 ║                                                                                                                                          ║
 ║                                                                                                                                          ║
 ║                                                                                                                                          ║
-╚══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════ /work/shop ╝";
+╚ 100% is one core ════════════════════════════════════════════════════════════════════════════════════════════════════════════ /work/shop ╝";
     let drawn = text(&screen(&mut app, 140, 32));
     for (row, line) in expected.lines().skip(1).enumerate() {
         assert_eq!(drawn[row], line, "row {row}");
