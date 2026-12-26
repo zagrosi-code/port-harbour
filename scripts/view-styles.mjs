@@ -27,8 +27,8 @@ const isLow = ([, height]) => height <= 300;
 /** The zoom buttons, from the edges of the picture. */
 export function zoomButtons(size) {
   const [wide, lack, below] = sums(/\.zoom-controls \{ --least: (\d+px); top: clamp\(var\(--least\), \((.*)\) \* 999, (.*)\); \}/);
-  const [narrow] = sums(/@media \(max-width: 450px\) \{\n  \.zoom-controls \{ --least: (\d+px); \}/);
-  const [low] = sums(/@container \(max-height: 300px\) \{\n  \.zoom-controls \{ top: (\d+px); \}/);
+  const [narrow] = sums(/@media \(max-width: 450px\) \{\s+\.zoom-controls \{ --least: (\d+px); \}/);
+  const [low] = sums(/@container \(max-height: 300px\) \{\s+\.zoom-controls \{ top: (\d+px); \}/);
   const least = lengthOf(size[0] + SIDEBAR <= 450 ? narrow : wide, size);
   const top = isLow(size) ? lengthOf(low, size) : Math.max(least, Math.min(lengthOf(lack, size) * 999, lengthOf(below, size)));
   const right = size[0] - BUTTONS.edge;
@@ -38,7 +38,7 @@ export function zoomButtons(size) {
 /** Where the bar of a berth begins and ends if it has more to say than there is room for. */
 export function berthBar(size) {
   if (isLow(size)) {
-    const [top, most] = sums(/@container \(max-height: 300px\) \{\n  \.berth-bar \{ inset: (\d+px) 8px auto; max-height: calc\((.*)\); \}/);
+    const [top, most] = sums(/@container \(max-height: 300px\) \{\s+\.berth-bar \{ inset: (\d+px) 8px auto; max-height: calc\((.*)\); \}/);
     return { top: lengthOf(top, size), bottom: lengthOf(top, size) + lengthOf(most, size) };
   }
   const [foot, most] = sums(/\n\.berth-bar \{[^}]*inset: auto 8px (\d+px);[^}]*max-height: calc\((.*)\);/);
