@@ -1,5 +1,6 @@
 //! Windows, where every scan reads all processes. sysinfo tells their processor time only as a
-//! share since the scan before, so it is added up here.
+//! share since the scan before, so it is added up here. Of a process that comes and goes between
+//! two scans, Windows tells nothing.
 
 use std::collections::HashMap;
 use std::mem;
@@ -64,10 +65,14 @@ impl Table for Taken {
 
 /// A process keeps the number of its parent when that has ended, and another one may have it now.
 fn parent(system: &System, process: &Process) -> Option<u32> {
-    let pid = process.parent()?;
-    let is_older = |parent: &Process| parent.start_time() <= process.start_time();
-    let parent = system.process(pid);
-    parent.is_some_and(is_older).then(|| pid.as_u32())
+    let parent = system.process(process.parent()?)?;
+    let is_older = can_be_parent(parent.start_time(), process.start_time());
+    is_older.then(|| parent.pid().as_u32())
+}
+
+/// A start of 0 is not known.
+fn can_be_parent(start: u64, start_of_child: u64) -> bool {
+    start_of_child == 0 || start <= start_of_child
 }
 
 /// What `process` takes, with the share that it had `between` the scan `before` and this one. The
@@ -87,4 +92,19 @@ fn usage(process: &Process, before: Option<Known>, between: Duration) -> Result<
         usage.left_by_children = before.left_by_children;
     }
     Ok(usage)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_hidden_child_keeps_its_parent() {
+        assert!(can_be_parent(1_700_000_000, 1_700_000_000));
+        // Without the right to open one of them, its start is not known.
+        assert!(can_be_parent(1_700_000_000, 0));
+        assert!(can_be_parent(0, 1_700_000_000));
+        // Another process has the number of the parent by now.
+        assert!(!can_be_parent(1_700_000_001, 1_700_000_000));
+    }
 }
