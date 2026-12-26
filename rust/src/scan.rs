@@ -165,11 +165,9 @@ impl Scanner {
         Ok(out)
     }
 
-    /// Adds the load to each listener. The process of a container engine holds the ports of all
-    /// containers, so its load is not that of a server.
+    /// Adds the load to each server.
     fn weigh(&mut self, rows: &mut [Conn]) {
-        let is_server = |row: &&mut Conn| row.state == "LISTEN" && row.container_engine.is_none();
-        let mut servers: Vec<_> = rows.iter_mut().filter(is_server).collect();
+        let mut servers: Vec<_> = rows.iter_mut().filter(|row| is_server(row)).collect();
         for server in &mut servers {
             server.owners.sort_unstable();
             server.owners.dedup();
@@ -183,6 +181,12 @@ impl Scanner {
             server.load = self.loads.of(&server.owners);
         }
     }
+}
+
+/// Whether what the process of a row takes is that of one server. A container engine holds the
+/// ports of all containers, and systemd those of services that it starts when somebody calls.
+fn is_server(row: &Conn) -> bool {
+    row.state == "LISTEN" && row.container_engine.is_none() && row.process != "systemd"
 }
 
 fn fmt_addr(ip: IpAddr, port: u16) -> String {
@@ -203,4 +207,24 @@ fn fmt_addr(ip: IpAddr, port: u16) -> String {
         }
     };
     format!("{s}:{port}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::conn::sample::listener;
+
+    #[test]
+    fn whoever_holds_the_ports_of_others_is_no_server() {
+        let server = |state: &str, process: &str, container_engine| {
+            let mut row = listener(3000, None, "", "");
+            (row.state, row.process) = (state.into(), process.into());
+            row.container_engine = container_engine;
+            is_server(&row)
+        };
+        assert!(server("LISTEN", "node", None));
+        assert!(!server("ESTABLISHED", "node", None));
+        assert!(!server("LISTEN", "docker-proxy", Some("docker")));
+        assert!(!server("LISTEN", "systemd", None));
+    }
 }
