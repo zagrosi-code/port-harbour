@@ -595,6 +595,17 @@ test("a word that cannot be read counts as it was", async (t) => {
   assert.deepEqual(await leftIn(host), [], "nobody knows whether its window has renewed it");
 });
 
+test("a storage that has gone says nothing about anybody", async (t) => {
+  const desk = openDesk(t);
+  const host = await desk.openHeard([SHOP]);
+  const other = await desk.openHeard([OLD_SHOP]);
+  assert.deepEqual(await leftIn(host), []);
+  fs.rmSync(desk.windows, { recursive: true });
+  assert.deepEqual(await leftIn(host), []);
+  await desk.close(other);
+  assert.deepEqual(await leftIn(host), ["old-shop"], "that window is closed");
+});
+
 test("a storage that does not answer holds nobody up for long", async (t) => {
   const said = t.mock.method(console, "error", () => {});
   const desk = openDesk(t);

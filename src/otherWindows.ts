@@ -92,8 +92,11 @@ export class OtherWindows {
     // However long the answer takes, it is judged by the turns before the question.
     const [oldest] = this.turns;
     try {
+      const files = await this.list();
+      // Without the folder nobody answers. It is not there before the first word, nor where a drive has gone.
+      if (!files) return;
       const heard = new Map<string, Word>();
-      for (const file of await this.list()) {
+      for (const file of files) {
         const read = await attempt(() => readWord(file));
         // One from the future was left before the computer started.
         const isOld = read && (read.at < oldest || read.at > uptime() + MINUTE);
@@ -117,9 +120,9 @@ export class OtherWindows {
     await inTime(this.writing.then(() => this.takeBack()), WAIT_MS);
   }
 
-  private async list(): Promise<string[]> {
-    const entries = await readdir(this.folder, { withFileTypes: true }).catch(unlessMissing) ?? [];
-    return entries.filter((entry) => entry.isFile() && NAME.test(entry.name) && !entry.name.startsWith(this.name))
+  private async list(): Promise<string[] | undefined> {
+    const entries = await readdir(this.folder, { withFileTypes: true }).catch(unlessMissing);
+    return entries?.filter((entry) => entry.isFile() && NAME.test(entry.name) && !entry.name.startsWith(this.name))
       .slice(0, MOST_WINDOWS).map(({ name }) => path.join(this.folder, name));
   }
 
