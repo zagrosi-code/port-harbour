@@ -204,7 +204,11 @@ test("a computer that has slept makes nobody's word old", async (t) => {
   desk.sleep(8 * HOUR);
   fs.utimesSync(file, 0, 0);
   assert.deepEqual(await leftIn(host), [], "before any window had a turn");
-  await desk.pass(2);
+  const opened = await desk.openHeard([SHOP]);
+  assert.deepEqual(await leftIn(opened), [], "in a window that opens then");
+  await desk.pass(1);
+  assert.deepEqual(await leftIn(opened), [], "after its first turn");
+  await desk.pass(1);
   assert.deepEqual(await leftIn(host), [], "before the other one had its turn");
   assert.ok(fs.existsSync(file));
 });
@@ -333,8 +337,7 @@ test("a folder that does not answer is told all the same, and holds up no other"
   await until(() => other.written === 3);
   assert.deepEqual(await leftIn(host), ["hung"]);
   // Its word stays young.
-  desk.sleep(1);
-  t.mock.timers.tick(60_000);
+  desk.turn();
   await until(() => other.written === 4);
 });
 
@@ -352,6 +355,8 @@ test("a window with more links than there is room for still tells of all its fol
 test("only a sound word is believed, and none is in the way of another", async (t) => {
   const desk = openDesk(t);
   const host = await desk.openHeard([SHOP]);
+  // Before its third turn a window calls no word old.
+  await desk.pass(2);
   const now = host.uptime * 1000;
   const good = { path: OLD_SHOP };
   // For the system, 0 and what is negative stand for several processes.

@@ -44,12 +44,12 @@ export class OtherWindows {
   private places: readonly Place[] = [];
   /**
    * The last turns in which this window has renewed its word, the oldest first. A word from before them is one that nobody
-   * renews any more. While the computer sleeps or the disk is full, no window can renew any, and that makes none old. A
-   * window without a folder has no word, and calls no server left over.
+   * renews any more. While the computer sleeps or the disk is full, no window can renew any, and that makes none old. A new
+   * window calls none old before its third turn. One without a folder has no word, and calls no server left over.
    */
-  private turns: readonly number[];
+  private turns: readonly number[] = [0, 0, 0];
   /** When this window has had its turn, until its word is written. */
-  private due = 0;
+  private due = uptime();
   private readonly timer: NodeJS.Timeout;
   /** One word is written after the other. */
   private writing = Promise.resolve();
@@ -62,8 +62,6 @@ export class OtherWindows {
   /** `onTurn` runs every minute, for whatever has come into the folders since. */
   constructor(storage: string, onTurn: () => void) {
     this.folder = path.join(storage, "windows");
-    const now = uptime();
-    this.turns = [now - 2 * MINUTE, now - MINUTE, now];
     this.timer = setInterval(() => {
       this.due = uptime();
       this.renew();
