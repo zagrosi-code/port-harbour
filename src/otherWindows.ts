@@ -12,7 +12,7 @@ import { uptime } from "./uptime";
 const MINUTE = 60_000;
 /** How long the file of a window that crashed stays there. */
 const KEPT = 60 * MINUTE;
-/** Nobody waits any longer for the storage. On a drive that is gone it never answers. */
+/** Nobody waits any longer for the storage. On a drive that is gone it may never answer. */
 const WAIT_MS = 2000;
 const ASKING = "look for other windows";
 /** Another version may leave word in another way. */
