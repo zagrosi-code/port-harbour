@@ -112,7 +112,7 @@ fn wide_screen_shows_every_panel_and_column() {
 ╔ PORTS ═══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════╗
 ║    PORT  SERVICE / HINT PROJECT / PROCESS REACH       CPU  MEMORY STATE       PROTO PID     USER       LOCAL            REMOTE           ║
 ║▾ shop  2 listeners                                                                                                                       ║
-║▶ ● 3000  Next.js        storefront · node Internet   120%  1400MB LISTEN 2    TCP   4101    dev        127.0.0.1:3000   *:*              ║
+║▶ ● 3000  Next.js        storefront · node Internet   120%   1.4GB LISTEN 2    TCP   4101    dev        127.0.0.1:3000   *:*              ║
 ║  ● 8000  ~HTTP-dev      node              Localhost    0%    60MB LISTEN idle TCP   4102    ?          127.0.0.1:8000   *:*              ║
 ║▾ No project  4 listeners, 1 connection                                                                                                   ║
 ║  ◆ 443   ~HTTPS         ?                 Network       ·       · LISTEN      TCP   ·       ?          *:443            *:*              ║
@@ -140,12 +140,12 @@ fn narrow_tables_keep_the_owner_columns() {
         (
             80,
             "║    PORT  SERVICE / HINT PROJECT / PROCESS REACH       CPU  MEMORY STATE      ║",
-            "║▶ ● 3000  Next.js        storefront · node Internet   120%  1400MB LISTEN 2   ║",
+            "║▶ ● 3000  Next.js        storefront · node Internet   120%   1.4GB LISTEN 2   ║",
         ),
         (
             70,
             "║    PORT  SERVICE / HINT PROJECT / PROCESS   REACH       CPU  MEMORY║",
-            "║▶ ● 3000  Next.js        storefront · node   Internet   120%  1400MB║",
+            "║▶ ● 3000  Next.js        storefront · node   Internet   120%   1.4GB║",
         ),
         (
             60,
