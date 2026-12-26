@@ -76,9 +76,19 @@ fn listener(app: &App, entry: Entry) -> [Fields; LINES as usize] {
         known(&c.process),
         c.pid.map(|pid| format!("PID {pid}")),
         c.container_engine.map(|engine| format!("part of {engine}")),
-        (others(c) > 0).then(|| format!("with {} it started", others(c))),
+        match others(c) {
+            0 => None,
+            1 => Some("with 1 other".into()),
+            others => Some(format!("with {others} others")),
+        },
     ];
-    let process = process.into_iter().flatten().collect::<Vec<_>>().join(", ");
+    let age = |at| units::age(app.scanned_at.saturating_sub(at));
+    let percent = c.load.and_then(|load| load.cpu_percent);
+    let running = [
+        c.started_at.map(age),
+        c.load.map(|load| units::size(load.memory_bytes)),
+        percent.map(|percent| format!("{percent}% of one core")),
+    ];
     // It may lead to one of the sockets only.
     let (asking, open) = match app.sockets(entry).filter_map(|c| c.opening).min() {
         Some(opening) => match asks(opening) {
@@ -87,7 +97,6 @@ fn listener(app: &App, entry: Entry) -> [Fields; LINES as usize] {
         },
         None => (None, None),
     };
-    let age = |at| units::age(app.scanned_at.saturating_sub(at));
     let activity = match app.clients(entry) {
         Some(0) => Some(("Clients", "none".into())),
         Some(n) => Some(("Clients", n.to_string())),
@@ -102,25 +111,28 @@ fn listener(app: &App, entry: Entry) -> [Fields; LINES as usize] {
                 .map(|reach| ("Reach", reach.label().into())),
         ],
         [
-            Some(("Process", process)).filter(|(_, text)| !text.is_empty()),
+            all_of(process).map(|text| ("Process", text)),
             None,
             known(&c.user).map(|user| ("User", user)),
         ],
         [service(c).map(|text| ("Service", text)), asking, open],
         [
-            c.load
-                .and_then(|load| load.cpu_percent)
-                .map(|percent| ("CPU", format!("{percent}% of one core"))),
-            c.load
-                .map(|load| ("Memory", units::size(load.memory_bytes))),
+            all_of(running).map(|text| ("Running", text)),
+            None,
             activity,
         ],
         [
             folder(&Project::of(c), c.identity.project.as_deref()),
             None,
-            c.started_at.map(|at| ("Age", age(at))),
+            None,
         ],
     ]
+}
+
+/// Those of the `parts` that are known, if any are.
+fn all_of<const N: usize>(parts: [Option<String>; N]) -> Option<String> {
+    let parts: Vec<_> = parts.into_iter().flatten().collect();
+    (!parts.is_empty()).then(|| parts.join(", "))
 }
 
 /// How many processes the load is of, beside the one that listens.
