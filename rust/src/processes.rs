@@ -39,8 +39,8 @@ pub struct CachedIdentity {
 /// The processes of the last scan, and what is known of those that it looked at.
 pub struct Processes {
     pub sys: System,
-    /// Whoever holds a socket, or may keep a tunnel without one. A process in a container has a
-    /// network of its own, so its sockets are not among those of this computer.
+    /// Whoever holds a socket, or may keep a tunnel without one. Whoever is on the network of a
+    /// container holds none of this computer.
     holders: HashSet<Pid>,
     quiet: Quiet,
     users: Users,
