@@ -79,7 +79,7 @@ test("nothing is signalled without a choice and a yes", async () => {
 });
 
 test("with nothing left over it says what would be", async () => {
-  assert.match((await tidyUp(open([ours])))[0].join(" "), /^info No leftover servers\. .*more than 12 h ago/);
+  assert.match((await tidyUp(open([ours])))[0].join(" "), /^info No leftover servers\. .*not open in any window that Port Harbour knows of, .*more than 12 h ago/);
   assert.match((await tidyUp(open([admin], { settings: { leftoverHours: 100 } })))[0][1], /more than 100 h ago/);
   const remote = { scheme: "vscode-vfs", fsPath: here, toString: () => "vscode-vfs://github/shop" };
   for (const [folders, said] of [
