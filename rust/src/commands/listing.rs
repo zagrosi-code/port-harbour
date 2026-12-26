@@ -70,18 +70,13 @@ fn table(conns: &[Conn], now: u64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::conn::sample::listener;
-    use crate::load::Load;
+    use crate::conn::sample::{listener, load};
 
     #[test]
     fn table_lines_up_and_shows_what_is_known() {
         let mut web = listener(3000, None, "shop", "Next.js");
         (web.pid, web.started_at) = (Some(41), Some(1_000));
-        web.load = Some(Load {
-            memory_bytes: 180_000_000,
-            cpu_percent: None,
-            processes: 5,
-        });
+        web.load = load(180, None, 5);
         let mut other = listener(53570, None, "", "");
         (other.ipv6, other.process) = (true, "evil\u{1b}[2J".into());
         let mut datagrams = listener(53571, None, "", "");

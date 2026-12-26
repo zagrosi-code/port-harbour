@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::app::{App, Part, Show};
-use crate::conn::sample::{listener, public};
+use crate::conn::sample::{listener, load, public};
 use crate::forward::Forward;
 use crate::reach::keep_local;
 use crate::ui::tests::{screen, text};
@@ -27,17 +27,17 @@ fn pane(conns: Vec<Conn>, prepare: fn(&mut App)) -> Vec<String> {
 fn all_that_is_known_is_there() {
     let mut four = listener(3000, Some("/work/shop"), "storefront", "Next.js");
     (four.pid, four.clients, four.user) = (Some(4101), Some(2), "dev".into());
-    (four.started_at, four.memory_bytes) = (Some(0), Some(182_400_000));
+    (four.started_at, four.load) = (Some(0), load(480, Some(85), 5));
     let mut six = four.clone();
     (six.ipv6, six.local) = (true, "[::1]:3000".into());
     assert_eq!(
         pane(vec![four, six], |_| {}),
         [
             "Address  TCP46 127.0.0.1:3000, [::1]:3000           Reach    Localhost",
-            "Process  node, PID 4101                             User     dev",
+            "Process  node, PID 4101, with 4 it started          User     dev",
             "Service  Next.js",
-            "Age      2h               Memory   182MB            Clients  4",
-            "Project  storefront in /work/shop",
+            "CPU      85% of one core  Memory   480MB            Clients  4",
+            "Project  storefront in /work/shop                   Age      2h",
         ]
     );
 }
@@ -57,7 +57,7 @@ fn what_is_not_known_is_left_out() {
         ]
     );
     // The rest keeps its place.
-    (c.user, c.memory_bytes, c.clients) = ("dev".into(), Some(5_000), Some(0));
+    (c.user, c.load, c.clients) = ("dev".into(), load(5, None, 1), Some(0));
     c.local = "*:61234".into();
     assert_eq!(
         pane(vec![c], |_| {}),
@@ -65,10 +65,32 @@ fn what_is_not_known_is_left_out() {
             "Address  TCP *:61234 on every address               Reach    Network",
             "                                                    User     dev",
             "",
-            "                          Memory   5KB              Clients  none",
+            "                          Memory   5MB              Clients  none",
             "",
         ]
     );
+}
+
+#[test]
+fn a_sum_that_holds_shared_memory_more_than_once_says_so() {
+    let edge = |processes, width| {
+        let mut app = App::new();
+        let mut web = listener(3000, None, "", "Vite");
+        web.load = load(480, Some(85), processes);
+        app.conns = vec![web];
+        app.apply_filter_and_sort();
+        let drawn = text(&screen(&mut app, width, 24));
+        drawn
+            .into_iter()
+            .find(|line| line.starts_with("╠ DETAILS "))
+    };
+    let note = " shared memory counts for each process ╣";
+    for width in [50, 80, 200] {
+        let several = edge(2, width).unwrap();
+        assert!(several.ends_with(note), "{several}");
+        let one = edge(1, width).unwrap();
+        assert!(one.ends_with("═══╣"), "{one}");
+    }
 }
 
 #[test]

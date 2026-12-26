@@ -29,10 +29,15 @@ pub fn draw(f: &mut Frame, area: Rect, app: &App) {
         top_right: "╣",
         ..border::DOUBLE
     };
-    let block = neon_block("DETAILS", p::NEON_PINK).border_set(edges);
+    let selected = app.lines.get(app.cursor);
+    let mut block = neon_block("DETAILS", p::NEON_PINK).border_set(edges);
+    if matches!(selected, Some(Shown::Entry(entry)) if others(&app.conns[entry.first]) > 0) {
+        let note = " shared memory counts for each process ";
+        block = block.title(Line::styled(note, p::TEXT_DIM).right_aligned());
+    }
     let inner = block.inner(area);
     f.render_widget(block, area);
-    let lines = match app.lines.get(app.cursor) {
+    let lines = match selected {
         Some(Shown::Entry(entry)) => listener(app, *entry),
         Some(Shown::Header(group)) => project(app, group),
         None => return,
@@ -71,6 +76,7 @@ fn listener(app: &App, entry: Entry) -> [Fields; LINES as usize] {
         known(&c.process),
         c.pid.map(|pid| format!("PID {pid}")),
         c.container_engine.map(|engine| format!("part of {engine}")),
+        (others(c) > 0).then(|| format!("with {} it started", others(c))),
     ];
     let process = process.into_iter().flatten().collect::<Vec<_>>().join(", ");
     // It may lead to one of the sockets only.
@@ -102,16 +108,24 @@ fn listener(app: &App, entry: Entry) -> [Fields; LINES as usize] {
         ],
         [service(c).map(|text| ("Service", text)), asking, open],
         [
-            c.started_at.map(|at| ("Age", age(at))),
-            c.memory_bytes.map(|size| ("Memory", units::size(size))),
+            c.load
+                .and_then(|load| load.cpu_percent)
+                .map(|percent| ("CPU", format!("{percent}% of one core"))),
+            c.load
+                .map(|load| ("Memory", units::size(load.memory_bytes))),
             activity,
         ],
         [
             folder(&Project::of(c), c.identity.project.as_deref()),
             None,
-            None,
+            c.started_at.map(|at| ("Age", age(at))),
         ],
     ]
+}
+
+/// How many processes the load is of, beside the one that listens.
+fn others(c: &Conn) -> usize {
+    c.load.map_or(0, |load| load.processes.saturating_sub(1))
 }
 
 /// A tunnel that does not let everybody in, or may not.

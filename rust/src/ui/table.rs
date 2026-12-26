@@ -13,14 +13,17 @@ use super::{neon_block, palette as p, text};
 use crate::app::{plain_path, App, Entry, Group, Line as Shown, Project, SortKey};
 use crate::conn::Conn;
 use crate::reach::Reach;
+use crate::units;
 
-const TITLES: [&str; 10] = [
+const TITLES: [&str; 12] = [
     "  PORT",
     "SERVICE / HINT",
     "PROJECT / PROCESS",
     "REACH",
-    "PROTO",
+    "  CPU",
+    " MEMORY",
     "STATE",
+    "PROTO",
     "PID",
     "USER",
     "LOCAL",
@@ -111,14 +114,16 @@ fn nothing(app: &App) -> &'static str {
 fn columns(list: Rect, has_remote: bool) -> Vec<Rect> {
     let count = match list.width {
         0..=45 => 3,
-        46..=59 => 4,
-        60..=65 => 5,
-        66..=77 => 6,
-        78..=88 => 7,
-        89..=106 => 8,
-        107..=113 => 9,
-        114..=117 if has_remote => 9,
-        _ => 10,
+        46..=53 => 4,
+        54..=61 => 5,
+        62..=77 => 6,
+        78..=83 => 7,
+        84..=91 => 8,
+        92..=102 => 9,
+        103..=120 => 10,
+        121..=127 => 11,
+        128..=131 if has_remote => 11,
+        _ => 12,
     };
     let (rest, wide) = (Constraint::Fill(1), list.width > 38);
     let widths = [
@@ -127,7 +132,9 @@ fn columns(list: Rect, has_remote: bool) -> Vec<Rect> {
         rest,
         Constraint::Length(9),
         Constraint::Length(5),
+        Constraint::Length(7),
         Constraint::Length(11),
+        Constraint::Length(5),
         Constraint::Length(7),
         Constraint::Length(10),
         // This holds 127.0.0.1 with any port.
@@ -191,7 +198,7 @@ fn header(app: &App, group: &Group, width: u16) -> Line<'static> {
 }
 
 /// What a row has in each of the `columns`, and in those that do not fit.
-fn cells(app: &App, entry: Entry, columns: &[Rect]) -> [Line<'static>; 10] {
+fn cells(app: &App, entry: Entry, columns: &[Rect]) -> [Line<'static>; 12] {
     let c = &app.conns[entry.first];
     let width = |column: usize| columns.get(column).map_or(0, |area| area.width.into());
     let cell = |column, text: &str, color| {
@@ -206,6 +213,10 @@ fn cells(app: &App, entry: Entry, columns: &[Rect]) -> [Line<'static>; 10] {
     };
     let unknown = || "·".to_owned();
     let reach = app.reach(entry);
+    let cpu = c.load.and_then(|load| load.cpu_percent);
+    let cpu = cpu.map_or_else(unknown, |percent| format!("{percent}%"));
+    let memory = c.load.map(|load| units::size(load.memory_bytes));
+    let memory = memory.unwrap_or_else(unknown);
     [
         cell(0, &format!("{sign} {}", c.port), color).bold(),
         cell(
@@ -215,16 +226,18 @@ fn cells(app: &App, entry: Entry, columns: &[Rect]) -> [Line<'static>; 10] {
         ),
         owner(app, c, width(2)),
         cell(3, reach.map_or("·", Reach::label), p::reach_color(reach)),
-        cell(4, &app.proto(entry), p::NEON_ORANGE),
-        cell(5, &state, p::state_color(&c.state)),
+        cell(4, &format!("{cpu:>5}"), p::TEXT),
+        cell(5, &format!("{memory:>7}"), p::TEXT),
+        cell(6, &state, p::state_color(&c.state)),
+        cell(7, &app.proto(entry), p::NEON_ORANGE),
         cell(
-            6,
+            8,
             &c.pid.map_or_else(unknown, |pid| pid.to_string()),
             p::TEXT,
         ),
-        cell(7, &c.user, p::TEXT_DIM),
-        cell(8, &c.local, p::TEXT),
-        cell(9, &c.remote, p::TEXT_DIM),
+        cell(9, &c.user, p::TEXT_DIM),
+        cell(10, &c.local, p::TEXT),
+        cell(11, &c.remote, p::TEXT_DIM),
     ]
 }
 

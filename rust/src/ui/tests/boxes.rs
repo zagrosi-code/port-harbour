@@ -1,7 +1,6 @@
 //! Boxes over the list, help and the keys at the bottom.
 
 use super::*;
-use crate::app::SortKey;
 use crate::keys::KEYS;
 
 /// Finds all `parts` on the screen.

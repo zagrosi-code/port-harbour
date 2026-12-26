@@ -1,13 +1,14 @@
 //! What the screen shows.
 
+mod bar;
 mod boxes;
 mod expected;
 mod history;
 mod names;
 
 use super::*;
-use crate::app::{Part, ProcAgg, Show};
-use crate::conn::sample::{listener, public};
+use crate::app::{Part, ProcAgg, Show, SortKey};
+use crate::conn::sample::{listener, load, public};
 use crate::forward::Forward;
 use crate::terminate::KillTarget;
 use ratatui::backend::TestBackend;
@@ -17,11 +18,11 @@ use ratatui::Terminal;
 fn harbour() -> App {
     let mut web = listener(3000, Some("/work/shop"), "storefront", "Next.js");
     (web.pid, web.clients, web.user) = (Some(4101), Some(2), "dev".into());
-    web.opening = public("ngrok");
+    (web.opening, web.load) = (public("ngrok"), load(1_400, Some(120), 5));
     let mut api = listener(8000, Some("/work/shop"), "", "");
-    (api.pid, api.clients) = (Some(4102), Some(0));
+    (api.pid, api.clients, api.load) = (Some(4102), Some(0), load(60, Some(0), 1));
     let mut tunnel = listener(8080, None, "", "");
-    (tunnel.pid, tunnel.process) = (Some(71), "ssh".into());
+    (tunnel.pid, tunnel.process, tunnel.load) = (Some(71), "ssh".into(), load(9, None, 1));
     tunnel.forward = Some(Forward {
         kind: "ssh",
         target_port: Some(80),
@@ -93,38 +94,38 @@ fn wide_screen_shows_every_panel_and_column() {
         })
         .to_vec();
     let expected = "
-                                        █▀█ █▀█ █▀█ ▀█▀   █ █ ▄▀▄ █▀█ █▀▄ █▀█ █ █ █▀█
-                                        █▀▀ █▄█ █▀▄  █    █▀█ █▀█ █▀▄ █▄█ █▄█ █▄█ █▀▄
+                                                █▀█ █▀█ █▀█ ▀█▀   █ █ ▄▀▄ █▀█ █▀▄ █▀█ █ █ █▀█
+                                                █▀▀ █▄█ █▀▄  █    █▀█ █▀█ █▀▄ █▄█ █▄█ █▄█ █▀▄
 
-                                                   ░▒▓ live port radar ▓▒░
+                                                           ░▒▓ live port radar ▓▒░
 
- ◢ LIVE 1000ms  scope=ALL  sort=project ▲  rows=7  scan  42ms
-╔ STATS ═══════════════════════╗╔ HISTORY ═════════════════════════════════════════╗╔ TOP PROCS ═══════════════════════════╗
-║TOTAL     7   PEAK 9          ║║now 7  max 9  span 4s                             ║║node       ██████████████████   4     ║
-║TCP       6   UDP  1          ║║  █                                               ║║a-long-pr… █████                1     ║
-║LISTEN    6   EST  1          ║║  █▅                                              ║║                                      ║
-║PROCS     4   IPv6 1          ║║  ██                                              ║║                                      ║
-║                              ║║ ▅██                                              ║║                                      ║
-║                              ║║ ███                                              ║║                                      ║
-║                              ║║▅███                                              ║║                                      ║
-╚══════════════════════════════╝╚══════════════════════════════════════════════════╝╚══════════════════════════════════════╝
-╔ PORTS ═══════════════════════════════════════════════════════════════════════════════════════════════════════════════════╗
-║    PORT  SERVICE / HINT PROJECT          REACH     PROTO STATE       PID     USER       LOCAL            REMOTE          ║
-║▾ shop  2 listeners                                                                                                       ║
-║▶ ● 3000  Next.js        storefro… · node Internet  TCP   LISTEN 2    4101    dev        127.0.0.1:3000   *:*             ║
-║  ● 8000  ~HTTP-dev      node             Localhost TCP   LISTEN idle 4102    ?          127.0.0.1:8000   *:*             ║
-║▾ No project  4 listeners, 1 connection                                                                                   ║
-║  ◆ 443   ~HTTPS         ?                Network   TCP   LISTEN      ·       ?          *:443            *:*             ║
-║  ● 1080  socks fwd      ssh              Localhost TCP   LISTEN      71      ?          127.0.0.1:1080   *:*             ║
-║  ● 5353  ·              name-responder-… ·         UDP6  LISTEN      ·       _nameresp… *:5353           *:*             ║
-║  ● 8080  ssh→80         ssh              Localhost TCP   LISTEN      71      ?          127.0.0.1:8080   *:*             ║
-║  ○ 52011 ·              node             ·         TCP   ESTABLISHED ·       ?          127.0.0.1:52011  192.0.2.7:443   ║
-║                                                                                                                          ║
-║                                                                                                                          ║
-║                                                                                                                          ║
-║                                                                                                                          ║
-╚══════════════════════════════════════════════════════════════════════════════════════════════════════════════ /work/shop ╝";
-    let drawn = text(&screen(&mut app, 124, 32));
+ ◢ LIVE 1000ms  scope=ALL  sort=project ▲  rows=7  scan   42ms
+╔ STATS ═══════════════════════╗╔ HISTORY ═════════════════════════════════════════════════════════╗╔ TOP PROCS ═══════════════════════════╗
+║TOTAL     7   PEAK 9          ║║now 7  max 9  span 4s                                             ║║node       ██████████████████   4     ║
+║TCP       6   UDP  1          ║║  █                                                               ║║a-long-pr… █████                1     ║
+║LISTEN    6   EST  1          ║║  █▅                                                              ║║                                      ║
+║PROCS     4   IPv6 1          ║║  ██                                                              ║║                                      ║
+║                              ║║ ▅██                                                              ║║                                      ║
+║                              ║║ ███                                                              ║║                                      ║
+║                              ║║▅███                                                              ║║                                      ║
+╚══════════════════════════════╝╚══════════════════════════════════════════════════════════════════╝╚══════════════════════════════════════╝
+╔ PORTS ═══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════╗
+║    PORT  SERVICE / HINT PROJECT / PROCESS REACH       CPU  MEMORY STATE       PROTO PID     USER       LOCAL            REMOTE           ║
+║▾ shop  2 listeners                                                                                                                       ║
+║▶ ● 3000  Next.js        storefront · node Internet   120%  1400MB LISTEN 2    TCP   4101    dev        127.0.0.1:3000   *:*              ║
+║  ● 8000  ~HTTP-dev      node              Localhost    0%    60MB LISTEN idle TCP   4102    ?          127.0.0.1:8000   *:*              ║
+║▾ No project  4 listeners, 1 connection                                                                                                   ║
+║  ◆ 443   ~HTTPS         ?                 Network       ·       · LISTEN      TCP   ·       ?          *:443            *:*              ║
+║  ● 1080  socks fwd      ssh               Localhost     ·     9MB LISTEN      TCP   71      ?          127.0.0.1:1080   *:*              ║
+║  ● 5353  ·              name-responder-h… ·             ·       · LISTEN      UDP6  ·       _nameresp… *:5353           *:*              ║
+║  ● 8080  ssh→80         ssh               Localhost     ·     9MB LISTEN      TCP   71      ?          127.0.0.1:8080   *:*              ║
+║  ○ 52011 ·              node              ·             ·       · ESTABLISHED TCP   ·       ?          127.0.0.1:52011  192.0.2.7:443    ║
+║                                                                                                                                          ║
+║                                                                                                                                          ║
+║                                                                                                                                          ║
+║                                                                                                                                          ║
+╚══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════ /work/shop ╝";
+    let drawn = text(&screen(&mut app, 140, 32));
     for (row, line) in expected.lines().skip(1).enumerate() {
         assert_eq!(drawn[row], line, "row {row}");
     }
@@ -138,18 +139,23 @@ fn narrow_tables_keep_the_owner_columns() {
     for (width, header, row) in [
         (
             80,
-            "║    PORT  SERVICE / HINT PROJECT / PROCESS REACH     PROTO STATE       PID    ║",
-            "║▶ ● 3000  Next.js        storefront · node Internet  TCP   LISTEN 2    4101   ║",
+            "║    PORT  SERVICE / HINT PROJECT / PROCESS REACH       CPU  MEMORY STATE      ║",
+            "║▶ ● 3000  Next.js        storefront · node Internet   120%  1400MB LISTEN 2   ║",
         ),
         (
             70,
-            "║    PORT  SERVICE / HINT PROJECT         REACH     PROTO STATE      ║",
-            "║▶ ● 3000  Next.js        storefr… · node Internet  TCP   LISTEN 2   ║",
+            "║    PORT  SERVICE / HINT PROJECT / PROCESS   REACH       CPU  MEMORY║",
+            "║▶ ● 3000  Next.js        storefront · node   Internet   120%  1400MB║",
         ),
         (
             60,
-            "║    PORT  SERVICE / HINT PROJECT / PROCESS       REACH    ║",
-            "║▶ ● 3000  Next.js        storefront · node       Internet ║",
+            "║    PORT  SERVICE / HINT PROJECT / PROCESS REACH       CPU║",
+            "║▶ ● 3000  Next.js        storefront · node Internet   120%║",
+        ),
+        (
+            50,
+            "║    PORT  SERVICE / HINT PROJECT       REACH    ║",
+            "║▶ ● 3000  Next.js        store… · node Internet ║",
         ),
         (
             30,
@@ -195,14 +201,14 @@ fn bar_and_filter_box_follow_the_state() {
     let drawn = text(&screen(&mut app, 90, 14));
     assert_eq!(
         drawn[0],
-        " ◼ PAUSED  scope=ALL  sort=project ▼  rows=7  scan  42ms  filter='tea'"
+        " ◼ PAUSED       scope=ALL  sort=project ▼  rows=7  scan   42ms  filter='tea'"
     );
     assert!(drawn[1].starts_with("╔  FILTER (Esc to clear, Enter to apply)  ═"));
     assert!(drawn[2].starts_with("║▶ tea▌ "));
     app.filter_mode = false;
     app.network_only = true;
     let drawn = text(&screen(&mut app, 90, 14));
-    assert!(drawn[0].starts_with(" ◼ PAUSED  scope=NETWORK  sort=project ▼"));
+    assert!(drawn[0].starts_with(" ◼ PAUSED       scope=NETWORK  sort=project ▼"));
     assert!(drawn[1].starts_with("╔  FILTER  ═"));
     assert!(drawn[2].starts_with("║▶ tea "));
 }
@@ -247,7 +253,7 @@ fn colours_mark_the_port_range_state_and_selection() {
         (7, "◆", p::NEON_RED, p::NEON_YELLOW, p::NEON_GREEN),
         (11, "○", p::NEON_GREEN, p::TEXT_DIM, p::NEON_CYAN),
     ] {
-        let [first, second, third] = [3, 48, 64].map(|x| &drawn[(x, y)]);
+        let [first, second, third] = [3, 48, 72].map(|x| &drawn[(x, y)]);
         assert_eq!(
             (first.symbol(), first.fg, second.fg, third.fg),
             (sign, port, reach, state),

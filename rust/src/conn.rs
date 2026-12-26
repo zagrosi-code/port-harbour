@@ -99,6 +99,7 @@ pub mod sample {
     use super::Conn;
     use crate::detect::Identity;
     use crate::forward::Forward;
+    use crate::load::Load;
     use crate::services::well_known;
     use crate::tunnel::{Guests, Opening};
 
@@ -156,6 +157,14 @@ pub mod sample {
     pub fn public(tool: &'static str) -> Option<Opening> {
         let guests = Guests::Anybody;
         Some(Opening { guests, tool })
+    }
+
+    pub fn load(megabytes: u64, cpu_percent: Option<u64>, processes: usize) -> Option<Load> {
+        Some(Load {
+            memory_bytes: megabytes * 1_000_000,
+            cpu_percent,
+            processes,
+        })
     }
 
     pub fn listener(port: u16, root: Option<&str>, project: &str, framework: &'static str) -> Conn {

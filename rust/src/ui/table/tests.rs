@@ -138,9 +138,9 @@ fn columns_come_one_by_one_and_stay_in_every_wider_window() {
             assert!(titles[..count].iter().all(|title| head.contains(title)));
             assert!((before..=before + 1).contains(&count), "{width}: {head:?}");
             let has_address = drawn[4].contains(" 127.0.0.1:52011 ");
-            assert_eq!(has_address, count > 8, "{width}: {}", drawn[4]);
+            assert_eq!(has_address, count > 10, "{width}: {}", drawn[4]);
             before = count;
         }
-        assert_eq!(before, 10);
+        assert_eq!(before, 12);
     }
 }
