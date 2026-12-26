@@ -43,10 +43,13 @@ export class OtherWindows {
   private readonly name = randomUUID();
   private places: readonly Place[] = [];
   /**
-   * The last times at which this window has renewed its word, the oldest first. A word from before them is one that nobody
-   * renews any more. No window renews any while the computer sleeps, so sleep makes none old.
+   * The last turns in which this window has renewed its word, the oldest first. A word from before them is one that nobody
+   * renews any more. While the computer sleeps or the disk is full, no window can renew any, and that makes none old. A
+   * window without a folder has no word, and calls no server left over.
    */
   private turns: readonly number[];
+  /** When this window has had its turn, until its word is written. */
+  private due = 0;
   private readonly timer: NodeJS.Timeout;
   /** One word is written after the other. */
   private writing = Promise.resolve();
@@ -62,7 +65,7 @@ export class OtherWindows {
     const now = uptime();
     this.turns = [now - 2 * MINUTE, now - MINUTE, now];
     this.timer = setInterval(() => {
-      this.turns = [...this.turns.slice(1), uptime()];
+      this.due = uptime();
       this.renew();
       onTurn();
     }, MINUTE);
@@ -78,25 +81,30 @@ export class OtherWindows {
     this.renew();
   }
 
-  /** Where the folders of all the others are. While their words cannot be read, the last ones count until they are old. */
+  /** Where the folders of all the others are. Without an answer, the last word of each counts for as long as it runs. */
   async ask(): Promise<Place[]> {
     if (!this.isAsking) {
       await inTime(this.listen(), WAIT_MS);
       // An answer that comes late does for the next time.
       if (this.isAsking) this.report(ASKING, { code: "ETIMEDOUT" });
     }
-    const isYoung = ({ at }: Word) => at >= this.turns[0] && at <= uptime() + MINUTE;
-    return [...this.heard.values()].filter((word) => isYoung(word) && isRunning(word.pid)).flatMap(({ places }) => places);
+    return [...this.heard.values()].filter(({ pid }) => isRunning(pid)).flatMap(({ places }) => places);
   }
 
   /** Only once at a time, because each that waits for a drive blocks a thread of VS Code's. */
   private async listen() {
     this.isAsking = true;
+    // However long the answer takes, it is judged by the turns before the question.
+    const [oldest] = this.turns;
     try {
       const heard = new Map<string, Word>();
       for (const file of await this.list()) {
-        const word = await attempt(() => readWord(file)) ?? this.heard.get(file);
-        if (word) heard.set(file, word);
+        const read = await attempt(() => readWord(file));
+        // One from the future was left before the computer started.
+        const isOld = read && (read.at < oldest || read.at > uptime() + MINUTE);
+        // One that cannot be read counts as it was.
+        const word = read ?? this.heard.get(file);
+        if (word && !isOld) heard.set(file, word);
         if (!word || !isRunning(word.pid)) await attempt(() => clear(file));
       }
       this.heard = heard;
@@ -135,6 +143,9 @@ export class OtherWindows {
     // The file takes its place as a whole, so nobody reads half a word.
     await writeFile(draft, wordOf(this.places), { mode: 0o600 });
     await replace(file, draft);
+    // A disk that answers again after minutes writes at once whatever has waited. That is one turn.
+    if (this.due) this.turns = [...this.turns.slice(1), this.due];
+    this.due = 0;
   }
 
   private async takeBack() {
