@@ -11,6 +11,11 @@ Exit codes:
   1  nothing found, a port missing or taken, or timed out
   2  refused, failed or wrong usage";
 
+/// What `list` and `find` say about their column.
+const MEMORY: &str = "\
+MEMORY is that of the process with all that it started. What they share can
+count for each of them.";
+
 #[derive(Parser, Debug)]
 #[command(
     name = "portharbour",
@@ -53,7 +58,7 @@ pub struct Cli {
 #[derive(Subcommand, Debug)]
 pub enum Command {
     /// List the ports that something listens on.
-    #[command(after_help = EXIT_CODES)]
+    #[command(after_help = format!("{MEMORY}\n\n{EXIT_CODES}"))]
     List {
         /// Print one JSON snapshot, as `--once` does.
         #[arg(long)]
@@ -66,7 +71,7 @@ pub enum Command {
     /// view's filter looks: process, user, address, project, framework and reach. So
     /// `find network` lists what other computers can reach, unless a firewall is in
     /// the way, and whatever has this word in a name.
-    #[command(after_help = EXIT_CODES)]
+    #[command(after_help = format!("{MEMORY}\n\n{EXIT_CODES}"))]
     Find {
         /// A port from 1 to 65535, or any text.
         #[arg(value_name = "PORT OR TEXT", value_parser = query)]
