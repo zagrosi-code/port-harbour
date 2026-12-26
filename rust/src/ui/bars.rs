@@ -99,21 +99,22 @@ pub fn state(f: &mut Frame, area: Rect, app: &App) {
 /// where every window has room for it. With the spaces after it, all of that has one width, so
 /// nothing behind it moves.
 fn mode(app: &App) -> Vec<Span<'static>> {
-    let running = app.running.as_ref();
-    let millis = running.map_or(0, |r| r.since.elapsed().as_millis() as u64);
+    // While paused, the list waits only for a scan that somebody asked for.
+    let awaited = app.running.as_ref().filter(|r| r.asked || !app.paused);
+    let millis = awaited.map_or(0, |r| r.since.elapsed().as_millis() as u64);
     let (text, color) = if millis >= 1_000 {
         (format!("scanning {}", units::age(millis)), p::NEON_YELLOW)
     } else if app.paused {
         ("PAUSED".into(), p::NEON_RED)
     } else {
-        (format!("LIVE {:>4}ms", app.interval_ms), p::NEON_GREEN)
+        (format!("LIVE {}", time(app.interval_ms)), p::NEON_GREEN)
     };
     let sign = if app.paused {
         "◼"
     } else {
         SCAN_GLYPHS[(app.tick as usize) % SCAN_GLYPHS.len()]
     };
-    fact("", format!("{sign} {text:<13}"), color)
+    fact("", format!("{sign} {text:<12} "), color)
 }
 
 /// The scan that someone waits for, or how long the last one took.
@@ -122,9 +123,20 @@ fn scan(app: &App) -> Vec<Span<'static>> {
     let (text, color) = if is_awaited {
         ("scanning".into(), p::NEON_YELLOW)
     } else {
-        (format!("scan {:>4}ms", app.last_scan_ms), p::TEXT_DIM)
+        let last = app.last_scan_ms.try_into().unwrap_or(u64::MAX);
+        (format!("scan {}", time(last)), p::TEXT_DIM)
     };
     vec![Span::styled(format!("{text:<11}"), color)]
+}
+
+/// A time in six characters, at least up to a day, so that nothing behind it moves.
+fn time(millis: u64) -> String {
+    let text = if millis < 10_000 {
+        format!("{millis}ms")
+    } else {
+        format!("{}s", millis / 1_000)
+    };
+    format!("{text:>6}")
 }
 
 fn width(spans: &[Span]) -> usize {
