@@ -2,9 +2,13 @@
 
 use std::path::Path;
 
+use crossterm::event::KeyCode;
+
 use super::*;
 use crate::app::Show;
-use crate::conn::sample::listener;
+use crate::conn::sample::{listener, load};
+use crate::keys::handle_key;
+use crate::scans::Scan;
 use crate::ui::tests::{screen, text};
 
 fn list(conns: Vec<Conn>) -> App {
@@ -61,6 +65,56 @@ fn an_order_without_headers_uses_every_line() {
     for (y, port) in [(3, "3000"), (4, "3001"), (5, "3002")] {
         assert!(drawn[y].contains(port), "{drawn:#?}");
     }
+}
+
+/// Whoever has just sorted by load wants to see that one, and not where another row went.
+#[test]
+fn the_heaviest_server_is_in_view_until_the_user_takes_a_row() {
+    // One of forty is busy.
+    let servers = |busy: u16| {
+        let server = |port| {
+            let mut c = listener(port, None, "", "");
+            c.load = load(50, Some(if port == busy { 120 } else { 0 }), 1);
+            c
+        };
+        (3000..3040).map(server).collect::<Vec<_>>()
+    };
+    let scan = |app: &mut App, busy| {
+        app.show(Ok(Scan {
+            conns: servers(busy),
+            ..Scan::default()
+        }));
+    };
+    let press = |app: &mut App, code: KeyCode| handle_key(app, code.into());
+    // The first row and the selected one.
+    let ports = |app: &mut App| {
+        let drawn = text(&screen(app, 80, 24));
+        let port = |line: &String| line.split_whitespace().find_map(|word| word.parse().ok());
+        let selected = drawn.iter().find(|line| line.contains('▶')).unwrap();
+        (port(&drawn[3]).unwrap(), port(selected).unwrap())
+    };
+    let mut app = list(servers(3031));
+    app.move_cursor(4);
+    press(&mut app, KeyCode::Char('s'));
+    assert_eq!(ports(&mut app), (3000, 3004));
+    press(&mut app, KeyCode::Char('s'));
+    assert_eq!(app.sort_key, SortKey::Cpu);
+    assert_eq!(ports(&mut app), (3031, 3031));
+    scan(&mut app, 3017);
+    assert_eq!(ports(&mut app), (3017, 3017));
+
+    // A row that the user goes to is followed, wherever it goes.
+    press(&mut app, KeyCode::Down);
+    assert_eq!(ports(&mut app), (3017, 3000));
+    scan(&mut app, 3025);
+    assert_eq!(ports(&mut app), (3025, 3000));
+    press(&mut app, KeyCode::Home);
+    scan(&mut app, 3009);
+    assert_eq!(ports(&mut app), (3009, 3009));
+    // So is one that the user did something with.
+    press(&mut app, KeyCode::Char('o'));
+    scan(&mut app, 3039);
+    assert_eq!(app.selected_conn().unwrap().port, 3009);
 }
 
 #[test]

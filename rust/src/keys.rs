@@ -65,14 +65,8 @@ fn perform(app: &mut App, action: Action) {
             app.filter.clear();
             app.apply_filter_and_sort();
         }
-        Action::NextOrder => {
-            app.sort_key = app.sort_key.next();
-            app.apply_filter_and_sort();
-        }
-        Action::Reverse => {
-            app.sort_reverse = !app.sort_reverse;
-            app.apply_filter_and_sort();
-        }
+        Action::NextOrder => app.order_by(app.sort_key.next(), app.sort_reverse),
+        Action::Reverse => app.order_by(app.sort_key, !app.sort_reverse),
         Action::Scope => {
             app.listening_only = !app.listening_only;
             app.network_only = false;

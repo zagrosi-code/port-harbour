@@ -5,7 +5,7 @@ mod tests;
 
 use std::cmp::Reverse;
 
-use super::{App, Entry, Line, Project};
+use super::{App, Entry, Line, Project, SortKey};
 use crate::conn::Conn;
 
 /// What is selected, in a form that outlives the next scan.
@@ -63,6 +63,7 @@ impl App {
         let at = stops.iter().position(|&i| i == self.cursor).unwrap_or(0);
         self.cursor = stops[at.saturating_add_signed(rows).min(last)];
         self.choose();
+        self.stays_first = self.cursor == 0 && self.sort_key.starts_with_largest();
     }
 
     /// Takes the selected line as the user's choice. A filter, a fold or a restart can hide
@@ -71,6 +72,7 @@ impl App {
         let Some(line) = self.lines.get(self.cursor) else {
             return;
         };
+        self.stays_first = false;
         // A folded header stands for the row from which it was folded.
         let is_row = matches!(line, Line::Entry(_));
         let project = self.chosen.as_ref().map(Target::project);
@@ -92,6 +94,15 @@ impl App {
         self.apply_filter_and_sort();
     }
 
+    /// Puts the list in another order. Whoever wants the one by load looks for the heaviest server,
+    /// so the cursor stays on the first line until the user takes a row. The other orders give
+    /// back what was chosen before.
+    pub fn order_by(&mut self, key: SortKey, is_reverse: bool) {
+        (self.sort_key, self.sort_reverse) = (key, is_reverse);
+        self.stays_first = key.starts_with_largest();
+        self.apply_filter_and_sort();
+    }
+
     /// Shows the list again after the user changed the filter, the order or a fold.
     pub fn apply_filter_and_sort(&mut self) {
         let shown = self.target();
@@ -110,6 +121,10 @@ impl App {
     /// the cursor stays with what was `shown`, or else in its place.
     fn arrange_around(&mut self, shown: &Option<Target>) {
         self.arrange();
+        if self.stays_first {
+            self.cursor = 0;
+            return;
+        }
         // The first of these that any line has decides. A server that was started again has
         // another process at its address, but other programs can be there too.
         let bonds = self.lines.iter().map(|line| {

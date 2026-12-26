@@ -59,6 +59,8 @@ pub struct App {
     pub offset: usize,
     folded: HashSet<Project>,
     chosen: Option<Target>,
+    /// Whether the cursor stays on the first line, whoever is there.
+    stays_first: bool,
 
     pub paused: bool,
     pub listening_only: bool,
@@ -119,6 +121,7 @@ impl App {
             offset: 0,
             folded: HashSet::new(),
             chosen: None,
+            stays_first: false,
             paused: false,
             listening_only: true,
             network_only: false,
