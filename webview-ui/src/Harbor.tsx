@@ -25,7 +25,7 @@ import { berthLines, drawScenicTooltip, drawSightTooltip, drawTooltip, type Tool
 import { recordPortTraffic } from "./harbor/traffic";
 import type { ShipHit } from "./harbor/vessel";
 import { type Area, useView } from "./harbor/view";
-import { ZoomControls } from "./harbor/ZoomControls";
+import { ZOOM_CONTROLS_WIDTH, ZoomControls } from "./harbor/ZoomControls";
 import {
   chosenAt,
   clientTotal,
@@ -80,10 +80,11 @@ export function Harbor({
     listenConns.filter(c => c.clients !== undefined).map(c => [c, c.clients!])
   ), [listenConns]);
 
-  const reaches = useMemo(() => {
-    const published = containersAt(listenConns, docker?.containers ?? []);
-    return new Map(listenConns.map((conn) => [conn, reachOf(conn, published.get(conn))]));
-  }, [listenConns, docker]);
+  const published = useMemo(() => containersAt(listenConns, docker?.containers ?? []), [listenConns, docker]);
+  const reaches = useMemo(
+    () => new Map(listenConns.map((conn) => [conn, reachOf(conn, published.get(conn))])),
+    [listenConns, published]
+  );
 
   useEffect(() => {
     recordPortTraffic(clients, still);
@@ -175,11 +176,13 @@ export function Harbor({
     if (!still) frameRef.current += steps;
     const tod = getTimeOfDay();
     const sky = getSmoothSky(still);
+    const clear = view.seen(ZOOM_CONTROLS_WIDTH);
     shipsRef.current = drawScene(ctx, canvas, {
       buildings,
       listenConns,
       // Before the first scan nobody knows which of them are empty.
       expected: snapshot ? expected : [],
+      published,
       clients,
       total,
       runningContainers,
@@ -201,7 +204,9 @@ export function Harbor({
       musicOn,
       jukeboxSeen,
       colors: hoverColors,
-      ...paintStillLayers(buildings, sky, tod, sceneSettings.theme)
+      left: clear?.x ?? 0,
+      room: clear?.w ?? PIXEL_W,
+      ...paintStillLayers(buildings, sky, tod, sceneSettings.theme, still)
     }).map((hit) => ({ ...hit, reach: hit.conn && reaches.get(hit.conn) }));
     keyboard.see(shipsRef.current, allScenicHits(), snapshot?.ts);
     view.keepUp();
@@ -218,6 +223,7 @@ export function Harbor({
     expected,
     buildings,
     listenConns,
+    published,
     reaches,
     clients,
     total,

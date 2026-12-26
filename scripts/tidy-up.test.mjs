@@ -62,7 +62,7 @@ test("Tidy up lists the leftovers with nothing ticked, and asks once for all tha
   assert.deepEqual(host.prompts, [["Stop 2 leftover servers?", {
     modal: true,
     detail: "old-admin (PID 200) · port 5190 · started 13 h ago\nold-api (PID 201) · port 5191 · started 37 h ago\n\n"
-      + "Make sure that no other window still needs them."
+      + "Make sure that no other window or editor still needs them."
   }, "Stop"]]);
   assert.deepEqual(host.kills, [[200, "SIGTERM"], [201, "SIGTERM"]]);
   assert.deepEqual(host.scans.map(({ args }) => args.slice(1)), [[], ["--all"], ["--all"], ["--all"]]);
@@ -79,7 +79,7 @@ test("nothing is signalled without a choice and a yes", async () => {
 });
 
 test("with nothing left over it says what would be", async () => {
-  assert.match((await tidyUp(open([ours])))[0].join(" "), /^info No leftover servers\. .*more than 12 h ago/);
+  assert.match((await tidyUp(open([ours])))[0].join(" "), /^info No leftover servers\. .*not open in any window that Port Harbour knows of, .*more than 12 h ago/);
   assert.match((await tidyUp(open([admin], { settings: { leftoverHours: 100 } })))[0][1], /more than 100 h ago/);
   const remote = { scheme: "vscode-vfs", fsPath: here, toString: () => "vscode-vfs://github/shop" };
   for (const [folders, said] of [
@@ -259,13 +259,15 @@ test("a list that another takes the place of leaves the keyboard to it", async (
   lists[0].resolve();
   await flush();
   assert.equal(view.shown, undefined);
+  host.command("harbour.leaveList");
   lists[1].resolve();
   await until(() => view.shown);
 });
 
 test("the inspector starts it too, and gets the keyboard back after the list and after the question", async () => {
-  for (const [options, kills] of [[{ pick: () => undefined }, 0], [{ confirm: () => undefined }, 0], [{}, 1]]) {
-    const host = open([admin], options);
+  let host;
+  for (const [options, kills] of [[{ pick: () => host.command("harbour.leaveList") }, 0], [{ confirm: () => undefined }, 0], [{}, 1]]) {
+    host = open([admin], options);
     const view = makeView();
     host.sidebar.provider.resolveWebviewView(view);
     host.now = NOW;

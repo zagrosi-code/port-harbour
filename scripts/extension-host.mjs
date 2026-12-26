@@ -1,5 +1,6 @@
 // A stand-in for VS Code that loads the bundled extension and records what it asks for.
 import { EventEmitter } from "node:events";
+import { rmSync } from "node:fs";
 import * as fsPromises from "node:fs/promises";
 import { createRequire } from "node:module";
 import { isIP } from "node:net";
@@ -8,6 +9,7 @@ import { PassThrough } from "node:stream";
 import { promisify } from "node:util";
 import { compileFunction } from "node:vm";
 import { buildSync } from "esbuild";
+import { makeTabs } from "./tab-host.mjs";
 import { makeTasks } from "./task-host.mjs";
 
 const require = createRequire(import.meta.url);
@@ -85,12 +87,17 @@ export function makeView() {
  * folder, by its path. `update` is what happens when one of them is to be written.
  * `listening` tells who is at a port that no row shows: somebody who "answers" there, or who only keeps it "busy". Where
  * nobody is, a "silent" port gives no answer at all, and "nowhere" is an address that this computer does not have.
- * `disk` replaces functions of `node:fs/promises`.
+ * `disk` replaces functions of `node:fs/promises`. `read` is what a file holds that is read without waiting, if it is
+ * not the page.
  * `answer` answers a message with buttons, `save` the dialog that asks where to save, and `write` is what a disk does.
  * `kept` is what VS Code keeps for the open workspace. Another host with the same is this window after a reload.
  * `documents` are the files that VS Code has open. A window that can hold several folders has a `workspaceFile`.
- * `tasks`, `terminals`, `running` and `executeTask` are for the tasks of VS Code, which are at the test's `desk`.
- * `env` are the variables of the extension's own process.
+ * `tasks`, `terminals`, `running` and `executeTask` are for the tasks of VS Code, which are at the test's `desk`. `tabs`
+ * are for those of the editor, which are at its `row`.
+ * `env` are the variables of the extension's own process, `pid` is its number, and `platform` is the system that it runs
+ * on. `storage` is the folder on the disk that VS Code gives to the extension in all windows, or an address that leads to
+ * it. Without one it has none.
+ * `wait` is what happens while the extension waits. `version` is that of VS Code.
  */
 export function openHost({
   settings = {}, stored = {}, remoteName, extensionMode = 1, exists = () => true, html = "<head></head>",
@@ -98,16 +105,18 @@ export function openHost({
   execute = () => undefined, spawn = () => {}, kill = () => true, lives, folders, home = "/home/dev", account = () => "dev", uptime = 0,
   answer = () => undefined, save = () => undefined, write = () => {}, kept = {},
   workspaceSettings, folderSettings = {}, update = () => {}, listening = () => undefined, documents = [], workspaceFile, disk,
-  tasks, terminals, running, executeTask, env = {}
+  tasks, terminals, running, executeTask, env = {}, platform = "linux", read = () => undefined, wait = () => {}, tabs,
+  pid = 1000, storage, version = "1.148.0"
 } = {}) {
   const configured = { binaryPath: "portharbour", docker: false, intervalMs: 700, ...settings };
   const commands = new Map();
   const configListeners = [];
   const folderListeners = [];
   const { desk, api, window } = makeTasks({ tasks, terminals, running, execute: executeTask });
+  const { row, tabGroups, TabInputWebview } = makeTabs(tabs);
   let published = frame();
   const host = {
-    folders, desk,
+    folders, desk, row,
     /** The scanner's clock for the frames to come. */
     now: 42,
     /** How many seconds the computer is up. */
@@ -119,6 +128,8 @@ export function openHost({
     updates: [], tried: [],
     /** How many milliseconds the extension has waited. No test waits for them. */
     waited: 0,
+    /** What the conditions of key bindings can ask for. */
+    context: {},
     /** The processes that a signal has ended. */
     ended: new Set(),
     children: [], scans: [], executed: [], prompts: [], notices: [], picks: [], terminals: [], copied: [], kills: [],
@@ -136,7 +147,7 @@ export function openHost({
     return answer(text, ...buttons);
   };
   const vscode = {
-    ...api,
+    ...api, TabInputWebview, version,
     ExtensionMode: { Development: 2 }, StatusBarAlignment: { Left: 1 }, ViewColumn: { Active: 1 },
     ProgressLocation: { Window: 10 }, ConfigurationTarget: { Global: 1, Workspace: 2, WorkspaceFolder: 3 },
     EventEmitter: class {
@@ -156,9 +167,16 @@ export function openHost({
     },
     commands: {
       registerCommand: (name, callback) => commands.set(name, callback),
-      executeCommand: async (...args) => { host.executed.push(args); return execute(...args); }
+      async executeCommand(...args) {
+        if (args[0] === "setContext") host.context[args[1]] = args[2];
+        else {
+          host.executed.push(args);
+          return execute(...args);
+        }
+      }
     },
     window: Object.assign(window, {
+      tabGroups,
       createStatusBarItem: (...args) => Object.assign(host.statusBarItem, { args }),
       registerWebviewViewProvider: (id, provider, options) => { host.sidebar = { id, provider, options }; },
       createWebviewPanel: (...args) => {
@@ -265,9 +283,9 @@ export function openHost({
       connect: (at) => tryPort(Object.assign(new EventEmitter(), { destroy() {} }), "connect", at,
         (who) => who !== "answers" && "ECONNREFUSED")
     },
-    "node:fs": { existsSync: exists, readFileSync: () => html },
+    "node:fs": { existsSync: exists, readFileSync: (file) => read(file) ?? html, rmSync },
     ...(disk && { "node:fs/promises": { ...fsPromises, ...disk } }),
-    "node:timers/promises": { setTimeout: async (ms) => { host.waited += ms; } },
+    "node:timers/promises": { setTimeout: async (ms) => { host.waited += ms; wait(); } },
     "node:os": { homedir: () => home, userInfo: () => ({ username: account() }), uptime: () => host.uptime },
     "node:child_process": {
       execFile,
@@ -284,7 +302,7 @@ export function openHost({
   };
   const module = { exports: {} };
   run(module, (id) => mocks[id] ?? require(id), {
-    platform: "linux", arch: "x64", env,
+    pid, platform, arch: "x64", env,
     kill(pid, signal) {
       // Signal 0 only asks whether the process is there.
       if (signal === 0) {
@@ -299,6 +317,10 @@ export function openHost({
   });
   module.exports.activate({
     subscriptions: [], extensionUri: { fsPath: "." }, extensionPath: ".", extensionMode,
+    // Unlike that of a remote window, the one of a desktop is not the address of a file.
+    globalStorageUri: typeof storage !== "string" ? storage : {
+      ...uri(`vscode-userdata:${storage}`, storage), scheme: "vscode-userdata", with: () => uri(`file://${storage}`, storage)
+    },
     globalState: { get: (key) => stored[key], update: async (key, value) => { stored[key] = value; } },
     // Unlike the other, this one keeps what a file could: the text of a value.
     workspaceState: {

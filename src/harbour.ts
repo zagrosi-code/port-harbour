@@ -1,6 +1,7 @@
 import * as vscode from "vscode";
 import { Changes } from "./changes";
 import { Expectations } from "./expectations";
+import { keep } from "./kept";
 import { Leftovers } from "./leftovers";
 import type { Snapshot, SocketRow } from "./listeners";
 import { Logbook } from "./logbook";
@@ -19,11 +20,13 @@ import { Views, type HarbourView } from "./views";
 /** How long a scanner that ended by itself stays away while something is watched or started. */
 const RETRY_MS = 30_000;
 
+const CLOSED = "harbour.closed";
+
 /** One window's harbour: up to two views and some watches over one scanner, one quay of containers and one mute switch. */
 export class Harbour {
   readonly views: Views;
-  readonly projects = new Projects(() => this.showExpected());
-  readonly leftovers = new Leftovers(this.projects);
+  readonly projects: Projects;
+  readonly leftovers: Leftovers;
   readonly changes = new Changes();
   readonly log = new Logbook(this.changes, (message) => this.views.broadcast(message));
   readonly lookout: Lookout;
@@ -32,7 +35,8 @@ export class Harbour {
   readonly scanner: Scanner;
   readonly stopper: ProcessStopper;
   readonly quay: Quay;
-  private closed = false;
+  /** VS Code keeps this with the workspace, since it brings the Activity Bar view back by itself. */
+  private closed: boolean;
   private disposed = false;
   private muted: boolean;
   private retry: NodeJS.Timeout | undefined;
@@ -49,7 +53,10 @@ export class Harbour {
     private readonly statusBar: StatusBar,
     onMessage: (harbour: Harbour, view: HarbourView, message: unknown) => void
   ) {
+    this.closed = context.workspaceState?.get<boolean>(CLOSED) ?? false;
     this.muted = context.globalState?.get<boolean>("harbour.muted") ?? false;
+    this.projects = new Projects(context.globalStorageUri, () => this.showExpected());
+    this.leftovers = new Leftovers(this.projects);
     this.views = new Views(context.extensionUri, {
       onMessage: (view, message) => onMessage(this, view, message),
       onShown: () => this.tend(),
@@ -102,6 +109,13 @@ export class Harbour {
     this.tend();
   }
 
+  /** Brings a panel back to life that was open when VS Code restarted its extensions. A closed harbour stays closed. */
+  takeOver(isStarting = false) {
+    if (this.disposed) return;
+    if (this.closed) this.views.closePanel();
+    else this.views.takeOver(isStarting);
+  }
+
   async openSidebar() {
     this.reopen();
     try {
@@ -114,7 +128,7 @@ export class Harbour {
   }
 
   close() {
-    this.closed = true;
+    this.setClosed(true);
     this.ready = new WeakSet();
     this.lookout.rest(true);
     this.starts.forget();
@@ -126,7 +140,7 @@ export class Harbour {
 
   reopen() {
     if (!this.closed) return;
-    this.closed = false;
+    this.setClosed(false);
     this.syncControls();
   }
 
@@ -217,6 +231,7 @@ export class Harbour {
     this.views.dispose();
     this.tend();
     this.quay.dispose();
+    return this.projects.dispose();
   }
 
   /** Finds out what is new in a frame, for the log, the chimes and the watches. */
@@ -260,6 +275,11 @@ export class Harbour {
     if (!this.target || !view.visible || !this.ready.has(view)) return;
     this.views.post(view, this.target);
     this.target = undefined;
+  }
+
+  private setClosed(value: boolean) {
+    this.closed = value;
+    keep(this.context, CLOSED, value);
   }
 
   private syncControls() {

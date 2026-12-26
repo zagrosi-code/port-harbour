@@ -1,9 +1,9 @@
 import * as path from "node:path";
 import * as vscode from "vscode";
 import { isComposeFile, portsInCompose } from "./composeFile";
+import { Errand } from "./errand";
 import { LONGEST_NAME, SETTING, addExpectations, folderName, foldersOrHint, openSetting } from "./expectedSetting";
 import type { Harbour } from "./harbour";
-import { pickSeveral } from "./palette";
 import { DEEPEST, readProject } from "./projectFiles";
 import { counted, plainText } from "./text";
 import { portsInPackage } from "./writtenPorts";
@@ -36,7 +36,8 @@ export async function suggestPorts({ expectations }: Harbour, answered?: () => v
     if (answer) await openSetting();
     return;
   }
-  const picked = await pickSeveral(news.map(({ port, label, folder, files }) => ({
+  const errand = new Errand(answered);
+  const picked = await errand.pickSeveral(news.map(({ port, label, folder, files }) => ({
     label: String(port), detail: plainText(files.join(", ")), port, name: label, folder,
     description: [label, folderName(folder)].filter(Boolean).join(" · ")
   })), {
@@ -44,10 +45,9 @@ export async function suggestPorts({ expectations }: Harbour, answered?: () => v
     placeHolder: `Choose the ports that you expect. They were read from package scripts and Compose files, up to ${DEEPEST} folders deep.`
       + (isPartial ? " Some files were left out." : ""),
     matchOnDescription: true, matchOnDetail: true
-  }, answered);
-  if (!picked.length) return;
+  });
   await expect(picked);
-  answered?.();
+  errand.end();
 }
 
 async function expect(picked: readonly { port: number; name: string; folder: vscode.WorkspaceFolder }[]) {

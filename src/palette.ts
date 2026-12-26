@@ -74,26 +74,6 @@ export async function scanning<T>(task: () => Promise<T>): Promise<T | undefined
   }
 }
 
-/** How many lists a page has opened. Each closes the one before, which must then leave the keyboard to it. */
-let lists = 0;
-
-/** Shows a list. `onDismiss` runs when it is closed with nothing picked, but not by the next one. */
-export async function pick<T>(show: () => Thenable<T | undefined>, onDismiss?: () => void) {
-  const nth = ++lists;
-  const picked = await show();
-  if (picked === undefined && nth === lists) onDismiss?.();
-  return picked;
-}
-
-/** Has the user tick some of these. To tick nothing is to close the list. */
-export async function pickSeveral<T extends vscode.QuickPickItem>(items: readonly T[], options: vscode.QuickPickOptions, onDismiss?: () => void) {
-  const show = async () => {
-    const picked = await vscode.window.showQuickPick(items, { ...options, canPickMany: true });
-    return picked?.length ? picked : undefined;
-  };
-  return (await pick(show, onDismiss)) ?? [];
-}
-
 async function pickEntry(entries: Entry[], { placeHolder, none }: { placeHolder: string; none: string }) {
   if (!entries.length) {
     vscode.window.showInformationMessage(none);

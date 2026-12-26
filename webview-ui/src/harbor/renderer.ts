@@ -9,7 +9,7 @@ import type { SkyPalette, TimeOfDay } from "./daylight";
 import { type DockerNotice, drawDockerNotice, drawDockerShips, drawTicker } from "./dockerEvents";
 import { clearScenicHits } from "./hits";
 import { drawImagesOnHorizon } from "./horizon";
-import { drawHud, drawMiniMap } from "./hud";
+import { drawCounts, drawMiniMap, layOutCounts } from "./hud";
 import { drawLighthouse } from "./lighthouse";
 import { drawFireworks, drawHolidayDecor, drawPirateFlag, drawUFO } from "./occasions";
 import { drawHeatShimmer, drawPalazzo } from "./palazzo";
@@ -41,6 +41,8 @@ interface SceneState {
   buildings: Building[];
   listenConns: Conn[];
   expected: readonly ExpectedPort[];
+  /** The listeners that Docker names a container for. */
+  published: ReadonlyMap<Conn, unknown>;
   clients: ReadonlyMap<Conn, number>;
   total: string;
   runningContainers: DockerContainer[];
@@ -65,6 +67,10 @@ interface SceneState {
   jukeboxSeen: boolean;
   /** What a high-contrast theme asks for. */
   colors?: TooltipColors;
+  /** Where the part of the harbour in view begins. The counts and the small map go along with it. */
+  left: number;
+  /** How far no button covers that part. */
+  room: number;
   bgCache: HTMLCanvasElement;
   buildingsCache: HTMLCanvasElement;
 }
@@ -97,7 +103,6 @@ export function drawScene(
   drawPortMaster(ctx, front, frame, still, signalOf(s.expected) !== undefined);
   drawFlags(ctx, frame);
   drawMailman(ctx, frame);
-  drawSeaSerpent(ctx, frame);
   drawSpotty(ctx, front, frame);
   drawPalazzo(ctx, s.runningContainers, s.stoppedContainers, frame);
   drawQuay(ctx, front, frame, sky, tod, s.theme);
@@ -129,11 +134,12 @@ export function drawScene(
   drawOldManAndPigeons(ctx, frame);
   drawLovers(ctx, front, frame, tod);
   drawChildren(ctx, frame);
+  drawSeaSerpent(ctx, frame);
   drawWhale(ctx, frame);
   drawMermaid(ctx, frame, tod);
 
   // The vessels, with nothing that swims or drifts in front of them
-  const ships = drawBoats(ctx, front, s.clients, s.selectedKey, frame, tod, s.listenConns, s.expected, s.colors);
+  const ships = drawBoats(ctx, front, s.clients, s.selectedKey, frame, tod, s.listenConns, s.expected, s.colors, s.published);
   const vessels = ships.filter((hit): hit is VesselHit => hit.conn !== undefined);
 
   // The sky and the weather
@@ -155,11 +161,12 @@ export function drawScene(
   drawVignette(ctx);
   if (s.crtMode) drawCrt(ctx);
 
-  // The heads-up display
-  drawMiniMap(ctx, front, vessels, s.runningContainers.length);
+  // The heads-up display. The small map can be anywhere from left to right, and so nothing stands beside it.
+  const counts = layOutCounts(s.room, s.listenConns.length, s.total, s.runningContainers.length, s.expected);
+  drawMiniMap(ctx, s.left, counts, front, vessels, s.runningContainers.length);
   drawTicker(ctx, s.tickerEvents, still);
-  if (s.dockerNotice) drawDockerNotice(ctx, s.dockerNotice, still);
-  drawHud(ctx, s.listenConns.length, s.total, s.runningContainers.length, s.expected);
+  if (s.dockerNotice) drawDockerNotice(ctx, s.dockerNotice, counts.height + 22, still);
+  drawCounts(ctx, s.left, counts);
 
   ctx.restore();
   return ships;

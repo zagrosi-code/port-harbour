@@ -31,7 +31,8 @@ const FOAM = [[5, 7, 24, 0.09], [9, 7, 16, 0.07], [7, 8, 20, 0.08], [11, 8, 12, 
 
 /**
  * Draws a vessel for every listener and an empty berth for every expected port without one, and returns where each of them
- * can be pointed at. A theme can have colours of its own for what is written about expected ports.
+ * can be pointed at. A theme can have colours of its own for what is written about expected ports, and `published` has the
+ * listeners that Docker names a container for.
  */
 export function drawBoats(
   ctx: CanvasRenderingContext2D,
@@ -42,10 +43,11 @@ export function drawBoats(
   timeOfDay: TimeOfDay,
   listeners = buildings.flatMap(b => b.ports),
   expected: readonly ExpectedPort[] = [],
-  colors?: TooltipColors
+  colors?: TooltipColors,
+  published: ReadonlyMap<Conn, unknown> = new Map()
 ): ShipHit[] {
   const night = timeOfDay === "dusk" || timeOfDay === "night" || timeOfDay === "dawn";
-  const berths = placeVessels(buildings, listeners, clients, selectedKey, frame, expected);
+  const berths = placeVessels(buildings, listeners, clients, selectedKey, frame, expected, published);
   const empty = berths.filter((berth) => berth.kind === "empty");
   const vessels = berths.filter((berth) => berth.kind !== "empty");
   for (const vessel of vessels) {

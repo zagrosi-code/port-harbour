@@ -253,6 +253,7 @@ test("a list that another one takes the place of leaves the keyboard to it", asy
     lists[0].resolve();
     await flush();
     assert.equal(host.view.shown, undefined, first);
+    host.command("harbour.leaveList");
     lists[1].resolve();
     await until(() => host.view.shown);
   }

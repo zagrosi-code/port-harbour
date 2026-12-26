@@ -119,8 +119,8 @@ test("a click goes to the vessel, the princess, the jukebox, then the building",
   const spotlit = () => frame().includes("fill(evenodd)");
   frame();
 
-  // Three vessels, the first a sixth of the way in.
-  assert.deepEqual(await clicked(96, 260), ["prime", connKey(node[0]), "horn 0.5"]);
+  // Three vessels, the first beside the lighthouse.
+  assert.deepEqual(await clicked(69, 260), ["prime", connKey(node[0]), "horn 0.5"]);
   await update({ selectedKey: connKey(node[0]) });
   assert.equal(spotlit(), true, "a chosen vessel stands in the light");
 
@@ -167,7 +167,7 @@ test("pointing works at any size and records what was discovered", async () => {
   frame();
   const lighthouse = find("lighthouse");
   assert.deepEqual(await discoveries(), []);
-  await move(273, 262);
+  await move(69, 262);
   frame();
   assert.deepEqual(await discoveries(), [], "a vessel is not a discovery");
   await move(...lighthouse);
@@ -196,7 +196,7 @@ test("pointing and clicking follow a moved picture", async () => {
   await drag(300, 200, 260, 0);
   frame();
   const shown = (x, y) => [x * 2 - 40, y * 2 - 200];
-  await click(...shown(273, 262));
+  await click(...shown(69, 262));
   assert.deepEqual(selected, [scene.connKey(conn)]);
   await move(...shown(...find("lighthouse")));
   frame();

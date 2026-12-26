@@ -3,6 +3,9 @@ interface Props {
   reset: () => void;
 }
 
+/** How much of the picture's right edge they take, with a gap on both sides. */
+export const ZOOM_CONTROLS_WIDTH = 100;
+
 export function ZoomControls({ zoomBy, reset }: Props) {
   return (
     <div

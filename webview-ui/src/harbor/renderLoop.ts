@@ -10,10 +10,11 @@ type Draw = (ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement, steps: nu
 
 /**
  * Draws at most 30 times a second, less often without the keyboard or a mouse that moves, and never while hidden or without
- * any height, to save battery. A new `draw` starts at once, and so does a canvas that has lost its picture to a new size.
+ * any height, to save battery. A new `draw` starts at once, and so does a canvas that has lost its picture to a new size, or
+ * was moved sideways, since some of what is drawn on it stays where it is in the view.
  */
 export function useRenderLoop(canvasRef: RefObject<HTMLCanvasElement>, draw: Draw, isPointedAt: () => boolean) {
-  const progress = useRef({ countedAt: 0, steps: 0, width: 0, height: 0 });
+  const progress = useRef({ countedAt: 0, steps: 0, width: 0, height: 0, left: "" });
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -29,12 +30,12 @@ export function useRenderLoop(canvasRef: RefObject<HTMLCanvasElement>, draw: Dra
         last.countedAt = now;
         last.steps += 1;
       }
-      const { width, height } = canvas;
+      const { width, height, style: { left } } = canvas;
       const isDue = last.steps >= (document.hasFocus() || isPointedAt() ? 1 : UNATTENDED);
-      if (!isDue && !isNew && width === last.width && height === last.height) return;
+      if (!isDue && !isNew && width === last.width && height === last.height && left === last.left) return;
       isNew = false;
       draw(ctx, canvas, last.steps);
-      progress.current = { countedAt: last.countedAt, steps: 0, width, height };
+      progress.current = { countedAt: last.countedAt, steps: 0, width, height, left };
     };
     const loop = () => {
       // Asked for first: drawing can move the view, and so let React end this loop for a new one.

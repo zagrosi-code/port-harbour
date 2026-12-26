@@ -21,7 +21,9 @@ export function loadWebview(exports) {
   const module = { exports: {} };
   compileFunction(outputFiles[0].text, ["module", "exports", "require"])(module, module.exports, createRequire(import.meta.url));
   const posted = [];
-  globalThis.window = { acquireVsCodeApi: () => ({ postMessage: (message) => posted.push(message) }) };
+  globalThis.window = {
+    acquireVsCodeApi: () => ({ postMessage: (message) => posted.push(message), getState: () => undefined, setState() {} })
+  };
 
   const text = (node) => module.exports.renderToStaticMarkup(node).replace(/<[^>]*>/g, "");
   const find = (node, wanted) => [...elements(node)].filter(({ type }) => type === wanted);

@@ -121,7 +121,7 @@ test("a row says how old its process is, and that it was left over", () => {
 
 test("the details of a socket name its age, and why it counts as left over", () => {
   const details = (conn) => text(SelectedSocket({ conn, conns: [conn], expected: [], now: NOW, onClear() {} }));
-  assert.match(details(leftover), /started3 days ago.*Leftover: its project is not open in this window/);
+  assert.match(details(leftover), /started3 days ago.*Leftover: its project is not open in any window that Port Harbour knows of, /);
   assert.doesNotMatch(details({ ...leftover, leftover: undefined }), /leftover/i);
   assert.doesNotMatch(details(listener()), /started/);
 });
@@ -147,6 +147,7 @@ test("the help names every vessel", () => {
   for (const name of ["Trawler", "Sailing boat", "Ferry", "Tanker", "Freighter", "Yacht", "Ghost ship"]) {
     assert.ok(help.includes(`${name}: `), name);
   }
+  assert.match(help, /Ghost ship: .* not open in any window that Port Harbour knows of/);
 });
 
 /** The Settings tab's radio groups by name, each with its options and the one that is checked. */

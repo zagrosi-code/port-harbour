@@ -91,7 +91,7 @@ test("vessels stay at their berths while others come and go", () => {
   for (const [key, place] of without) assert.equal(after.get(key), place);
 
   const [{ x, w }] = sail(scene, [again]).hits;
-  assert.equal(x + w / 2, 273, "the last one has the harbour to itself");
+  assert.equal(x + w / 2, 69, "the last one lies where the first one lay");
 });
 
 test("the vessel on top answers, but a mast hides no hull", () => {

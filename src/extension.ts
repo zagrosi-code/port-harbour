@@ -1,4 +1,5 @@
 import * as vscode from "vscode";
+import { leaveList } from "./errand";
 import { SETTING } from "./expectedSetting";
 import { Harbour } from "./harbour";
 import { endWatches, watchPort } from "./lookout";
@@ -20,6 +21,9 @@ export function activate(context: vscode.ExtensionContext) {
   harbour = active;
   // Ports that were watched before a reload still are.
   active.tend();
+  active.takeOver(true);
+  // Other windows are to know what is open here, whether or not anybody looks at this harbour.
+  void active.projects.lookUp();
 
   context.subscriptions.push(
     vscode.commands.registerCommand("harbour.show", () => active.showPanel()),
@@ -35,11 +39,17 @@ export function activate(context: vscode.ExtensionContext) {
     vscode.commands.registerCommand("harbour.startExpected", () => startExpected(active)),
     vscode.commands.registerCommand("harbour.showLog", () => active.show()),
     vscode.commands.registerCommand("harbour.exportLog", () => active.log.export()),
+    // Only our key binding for Escape runs this.
+    vscode.commands.registerCommand("harbour.leaveList", leaveList),
     vscode.workspace.onDidChangeConfiguration((change) => {
       if (change.affectsConfiguration("harbour.docker")) active.applyDockerSetting();
       if (change.affectsConfiguration(SETTING)) active.expectations.read();
     }),
-    vscode.workspace.onDidChangeWorkspaceFolders(() => active.expectations.read()),
+    vscode.workspace.onDidChangeWorkspaceFolders(() => {
+      active.expectations.read();
+      void active.projects.lookUp();
+    }),
+    vscode.window.tabGroups.onDidChangeTabs(() => active.takeOver()),
     vscode.window.registerWebviewViewProvider(SIDEBAR_VIEW_ID, active.views, {
       webviewOptions: { retainContextWhenHidden: true }
     }),
@@ -47,7 +57,9 @@ export function activate(context: vscode.ExtensionContext) {
   );
 }
 
+/** VS Code waits for what this returns, for up to five seconds. */
 export function deactivate() {
-  harbour?.dispose();
+  const closing = harbour?.dispose();
   harbour = undefined;
+  return closing;
 }

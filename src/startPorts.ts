@@ -1,9 +1,9 @@
 import * as vscode from "vscode";
+import { Errand } from "./errand";
 import { presenceLabel } from "./expected";
 import { folderName, foldersOrHint, type Expectation } from "./expectedSetting";
 import type { Fields } from "./fields";
 import type { Harbour } from "./harbour";
-import { pick, pickSeveral } from "./palette";
 import { isSameStarter, starterName, type StarterKey } from "./starterKey";
 import { Search, type Starter } from "./starters";
 import { refuse, type Choice, type Place } from "./starts";
@@ -35,10 +35,10 @@ async function startAt(harbour: Harbour, place: Place | undefined, key: StarterK
     refuse([{ place, found: place }]);
     return;
   }
-  await harbour.looking(() => telling(async () => {
-    const starter = await findStarter(harbour, new Search(harbour.quay.enabled), place, key, answered);
-    if (starter) harbour.starts.launch([{ place, starter }]);
-  }));
+  await startChosen(harbour, answered, async (errand) => {
+    const starter = await findStarter(harbour, errand, new Search(harbour.quay.enabled), place, key);
+    return starter ? [{ place, starter }] : [];
+  });
 }
 
 /** Lists what is missing, and starts all that the user ticks. */
@@ -54,20 +54,32 @@ export async function startExpected(harbour: Harbour, answered?: () => void) {
     if (answer) await suggestPorts(harbour, answered);
     return;
   }
-  await harbour.looking(() => telling(async () => {
-    const places = await pickPlaces(harbour, answered);
+  await startChosen(harbour, answered, async (errand) => {
+    const places = await pickPlaces(harbour, errand);
     const search = new Search(harbour.quay.enabled);
     const chosen: Choice[] = [];
     for (const place of places) {
-      const starter = await findStarter(harbour, search, place, harbour.starts.picks.of(place));
+      const starter = await findStarter(harbour, errand, search, place, harbour.starts.picks.of(place));
       if (starter) chosen.push({ place, starter });
     }
-    if (places.length) answered?.();
-    harbour.starts.launch(chosen);
-  }));
+    return chosen;
+  });
 }
 
-async function pickPlaces({ expectations, starts }: Harbour, answered?: () => void): Promise<Place[]> {
+/** Has the user choose on an errand, and starts what comes of it. */
+async function startChosen(harbour: Harbour, answered: (() => void) | undefined, choose: (errand: Errand) => Promise<Choice[]>) {
+  const errand = new Errand(answered);
+  await harbour.looking(async () => {
+    try {
+      harbour.starts.launch(await choose(errand).finally(() => errand.end()));
+    } catch (err) {
+      // VS Code can fail to find tasks, as when an extension that offers some does.
+      vscode.window.showErrorMessage(`Nothing was started: ${plainText((err as Error).message, 500)}`);
+    }
+  });
+}
+
+async function pickPlaces({ expectations, starts }: Harbour, errand: Errand): Promise<Place[]> {
   const missing = expectations.places.filter(({ now }) => now?.is === "missing");
   const started = missing.filter((place) => starts.isUnderWay(place));
   const places = missing.filter((place) => !started.includes(place));
@@ -78,7 +90,7 @@ async function pickPlaces({ expectations, starts }: Harbour, answered?: () => vo
   }
   /** Two folders can expect one port, but only one of them can have it. */
   const ticked = new Set(started.map(({ port }) => port));
-  const picked = await pickSeveral(places.map((place) => {
+  const picked = await errand.pickSeveral(places.map((place) => {
     const { port, label, folder } = place;
     const { starter } = starts.describe(place);
     const isTicked = starter !== undefined && !ticked.has(port);
@@ -90,24 +102,25 @@ async function pickPlaces({ expectations, starts }: Harbour, answered?: () => vo
   }), {
     title: "Start expected servers", placeHolder: "Choose the ports whose servers are to start now.",
     matchOnDescription: true, matchOnDetail: true
-  }, answered);
+  });
   return picked.map(({ place }) => place);
 }
 
 /** What was picked for a port before, if it is found again, and otherwise what the user picks now. */
-async function findStarter({ starts }: Harbour, search: Search, place: Place, key?: StarterKey, answered?: () => void) {
+async function findStarter({ starts }: Harbour, errand: Errand, search: Search, place: Place, key?: StarterKey) {
   const folders = place.folder ? [place.folder] : vscode.workspace.workspaceFolders ?? [];
   const found = key && await vscode.window.withProgress(
     { location: vscode.ProgressLocation.Window, title: `Looking for ${starterName(key)}` }, () => search.find(key, folders)
   );
   if (typeof found === "object") return found;
+  // Another list would close what the user is busy with.
+  if (errand.gaveWay) return undefined;
   const before = starts.picks.of(place);
-  const picked = await pickStarter(search, folders, place, {
+  const picked = await pickStarter(errand, search, folders, place, {
     why: found, isBefore: ({ key }) => before !== undefined && isSameStarter(key, before), isRunning: ({ key }) => starts.isRunning(key)
-  }, answered);
+  });
   if (!picked) return undefined;
   starts.picks.remember(place, picked.key);
-  answered?.();
   return picked;
 }
 
@@ -120,7 +133,7 @@ interface Hints {
 
 /** Lists what can start a server, with what mentions its port first. The list is there at once and fills when all is found. */
 async function pickStarter(
-  search: Search, folders: readonly vscode.WorkspaceFolder[], place: Expectation, hints: Hints, answered?: () => void
+  errand: Errand, search: Search, folders: readonly vscode.WorkspaceFolder[], place: Expectation, hints: Hints
 ) {
   const { port, label, folder } = place;
   const empty = new vscode.CancellationTokenSource();
@@ -130,10 +143,10 @@ async function pickStarter(
   });
   const name = folder && folderName(folder);
   const why = hints.why ? `${hints.why} ` : "";
-  const picked = await pick(() => vscode.window.showQuickPick(items, {
+  const picked = await errand.pick(() => vscode.window.showQuickPick(items, {
     title: `Start port ${port}${name ? ` of ${name}` : ""}${label ? `: ${label}` : ""}`, placeHolder: why + CHOOSE,
     matchOnDescription: true, matchOnDetail: true
-  }, empty.token), answered);
+  }, empty.token), empty.token);
   if (empty.token.isCancellationRequested) {
     const lack = await search.lack();
     const services = lack ? `. ${lack}, so Compose files were not read` : " and no service in a Compose file";
@@ -167,14 +180,5 @@ function listOf(starters: readonly Starter[], { port, folder }: Expectation, { i
 async function hintAtTasks(text: string) {
   if (await vscode.window.showInformationMessage(text, "Configure Tasks")) {
     await vscode.commands.executeCommand("workbench.action.tasks.configureTaskRunner");
-  }
-}
-
-/** VS Code can fail to find tasks, as when an extension that offers some does. */
-async function telling(task: () => Promise<void>) {
-  try {
-    await task();
-  } catch (err) {
-    vscode.window.showErrorMessage(`Nothing was started: ${plainText((err as Error).message, 500)}`);
   }
 }

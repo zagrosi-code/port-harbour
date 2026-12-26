@@ -2,7 +2,8 @@
 
 /** Shows by a mark at the end that something of a longer text is missing. */
 export function truncate(text: string, longest: number) {
-  return text.length > longest ? text.slice(0, longest - 1) + "…" : text;
+  // An emoji takes two places, and half of one is no character.
+  return text.length > longest ? text.slice(0, longest - 1).replace(/[\uD800-\uDBFF]$/, "") + "…" : text;
 }
 
 /**

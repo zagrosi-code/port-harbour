@@ -65,11 +65,11 @@ test("however many are ticked, VS Code is asked once for the tasks of a type", a
   assert.deepEqual(host.desk.asked.map((filter) => ({ ...filter })), [{ type: "npm" }]);
 });
 
-test("a port whose list is closed is left out, and the others start", async (t) => {
+test("a port whose list Escape closes is left out, and the others start", async (t) => {
   const { root } = await openProject(t, { ports: {} });
   const host = await openProject(t, {
     root, ports: PORTS, tasks, kept: kept(root, { 3000: "npm: dev" }),
-    pick: (items, { canPickMany, title }) => canPickMany ? items : title.includes("5432") ? undefined : items[0]
+    pick: (items, { canPickMany, title }) => canPickMany ? items : title.includes("5432") ? host.command("harbour.leaveList") : items[0]
   });
   await startExpected(host);
   assert.equal(host.picks.length, 4, "each of the three others has asked");
@@ -353,11 +353,11 @@ test("a project that expects nothing is led to the suggestions, and a closed har
 });
 
 test("the page has the same command", async (t) => {
-  const host = await openProject(t, { ports: { 3000: "" }, tasks });
+  const host = await openProject(t, { ports: { 3000: "" }, tasks, pick: () => host.command("harbour.leaveList") });
   await host.send({ type: "startMissing" });
   await host.look(1);
   assert.equal(host.picks[0].options.title, "Start expected servers");
-  assert.deepEqual(host.view.shown, { preserveFocus: undefined }, "the keyboard goes back to the page when the list is closed");
+  assert.deepEqual(host.view.shown, { preserveFocus: undefined }, "the keyboard goes back to the page when Escape closes the list");
 });
 
 test("the command can be found in the palette", async (t) => {

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { setTimeout as wait } from "node:timers/promises";
 import * as vscode from "vscode";
 import { nameOf } from "./identity";
@@ -22,6 +23,15 @@ export interface Result {
 /** How long a process has to end after its signal. */
 export const PATIENCE_SECONDS = 5;
 
+/** Everywhere else a process is asked to end, and can clean up first or stay. */
+const ENDS_AT_ONCE = process.platform === "win32";
+
+/** What to know before a yes, on a system that gives a process no time. */
+export const STOP_WARNING = ENDS_AT_ONCE ? "Windows ends a process at once, so it cannot save or clean up first." : undefined;
+
+/** What has been done to a process that goes on. */
+export const STOP_ORDER = ENDS_AT_ONCE ? "Windows was told to end it" : "SIGTERM";
+
 /** Stops processes after asking, and only if a scan made after the yes still shows the owner that was asked about. */
 export class ProcessStopper {
   /** Whom the open questions are about. A modal can outlive several scans, and any observed gap takes an owner out. */
@@ -43,14 +53,14 @@ export class ProcessStopper {
     const owner = { ...row };
     this.asked.add(owner);
     try {
-      const name = serverLabel(nameOf({ row }));
-      if (!(await this.questions.ask(`Send SIGTERM to ${name} (PID ${pid})?`, "Kill", { answered }))) return;
+      const question = `${ENDS_AT_ONCE ? "Kill" : "Send SIGTERM to"} ${serverLabel(nameOf({ row }))} (PID ${pid})?`;
+      if (!(await this.questions.ask(question, "Kill", { detail: STOP_WARNING, answered }))) return;
       if (!(await this.look(owner))) {
         vscode.window.showInformationMessage(`PID ${pid} changed since confirmation opened. Refresh and try again.`);
         return;
       }
       process.kill(pid, "SIGTERM");
-      vscode.window.showInformationMessage(`SIGTERM sent to PID ${pid}`);
+      vscode.window.showInformationMessage(ENDS_AT_ONCE ? `Killed PID ${pid}` : `SIGTERM sent to PID ${pid}`);
     } catch (err) {
       vscode.window.showErrorMessage(`Kill failed: ${(err as Error).message}`);
     } finally {
@@ -130,9 +140,28 @@ function outcomeOf(rows: SocketRow[], listeners: SocketRow[] | undefined): Outco
 /** Signal 0 only asks. */
 export function isRunning(pid: number | null) {
   try {
-    return pid !== null && process.kill(pid, 0);
+    return pid !== null && !isUncollected(pid) && process.kill(pid, 0);
   } catch (err) {
     return (err as NodeJS.ErrnoException).code !== "ESRCH";
+  }
+}
+
+/**
+ * Linux keeps the number of a process that has ended until its parent has collected it. In a container the first process
+ * may never do that.
+ */
+function isUncollected(pid: number) {
+  if (process.platform !== "linux") return false;
+  try {
+    const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
+    // The name of the program stands before the state, in brackets, and can hold others.
+    const [state, ...fields] = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
+    // That is the state of its first thread, and the others can go on without it.
+    const threads = Number(fields[16]);
+    return state === "Z" && threads <= 1;
+  } catch {
+    // Without an answer the signal tells.
+    return false;
   }
 }
 

@@ -5,6 +5,7 @@ import test from "node:test";
 import { held, missing } from "./berths.mjs";
 import { listenerAt } from "./extension-host.mjs";
 import { openPage, textOf } from "./page.mjs";
+import { berthBar, zoomButtons } from "./view-styles.mjs";
 import { loadWebview } from "./webview.mjs";
 
 const DEV = "npm: dev";
@@ -258,15 +259,13 @@ test("the help says how to start a server, and what the boat in its berth means"
 const css = readFileSync(new URL("../webview-ui/src/controls.css", import.meta.url), "utf8");
 
 test("however low or narrow the picture is, the bar and the zoom buttons do not lie on one another", () => {
-  const ZOOM_HEIGHT = 32;
-  const numbers = (pattern) => [...css.matchAll(pattern)].map((found) => found.slice(1).map(Number));
-  const [[wide], [narrow], [low]] = numbers(/\.zoom-controls \{ top: (\d+)px; \}/g);
-  // The bar lies at the foot of the picture, or right below the buttons if it is low.
-  const [[foot, spared]] = numbers(/\n\.berth-bar \{[^}]*inset: auto 8px (\d+)px;[^}]*max-height: calc\(100% - (\d+)px\);/g);
-  assert.ok(spared - foot >= Math.max(wide, narrow) + ZOOM_HEIGHT, `it leaves ${spared - foot} px at the top`);
-  const [[top, rest]] = numbers(/\n  \.berth-bar \{ inset: (\d+)px 8px auto; max-height: calc\(100% - (\d+)px\); \}/g);
-  assert.ok(top >= low + ZOOM_HEIGHT, `it begins at ${top} px`);
-  assert.ok(rest >= top, "its end is in the picture");
+  for (const width of [142, 172, 240, 300, 422, 423, 700, 1280]) {
+    for (const height of [80, 150, 300, 301, 400, 600, 900, 1300]) {
+      const [buttons, bar] = [zoomButtons([width, height]), berthBar([width, height])];
+      assert.ok(bar.top >= buttons.bottom, `it begins at ${bar.top} px, and the buttons end at ${buttons.bottom} px of ${width} × ${height}`);
+      assert.ok(bar.bottom <= height && bar.bottom > bar.top, "its end is in the picture");
+    }
+  }
 });
 
 test("where the sidebar leaves no room for the picture, no control is hidden below it", () => {

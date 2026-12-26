@@ -1,4 +1,8 @@
+import { fields, type Fields } from "../../src/fields";
 import type { LogRequest, WebviewMessage } from "./types";
+
+/** The name in the session of the window for what the page keeps. */
+const SESSION = "harbour";
 
 interface VsCodeApi {
   postMessage(msg: WebviewMessage | LogRequest): void;
@@ -28,21 +32,28 @@ export function vscode(): VsCodeApi {
   return cached;
 }
 
-export function loadPersistedState<T>(key: string, fallback: T): T {
+/** What the page has kept. A tab that has taken the place of another has no state yet, but they share the session. */
+function kept(): Fields {
+  const state = vscode().getState();
+  if (state) return fields(state);
   try {
-    const s = vscode().getState() as Record<string, unknown> | undefined;
-    if (s && key in s) return s[key] as T;
+    return fields(JSON.parse(sessionStorage.getItem(SESSION) ?? "{}"));
   } catch {
-    /* ignore */
+    return {};
   }
-  return fallback;
+}
+
+export function loadPersistedState<T>(key: string, fallback: T): T {
+  const state = kept();
+  return key in state ? state[key] as T : fallback;
 }
 
 export function savePersistedState(key: string, value: unknown) {
+  const state = { ...kept(), [key]: value };
+  vscode().setState(state);
   try {
-    const prev = (vscode().getState() as Record<string, unknown> | undefined) ?? {};
-    vscode().setState({ ...prev, [key]: value });
+    sessionStorage.setItem(SESSION, JSON.stringify(state));
   } catch {
-    /* ignore */
+    // Without a session the next tab starts anew, and this one has its state.
   }
 }
