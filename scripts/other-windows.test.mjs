@@ -16,6 +16,9 @@ const LATE = "[harbour] failed to look for other windows: ETIMEDOUT";
 
 let desks = 0;
 
+/** What a disk says of a file that nobody may touch. */
+const refuse = async (at) => { throw Object.assign(new Error(`EACCES: permission denied, '${at}'`), { code: "EACCES" }); };
+
 /** A server of this project, a day old and without a client. */
 const serverOf = (pid, project_root) => forgotten({
   pid, port: pid, local: `127.0.0.1:${pid}`, project: path.basename(project_root), project_root
@@ -513,7 +516,6 @@ test("without a storage that works everything is as if no other window were ther
   const desk = openDesk(t);
   await desk.openHeard([OLD_SHOP]);
   let tries = 0;
-  const refuse = async (at) => { throw Object.assign(new Error(`EACCES: permission denied, '${at}'`), { code: "EACCES" }); };
   const host = desk.open([SHOP], {
     disk: {
       mkdir(at) { tries++; return refuse(at); },
@@ -527,6 +529,19 @@ test("without a storage that works everything is as if no other window were ther
   }
   await leftIn(host);
   assert.deepEqual(said.mock.calls.map(({ arguments: args }) => args).sort(), [[LEAVE], [LOOK]], "each once, and without a folder");
+});
+
+test("the question exempts no window, because one may be open that nobody could ask", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const desk = openDesk(t);
+  await desk.openHeard([OLD_SHOP]);
+  const host = desk.open([SHOP], {
+    pick: (items) => items, confirm: () => undefined,
+    disk: { readdir: (at, how) => (at === desk.windows ? refuse : fsPromises.readdir)(at, how) }
+  });
+  await host.tidyUp();
+  assert.match(host.prompts[0][1].detail, /^old-shop .*\n\nMake sure that no other window or editor still needs it\.$/);
+  assert.deepEqual(host.kills, []);
 });
 
 test("only the user can read what a window has left", { skip: process.platform === "win32" && "Windows keeps it in the user's own folder" }, async (t) => {
