@@ -231,7 +231,7 @@ export class Harbour {
     this.views.dispose();
     this.tend();
     this.quay.dispose();
-    this.projects.dispose();
+    return this.projects.dispose();
   }
 
   /** Finds out what is new in a frame, for the log, the chimes and the watches. */

@@ -99,7 +99,7 @@ export class Projects {
   }
 
   dispose() {
-    this.otherWindows?.dispose();
+    return this.otherWindows?.dispose();
   }
 
   /** Until a folder has answered, its own path has to do. */

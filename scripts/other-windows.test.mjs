@@ -51,10 +51,10 @@ function openDesk(t, servers = [forgotten()]) {
     for (const host of awake) host.uptime = uptime;
   };
   /** Stops a window where it stands. Its word stays there, and gives no sign of that. */
-  const stall = (host) => {
+  const stall = async (host) => {
     const word = fs.readFileSync(fileOf(host), "utf8");
-    host.deactivate();
     awake.delete(host);
+    await host.deactivate();
     return leave(word);
   };
 
@@ -100,9 +100,10 @@ function openDesk(t, servers = [forgotten()]) {
       await until(() => host.written && !host.busy);
       return host;
     },
-    close(host) {
-      host.deactivate();
+    /** Closes a window. VS Code ends its process once the extension has nothing left to do. */
+    async close(host) {
       awake.delete(host);
+      await host.deactivate();
       running.delete(host.pid);
     },
     /** Ends the process of a window, which takes nothing back. */
@@ -141,7 +142,7 @@ test("a server whose project is open in another window is no leftover until that
   other.command("harbour.close");
   await desk.pass(5);
   assert.deepEqual(await leftIn(host), [], "with a harbour there that is closed");
-  desk.close(other);
+  await desk.close(other);
   // The first window may be writing its own at this moment, for which it takes a second file.
   await until(() => desk.names().length === 1);
   assert.deepEqual(await leftIn(host), ["old-shop"]);
@@ -168,7 +169,7 @@ test("a window that crashes protects nothing, and what it has left goes after an
   const desk = openDesk(t);
   const host = await desk.openHeard([SHOP]);
   const other = await desk.openHeard([OLD_SHOP]);
-  const file = desk.crash(other);
+  const file = await desk.crash(other);
   assert.deepEqual(await leftIn(host), ["old-shop"], "at once");
   desk.running.add(other.pid);
   await desk.pass(2);
@@ -188,7 +189,7 @@ test("a window that crashes protects nothing, and what it has left goes after an
 test("a computer that has slept makes nobody's word old", async (t) => {
   const desk = openDesk(t);
   const host = await desk.openHeard([SHOP]);
-  const file = desk.stall(await desk.openHeard([OLD_SHOP]));
+  const file = await desk.stall(await desk.openHeard([OLD_SHOP]));
   desk.sleep(8 * HOUR);
   fs.utimesSync(file, 0, 0);
   assert.deepEqual(await leftIn(host), [], "before any window had a turn");
@@ -252,7 +253,7 @@ test("a window protects all that belongs to its folders, and nothing beside them
   ]) {
     const other = await desk.openHeard(folders);
     assert.deepEqual(await leftIn(host), left, folders.join());
-    desk.close(other);
+    await desk.close(other);
   }
 });
 
@@ -284,7 +285,7 @@ test("a window tells also of what comes into its folders later, within a minute"
     fs.symlinkSync(OLD_SHOP, come);
     await desk.pass(1);
     assert.deepEqual(await leftIn(host), [], what);
-    desk.close(other);
+    await desk.close(other);
   }
 });
 
@@ -390,6 +391,8 @@ test("a word takes the place of the last one also where another window reads tha
   other.openFolders(SHOP);
   await until(() => said.mock.callCount());
   assert.deepEqual(said.mock.calls[0].arguments, ["[harbour] failed to leave word for other windows: EPERM"]);
+  await desk.close(other);
+  assert.equal(desk.names().length, 1, "it takes back also what found no place");
 });
 
 test("a window does not take its own word for that of another", async (t) => {
@@ -500,6 +503,9 @@ test("a storage that does not answer holds nobody up for long", async (t) => {
   assert.ok(performance.now() - start < 1000, "the second time it does not wait again");
   assert.equal(asked, 1, "one question at a time");
   assert.deepEqual(said.mock.calls.map(({ arguments: args }) => args), [[LATE]]);
+  const closing = performance.now();
+  await desk.close(host);
+  assert.ok(performance.now() - closing < 4000, "VS Code ends a window's process after five seconds, whatever it still does");
 });
 
 test("without a storage that works everything is as if no other window were there", async (t) => {
@@ -546,9 +552,12 @@ test("a window that closes while it writes leaves nothing behind, and calls that
       }
     });
     await until(() => isWriting);
-    desk.close(host);
+    let isClosed = false;
+    const closing = desk.close(host).then(() => { isClosed = true; });
+    await new Promise(setImmediate);
+    assert.equal(isClosed, false, "VS Code has to wait for the storage");
     held.resolve();
-    await until(() => !host.busy);
+    await closing;
     assert.deepEqual(desk.names(), []);
   }
   assert.equal(said.mock.callCount(), 0);

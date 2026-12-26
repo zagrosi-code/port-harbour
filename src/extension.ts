@@ -57,7 +57,9 @@ export function activate(context: vscode.ExtensionContext) {
   );
 }
 
+/** VS Code waits for what this returns, for up to five seconds. */
 export function deactivate() {
-  harbour?.dispose();
+  const closing = harbour?.dispose();
   harbour = undefined;
+  return closing;
 }

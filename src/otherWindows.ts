@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { rmSync } from "node:fs";
 import { mkdir, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import * as path from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
@@ -14,7 +13,7 @@ const MINUTE = 60_000;
 /** How long the file of a window that crashed stays there. */
 const KEPT = 60 * MINUTE;
 /** Nobody waits any longer for the storage. On a drive that is gone it never answers. */
-const ASK_MS = 2000;
+const WAIT_MS = 2000;
 const ASKING = "look for other windows";
 /** Another version may leave word in another way. */
 const FORMAT = 1;
@@ -82,7 +81,7 @@ export class OtherWindows {
   /** Where the folders of all the others are. While their words cannot be read, the last ones count until they are old. */
   async ask(): Promise<Place[]> {
     if (!this.isAsking) {
-      await inTime(this.listen(), ASK_MS);
+      await inTime(this.listen(), WAIT_MS);
       // An answer that comes late does for the next time.
       if (this.isAsking) this.report(ASKING, { code: "ETIMEDOUT" });
     }
@@ -108,11 +107,11 @@ export class OtherWindows {
     }
   }
 
-  /** A window that closes waits for no disk. */
-  dispose() {
+  /** Takes the word back after whatever is still being written. A window that closes waits for that. */
+  async dispose() {
     clearInterval(this.timer);
     this.isClosed = true;
-    this.takeBack();
+    await inTime(this.writing.then(() => this.takeBack()), WAIT_MS);
   }
 
   private async list(): Promise<string[]> {
@@ -122,10 +121,7 @@ export class OtherWindows {
   }
 
   private renew() {
-    this.writing = this.writing.then(() => this.write()).catch((err) => {
-      // A window that closes takes away what it still writes.
-      if (!this.isClosed) this.report("leave word for other windows", err);
-    });
+    this.writing = this.writing.then(() => this.write()).catch((err) => this.report("leave word for other windows", err));
   }
 
   private async write() {
@@ -139,12 +135,11 @@ export class OtherWindows {
     // The file takes its place as a whole, so nobody reads half a word.
     await writeFile(draft, wordOf(this.places), { mode: 0o600 });
     await replace(file, draft);
-    if (this.isClosed) this.takeBack();
   }
 
-  private takeBack() {
+  private async takeBack() {
     try {
-      for (const file of this.files) rmSync(file, { force: true });
+      for (const file of this.files) await rm(file, { force: true });
     } catch (err) {
       this.report("take back the word for other windows", err);
     }
