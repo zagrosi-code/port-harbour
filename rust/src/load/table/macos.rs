@@ -1,6 +1,7 @@
 //! macOS, asked by the calls that its own `ps` and `top` use. sysinfo reads the names and arguments
 //! of a process each time, which takes ten times as long.
 
+use std::io::Error;
 use std::mem::MaybeUninit;
 use std::ptr;
 use std::time::Duration;
@@ -10,7 +11,7 @@ use libc::{c_int, pid_t, rusage_info_v1};
 use super::{Missing, Table, Usage};
 
 /// The question for `Short`, by its number in the system's `proc_info.h`. libc has the two only from
-/// 0.2.191 on.
+/// 0.2.187 on.
 const SHORT: c_int = 13;
 /// Goes with it to hear also about whoever has ended without its parent noticing yet.
 const ENDED_TOO: u64 = 1;
@@ -86,8 +87,9 @@ impl Table for Calls {
         let failed = unsafe { libc::proc_pid_rusage(pid as c_int, libc::RUSAGE_INFO_V1, buffer) };
         if failed != 0 {
             // It tells about the processes of other users to root only, even once they have ended.
-            let is_there = |short: Short| short.state != libc::SZOMB;
-            return Err(if Short::of(pid).is_some_and(is_there) {
+            let is_refused = Error::last_os_error().raw_os_error() != Some(libc::ESRCH);
+            let is_there = || Short::of(pid).is_some_and(|short| short.state != libc::SZOMB);
+            return Err(if is_refused && is_there() {
                 Missing::Hidden
             } else {
                 Missing::Ended

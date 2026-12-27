@@ -137,12 +137,13 @@ fn macos_says_little_about_the_processes_of_others() {
         .stdout(Stdio::null())
         .spawn()
         .unwrap();
+    let ask = || (table.usage(child.id()), table.parent(child.id()));
     let end = Instant::now() + Duration::from_secs(30);
-    while table.usage(child.id()) != Err(Missing::Ended) {
-        assert!(Instant::now() < end, "{:?}", table.usage(child.id()));
+    // On its way there is a moment in which the system does not find it at all.
+    while ask() != (Err(Missing::Ended), Some(process::id())) {
+        assert!(Instant::now() < end, "{:?}", ask());
         thread::sleep(Duration::from_millis(20));
     }
-    assert_eq!(table.parent(child.id()), Some(process::id()));
     child.wait().unwrap();
 }
 
