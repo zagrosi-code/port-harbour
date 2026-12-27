@@ -127,7 +127,7 @@ fn columns(list: Rect, app: &App) -> [Rect; 12] {
     // Listeners have no other end.
     let has_remote = !app.listening_only && !app.network_only;
     // Whoever sorts by the load wants to see it.
-    let has_ends_first = has_remote && !app.sort_key.starts_with_largest();
+    let has_ends_first = has_remote && !app.sort_key.is_by_load();
     let (rest, wide) = (Constraint::Fill(1), list.width > 38);
     let widths = [
         Constraint::Length(7),

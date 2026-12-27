@@ -108,6 +108,13 @@ fn the_heaviest_server_is_in_view_until_the_user_takes_a_row() {
     assert_eq!(ports(&mut app), (3017, 3000));
     scan(&mut app, 3025);
     assert_eq!(ports(&mut app), (3025, 3000));
+    for (key, order) in [('S', "cpu ▲"), ('S', "cpu ▼"), ('s', "memory ▼")] {
+        press(&mut app, KeyCode::Char(key));
+        assert_eq!(ports(&mut app).1, 3000, "{order}");
+        let drawn = text(&screen(&mut app, 80, 24)).concat();
+        assert!(drawn.contains(order), "{order} in {drawn}");
+    }
+    app.order_by(SortKey::Cpu, false);
     press(&mut app, KeyCode::Home);
     scan(&mut app, 3009);
     assert_eq!(ports(&mut app), (3009, 3009));
@@ -115,6 +122,37 @@ fn the_heaviest_server_is_in_view_until_the_user_takes_a_row() {
     press(&mut app, KeyCode::Char('y'));
     scan(&mut app, 3039);
     assert_eq!(app.selected_conn().unwrap().port, 3009);
+}
+
+/// Whoever looks for the last port first may look for the heaviest server next.
+#[test]
+fn an_order_by_load_starts_with_the_heaviest_whatever_was_reversed_before() {
+    let server = |(port, percent)| {
+        let mut c = listener(port, None, "", "");
+        c.load = load(50, percent, 1);
+        c
+    };
+    let mut app = list(
+        [(3000, Some(0)), (3001, None), (3002, Some(120))]
+            .map(server)
+            .into(),
+    );
+    let mut first = |key: char| {
+        handle_key(&mut app, KeyCode::Char(key).into());
+        let drawn = text(&screen(&mut app, 80, 14));
+        (
+            app.sort_key.label(),
+            drawn[3]
+                .split_whitespace()
+                .find_map(|word| word.parse().ok()),
+        )
+    };
+    first('S');
+    assert_eq!(first('s'), ("port", Some(3002)));
+    assert_eq!(first('s'), ("cpu", Some(3002)));
+    // From there it is the user's word again.
+    assert_eq!(first('S'), ("cpu", Some(3001)));
+    assert_eq!(first('s'), ("memory", Some(3000)));
 }
 
 #[test]

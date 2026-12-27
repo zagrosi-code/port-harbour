@@ -50,8 +50,8 @@ impl SortKey {
         let i = Self::ALL.iter().position(|s| *s == self).unwrap_or(0);
         Self::ALL[(i + 1) % Self::ALL.len()]
     }
-    /// Whoever looks for the cause of a slow computer wants the heaviest on top.
-    pub fn starts_with_largest(self) -> bool {
+    /// These start with the heaviest, which may be why the computer is slow.
+    pub fn is_by_load(self) -> bool {
         matches!(self, SortKey::Cpu | SortKey::Memory)
     }
 }
