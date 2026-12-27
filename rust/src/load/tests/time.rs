@@ -97,7 +97,7 @@ fn a_child_that_lost_its_parent_hides_no_work_of_another_one() {
     }
 }
 
-/// Linux tells whole hundredths of a second, for each of the two parts of a time.
+/// Each system counts in units of its own.
 #[test]
 fn time_that_is_lost_by_rounding_is_no_sign_of_another_child() {
     let mut trial = Trial::of(&[(1, 0, 1), (100, 1, 10), (101, 100, 10)]);

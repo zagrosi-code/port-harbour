@@ -7,6 +7,7 @@ mod work;
 
 use std::collections::{HashMap, HashSet};
 use std::iter::successors;
+use std::mem;
 use std::time::Instant;
 
 use serde::Serialize;
@@ -54,10 +55,13 @@ struct Process {
     since: Instant,
 }
 
-/// What is known of a server since the last look at it, and in which round that was.
+/// What is known of a server since the last look at it.
 #[derive(Default)]
 struct Known {
+    /// In which round that look was.
     round: u64,
+    /// Who had ended by then, though it was still on the system's list.
+    ended: HashSet<u32>,
     work: Work,
     load: Option<Load>,
 }
@@ -169,28 +173,41 @@ impl Known {
         processes: &HashMap<u32, Process>,
     ) {
         let since = |pid| processes.get(&pid).map(|process| process.since);
+        let has_come_after = |look: Option<_>, pid| look.is_some() && since(pid) > look;
         let last_look = self.work.last_look();
-        let has_just_come = |pid| last_look.is_some() && since(pid) > last_look;
+        let had_ended = mem::take(&mut self.ended);
         let mut usages = HashMap::new();
+        let mut is_time_complete = true;
         for &pid in family {
-            let usage = match table.usage(pid) {
-                Ok(usage) => Some(usage),
-                Err(Missing::Ended) => None,
+            match table.usage(pid) {
+                Ok(usage) => {
+                    usages.insert(pid, usage);
+                }
+                // Its parent was asked before it, and may not have had its time yet. Unless all of
+                // that is new, it would pass for new work at the next look.
+                Err(Missing::Ended) => {
+                    let is_new = has_come_after(last_look, pid);
+                    is_time_complete &= is_new || had_ended.contains(&pid);
+                    self.ended.insert(pid);
+                    // It can stay on the list for long, and leaves its time only after that.
+                    usages.extend(self.work.last_time(pid).map(|time| (pid, time)));
+                }
                 // macOS hides `ps`, which many programs start for a moment. Only one that stays
                 // matters.
-                Err(Missing::Hidden) if has_just_come(pid) => continue,
+                Err(Missing::Hidden) if has_come_after(last_look, pid) => {}
                 // The rest would pass for the whole.
                 Err(Missing::Hidden) => {
                     (self.work, self.load) = Default::default();
                     return;
                 }
-            };
-            usages.insert(pid, usage);
+            }
         }
         // Whoever has ended counts only with its time.
-        let sizes = || usages.values().flatten().filter_map(|usage| usage.memory);
+        let sizes = || usages.values().filter_map(|usage| usage.memory);
         let (memory, processes) = (sizes().sum::<u64>(), sizes().count());
-        self.work.add(now, usages, since);
+        if is_time_complete {
+            self.work.add(now, usages, since);
+        }
         let before = self.load;
         self.load = (memory > 0).then(|| Load {
             memory_bytes: settle(memory as f64, before.map(|load| load.memory_bytes)),

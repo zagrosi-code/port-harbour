@@ -7,15 +7,17 @@ use std::time::Duration;
 use super::table::Usage;
 use super::*;
 
-/// The processes of a computer that is only thought of, each with its parent. One without a usage
-/// is hidden.
+/// What the system says about a process: its parent, and what it takes.
+type Answers = (u32, Result<Usage, Missing>);
+
+/// The processes of a computer that is only thought of.
 #[derive(Default)]
 struct Imagined {
-    processes: RefCell<HashMap<u32, (u32, Option<Usage>)>>,
+    processes: RefCell<HashMap<u32, Answers>>,
     /// Whose parent somebody asked for, and whose usage.
     asked: RefCell<Vec<u32>>,
     used: RefCell<Vec<u32>>,
-    /// One of these ends right after each question about somebody.
+    /// All of these end right after a question about somebody.
     ends: RefCell<HashMap<u32, Vec<u32>>>,
     /// Whether the system does not tell who is there.
     is_silent: Cell<bool>,
@@ -26,7 +28,7 @@ impl Imagined {
     fn end(&self, pid: u32) {
         let mut processes = self.processes.borrow_mut();
         let (parent, usage) = processes.remove(&pid).unwrap();
-        if let (Some(usage), Some((_, Some(parent)))) = (usage, processes.get_mut(&parent)) {
+        if let (Ok(usage), Some((_, Ok(parent)))) = (usage, processes.get_mut(&parent)) {
             parent.left_by_children += usage.time + usage.left_by_children;
         }
         for (parent, _) in processes.values_mut() {
@@ -53,11 +55,11 @@ impl Table for Imagined {
     fn usage(&self, pid: u32) -> Result<Usage, Missing> {
         self.used.borrow_mut().push(pid);
         let process = self.processes.borrow().get(&pid).copied();
-        let ending = self.ends.borrow_mut().get_mut(&pid).and_then(Vec::pop);
-        if let Some(ending) = ending {
+        let ending = self.ends.borrow_mut().remove(&pid);
+        for ending in ending.into_iter().flatten() {
             self.end(ending);
         }
-        process.ok_or(Missing::Ended)?.1.ok_or(Missing::Hidden)
+        process.ok_or(Missing::Ended)?.1
     }
 }
 
@@ -86,11 +88,30 @@ impl Trial {
             time: Duration::ZERO,
             left_by_children: Duration::ZERO,
         };
-        self.processes().insert(pid, (parent, Some(usage)));
+        self.processes().insert(pid, (parent, Ok(usage)));
     }
 
-    fn processes(&mut self) -> &mut HashMap<u32, (u32, Option<Usage>)> {
+    fn processes(&mut self) -> &mut HashMap<u32, Answers> {
         self.loads.table.processes.get_mut()
+    }
+
+    fn children(&mut self, of: u32) -> Vec<u32> {
+        let processes = self.processes().iter();
+        let children = processes.filter(|(_, (parent, _))| *parent == of);
+        let mut children: Vec<_> = children.map(|(pid, _)| *pid).collect();
+        children.sort_unstable();
+        children
+    }
+
+    /// A server and all below it.
+    fn family(&mut self, server: u32) -> Vec<u32> {
+        let mut family = vec![server];
+        let mut done = 0;
+        while let Some(&pid) = family.get(done) {
+            family.extend(self.children(pid));
+            done += 1;
+        }
+        family
     }
 
     fn usage(&mut self, pid: u32) -> &mut Usage {
@@ -104,6 +125,16 @@ impl Trial {
 
     fn end(&mut self, pid: u32) {
         self.loads.table.end(pid);
+    }
+
+    /// The server itself stays, and maybe whoever has children.
+    fn can_end(&mut self, pid: u32, parents_stay: bool) -> bool {
+        pid != 100 && (!parents_stay || self.children(pid).is_empty())
+    }
+
+    /// Lets these end during the next look, right after the question about `asked`.
+    fn end_after(&mut self, asked: u32, pids: &[u32]) {
+        self.loads.table.ends.get_mut().insert(asked, pids.to_vec());
     }
 
     /// Looks again after this many seconds.
@@ -200,10 +231,12 @@ fn a_server_stays_the_same_when_a_helper_ends_between_its_socket_and_the_look() 
     for ends_during_the_look in [false, true] {
         let mut trial = Trial::of(&[(1, 0, 1), (100, 1, 10), (101, 100, 20), (102, 101, 5)]);
         let owners: &[u32] = &[100, 101, 102];
-        trial.look(0.0, &[owners]);
-        trial.work(100, 1.5);
+        for seconds in [0.0, 3.0] {
+            trial.look(seconds, &[owners]);
+            trial.work(100, 1.5);
+        }
         if ends_during_the_look {
-            trial.loads.table.ends = HashMap::from([(100, vec![102])]).into();
+            trial.end_after(100, &[102]);
         } else {
             trial.end(102);
         }
@@ -216,7 +249,7 @@ fn a_server_stays_the_same_when_a_helper_ends_between_its_socket_and_the_look() 
 #[test]
 fn all_servers_are_looked_at_together_and_not_at_every_scan() {
     let mut trial = Trial::of(&[(1, 0, 20), (100, 1, 10), (200, 1, 20), (300, 1, 30)]);
-    trial.processes().insert(201, (200, None));
+    trial.processes().insert(201, (200, Err(Missing::Hidden)));
     let mut used = |seconds, servers: &[&[u32]]| {
         trial.look(seconds, servers);
         let mut used = trial.loads.table.used.take();
@@ -277,7 +310,7 @@ fn a_parent_is_asked_for_once_and_after_a_while_again() {
 #[test]
 fn nothing_is_said_about_a_sum_that_lacks_a_part() {
     let mut trial = Trial::of(&[(1, 0, 20), (100, 1, 10), (101, 100, 20), (200, 1, 50)]);
-    trial.processes().insert(102, (101, None));
+    trial.processes().insert(102, (101, Err(Missing::Hidden)));
     let servers: [&[u32]; 5] = [&[100], &[102], &[1], &[999], &[200]];
     // The first process of the system would have to answer for the whole computer.
     let sizes: Vec<_> = trial.look(0.0, &servers).iter().map(size).collect();
@@ -295,7 +328,7 @@ fn a_hidden_child_that_has_just_come_takes_no_number_away() {
     let mut trial = Trial::of(&[(1, 0, 20), (100, 1, 10)]);
     trial.cpu(0.0, 100);
     trial.work(100, 1.5);
-    trial.processes().insert(101, (100, None));
+    trial.processes().insert(101, (100, Err(Missing::Hidden)));
     assert_eq!(trial.cpu(3.0, 100), Some(50));
     // This one stays, and nobody knows what it takes.
     assert_eq!(trial.look(3.0, &[&[100]]), [None]);
