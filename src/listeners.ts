@@ -49,7 +49,7 @@ export interface SocketRow {
   watched?: boolean;
 }
 
-/** What a server takes of the computer, together with all that it started. It is there if the system tells all of it. */
+/** What a server takes of the computer, together with all that it started. */
 export interface Load {
   memory_bytes: number;
   /** How many processes that is. */

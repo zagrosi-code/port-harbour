@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use sysinfo::{Process, System};
 
-use super::{Missing, Table, Usage};
+use super::{Missing, Table, Usage, NOBODY};
 
 #[derive(Default)]
 pub struct Taken {
@@ -43,7 +43,8 @@ impl Table for Taken {
     }
 
     fn parent(&self, pid: u32) -> Option<u32> {
-        self.processes.get(&pid)?.parent
+        // Whoever has lost its parent does not get another one here.
+        Some(self.processes.get(&pid)?.parent.unwrap_or(NOBODY))
     }
 
     fn usage(&self, pid: u32) -> Result<Usage, Missing> {
@@ -133,6 +134,19 @@ mod tests {
         hand_over(&ended, &mut now);
         let left = [1, 100].map(|pid| now[&pid].usage.unwrap().left_by_children.as_secs());
         assert_eq!(left, [0, 15]);
+    }
+
+    /// Another process can have the number of its parent by now, and is not its parent.
+    #[test]
+    fn whoever_lost_its_parent_has_none() {
+        let mut lost = known(0, worked(1));
+        lost.parent = None;
+        let taken = Taken {
+            at: None,
+            processes: HashMap::from([(100, known(4, worked(1))), (101, lost)]),
+        };
+        let parents = [100, 101, 102].map(|pid| taken.parent(pid));
+        assert_eq!(parents, [Some(4), Some(NOBODY), None]);
     }
 
     #[test]

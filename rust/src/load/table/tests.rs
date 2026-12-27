@@ -100,7 +100,7 @@ fn the_system_is_understood() {
     assert_eq!(table.usage(nobody), Err(Missing::Ended));
 }
 
-/// Until its parent notices, whoever has ended keeps its number and its time.
+/// Until its parent notices, whoever has ended keeps its number, its time and that parent.
 #[cfg(unix)]
 #[test]
 fn an_ended_child_has_its_time_and_no_memory() {
@@ -114,6 +114,7 @@ fn an_ended_child_has_its_time_and_no_memory() {
     let usage = ask_until(ask, |usage| usage.memory.is_none());
     assert!(usage.time > SOME, "{usage:?}");
     assert!(table.all().contains(&pid));
+    assert_eq!(table.parent(pid), Some(process::id()));
     child.wait().unwrap();
     assert!(!table.all().contains(&pid));
     assert_eq!(table.usage(pid), Err(Missing::Ended));
@@ -123,12 +124,27 @@ fn an_ended_child_has_its_time_and_no_memory() {
 #[cfg(target_os = "macos")]
 #[test]
 fn macos_says_little_about_the_processes_of_others() {
+    let _turn = turn();
     let table = SystemTable::default();
     assert_eq!(table.parent(1), Some(0));
     // SAFETY: this asks for a number and touches nothing.
-    if unsafe { libc::geteuid() } != 0 {
-        assert_eq!(table.usage(1), Err(Missing::Hidden));
+    if unsafe { libc::geteuid() } == 0 {
+        return;
     }
+    assert_eq!(table.usage(1), Err(Missing::Hidden));
+    // `ps` belongs to root. Nobody has noticed yet that this one has ended.
+    let mut child = Command::new("/bin/ps")
+        .stdout(Stdio::null())
+        .spawn()
+        .unwrap();
+    let ask = || (table.usage(child.id()), table.parent(child.id()));
+    let end = Instant::now() + Duration::from_secs(30);
+    // On its way there is a moment in which the system does not find it at all.
+    while ask() != (Err(Missing::Ended), Some(process::id())) {
+        assert!(Instant::now() < end, "{:?}", ask());
+        thread::sleep(Duration::from_millis(20));
+    }
+    child.wait().unwrap();
 }
 
 #[test]

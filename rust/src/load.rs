@@ -7,6 +7,7 @@ mod work;
 
 use std::collections::{HashMap, HashSet};
 use std::iter::successors;
+use std::mem;
 use std::time::Instant;
 
 use serde::Serialize;
@@ -14,7 +15,7 @@ use sysinfo::System;
 
 use crate::processes::IDENTITY_TTL;
 use steps::settle;
-use table::{Missing, SystemTable, Table};
+use table::{Missing, SystemTable, Table, NOBODY};
 use work::Work;
 
 /// All servers are looked at together once in so many seconds, and not at every scan: where they
@@ -54,10 +55,14 @@ struct Process {
     since: Instant,
 }
 
-/// What is known of a server since the last look at it, and in which round that was.
+/// What is known of a server since the last look at it.
 #[derive(Default)]
 struct Known {
+    /// In which round that look was, and when.
     round: u64,
+    looked_at: Option<Instant>,
+    /// Who had ended by then, though it was still on the system's list.
+    ended: HashSet<u32>,
     work: Work,
     load: Option<Load>,
 }
@@ -107,14 +112,22 @@ impl<T: Table> Loads<T> {
     /// Those of the `owners` that are still there and that have no other one of them above them. The
     /// helpers of a server can hold its socket too, and it stays the same one while they come and go.
     fn heads(&self, owners: &[u32]) -> Vec<u32> {
-        let parent = |pid: &u32| self.processes.get(pid)?.parent;
         let is_head = |pid: &&u32| {
-            // Numbers that were given out again can make a circle.
-            let mut above = successors(parent(pid), parent).take(self.processes.len());
-            self.processes.contains_key(pid)
-                && !above.any(|above| above != **pid && owners.contains(&above))
+            let is_owner = |above| above != **pid && owners.contains(&above);
+            self.processes.contains_key(pid) && !self.above(**pid).any(is_owner)
         };
         owners.iter().filter(is_head).copied().collect()
+    }
+
+    /// Whoever started a process, then whoever started that one, and so on.
+    fn above(&self, pid: u32) -> impl Iterator<Item = u32> + '_ {
+        let parent = |pid: &u32| {
+            let parent = self.processes.get(pid)?.parent;
+            // On macOS the kernel is on the list too, as its own parent.
+            parent.filter(|parent| *parent != NOBODY)
+        };
+        // Numbers that were given out again can make a circle.
+        successors(parent(&pid), parent).take(self.processes.len())
     }
 
     /// Whether a server needs no look in this round. Whoever has just come does not wait for its
@@ -143,7 +156,7 @@ impl<T: Table> Loads<T> {
             // Whoever lost its parent has another one now.
             process.parent = process.parent.filter(|parent| all.contains(parent));
             if is_due || process.parent.is_none() {
-                // A process that has ended can still be listed, but macOS tells its parent no more.
+                // One that is just ending is still listed, but macOS tells nothing about it.
                 process.parent = self.table.parent(pid).or(process.parent);
             }
         }
@@ -161,28 +174,46 @@ impl Known {
         processes: &HashMap<u32, Process>,
     ) {
         let since = |pid| processes.get(&pid).map(|process| process.since);
-        let last_look = self.work.last_look();
-        let has_just_come = |pid| last_look.is_some() && since(pid) > last_look;
+        let has_come_after = |look: Option<_>, pid| look.is_some() && since(pid) > look;
+        let last_look = self.looked_at.replace(now);
+        // Whoever came after this look has only new time. Until one has counted, the last one has to
+        // do, or a server that starts jobs all the time would never get a number.
+        let compared_with = self.work.last_look().or(last_look);
+        let had_ended = mem::take(&mut self.ended);
         let mut usages = HashMap::new();
+        let mut is_time_complete = true;
         for &pid in family {
-            let usage = match table.usage(pid) {
-                Ok(usage) => Some(usage),
-                Err(Missing::Ended) => None,
+            match table.usage(pid) {
+                Ok(usage) => {
+                    usages.insert(pid, Some(usage));
+                }
+                Err(Missing::Ended) => {
+                    self.ended.insert(pid);
+                    if had_ended.contains(&pid) {
+                        // It can stay on the list for long, and leaves its time only after that.
+                        usages.insert(pid, None);
+                    } else {
+                        // Its parent was asked before it, and may not have had its time yet. Unless
+                        // all of that is new, it would pass for new work at the next look.
+                        is_time_complete &= has_come_after(compared_with, pid);
+                    }
+                }
                 // macOS hides `ps`, which many programs start for a moment. Only one that stays
                 // matters.
-                Err(Missing::Hidden) if has_just_come(pid) => continue,
+                Err(Missing::Hidden) if has_come_after(last_look, pid) => {}
                 // The rest would pass for the whole.
                 Err(Missing::Hidden) => {
                     (self.work, self.load) = Default::default();
                     return;
                 }
-            };
-            usages.insert(pid, usage);
+            }
         }
         // Whoever has ended counts only with its time.
         let sizes = || usages.values().flatten().filter_map(|usage| usage.memory);
         let (memory, processes) = (sizes().sum::<u64>(), sizes().count());
-        self.work.add(now, usages, since);
+        if is_time_complete {
+            self.work.add(now, usages, since);
+        }
         let before = self.load;
         self.load = (memory > 0).then(|| Load {
             memory_bytes: settle(memory as f64, before.map(|load| load.memory_bytes)),
