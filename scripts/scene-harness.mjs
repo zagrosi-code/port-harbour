@@ -92,7 +92,8 @@ export function fingerprint(name, lines) {
 }
 
 /** Loads the webview afresh. Nothing happens in it until a test makes it happen. */
-export function openHarbour({ reducedMotion = false, random = () => 0.5 } = {}) {
+/** `isSafari` stands for a browser that cannot tell when a page moves to a screen with other pixels, and refuses to be asked. */
+export function openHarbour({ reducedMotion = false, random = () => 0.5, isSafari = false } = {}) {
   const clock = { date: new Date(2026, 5, 16, 12, 34), now: 1_000_000 };
   const page = { width: 640, height: 360, focused: true, colors: {} };
   const frames = new Map();
@@ -251,7 +252,10 @@ export function openHarbour({ reducedMotion = false, random = () => 0.5 } = {}) 
     cancelAnimationFrame: (request) => frames.delete(request),
     ResizeObserver: class {
       constructor(handle) { this.handle = handle; }
-      observe() { resizeHandlers.add(this.handle); }
+      observe(_, { box } = {}) {
+        if (isSafari && box === "device-pixel-content-box") throw new TypeError(`Type error: ${box}`);
+        resizeHandlers.add(this.handle);
+      }
       disconnect() { resizeHandlers.delete(this.handle); }
     }
   };
@@ -341,9 +345,12 @@ export function openHarbour({ reducedMotion = false, random = () => 0.5 } = {}) 
         await settle();
         return event.defaultPrevented;
       },
+      /** Gives the page another size, and returns the calls that drew it before the browser shows it. */
       resize(width, height) {
         Object.assign(page, { width, height });
+        const before = calls.length;
         for (const handle of resizeHandlers) handle();
+        return calls.slice(before).map(({ text }) => text).join("\n");
       },
       /** Takes the harbour off the page and says how many callbacks it left behind. */
       async close() {

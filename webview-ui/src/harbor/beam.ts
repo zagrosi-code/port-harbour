@@ -2,7 +2,6 @@ import { isDark, type TimeOfDay } from "./daylight";
 import { PIXEL_H, PIXEL_W, SKY_TOP, ZONE } from "./palette";
 import type { Point } from "./pointer";
 import type { ShipHit } from "./vessel";
-import type { Area } from "./view";
 import type { Word } from "./words";
 
 /** Where the lighthouse has its lamp */
@@ -38,12 +37,6 @@ let aimedIn = 0;
 
 /** What is left of its way after one frame. In a second and a quarter the light is there. */
 const LEFT = 0.88;
-
-/** The part of the scene that is lit when the selected vessel does not drift. */
-export function litBerth(selectedKey: string | null, hits: ShipHit[]): Area | undefined {
-  const home = hits.find((h) => h.key === selectedKey)?.home;
-  return home && { x: home.x - 60, y: home.y - 60, w: 120, h: 120 };
-}
 
 const turnOf = ({ word }: ShipHit) => (word && TURNS[word]) ?? Infinity;
 

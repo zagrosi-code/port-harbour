@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { sail, town } from "./scene-fleet.mjs";
 import { listener, openHarbour } from "./scene-harness.mjs";
 
 const offset = (canvas) => [canvas.style.left, canvas.style.top];
@@ -72,7 +73,7 @@ test("a picture that fits stays where it is", async () => {
 });
 
 test("zooming out keeps the picture in view", async () => {
-  const { visit } = openHarbour();
+  const { scene, visit } = openHarbour();
   const { canvas, resize, zoomIn, zoomOut, drag } = await visit();
   for (let i = 0; i < 3; i++) await zoomIn();
   await drag(9000, 9000, 0, 0);
@@ -83,16 +84,120 @@ test("zooming out keeps the picture in view", async () => {
   }
   await zoomIn();
   await drag(9000, 9000, 0, 0);
+  /** Which columns and rows of the harbour are in view */
+  const inView = (...page) => {
+    const [scale, ...from] = [canvas.clientWidth / canvas.width, ...offset(canvas).map(parseFloat)];
+    return page.flatMap((side, i) => [0, side].map((end) => (end - from[i]) / scale + (i ? scene.SKY_TOP : 0)));
+  };
+  const [left, right, top, bottom] = inView(640, 360);
   resize(1000, 500);
-  assert.deepEqual(offset(canvas), ["-640px", "-360px"], "a larger page shows more of the same picture");
+  const [from, to, high, low] = inView(1000, 500);
+  assert.ok(from <= left && to >= right && high <= top && low >= bottom, "a larger page shows more of the same picture");
 });
 
-test("the vessels stay in view with each step of the zoom", async () => {
+test("a closer look keeps vessels in view, however few there are and wherever they lie", async () => {
+  for (const ratio of [1, 2]) for (const count of [1, 2, 4, 8, 24, 60]) {
+    const { scene, window, visit } = openHarbour();
+    window.devicePixelRatio = ratio;
+    const conns = town(count);
+    // Nothing drifts, so that everybody lies where `sail` says.
+    const { canvas, resize, frame, zoomIn, reset, close } = await visit({
+      snapshot: { conns }, sceneSettings: { ...scene.defaultSceneSettings(), paused: true }
+    });
+    for (const page of [[640, 360], [1280, 720], [300, 900], [170, 868], [1000, 300], [1920, 1000]]) {
+      resize(...page);
+      await reset();
+      for (let step = 1; step <= 4; step++) {
+        await zoomIn();
+        frame();
+        const scale = canvas.clientWidth / canvas.width;
+        const [left, top] = offset(canvas).map(parseFloat);
+        const plates = sail(scene, conns).hits.filter(({ signs: [{ x, y, w, h }] }) => x * scale + left >= 0 && (x + w) * scale + left <= page[0]
+          && (y - scene.SKY_TOP) * scale + top >= 0 && (y + h - scene.SKY_TOP) * scale + top <= page[1]);
+        assert.ok(plates.length, `none of ${count} plates after ${step} steps in ${page}, ${ratio} pixels each`);
+      }
+    }
+    await close();
+    scene.setHarbourSize(640, 360);
+  }
+});
+
+test("a closer look goes to the vessel that was chosen in the harbour", async () => {
+  const { scene, visit } = openHarbour();
+  const conns = town(24);
+  const paused = { ...scene.defaultSceneSettings(), paused: true };
+  let chosen;
+  const { canvas, frame, click, update, zoomIn, reset } = await visit({ snapshot: { conns }, sceneSettings: paused, onSelect: (key) => { chosen = key; } });
+  frame();
+  for (const { key, home, signs: [{ x, y }] } of sail(scene, conns).hits.filter((_, i) => i % 7 === 0)) {
+    await click(x + 3, y + 3);
+    assert.equal(chosen, key);
+    await update({ selectedKey: key });
+    for (let step = 1; step <= 4; step++) {
+      await zoomIn();
+      frame();
+      const scale = canvas.clientWidth / canvas.width;
+      const at = [home.x, home.y].map((side, i) => side * scale + parseFloat(offset(canvas)[i]));
+      assert.ok(at[0] > 0 && at[0] < 640 && at[1] > 0 && at[1] < 360, `${key} at ${at} after ${step} steps`);
+    }
+    await reset();
+  }
+});
+
+test("a vessel that a closer look went to stays in view when the window changes", async () => {
+  const { scene, visit } = openHarbour();
+  const conns = town(1);
+  const { canvas, resize, frame, zoomIn } = await visit({ snapshot: { conns }, sceneSettings: { ...scene.defaultSceneSettings(), paused: true } });
+  resize(1280, 720);
+  frame();
+  await zoomIn();
+  for (const page of [[1280, 500], [400, 900], [1900, 900], [300, 600]]) {
+    resize(...page);
+    frame();
+    const { home } = sail(scene, conns).hits[0];
+    const scale = canvas.clientWidth / canvas.width;
+    const at = [home.x, home.y - scene.SKY_TOP].map((side, i) => side * scale + parseFloat(offset(canvas)[i]));
+    assert.ok(at.every((side, i) => side > 0 && side < page[i]), `at ${at} in ${page}`);
+  }
+});
+
+test("a harbour that the sidebar has covered comes back as it was", async () => {
+  const { visit } = openHarbour();
+  const { canvas, resize, zoomIn, drag } = await visit();
+  resize(328, 700);
+  await zoomIn();
+  await zoomIn();
+  await drag(0, 0, 100, 300);
+  const before = [...size(canvas), ...offset(canvas)];
+  for (const width of [240, 40, 0, 40, 120, 240, 328]) resize(width, 700);
+  assert.deepEqual([...size(canvas), ...offset(canvas)], before);
+});
+
+test("no step of the zoom is lost when the window has changed since the one before", async () => {
+  const { visit } = openHarbour();
+  const { canvas, resize, zoomIn, zoomOut } = await visit();
+  resize(1280, 720);
+  await zoomOut();
+  resize(1280, 400);
+  const before = size(canvas);
+  await zoomIn();
+  assert.notDeepEqual(size(canvas), before);
+});
+
+test("a harbour opens in a browser that cannot count the pixels of the screen", async () => {
+  const { visit } = openHarbour({ isSafari: true });
+  const { canvas, resize, frame } = await visit();
+  assert.notEqual(frame(), "");
+  resize(800, 400);
+  assert.deepEqual(size(canvas), ["800px", "400px", 800, 400]);
+});
+
+test("in an empty harbour the middle of the lower edge holds still with each step of the zoom", async () => {
   const { visit } = openHarbour();
   const { canvas, zoomIn, zoomOut } = await visit();
   for (let scale = 2; scale <= 5; scale++) {
     await zoomIn();
-    assert.deepEqual(offset(canvas), [`${320 - 320 * scale}px`, `${360 - 360 * scale}px`], "the middle of the lower edge holds still");
+    assert.deepEqual(offset(canvas), [`${320 - 320 * scale}px`, `${360 - 360 * scale}px`]);
   }
   await zoomOut();
   assert.deepEqual(offset(canvas), ["-960px", "-1080px"]);

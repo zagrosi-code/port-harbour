@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { ExpectedPort } from "../../src/expected";
 import { useHoverColors, useStill } from "./appearance";
 import { audio } from "./audio";
-import { litBerth } from "./harbor/beam";
+import { berthArea, closeUp } from "./harbor/closeUp";
 import { useCrtMode } from "./harbor/crtMode";
 import { describe } from "./harbor/describe";
 import { useDockerShips } from "./harbor/dockerEvents";
@@ -58,12 +58,17 @@ export function Harbor({
   onToggleJukebox
 }: Props) {
   const still = useStill(sceneSettings.paused);
-  const view = useView();
+  const shipsRef = useRef<ShipHit[]>([]);
+  /** Which berth is chosen, for whoever asks later, when somebody else may lie there */
+  const latestKey = useRef<string | null>(null);
+  const view = useView((seen) => {
+    const key = closeUp(shipsRef.current, latestKey.current, seen);
+    return () => berthArea(key, shipsRef.current);
+  });
   const { listenConns, clients, published, reaches, buildings, runningContainers, stoppedContainers, images } =
     useTown({ snapshot, docker, theme: sceneSettings.theme, columns: view.columns, still });
   useDockerShips(recentEvents);
 
-  const shipsRef = useRef<ShipHit[]>([]);
   const boatSpotlight = useRef(false);
   const chosenHere = useRef<string | null>(null);
   const select = (key: string | null) => {
@@ -97,8 +102,6 @@ export function Harbor({
     press(point, { berth: shipHit?.key, scenery: scenic?.key });
   });
   const { key: selectedKey } = chosenAt(selection.key, listenConns, expected);
-  /** The same for whoever asks later, when somebody else may lie at the chosen berth. */
-  const latestKey = useRef(selectedKey);
   useEffect(() => { latestKey.current = selectedKey; });
   const keyboard = useKeyboard(view, selection, selectedKey, {
     onReach: pointer.forget,
@@ -112,7 +115,7 @@ export function Harbor({
     chosenHere.current = null;
     if (elsewhere) boatSpotlight.current = true;
     // The keyboard keeps in view what it is on.
-    if (!keyboard.isHere()) view.follow(elsewhere ? () => litBerth(latestKey.current, shipsRef.current) : null);
+    if (!keyboard.isHere()) view.follow(elsewhere ? () => berthArea(latestKey.current, shipsRef.current) : null);
   }, [selection]);
 
   const hoverColors = useHoverColors();
@@ -178,7 +181,7 @@ export function Harbor({
     musicOn,
     jukeboxSeen
   ]);
-  useRenderLoop(view.canvasRef, draw, pointer.isMoving);
+  useRenderLoop(view, draw, pointer.isMoving);
 
   return (
     <div

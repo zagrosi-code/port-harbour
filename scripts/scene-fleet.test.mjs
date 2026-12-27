@@ -257,19 +257,23 @@ test("the picture stays where it is when the chosen vessel is in view already", 
 
 test("moving the picture by hand lets go of the chosen vessel", async () => {
   const conns = town(40);
-  const { zoomIn, zoomOut, choose, inView, offset, drag, reset } = await watch(conns);
+  const { zoomIn, choose, inView, offset, drag, reset, draw } = await watch(conns);
   await zoomIn();
-  for (const letGo of [() => drag(100, 100, 9000, 9000), reset]) {
-    await choose(conns[0]);
-    await choose(conns[39]);
-    assert.ok(inView(conns[39]));
-    await letGo();
-    assert.deepEqual(offset(), ["0px", "0px"]);
-    await zoomOut();
-    await zoomIn();
-    await zoomIn();
-    assert.deepEqual(offset(), ["-640px", "-720px"], "each step keeps to the middle of the lower edge again");
-  }
+  await choose(conns[0]);
+  await choose(conns[39]);
+  assert.ok(inView(conns[39]));
+  await drag(100, 100, 9000, 9000);
+  assert.deepEqual(offset(), ["0px", "0px"]);
+  await zoomIn();
+  draw();
+  assert.deepEqual(offset(), ["-160px", "-90px"], "the next step goes to the middle of what was in view");
+
+  await choose(conns[39]);
+  await reset();
+  assert.deepEqual(offset(), ["0px", "0px"]);
+  await zoomIn();
+  draw();
+  assert.ok(inView(conns[39]), "it was in view again, and is still chosen");
 });
 
 test("choosing the same listener again brings its vessel back into view", async () => {

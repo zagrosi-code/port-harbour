@@ -61,9 +61,8 @@ test("news, a new size and a mouse that moves are answered at once", async () =>
 
   frame(100);
   assert.equal(frame(20), "");
-  resize(800, 500);
+  assert.match(resize(800, 500), /canvas1\.width = 800[^]*canvas1\.fillRect/, "a canvas is empty after a change of its size, and the browser would show it that way");
   await settle();
-  assert.notEqual(frame(20), "", "a canvas is empty after a change of its size");
 
   frame(100);
   assert.equal(frame(20), "");

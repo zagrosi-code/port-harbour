@@ -5,7 +5,7 @@ import { sail, town } from "./scene-fleet.mjs";
 import { openHarbour } from "./scene-harness.mjs";
 
 const widths = [170, 230, 300, 440, 640, 940, 1280, 1920];
-const heights = [360, 500, 720, 1000, 1400];
+const heights = [300, 360, 500, 720, 1000, 1400];
 const near = (a, b) => Math.abs(a - b) < 1e-7;
 
 function geometry(canvas, ratio, what) {
@@ -33,6 +33,8 @@ for (const ratio of [1, 1.25, 1.5, 2]) test(`every berth is in view in a window 
         assert.deepEqual([columns, rows], [scene.PIXEL_W, scene.PIXEL_H - scene.SKY_TOP], what);
         assert.ok(x <= 0 && y <= 0 && x + w >= width - 1e-7 && y + h >= height - 1e-7, what);
         const { hits } = sail(scene, conns);
+        const isRoomy = Math.floor(width * ratio / scene.NARROWEST) >= Math.ceil(ratio);
+        assert.ok(scale >= 1 || !isRoomy, `${what}, a pixel of the scene is ${scale} of the page`);
         assert.equal(hits.length, count, what);
         for (const hit of hits) {
           const left = x + hit.x * scale;
@@ -64,10 +66,6 @@ for (const ratio of [1, 1.25, 1.5, 2]) {
         for (let i = 0; i < 16; i++) {
           await view.zoomIn();
           const next = picture();
-          if (i === 0) {
-            assert.ok(Math.abs(next.x + next.w / 2 - width / 2) <= next.scale, what);
-            assert.ok(Math.abs(next.y + next.h - height) <= next.scale, what);
-          }
           const last = steps.at(-1);
           if (last.scale === next.scale && last.columns === next.columns && last.rows === next.rows) {
             assert.deepEqual(next, last, what);
