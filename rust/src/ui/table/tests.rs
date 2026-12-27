@@ -273,6 +273,22 @@ fn connections_show_their_ends_before_a_load_that_they_do_not_have() {
     assert!(drawn[2].contains("CPU  MEMORY"), "{drawn:#?}");
 }
 
+/// It looks like a tenth of itself without one of its digits.
+#[test]
+fn a_percentage_loses_its_sign_before_a_digit() {
+    let mut app = list(vec![listener(3000, None, "", "")]);
+    let mut cpu = |percent| {
+        app.conns[0].load = load(50, Some(percent), 1);
+        let drawn = text(&screen(&mut app, 80, 14));
+        let start = text::width(drawn[2].split("  CPU").next().unwrap());
+        drawn[4].chars().skip(start).take(5).collect::<String>()
+    };
+    assert_eq!(
+        [5, 1_200, 12_800].map(&mut cpu),
+        ["   5%", "1200%", "12800"]
+    );
+}
+
 #[test]
 fn without_the_details_the_edge_says_what_a_percentage_means() {
     let root = "/work/a/deep/folder/for/the/shop";
