@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { assertStandsOut, held, missing } from "./berths.mjs";
-import { sail, SAMPLES } from "./scene-fleet.mjs";
+import { sail, SAMPLES, town } from "./scene-fleet.mjs";
 import { listener, openHarbour } from "./scene-harness.mjs";
 import { contrast, openPaper } from "./scene-paper.mjs";
 import { usual } from "./theme.mjs";
@@ -51,6 +51,26 @@ test("each lamp has its own colour and the plate spells out who needs attention"
     assert.equal(b.hit.word?.toUpperCase() ?? "", word, what);
     if (word) assertStandsOut(paper.read(word, box), what);
     else for (const [, , other] of states) if (other) assert.equal(paper.read(other, box), undefined, what);
+  }
+});
+
+test("the lamp of a server stays dark at an expected port while nobody is connected and nobody can tell whose server it is", () => {
+  const { scene } = openHarbour();
+  const conn = listener(3000, "node", { clients: 0 });
+  const busy = { ...conn, clients: 2 };
+  for (const others of [0, 120]) for (const [server, ink, ...is] of [
+    [conn, undefined, "unclear"], [conn, undefined, "unclear", "unclear"], [conn, "--calm", "unclear", "up"], [conn, "--calm", "up"],
+    [conn, "--calm"], [conn, "--bad", "unclear", "taken"], [busy, "--ok", "unclear"]
+  ]) {
+    const conns = [server, ...town(others)];
+    const expected = is.map((one, i) => ({ ...held(one, server), folder: `folder-${i}` }));
+    const { paper, of } = sail(scene, conns, { expected });
+    const own = berths(scene, { conns, expected }).find(({ hit }) => hit.port === 3000);
+    const { x, y } = scene.lampAt(own);
+    const seen = patch(paper, { x: x - 2, y: y - 2 }, 5, 5);
+    const lamps = Object.values(usual).filter((color) => states.some(([, ink]) => usual[ink] === color) && seen.includes(color));
+    assert.deepEqual(lamps, ink ? [usual[ink]] : [], `${is} among ${others}`);
+    assert.ok(paper.read(3000, of(server)), "its number can be read");
   }
 });
 

@@ -86,7 +86,7 @@ export function drawPlate(ctx: CanvasRenderingContext2D, berth: Berth, brightnes
     box(0, 0, w, h, background);
     box(0, 0, SMALL_CASE, h, glass);
     drawDigits(box, port, SMALL_CASE + 1, 1, text);
-    paintBitmap(ctx, SMALL_LAMPS[state], x + 1, y + 1, brightness);
+    if (state) paintBitmap(ctx, SMALL_LAMPS[state], x + 1, y + 1, brightness);
     veil();
     return;
   }
@@ -100,6 +100,6 @@ export function drawPlate(ctx: CanvasRenderingContext2D, berth: Berth, brightnes
     for (const stroke of FIGURES.get(digit) ?? []) box(from + i * FIGURE_W + stroke.x, 2 + stroke.y, stroke.w, 1, text);
   }
   if (word) drawText(ctx, word.word, x + Math.floor((w - textWidth(word.word, true)) / 2), y + CASE + 1, text, true);
-  paintBitmap(ctx, LAMPS[state], x + 1, y + 1, brightness);
+  if (state) paintBitmap(ctx, LAMPS[state], x + 1, y + 1, brightness);
   veil();
 }

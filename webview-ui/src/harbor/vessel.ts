@@ -65,7 +65,8 @@ export interface Moored {
   /** The frame that its motion has come to. */
   tick: number;
   selected: boolean;
-  state: PortState;
+  /** What its lamp says. Without it, the lamp is dark. */
+  state: PortState | undefined;
   /** Whether others hide its hull. */
   packed: boolean;
   /** Whether others lie over it, so that only its left end is free. */

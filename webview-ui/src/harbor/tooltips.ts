@@ -8,6 +8,7 @@ import type { Point } from "./pointer";
 import type { Sight } from "./sights";
 import type { ShipHit } from "./vessel";
 import type { Area } from "./view";
+import { isUnclear } from "./words";
 
 /** What a theme can ask for. */
 export interface TooltipColors {
@@ -113,6 +114,7 @@ export function berthLines({ port, expected, conn, reach }: Pick<ShipHit, "port"
     `port ${port}${conn.framework ? "  " + conn.framework : ""}`,
     ...expected.map((entry) => (entry.now?.is === "taken" ? "Taken. " : "") + purposeLabel(entry))
   ];
+  if (isUnclear(expected)) lines.push("Nobody can tell whether this is it");
   if (conn.forward) lines.push(forwardLabel(conn));
   if (conn.leftover) lines.push("Leftover");
   if (status) lines.push(status);

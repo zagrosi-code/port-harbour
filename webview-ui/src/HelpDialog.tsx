@@ -72,7 +72,10 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
           </li>
         ))}
       </ul>
-      <p>The lighthouse shines on what is taken, missing or late, one after the other, or on what you have chosen.</p>
+      <p>
+        The lighthouse shines on what is taken, missing or late, one after the other, or on what you have chosen. If a project
+        expects a port and nobody can tell whose server has it, the lamp stays dark until somebody connects.
+      </p>
       <h3>Who lies in the harbour</h3>
       <Exhibits of={[...Object.values(FLEET), AT_WORK]} />
       <h3>What a berth tells</h3>

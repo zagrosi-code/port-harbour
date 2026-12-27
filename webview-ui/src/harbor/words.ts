@@ -34,5 +34,9 @@ export function wordForEmpty(expected: readonly ExpectedPort[]): Exclude<Word, "
   return expected.some(({ now }) => now) ? "missing" : undefined;
 }
 
+/** Whether nobody can tell if the server at a port is the one that is expected there */
+export const isUnclear = (expected: readonly ExpectedPort[]) =>
+  expected.length > 0 && expected.every(({ now }) => now?.is === "unclear");
+
 /** Whether the pilot boat waits in the berth: as long as a server is on its way, however late. */
 export const isAwaited = (word?: Word) => word === "starting" || word === "late";

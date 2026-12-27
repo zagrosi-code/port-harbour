@@ -25,15 +25,17 @@ test("what is expected of a port stands in the words of its vessel", async () =>
   const words = async (...expected) => {
     const { goTo, here } = await open([conn], { expected });
     await goTo("port 3000");
-    return here().split(", ").filter((line) => /expected|taken/i.test(line));
+    return here().split(", ").filter((line) => /expected|taken|nobody/i.test(line));
   };
   assert.deepEqual(await words(), []);
   assert.deepEqual(await words(held("up", conn)), ["Expected here: Web app"]);
-  assert.deepEqual(await words(held("unclear", conn, "")), ["Expected here"]);
+  assert.deepEqual(await words(held("unclear", conn, "")), ["Expected here", "Nobody can tell whether this is it"]);
   assert.deepEqual(await words({ port: 3000, label: "Web app" }), ["Expected here: Web app"], "before anybody knows whose it is");
   assert.deepEqual(await words(held("taken", conn)), ["Taken. Expected here: Web app"]);
   assert.deepEqual(await words({ ...held("taken", conn, "Blog"), folder: "blog" }, { ...held("up", conn, "Shop"), folder: "shop" }),
     ["Taken. Expected here by blog: Blog", "Expected here by shop: Shop"]);
+  assert.deepEqual(await words({ ...held("unclear", conn, "Blog"), folder: "blog" }, { ...held("up", conn, "Shop"), folder: "shop" }),
+    ["Expected here by blog: Blog", "Expected here by shop: Shop"], "it is the one of the shop");
   // One scan has missed it, which does not count yet.
   const { options } = await open([], { expected: [held("taken", conn)] });
   assert.ok(options().map(label).includes("port 3000, Expected here: Web app, Nothing listens"));

@@ -12,6 +12,7 @@ import { SMALL_CASE } from "./plate";
 import { GAP, sideBySide, spaceBetween } from "./rows";
 import type { Building } from "./skyline";
 import { LARGE, type Moored, type Size, SMALL, type Vessel } from "./vessel";
+import { isUnclear } from "./words";
 
 /** Whoever has a berth: a listener's vessel, or nobody yet */
 export type Berth = Vessel | EmptyBerth;
@@ -30,7 +31,9 @@ export interface Fleet {
 export function vesselOf(conn: Conn, expected: readonly ExpectedPort[], isPublished?: boolean, last?: LoadSteps, clients = conn.clients) {
   const state = stateOf({ ...conn, clients }, expected);
   return {
-    conn, clients, state, kind: vesselKind(conn, isPublished), load: conn.load && stepsOf(conn.load, last),
+    conn, clients, kind: vesselKind(conn, isPublished), load: conn.load && stepsOf(conn.load, last),
+    // At an expected port the lamp of idle says that its own server is there.
+    state: state === "idle" && isUnclear(expected) ? undefined : state,
     word: state === "taken" ? state : undefined
   };
 }

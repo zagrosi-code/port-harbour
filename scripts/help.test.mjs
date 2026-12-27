@@ -64,6 +64,7 @@ test("the help says what depth, smoke and a late start mean", () => {
   assert.match(words, /smokes a lot keeps the processor busy/);
   assert.match(words, /LATE Its server was started more than a minute ago, and still nothing listens/);
   assert.match(words, /lighthouse shines on what is taken, missing or late/);
+  assert.match(words, /nobody can tell whose server has it, the lamp stays dark until somebody connects/);
 });
 
 test("the help calls every button by the name that stands on it", () => {
