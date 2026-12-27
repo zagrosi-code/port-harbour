@@ -63,7 +63,12 @@ impl App {
         let at = stops.iter().position(|&i| i == self.cursor).unwrap_or(0);
         self.cursor = stops[at.saturating_add_signed(rows).min(last)];
         self.choose();
-        self.stays_first = self.cursor == 0 && self.sort_key.starts_with_largest();
+    }
+
+    /// Goes to the first line. In an order by load, the cursor stays there when others come to it.
+    pub fn move_to_first(&mut self) {
+        self.move_cursor(isize::MIN);
+        self.stays_first = self.sort_key.is_by_load();
     }
 
     /// Takes the selected line as the user's choice. A filter, a fold or a restart can hide
@@ -94,12 +99,13 @@ impl App {
         self.apply_filter_and_sort();
     }
 
-    /// Puts the list in another order. Whoever wants the one by load looks for the heaviest server,
-    /// so the cursor stays on the first line until the user takes a row. The other orders give
-    /// back what was chosen before.
+    /// Puts the list in another order. Whoever wants one by load looks for the heaviest server, so
+    /// the cursor stays on the first line until the user takes a row. The other orders give back
+    /// what was chosen before.
     pub fn order_by(&mut self, key: SortKey, is_reverse: bool) {
+        let has_taken_a_row = self.sort_key.is_by_load() && !self.stays_first;
+        self.stays_first = key.is_by_load() && !has_taken_a_row;
         (self.sort_key, self.sort_reverse) = (key, is_reverse);
-        self.stays_first = key.starts_with_largest();
         self.apply_filter_and_sort();
     }
 

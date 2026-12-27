@@ -118,6 +118,38 @@ fn a_sum_that_holds_shared_memory_more_than_once_says_so() {
     }
 }
 
+/// The list beside it can have some all the same.
+#[test]
+fn without_a_percentage_of_its_own_the_pane_says_what_those_of_the_list_mean() {
+    let mut app = App::new();
+    let web = |port, load| {
+        let mut web = listener(port, Some("/work/shop"), "", "Vite");
+        web.load = load;
+        web
+    };
+    app.conns = vec![web(3000, load(480, Some(85), 1)), web(3001, None)];
+    app.apply_filter_and_sort();
+    let edge = |app: &mut App, width| {
+        let drawn = text(&screen(app, width, 24));
+        let edge = drawn
+            .into_iter()
+            .find(|line| line.starts_with("╠ DETAILS "));
+        edge.unwrap()
+    };
+    let note = " 100% is one core ╣";
+    assert!(edge(&mut app, 80).ends_with("═══╣"));
+    app.move_cursor(1);
+    assert!(edge(&mut app, 80).ends_with(note));
+    app.toggle_fold();
+    assert!(edge(&mut app, 80).ends_with(note));
+    // Without the column there is nothing to explain, and neither without a row.
+    assert!(edge(&mut app, 56).ends_with(note));
+    assert!(edge(&mut app, 55).ends_with("═══╣"));
+    app.filter = "nothing".into();
+    app.apply_filter_and_sort();
+    assert!(edge(&mut app, 80).ends_with("═══╣"));
+}
+
 #[test]
 fn a_service_is_recognised_usual_or_behind_a_forward() {
     let forward = |kind, target_port| Some(Forward { kind, target_port });

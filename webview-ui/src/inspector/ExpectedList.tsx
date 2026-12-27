@@ -2,7 +2,7 @@ import { countPresent, presenceLabel, type ExpectedPort } from "../../../src/exp
 import { berthKey, keyAt, type Conn } from "../types";
 import { vscode } from "../vscode";
 import { NEON, portColor } from "./colors";
-import { ActionButton, DetailRow, Section } from "./controls";
+import { ActionButton, DetailRow, Note, Section } from "./controls";
 import { RowButton } from "./RowButton";
 
 // No red: in the morning nothing is up yet, and that is no fault.
@@ -77,10 +77,10 @@ export function ExpectedHere({ port, expected }: { port: number; expected: reado
         <DetailRow key={i} label="expected" value={namesOf(entry) || "Yes"} color={NEON.cyan} />
       ))}
       {taken.map(({ label, folder }, i) => (
-        <p key={i} style={{ color: NEON.orange, margin: "4px 0 8px", overflowWrap: "anywhere" }}>
+        <Note key={i} color={NEON.orange}>
           Taken: {label || "another server"} is expected here{folder && ` by ${folder}`}.
           {free !== undefined && i === taken.length - 1 && ` ${free} is free.`}
-        </p>
+        </Note>
       ))}
       {free !== undefined && (
         <div className="row-actions">

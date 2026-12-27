@@ -33,7 +33,6 @@ const COLUMNS: [(&str, u16, u16); 12] = [
 ];
 
 const CPU: usize = 4;
-const CPU_NOTE: &str = " 100% is one core ";
 
 /// Without the details below it, the list itself says on its edge what they would say about the
 /// selected line and its numbers.
@@ -46,9 +45,9 @@ pub fn draw(f: &mut Frame, area: Rect, app: &mut App, is_alone: bool) {
     let columns = columns(inner, app);
     if is_alone {
         let mut room = usize::from(area.width).saturating_sub(12);
-        if columns[CPU].width > 0 {
-            block = block.title_bottom(Line::styled(CPU_NOTE, p::TEXT_DIM));
-            room = room.saturating_sub(CPU_NOTE.len());
+        if let Some(note) = cpu_note(inner.width, app) {
+            block = block.title_bottom(Line::styled(note, p::TEXT_DIM));
+            room = room.saturating_sub(note.len());
         }
         if let Some(Project::Folder(folder)) = app.selected_project() {
             let folder = text::cut_start(&plain_path(&folder), room);
@@ -122,12 +121,27 @@ fn nothing(app: &App) -> &'static str {
     }
 }
 
+/// What the percentages of a list with this width mean, if it shows them.
+pub fn cpu_note(width: u16, app: &App) -> Option<&'static str> {
+    let has_any = !app.lines.is_empty() && fits(CPU, width, app);
+    has_any.then_some(" 100% is one core ")
+}
+
+/// Whether a list with this width has room for a column.
+fn fits(column: usize, width: u16, app: &App) -> bool {
+    let (_, servers, connections) = COLUMNS[column];
+    // Whoever sorts by the load wants to see it.
+    let has_ends_first = has_remote(app) && !app.sort_key.is_by_load();
+    width >= if has_ends_first { connections } else { servers }
+}
+
+/// Listeners have no other end.
+fn has_remote(app: &App) -> bool {
+    !app.listening_only && !app.network_only
+}
+
 /// The place of each column in `list`. Those that do not fit have no width.
 fn columns(list: Rect, app: &App) -> [Rect; 12] {
-    // Listeners have no other end.
-    let has_remote = !app.listening_only && !app.network_only;
-    // Whoever sorts by the load wants to see it.
-    let has_ends_first = has_remote && !app.sort_key.starts_with_largest();
     let (rest, wide) = (Constraint::Fill(1), list.width > 38);
     let widths = [
         Constraint::Length(7),
@@ -142,7 +156,7 @@ fn columns(list: Rect, app: &App) -> [Rect; 12] {
         Constraint::Length(10),
         // This holds 127.0.0.1 with any port.
         Constraint::Min(15),
-        if has_remote {
+        if has_remote(app) {
             rest
         } else {
             Constraint::Length(6)
@@ -153,11 +167,8 @@ fn columns(list: Rect, app: &App) -> [Rect; 12] {
         width: list.width.saturating_sub(2),
         ..list
     };
-    let fits = |column: &usize| {
-        let (_, servers, connections) = COLUMNS[*column];
-        list.width >= if has_ends_first { connections } else { servers }
-    };
-    let shown: Vec<_> = (0..COLUMNS.len()).filter(fits).collect();
+    let shown = (0..COLUMNS.len()).filter(|&column| fits(column, list.width, app));
+    let shown: Vec<_> = shown.collect();
     let widths = shown.iter().map(|&column| widths[column]);
     let areas = Layout::horizontal(widths).spacing(1).split(cells);
     let mut columns = [Rect::default(); 12];
@@ -226,8 +237,8 @@ fn cells(app: &App, entry: Entry, columns: &[Rect; 12]) -> [Line<'static>; 12] {
     };
     let unknown = || "·".to_owned();
     let reach = app.reach(entry);
-    let cpu = c.load.and_then(|load| load.cpu_percent);
-    let cpu = cpu.map_or_else(unknown, |percent| format!("{percent}%"));
+    let percent = |percent| format!("{percent}%");
+    let cpu = c.cpu_percent().map_or_else(unknown, percent);
     let memory = c.load.map(|load| units::size(load.memory_bytes));
     let memory = memory.unwrap_or_else(unknown);
     [
@@ -239,7 +250,8 @@ fn cells(app: &App, entry: Entry, columns: &[Rect; 12]) -> [Line<'static>; 12] {
         ),
         owner(app, c, width(2)),
         cell(3, reach.map_or("·", Reach::label), p::reach_color(reach)),
-        cell(CPU, &format!("{cpu:>5}"), p::TEXT),
+        // From a hundred cores on, the sign has no room.
+        cell(CPU, &format!("{cpu:>5.5}"), p::TEXT),
         cell(5, &format!("{memory:>7}"), p::TEXT),
         cell(6, &state, p::state_color(&c.state)),
         cell(7, &app.proto(entry), p::NEON_ORANGE),

@@ -7,7 +7,7 @@ import { activityLabel, ageLabel, connKey, routeLabel, type Conn } from "../type
 import { vscode } from "../vscode";
 import { NEON, portColor, stateColor } from "./colors";
 import { progressLabel } from "./containers";
-import { ActionButton, DetailRow, Section, btnStyle } from "./controls";
+import { ActionButton, DetailRow, Note, Section, btnStyle } from "./controls";
 import { ExpectedHere } from "./ExpectedList";
 import { LoadDetails } from "./LoadDetails";
 import { startable, StartControls } from "./StartControls";
@@ -48,11 +48,11 @@ export function SelectedSocket({ conn, conns, expected, now, published, onClear 
       {isListener(conn) && startable(conn.port, expected).map((entry) => <StartControls key={entry.folder ?? ""} entry={entry} />)}
       {reach && <DetailRow label="reach" value={reach} color={REACH_COLORS[reach]} />}
       {note && (
-        <p style={{ color: NEON.dim, margin: "4px 0 8px", overflowWrap: "anywhere" }}>
+        <Note>
           {note}
           {conn.keep_local && <> Keep it local with <span style={{ color: NEON.text }}>{conn.keep_local}</span>.</>}
           {mapping && <> Publish it as <span style={{ color: NEON.text }}>{mapping}</span> to keep it local.</>}
-        </p>
+        </Note>
       )}
       {container && <DetailRow label="container" value={container.name} color={NEON.cyan} />}
       {container && <DetailRow label="image" value={container.image} />}
@@ -64,11 +64,11 @@ export function SelectedSocket({ conn, conns, expected, now, published, onClear 
           <DetailRow label="clients" value={activityLabel(conn)} />
           <DetailRow label="last seen" value={conn.clients ? "Now" : conn.lastConnected !== undefined
             ? new Date(conn.lastConnected).toLocaleString() : "None observed"} />
-          <p style={{ color: NEON.dim, margin: "4px 0 8px" }}>
+          <Note>
             {conn.clients === undefined ? "Client count unavailable." : conn.leftover
               ? "Leftover: its project is not open in any window that Port Harbour knows of, and no client was seen since it began to watch."
               : "Idle means no open TCP connections were seen on this scan."}
-          </p>
+          </Note>
         </>
       )}
       {conn.framework && <DetailRow label="detected" value={conn.framework} />}

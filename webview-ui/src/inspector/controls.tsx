@@ -109,6 +109,11 @@ export function DetailRow({ label, value, color }: { label: string; value: strin
   );
 }
 
+/** A sentence about the rows above it. */
+export function Note({ color = NEON.dim, children }: { color?: string; children: React.ReactNode }) {
+  return <p style={{ color, margin: "4px 0 8px", overflowWrap: "anywhere" }}>{children}</p>;
+}
+
 export function btnStyle(color: string): React.CSSProperties {
   return {
     flex: 1,

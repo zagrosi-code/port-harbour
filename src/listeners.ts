@@ -39,7 +39,7 @@ export interface SocketRow {
   started_at?: number;
   /** What its process holds in memory. It can be some seconds old. */
   memory_bytes?: number;
-  /** Missing for a container engine, and where the system does not tell all of it. */
+  /** Only on servers. A program that holds the ports of others, such as a container engine, has none. */
   load?: Load;
   lastConnected?: number;
   marked?: boolean;
@@ -49,7 +49,7 @@ export interface SocketRow {
   watched?: boolean;
 }
 
-/** What a server takes of the computer, together with all that it started. */
+/** What a server takes of the computer, together with all that it started. It is there if the system tells all of it. */
 export interface Load {
   memory_bytes: number;
   /** How many processes that is. */

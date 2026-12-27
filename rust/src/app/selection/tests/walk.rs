@@ -1,6 +1,7 @@
 //! A long random walk through everything that changes the list.
 
 use super::*;
+use crate::conn::sample::load;
 
 /// What a line is about, by what is written on it.
 #[derive(Clone, Debug)]
@@ -75,9 +76,12 @@ fn what_the_user_chose_is_selected_whenever_it_is_in_view() {
         .collect();
     let mut app = App::new();
     let mut mine: Option<Mine> = None;
+    // Whether the cursor stays on the first line, whatever comes there. An empty list has no row
+    // that would end that.
+    let mut stays_first = false;
     for step in 0..6000 {
         let before = Mine::selected(&app);
-        let action = random(6);
+        let action = random(7);
         match action {
             0 | 1 => {
                 for server in &mut all {
@@ -85,6 +89,7 @@ fn what_the_user_chose_is_selected_whenever_it_is_in_view() {
                         // It was started again.
                         server.pid = server.pid.map(|pid| pid + 100);
                     }
+                    server.load = load(random(3) as u64, Some(random(3) as u64), 1);
                 }
                 let there = all.iter().filter(|_| random(4) > 0).cloned().collect();
                 app.replace_connections(there);
@@ -92,6 +97,7 @@ fn what_the_user_chose_is_selected_whenever_it_is_in_view() {
             2 => {
                 app.choose();
                 mine = Mine::choose(mine, &app);
+                stays_first &= app.lines.is_empty();
                 app.toggle_fold();
             }
             3 => {
@@ -99,13 +105,24 @@ fn what_the_user_chose_is_selected_whenever_it_is_in_view() {
                 app.apply_filter_and_sort();
             }
             4 => {
-                app.sort_key = [SortKey::Project, SortKey::Port][random(2)];
-                app.sort_reverse = random(2) == 0;
-                app.apply_filter_and_sort();
+                let key = [
+                    SortKey::Project,
+                    SortKey::Port,
+                    SortKey::Cpu,
+                    SortKey::Memory,
+                ][random(4)];
+                stays_first = key.is_by_load() && (stays_first || !app.sort_key.is_by_load());
+                app.order_by(key, random(2) == 0);
             }
-            _ => {
+            5 => {
                 app.move_cursor(random(9) as isize - 4);
                 mine = Mine::choose(mine, &app);
+                stays_first &= app.lines.is_empty();
+            }
+            _ => {
+                app.move_to_first();
+                mine = Mine::choose(mine, &app);
+                stays_first = app.sort_key.is_by_load();
             }
         }
         if app.lines.is_empty() {
@@ -114,6 +131,10 @@ fn what_the_user_chose_is_selected_whenever_it_is_in_view() {
         let state = format!("step {step}, action {action}, {mine:?}, {:?}", app.lines);
         assert!(app.cursor < app.lines.len(), "{state}");
         assert!(app.is_stop(app.cursor), "{state}");
+        if stays_first {
+            assert_eq!(app.cursor, 0, "{state}");
+            continue;
+        }
 
         let lines = |mine: &Option<Mine>| {
             let lines = |anyone| mine.as_ref().map(|mine| mine.lines(&app, anyone));
@@ -127,7 +148,7 @@ fn what_the_user_chose_is_selected_whenever_it_is_in_view() {
         let wanted = [&itself, &successor, &at_its_port, &same, &at_same_port];
         let wanted = wanted.into_iter().find(|lines| !lines.is_empty());
         // A move goes wherever the user wants.
-        let is_moved = action == 5;
+        let is_moved = action >= 5;
         assert!(
             is_moved || wanted.is_none_or(|lines| lines.contains(&app.cursor)),
             "{state}"

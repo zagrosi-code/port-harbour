@@ -125,7 +125,22 @@ fn another_order_gives_back_the_row_that_the_user_chose() {
     app.order_by(SortKey::Cpu, true);
     assert_eq!(selected(&app), "9000");
     app.choose();
-    app.order_by(SortKey::Port, false);
+    for (key, is_reverse) in [
+        (SortKey::Cpu, false),
+        (SortKey::Memory, true),
+        (SortKey::Port, true),
+    ] {
+        app.order_by(key, is_reverse);
+        assert_eq!(selected(&app), "9000", "{key:?}");
+    }
+    // So is the only one that a filter leaves, though the cursor cannot move there.
+    app.order_by(SortKey::Cpu, false);
+    assert_eq!(filter(&mut app, "4001"), "4001");
+    app.move_cursor(1);
+    assert_eq!(filter(&mut app, ""), "4001");
+    app.move_to_first();
+    assert_eq!(selected(&app), "3000");
+    app.order_by(SortKey::Cpu, true);
     assert_eq!(selected(&app), "9000");
 }
 

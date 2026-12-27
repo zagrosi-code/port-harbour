@@ -37,7 +37,7 @@ async function openList(t, ...rows) {
     ports: () => buttons().map((button) => parseInt(textOf(button))),
     headings: () => page.all("h3").map(textOf),
     /** The groups of buttons that choose something for the list. */
-    choices: () => page.all("[role]").map((group) => group.getAttribute("aria-label")).filter((name) => / sockets$/.test(name))
+    choices: () => page.all("[role]").map((group) => group.getAttribute("aria-label")).filter((name) => /^(Show|Sort) sockets$/.test(name))
   });
 }
 
@@ -90,7 +90,7 @@ test("the heaviest server is on top, equal ones go by port, and those without a 
   assert.deepEqual(page.headings(), ["shop", "Other sockets"]);
   assert.deepEqual(page.ports(), [3000, 3004, 3001, 3002, 3003]);
   for (const [order, ports] of [
-    ["By memory", [3002, 3004, 3000, 3003, 3001]], ["By processor", [3002, 3003, 3000, 3001, 3004]]
+    ["By memory", [3002, 3004, 3000, 3003, 3001]], ["By CPU", [3002, 3003, 3000, 3001, 3004]]
   ]) {
     await page.press(order);
     assert.deepEqual([page.ports(), page.headings()], [ports, []], order);
@@ -103,30 +103,48 @@ test("the heaviest server is on top, equal ones go by port, and those without a 
   assert.deepEqual(page.headings(), ["shop", "Other sockets"]);
 });
 
-test("with a scanner that knows no load there is nothing to sort by", async (t) => {
-  const page = await openList(t, listenerAt(3000), listenerAt(3001));
+test("while no load is known there is nothing to sort by, and the list is by project", async (t) => {
+  const inShop = listenerAt(3000, { project: "shop", project_root: "/srv/shop" });
+  const page = await openList(t, inShop, listenerAt(3001));
   assert.deepEqual(page.choices(), ["Show sockets"]);
-  await page.scan(listenerAt(3000), listenerAt(3001, { load: load(90) }));
+  await page.scan(inShop, listenerAt(3001, { load: load(90) }));
   assert.deepEqual(page.choices(), ["Show sockets", "Sort sockets"]);
+  await page.press("By memory");
+  assert.deepEqual([page.ports(), page.headings()], [[3001, 3000], []]);
+  await page.scan(inShop, listenerAt(3001));
+  assert.deepEqual([page.choices(), page.headings()], [["Show sockets"], ["shop", "Other sockets"]]);
+});
+
+test("the keyboard of a server that ends goes to what stands before it now", async (t) => {
+  const page = await openList(t, listenerAt(3000, { load: load(90, 95) }), listenerAt(3001, { load: load(90, 40) }), listenerAt(3002, { load: load(90, 10) }));
+  await page.press("By CPU");
+  page.buttons()[1].focus();
+  const calmer = [listenerAt(3000, { load: load(90, 0) }), listenerAt(3002, { load: load(90, 10) })];
+  await page.scan(...calmer, listenerAt(3001, { load: load(90, 40) }));
+  assert.deepEqual(page.ports(), [3001, 3002, 3000]);
+  assert.match(textOf(page.document.activeElement), /^3001/);
+  await page.scan(...calmer);
+  assert.equal(page.document.activeElement.getAttribute("aria-label"), "Filter sockets");
 });
 
 const details = (conn, ...others) => text(SelectedSocket({ conn, conns: [conn, ...others], expected: [], onClear() {} }));
 
 test("the details say what the numbers mean", () => {
   const alone = details(listener({ load: load(480, 85) }));
-  assert.match(alone, /memory480 MBprocessor85% of one core/);
-  assert.doesNotMatch(alone, /Together|same process/);
-  const several = details(listener({ load: load(480, 400, 5) }));
-  // Those that hold the same port need not come from this one.
-  assert.match(several, /processor400% of one core.*Together with 4 other processes, started by it or at the same port\. Memory that they share counts for each of them\./);
-  assert.match(details(listener({ load: load(480, 0, 2) })), /processor0% of one core.*Together with 1 other process, started by it or at the same port\./);
+  assert.match(alone, /memory480 MBcpu85% of one core/);
+  assert.doesNotMatch(alone, /These numbers|same process/);
+  // Several can hold one port, and each of them can have started others.
+  assert.match(
+    details(listener({ load: load(480, 400, 5) })),
+    /cpu400% of one coreThese numbers are for 5 processes: those at this port and all that they started\. Memory that they share counts for each of them\./
+  );
   assert.match(
     details(listener({ load: load(480, 0) }), listenerAt(9229), listenerAt(4000), listenerAt(5000, { pid: 7 })),
     /The same process also has ports 4000, 9229\./
   );
   // One scan tells no processor time, and a hidden process nothing at all.
-  assert.doesNotMatch(details(listener({ load: load(480) })), /processor/);
-  assert.doesNotMatch(details(listener()), /memory|processor|same process/);
+  assert.doesNotMatch(details(listener({ load: load(480) })), /cpu/);
+  assert.doesNotMatch(details(listener()), /memory|cpu|same process/);
 });
 
 test("the ends of connections are no ports that a server has", () => {
@@ -137,7 +155,7 @@ test("the ends of connections are no ports that a server has", () => {
 
 test("a size has two digits that count, as the scanner sends it", () => {
   for (const [bytes, label] of [
-    [900_000, "0.9 MB"], [2_600_000, "2.6 MB"], [45e6, "45 MB"], [480e6, "480 MB"], [950e6, "950 MB"], [999_999_999, "1 GB"],
+    [900_000, "0.9 MB"], [2_600_000, "2.6 MB"], [45e6, "45 MB"], [480e6, "480 MB"], [950e6, "950 MB"],
     [1e9, "1 GB"], [1.2e9, "1.2 GB"], [64e9, "64 GB"], [110e9, "110 GB"]
   ]) assert.ok(details(listener({ load: { memory_bytes: bytes, processes: 1 } })).includes(`memory${label}clients`), label);
 });

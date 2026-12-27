@@ -75,6 +75,10 @@ impl Conn {
         }
     }
 
+    pub fn cpu_percent(&self) -> Option<u64> {
+        self.load?.cpu_percent
+    }
+
     /// What the port serves: a forward, a recognised server or, after a `~`, what
     /// usually has this port.
     pub fn service_label(&self) -> Option<String> {

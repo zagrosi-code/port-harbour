@@ -13,8 +13,8 @@ Exit codes:
 
 /// What `list` and `find` say about their column.
 const MEMORY: &str = "\
-MEMORY is that of the process with all that it started. What they share can
-count for each of them.";
+MEMORY is that of the processes at the port with all that they started. What
+they share counts for each of them.";
 
 #[derive(Parser, Debug)]
 #[command(
