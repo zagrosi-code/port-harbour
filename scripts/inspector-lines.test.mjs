@@ -17,7 +17,7 @@ test("no filter is left alone on a line in a sidebar of the usual width, whateve
   assert.match(css, /^\.vscode-high-contrast \.scopes \{ display: grid; grid-template-columns: repeat\(3, minmax\(0, 1fr\)\); \}/m);
   assert.match(css, /^\.scopes \{ display: flex; flex-wrap: wrap; gap: 0 2px;/m);
   assert.match(css, /^\.scopes button \{[^}]*padding: 2px 5px; font: var\(--small\);/m);
-  const glyphs = readGlyphs(readFileSync(new URL("../webview-ui/fonts/quay-small.txt", import.meta.url), "utf8"));
+  const glyphs = readGlyphs(readFileSync(new URL("../webview-ui/fonts/quay-print.txt", import.meta.url), "utf8"));
   const width = (letter) => letter === " " ? 3 : Math.max(...glyphs.get(letter).rows.map((row) => row.length)) + 1;
   for (const scopes of [SOCKET_SCOPES, LOG_SCOPES, CONTAINER_SCOPES]) {
     assert.notEqual(scopes.length % 3, 1, scopes.join());

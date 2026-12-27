@@ -13,8 +13,8 @@ const FONTS = [
   { file: "quay", name: "Quay", line: 10, ascent: 12, descent: 4, capital: 9, small: 7 },
   { file: "quay", name: "Quay", bold: true, line: 10, ascent: 12, descent: 4, capital: 9, small: 7 },
   // And this one at 12px
-  { file: "quay-small", name: "Quay Small", line: 7, ascent: 9, descent: 3, capital: 7, small: 5 },
-  { file: "quay-small", name: "Quay Small", bold: true, line: 7, ascent: 9, descent: 3, capital: 7, small: 5 }
+  { file: "quay-print", name: "Quay Print", line: 8, ascent: 9, descent: 3, capital: 8, small: 6 },
+  { file: "quay-print", name: "Quay Print", bold: true, line: 8, ascent: 9, descent: 3, capital: 8, small: 6 }
 ];
 
 /** The outlines around the filled pixels, clockwise, and the other way round about a hole. */
