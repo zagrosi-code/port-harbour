@@ -295,6 +295,16 @@ pub mod tests {
         scanned(&mut app, vec![busy(3000, 0)]);
         press(&mut app, KeyCode::Char('k'));
         assert!(app.confirm_kill.is_none());
+        assert_eq!(app.toast.take().unwrap().0, JUST_CAME);
+
+        // So has one that comes where a filter left no row.
+        app.filter = "4000".into();
+        app.apply_filter_and_sort();
+        assert!(app.lines.is_empty());
+        app.came_at = None;
+        scanned(&mut app, vec![busy(3000, 0), busy(4000, 0)]);
+        press(&mut app, KeyCode::Char('k'));
+        assert!(app.confirm_kill.is_none());
         assert_eq!(app.toast.unwrap().0, JUST_CAME);
     }
 

@@ -124,8 +124,9 @@ impl App {
     /// Shows what a scan found.
     pub(super) fn replace_connections(&mut self, conns: Vec<Conn>) {
         let shown = self.target();
-        // Before the first rows there is none that a key could be meant for.
-        let before = (!self.lines.is_empty()).then(|| self.under_cursor());
+        // Before the first rows there is none that a key could be meant for. A filter can leave
+        // none of them for a while, and then the next one comes by itself too.
+        let before = (!self.conns.is_empty()).then(|| self.under_cursor());
         self.conns = conns;
         self.recompute_aggregates();
         self.arrange_around(&shown);
