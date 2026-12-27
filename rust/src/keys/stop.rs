@@ -116,17 +116,21 @@ fn objection(app: &App, target: &KillTarget) -> Option<String> {
 
 /// Every socket as it is now.
 pub fn look() -> Result<Vec<Conn>> {
-    look_within(LOOK)
+    within(LOOK, || Scanner::new().scan(false))
 }
 
-/// The scan runs on a thread of its own: a query that hangs must not take the view with it.
-fn look_within(limit: Duration) -> Result<Vec<Conn>> {
+/// What `work` finds, unless it takes longer than `limit`. It runs on a thread of its own: a
+/// query that hangs must not take the view with it.
+fn within<T: Send + 'static>(
+    limit: Duration,
+    work: impl FnOnce() -> Result<T> + Send + 'static,
+) -> Result<T> {
     let (found, inbox) = channel();
-    let scan = move || {
+    let run = move || {
         // After the limit, nobody listens any more.
-        let _ = found.send(Scanner::new().scan(false));
+        let _ = found.send(work());
     };
-    thread::Builder::new().name("look".into()).spawn(scan)?;
+    thread::Builder::new().name("look".into()).spawn(run)?;
     inbox.recv_timeout(limit)?
 }
 
@@ -347,8 +351,14 @@ pub mod tests {
     }
 
     #[test]
-    fn a_look_that_takes_too_long_says_nothing() {
-        assert!(look_within(Duration::ZERO).is_err());
+    fn a_look_that_hangs_is_given_up() {
+        let hangs = || -> Result<()> {
+            loop {
+                thread::park();
+            }
+        };
+        assert!(within(Duration::from_millis(10), hangs).is_err());
+        assert_eq!(within(LOOK, || Ok(7)).unwrap(), 7);
     }
 
     #[test]
