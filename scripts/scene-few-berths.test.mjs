@@ -12,8 +12,8 @@ async function vesselOf(extra, containers = []) {
   const { frame } = await visit({ snapshot: { conns: [conn] }, docker: { containers, images: [] } });
   takeCalls();
   frame();
-  // The small map comes later, and counts the containers.
-  return takeCalls("vessels").join("\n").split(/^over .*$/m)[1];
+  // The first line counts the calls of the scenery, which has more to draw when Docker lists something.
+  return takeCalls("vessels").slice(1).join("\n");
 }
 
 test("a container of a Docker that runs as root has a freighter as soon as Docker lists it", async () => {
