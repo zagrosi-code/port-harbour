@@ -289,7 +289,7 @@ test("the list tells what becomes of a start by a word beside its sign, never by
 test("the help says how to start a server, and what the boat in its berth means", () => {
   const { HelpDialog, createElement, text } = loadWebview('export { HelpDialog } from "./HelpDialog";');
   const help = text(createElement(HelpDialog, { onClose() {} }));
-  assert.match(help, /Pilot boat: a server is on its way/);
+  assert.match(help, /Pilot boat A server is on its way/);
   assert.match(help, /LATE/);
   assert.match(help, /VS Code task or a Compose service/);
   assert.match(help, /Start missing…/);

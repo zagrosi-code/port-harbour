@@ -1,0 +1,67 @@
+// The help shows what it explains: every lamp beside its word, and every vessel and every berth as the harbour draws them.
+import assert from "node:assert/strict";
+import test from "node:test";
+import { openPage, textOf } from "./page.mjs";
+import { SAMPLES } from "./scene-fleet.mjs";
+import { onPaper } from "./scene-paper.mjs";
+import { loadWebview } from "./webview.mjs";
+
+const { AT_WORK, BERTHS, FLEET, HelpDialog, LIGHTS, Pixels, SIGNS, SIGN_SCALE, STATE_WORDS, createElement, renderToStaticMarkup, text, vesselKind } = loadWebview(`
+  export * from "./exhibits";
+  export { HelpDialog } from "./HelpDialog";
+  export { vesselKind } from "./harbor/fleet";
+  export { SIGN_SCALE } from "./inspector/StateRow";
+  export { Pixels } from "./pixels";
+  export { LIGHTS, SIGNS, STATE_WORDS } from "./signs";
+`);
+const help = createElement(HelpDialog, { onClose() {} });
+
+test("the help shows the lamp of every state beside its word, and says how it shines", () => {
+  const [, list] = renderToStaticMarkup(help).match(/<ul class="lamps">(.*?)<\/ul>/);
+  const entries = list.split("</li>").slice(0, -1);
+  assert.equal(entries.length, Object.keys(STATE_WORDS).length);
+  for (const [state, word] of Object.entries(STATE_WORDS)) {
+    const [entry, ...others] = entries.filter((one) => one.includes(`<strong>${word}</strong>: `));
+    assert.deepEqual(others, []);
+    assert.ok(entry.includes(renderToStaticMarkup(createElement(Pixels, { picture: SIGNS[state], scale: SIGN_SCALE }))), state);
+    assert.ok(entry.includes(`<small>${LIGHTS[state]}</small>`), state);
+  }
+});
+
+test("the help shows a vessel of every kind", () => {
+  assert.deepEqual(Object.keys(FLEET).sort(), Object.keys(SAMPLES).sort());
+  const words = text(help);
+  for (const [kind, [name, meaning, { conn }]] of Object.entries(FLEET)) {
+    assert.equal(vesselKind(conn), kind);
+    assert.ok(words.includes(`${name} ${meaning}`), kind);
+  }
+});
+
+test("all that the help tells of has a picture that can be read, though nobody has to look at it", async (t) => {
+  const page = await openPage(t, { hasSeenTutorial: true });
+  const papers = onPaper(page.document);
+  await page.press("Show help");
+  const [dialog] = page.all("dialog");
+  const pictures = page.all("canvas").filter((canvas) => dialog.contains(canvas));
+  const exhibits = [...Object.values(FLEET), AT_WORK, ...BERTHS];
+  assert.deepEqual(pictures.map(({ parentNode: { parentNode: { children: [, name] } } }) => textOf(name)), exhibits.map(([name]) => name));
+  for (const [i, [name, , { port }]] of exhibits.entries()) {
+    assert.equal(pictures[i].getAttribute("aria-hidden"), "true", name);
+    const read = (words) => papers.get(pictures[i]).read(words, { x: 0, y: 0, w: 88, h: 64 });
+    assert.ok(read(port), `${name}: ${port}`);
+    if (name === name.toUpperCase()) assert.ok(read(name), name);
+  }
+});
+
+test("the help says what depth, smoke and a late start mean", () => {
+  const words = text(help);
+  assert.match(words, /lies deep holds much in memory/);
+  assert.match(words, /smokes a lot keeps the processor busy/);
+  assert.match(words, /LATE Its server was started more than a minute ago, and still nothing listens/);
+  assert.match(words, /lighthouse shines on what is taken, missing or late/);
+});
+
+test("the help calls every button by the name that stands on it", () => {
+  const words = text(help);
+  for (const name of ["Start missing…", "Tidy up…", "Mark as forward", "Watch port", "Mute", "Close", "Pause world"]) assert.ok(words.includes(name), name);
+});

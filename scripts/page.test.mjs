@@ -11,7 +11,7 @@ const { ACTION_LABELS } = loadWebview('export { ACTION_LABELS } from "../../src/
 const css = source("controls.css");
 const controls = (extra) => ({ type: "controls", muted: false, visible: true, closed: false, docker: true, ...extra });
 const snapshot = (conns, extra) => ({ type: "snapshot", data: { ts: 1, scan_ms: 12, listening_only: true, conns, ...extra } });
-const headings = ({ all }) => all("h1, h2, h3").map((heading) => `${heading.nodeName} ${textOf(heading)}`);
+const headings = ({ all }) => all("h1, h2, h3").map((heading) => `${heading.nodeName} ${heading.getAttribute("aria-label") ?? textOf(heading)}`);
 
 test("the page has one heading of the first level, and below it none is skipped", async (t) => {
   const page = await openPage(t, { hasSeenTutorial: true });
@@ -21,7 +21,9 @@ test("the page has one heading of the first level, and below it none is skipped"
   await page.press("Expand sidebar");
   assert.deepEqual(headings(page), ["H1 Port Harbour", "H2 2 ports", "H3 shop", "H3 Without a project"]);
   await page.press("Show help");
-  assert.deepEqual(headings(page).slice(4), ["H2 PORT HARBOUR", "H3 Without a mouse"]);
+  assert.deepEqual(headings(page).slice(4), [
+    "H2 Port Harbour", "H3 What the lamps say", "H3 Who lies in the harbour", "H3 What a berth tells", "H3 What you can do", "H3 Without a mouse"
+  ]);
   await page.say(controls({ closed: true }));
   assert.deepEqual(headings(page), ["H1 Port Harbour"]);
 });
@@ -61,8 +63,8 @@ test("the footer tells how long a scan took, but not while the harbour is asked 
 
 test("the help says what the log and a watch are for, and names the button as it is", async (t) => {
   const page = await openPage(t);
-  const [help = ""] = page.all("li").map(textOf).filter((line) => line.startsWith("Open Log "));
-  assert.match(help, /started, stopped, restarted or took over a port/);
+  const help = page.all("dd").map(textOf).join(" ");
+  assert.match(help, /Log tells what started, stopped, restarted or took over a port/);
   assert.ok(help.includes(ACTION_LABELS.watch) && help.includes("with every view closed"), help);
 });
 
