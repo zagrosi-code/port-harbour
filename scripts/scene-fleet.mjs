@@ -42,6 +42,18 @@ export function sail(scene, conns, { frame = 0, selected, tod = "day", clients =
   return { paper, hits, of: (conn) => hits.find((hit) => hit.key === scene.connKey(conn)) };
 }
 
+/** Whether the whole area is on the page at the current scale and offset. */
+export function inView(scene, canvas, [width, height], { x, y, w, h }) {
+  const scale = canvas.clientWidth / canvas.width;
+  const left = parseFloat(canvas.style.left) + x * scale;
+  const top = parseFloat(canvas.style.top) + (y - scene.SKY_TOP) * scale;
+  return left >= 0 && left + w * scale <= width && top >= 0 && top + h * scale <= height;
+}
+
+export function platesInView(scene, canvas, page, conns, expected = []) {
+  return sail(scene, conns, { expected }).hits.filter(({ signs: [plate] }) => inView(scene, canvas, page, plate)).map(({ port }) => port);
+}
+
 /** Whether the brightest part of what the lighthouse throws falls on this place, by the calls that drew the picture */
 export function isLit(picture, { x, y }) {
   const [, core = ""] = /= rgba\(255,(?:240,190|206,120),.*\n((?:.*fillRect.*\n)*)/.exec(picture) ?? [];

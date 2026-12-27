@@ -4,6 +4,7 @@ import { berthKey, type Conn, connKey } from "../types";
 import { legible } from "./crowd";
 import { vesselKind } from "./fleet";
 import type { LoadSteps } from "./load";
+import { shallowCapacity } from "./rows";
 import type { ShipHit } from "./vessel";
 
 /** Whoever needs a berth: a listener, or an expected port without one. */
@@ -45,7 +46,8 @@ export function guestsOf(listeners: Conn[], ports: readonly ExpectedPort[]): Rea
  */
 export function moor(guests: ReadonlyMap<string, Guest>): readonly Mooring[] {
   // A harbour that is more than half empty is laid out again, and so is one that has room for every number again.
-  if (guests.size < berths.length / 2 || (guests.size <= legible() && berths.length > legible())) berths = [];
+  const fitAgain = (room: number) => guests.size <= room && room < berths.length;
+  if (guests.size < berths.length / 2 || fitAgain(legible()) || fitAgain(shallowCapacity())) berths = [];
   const arrivals = new Map(guests);
   const free = berths.filter(({ key }) => !arrivals.delete(key));
   for (const { key, port, expected } of arrivals.values()) {

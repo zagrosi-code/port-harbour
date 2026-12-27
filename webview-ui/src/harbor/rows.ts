@@ -1,4 +1,5 @@
-import { PIXEL_W, ZONE } from "./palette";
+import { PIXEL_H, PIXEL_W, SKY_TOP, ZONE } from "./palette";
+import { LARGE, type Size, SMALL } from "./vessel";
 
 /** The least water between two vessels */
 export const GAP = 4;
@@ -26,6 +27,39 @@ export interface Place {
   /** Where its row begins. */
   from: number;
   middle: number;
+}
+
+// The page can cut through the first pixel row of a low picture.
+const shallowDepth = () => PIXEL_H - SKY_TOP - 1;
+const columnsFor = (size: Size) => Math.floor(PIXEL_W / (size.yacht + GAP));
+const COMPACT_PITCH = 19;
+
+/** How many berths fit in the visible water when the quay is out of view. */
+export const shallowCapacity = () => SKY_TOP > ZONE.waterTop ? columnsFor(SMALL) * Math.floor(shallowDepth() / COMPACT_PITCH) : Infinity;
+
+/** When the quay is above the picture, fit the hulls and their boards into the water that is left. */
+export function shallowRows(count: number) {
+  if (SKY_TOP <= ZONE.waterTop || !count) return;
+  const depth = shallowDepth();
+  for (const size of [LARGE, SMALL]) {
+    const columns = columnsFor(size);
+    const rows = Math.ceil(count / columns);
+    const band = Math.floor(depth / rows);
+    // Leave space for the board above the deck and its word below. The closest small rows carry only numbers.
+    const above = size === LARGE ? 23 : 10;
+    const below = size.hull + size.plank;
+    if (band < (size === LARGE ? above + below : COMPACT_PITCH)) continue;
+    const pitch = band < above + below ? COMPACT_PITCH : band;
+    const top = Math.max(above, Math.floor((depth - (rows - 1) * pitch + above - below) / 2));
+    const order = inTurn(rows);
+    const span = PIXEL_W / columns;
+    const places = Array.from({ length: count }, (_, berth): Place => {
+      const row = order[berth % rows];
+      const calm = SKY_TOP + 1 + top + row * pitch;
+      return { row, calm, from: 0, middle: (Math.floor(berth / rows) + 0.5) * span };
+    });
+    return { places, pitch, size };
+  }
 }
 
 /** Two or three rows of small vessels, spread by their widths. Undefined if there are more of them than that. */

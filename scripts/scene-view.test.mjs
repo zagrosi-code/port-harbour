@@ -1,19 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { held, missing } from "./berths.mjs";
-import { isLit, sail, town } from "./scene-fleet.mjs";
+import { isLit, platesInView, sail, town } from "./scene-fleet.mjs";
 import { listener, openHarbour } from "./scene-harness.mjs";
 
 const offset = (canvas) => [canvas.style.left, canvas.style.top];
 const size = (canvas) => [canvas.style.width, canvas.style.height, canvas.width, canvas.height];
-
-/** The ports whose whole plate is on a page of this size. Nothing may drift, so that everybody lies where `sail` says. */
-function platesInView(scene, canvas, [width, height], conns, expected = []) {
-  const scale = canvas.clientWidth / canvas.width;
-  const [left, top] = offset(canvas).map(parseFloat);
-  return sail(scene, conns, { expected }).hits.filter(({ signs: [{ x, y, w, h }] }) => x * scale + left >= 0 && (x + w) * scale + left <= width
-    && (y - scene.SKY_TOP) * scale + top >= 0 && (y + h - scene.SKY_TOP) * scale + top <= height).map(({ port }) => port);
-}
 
 /** A harbour in which nothing moves by itself, on a page of 640 by 360 */
 async function openPaused(props) {

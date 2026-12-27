@@ -9,7 +9,7 @@ import { atLarge } from "./largeRows";
 import { type LoadSteps, stepsOf } from "./load";
 import { guestsOf, moor } from "./mooring";
 import { SMALL_CASE } from "./plate";
-import { GAP, sideBySide, spaceBetween } from "./rows";
+import { GAP, shallowRows, sideBySide, spaceBetween } from "./rows";
 import type { Building } from "./skyline";
 import { LARGE, type Moored, type Size, SMALL, type Vessel } from "./vessel";
 import { isUnclear } from "./words";
@@ -49,15 +49,16 @@ export function placeVessels(
   const widthsOf = ({ boat, yacht }: Size) => berths.map(({ isWide }) => (isWide ? yacht : boat) + GAP);
 
   // Every vessel has its full size, as long as the rows have room for them.
-  const large = atLarge(widthsOf(LARGE));
-  const size = large ? LARGE : SMALL;
+  const shallow = shallowRows(berths.length);
+  const layout = shallow ?? atLarge(widthsOf(LARGE));
+  const size = shallow?.size ?? (layout ? LARGE : SMALL);
   const widths = widthsOf(size);
-  const { places, pitch } = large ?? sideBySide(widths) ?? inACrowd(widths);
+  const { places, pitch } = layout ?? sideBySide(widths) ?? inACrowd(widths);
   const { room, apart } = spaceBetween(places, widths);
   // Where the rows lie close together, vessels hide the hulls behind them, and the sea is calmer.
-  const packed = !large && pitch < MAST_H;
+  const packed = size === SMALL && pitch < MAST_H;
   const swell = Math.min(1, (pitch - SMALL_CASE) / 4);
-  const tight = Boolean(large) && pitch < LARGE.hull + LARGE.plank + 14;
+  const tight = size === LARGE && pitch < LARGE.hull + LARGE.plank + 14;
 
   const tick = isStill() ? 0 : frame;
   return berths.flatMap((own, berth): Berth[] => {

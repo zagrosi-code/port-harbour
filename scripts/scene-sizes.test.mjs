@@ -1,8 +1,8 @@
 // The harbour in windows of every size, on displays of every kind: whole, sharp, and with every vessel in view.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { missing } from "./berths.mjs";
-import { sail, town } from "./scene-fleet.mjs";
+import { berths, missing } from "./berths.mjs";
+import { inView, platesInView, sail, town } from "./scene-fleet.mjs";
 import { openHarbour } from "./scene-harness.mjs";
 
 const widths = [170, 230, 300, 440, 640, 940, 1280, 1920];
@@ -82,6 +82,53 @@ test("a low picture beside the list still has every number in it, on displays of
         assert.ok(left >= 0 && top >= 0 && left + plate.w * scale <= width && top + plate.h * scale <= height, `${port} of ${count} at ${left},${top} in ${what}`);
       }
     }
+  } finally {
+    await view.close();
+    scene.setHarbourSize(640, 360);
+  }
+});
+
+function checkBerths(scene, canvas, page, guests, what) {
+  const places = scene.placeVessels([], new Map(), null, 397, guests);
+  const signs = places.flatMap((berth) => [scene.plateAt(berth), scene.plankAt(berth)].filter(Boolean));
+  for (const berth of places) {
+    const { x, y, width: w, size, board } = berth;
+    const area = board ? { ...board, x: x + board.x, y: y + board.y } : { x, y: y - 2, w, h: size.hull + 2 };
+    assert.ok(inView(scene, canvas, page, area), `${what}, hull or board of ${berth.hit.port}`);
+  }
+  for (const [i, sign] of signs.entries()) {
+    assert.ok(inView(scene, canvas, page, sign), `${what}, sign ${i}`);
+    assert.ok(signs.slice(i + 1).every((b) => b.x >= sign.x + sign.w || sign.x >= b.x + b.w ||
+      b.y >= sign.y + sign.h || sign.y >= b.y + b.h), `${what}, overlapping sign ${i}`);
+  }
+}
+
+test("low wide windows keep hulls, plates and empty berth signs in view", async () => {
+  const { window, visit, scene } = openHarbour();
+  const view = await visit();
+  try {
+    for (const ratio of [1, 2]) for (const width of [800, 1281, 1400, 1920, 2560, 2561, 3440]) for (const height of [120, 133, 142, 160, 200]) {
+      const page = [width, height];
+      window.devicePixelRatio = ratio;
+      view.resize(...page);
+      await view.settle();
+      for (const count of [1, 12, 24]) {
+        const conns = town(count);
+        const what = `${count} ports in ${width} by ${height} at ${ratio}`;
+        assert.equal(platesInView(scene, view.canvas, page, conns).length, count, what);
+        const expected = berths(count).map((port) => ({ ...port, start: { is: "coming" } }));
+        for (const guests of [{ listenConns: conns }, { expected }, { listenConns: conns.slice(0, count / 2), expected: expected.slice(count / 2) }]) {
+          checkBerths(scene, view.canvas, page, guests, what);
+        }
+      }
+    }
+    const page = [2561, 120];
+    window.devicePixelRatio = 1;
+    view.resize(...page);
+    await view.settle();
+    const crowd = town(48);
+    sail(scene, crowd);
+    assert.equal(platesInView(scene, view.canvas, page, crowd.slice(24)).length, 24, "after half the harbour leaves");
   } finally {
     await view.close();
     scene.setHarbourSize(640, 360);
