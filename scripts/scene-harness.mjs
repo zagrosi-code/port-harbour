@@ -7,7 +7,8 @@ import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { compileFunction } from "node:vm";
 import { build } from "esbuild";
-import { PAGE_COLORS } from "./scene-colors.mjs";
+import { usual } from "./theme.mjs";
+import "./scene-colors.mjs";
 
 const source = new URL("../webview-ui/src/", import.meta.url);
 
@@ -240,7 +241,7 @@ export function openHarbour({ reducedMotion = false, random = () => 0.5 } = {}) 
       addEventListener: (_, handle) => motionHandlers.add(handle),
       removeEventListener: (_, handle) => motionHandlers.delete(handle)
     }),
-    getComputedStyle: () => ({ getPropertyValue: (name) => page.colors[name] ?? PAGE_COLORS[name] ?? "" }),
+    getComputedStyle: () => ({ getPropertyValue: (name) => page.colors[name] ?? usual[name] ?? "" }),
     MutationObserver: class {
       constructor(handle) { this.handle = handle; }
       observe() { themeHandlers.add(this.handle); }

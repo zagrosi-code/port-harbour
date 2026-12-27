@@ -6,7 +6,7 @@ import { emptyBerth, type EmptyBerth } from "./boards";
 import { inACrowd, MAST_H, PLATE_H } from "./crowd";
 import { vesselKind } from "./fleet";
 import { atLarge } from "./largeRows";
-import { stepsOf } from "./load";
+import { type LoadSteps, stepsOf } from "./load";
 import { guestsOf, moor } from "./mooring";
 import { GAP, sideBySide, spaceBetween } from "./rows";
 import type { Building } from "./skyline";
@@ -23,6 +23,15 @@ export interface Fleet {
   expected?: readonly ExpectedPort[];
   /** The listeners that Docker names a container for */
   published?: ReadonlyMap<Conn, unknown>;
+}
+
+/** What a vessel shows of its listener, wherever it lies. `last` are the steps that its load was shown at before. */
+export function vesselOf(conn: Conn, expected: readonly ExpectedPort[], isPublished?: boolean, last?: LoadSteps, clients = conn.clients) {
+  const state = stateOf({ ...conn, clients }, expected);
+  return {
+    conn, clients, state, kind: vesselKind(conn, isPublished), load: conn.load && stepsOf(conn.load, last),
+    word: state === "taken" ? state : undefined
+  };
 }
 
 /** Every listener's vessel and every empty berth, and where they are in this frame. The ones in front come last. */
@@ -57,24 +66,20 @@ export function placeVessels(
     const moored = { berth, width, size, tick, packed, cramped, tight, selected: own.key === selectedKey } satisfies Partial<Moored>;
     const home = { x: middle, y: calm - 5 };
     if (!conn) return [emptyBerth(moored, { ...guest, home }, calm, room[berth])];
-    const kind = vesselKind(conn, published?.has(conn));
-    const yacht = kind === "forward";
-    const traffic = clients.get(conn) ?? conn.clients;
-    const state = stateOf({ ...conn, clients: traffic }, guest.expected);
-    const word = state === "taken" ? state : undefined;
-    own.load = conn.load && stepsOf(conn.load, own.load);
+    const { word, ...vessel } = vesselOf(conn, guest.expected, published?.has(conn), own.load, clients.get(conn));
+    own.load = vessel.load;
+    const yacht = vessel.kind === "forward";
 
-    const reach = yacht ? (traffic ? 18 : 0) : (traffic ? 10 : 3);
+    const reach = yacht ? (vessel.clients ? 18 : 0) : (vessel.clients ? 10 : 3);
     const drift = Math.min(Math.max(0, room[berth]), reach);
     const phase = (tick + berth * 47) * 0.01;
     const cx = Math.round(middle + Math.sin(phase) * drift);
     // A word hangs below its hull. Up and down with the waves, it would touch the boards in the row in front.
     const marked = word !== undefined && !packed;
-    const y = calm + (marked ? 0 : Math.round(waveAt(cx, tick) * (traffic ? 0.4 : 0.15) * swell));
+    const y = calm + (marked ? 0 : Math.round(waveAt(cx, tick) * (vessel.clients ? 0.4 : 0.15) * swell));
     const x = cx - width / 2;
     return [{
-      ...moored, conn, kind, x, y, clients: traffic, state, load: own.load,
-      mirrored: yacht && drift > 0 && Math.cos(phase) < 0,
+      ...moored, ...vessel, x, y, mirrored: yacht && drift > 0 && Math.cos(phase) < 0,
       hit: {
         ...guest, word, x: x - 1, y: y - size.mast, w: width + 2, deck: y, home,
         h: size.mast + size.hull + (marked && !tight ? size.plank : 1),

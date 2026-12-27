@@ -22,6 +22,12 @@ interface Mooring {
 /** Who lies where, counted from the left */
 let berths: Mooring[] = [];
 
+/** Which berth somebody has, and the steps that its load was last shown at */
+export function berthOf(guest: string) {
+  const berth = berths.findIndex(({ key }) => key === guest);
+  return berth < 0 ? undefined : { berth, load: berths[berth].load };
+}
+
 /** By their keys. The listeners come first. */
 export function guestsOf(listeners: Conn[], ports: readonly ExpectedPort[]): ReadonlyMap<string, Guest> {
   const waiting = groupRows(ports, ({ port }) => port);

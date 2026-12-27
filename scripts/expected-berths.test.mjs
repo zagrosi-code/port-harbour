@@ -2,9 +2,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { assertEachHasPlace, assertHasCorners, assertStandsOut, berths, find, held, keyOf, missing } from "./berths.mjs";
-import { PAGE_COLORS } from "./scene-colors.mjs";
 import { assertEachIsClear, forwards, outline, sail, SAMPLES, town } from "./scene-fleet.mjs";
 import { listener, openHarbour } from "./scene-harness.mjs";
+import { usual } from "./theme.mjs";
 
 test("an expected port has a berth as long as nobody listens there, with its number and its name", () => {
   for (const count of [1, 2, 6, 12]) {
@@ -179,7 +179,7 @@ test("in a crowd, where there is no room for the word, the plate itself tells wh
     const isRed = (is, frame) => {
       const { paper, of } = sail(scene, conns, { expected: [held(is, conn)], frame });
       const { x, y } = of(conn).signs[0];
-      return Array.from({ length: 49 }, (_, i) => paper.pixels.get((y + Math.floor(i / 7)) * 1000 + x + i % 7)).includes(PAGE_COLORS["--bad"]);
+      return Array.from({ length: 49 }, (_, i) => paper.pixels.get((y + Math.floor(i / 7)) * 1000 + x + i % 7)).includes(usual["--bad"]);
     };
     assert.deepEqual(["up", "taken"].map((is) => [0, 60].some((frame) => isRed(is, frame))), [false, true], "its lamp is red");
     assertEachIsClear(scene, conns);

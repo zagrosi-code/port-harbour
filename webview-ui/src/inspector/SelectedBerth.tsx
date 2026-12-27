@@ -16,7 +16,7 @@ export function SelectedBerth({ entry, expected, onClear }: {
   const here = expected.filter((one) => one.port === port);
   return (
     <>
-      <PortHead port={port} {...expectedShown(entry)} name={namesOf(entry)} />
+      <PortHead sitter={{ port, expected: here }} {...expectedShown(entry)} name={namesOf(entry)} />
       {here.filter((one) => one === entry || one.now?.is === "missing").map((one) => (
         <div key={one.folder ?? ""}>
           <p>

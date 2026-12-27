@@ -2,11 +2,10 @@
 
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
-import { PAGE_COLORS } from "./scene-colors.mjs";
+import "./scene-colors.mjs";
 
-// What is drawn on it asks the page for its colours. A test that has no page gets one that knows nothing else.
+// A test that has no page gets one that says nothing.
 globalThis.document ??= { body: { classList: { contains: () => false } } };
-globalThis.getComputedStyle ??= () => ({ getPropertyValue: (name) => PAGE_COLORS[name] ?? "" });
 
 // The letterings that the scene writes with, and the figures of a crowd.
 const { outputFiles } = await build({
@@ -96,4 +95,17 @@ export function openPaper() {
   }
 
   return { ctx, read, pixels };
+}
+
+/** From now on every new canvas of this page is made of paper. Returns the paper of each. */
+export function onPaper(document) {
+  const papers = new Map();
+  const { createElement } = document;
+  document.createElement = (name) => {
+    const element = createElement(name);
+    if (name !== "canvas") return element;
+    papers.set(element, openPaper());
+    return Object.assign(element, { getContext: () => papers.get(element).ctx });
+  };
+  return papers;
 }

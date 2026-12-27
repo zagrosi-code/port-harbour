@@ -36,11 +36,15 @@ export function SelectedSocket({ conn, label, conns, expected, now, published, o
   const container = published?.container;
   const age = ageLabel(conn.started_at, now);
   const [name, ...whose] = [label, container?.name || conn.framework || conn.process, conn.project].filter(Boolean);
+  const here = expectedHere(conn, expected);
   const act = (action: RowAction) => vscode().postMessage({ type: "rowAction", action, ...rowRef(conn) });
 
   return (
     <>
-      <PortHead port={conn.port} {...shownOf(conn, expectedHere(conn, expected))} name={name} whose={whose.join(" · ")} />
+      <PortHead
+        sitter={{ port: conn.port, conn, expected: here, isPublished: Boolean(published) }}
+        {...shownOf(conn, here)} name={name} whose={whose.join(" · ")}
+      />
       {harmless.length > 0 && (
         <div className="row-actions">
           {/* One button begins and ends a watch, so that it keeps the keyboard. */}

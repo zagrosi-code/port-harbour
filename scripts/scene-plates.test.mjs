@@ -2,10 +2,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { assertStandsOut, held, missing } from "./berths.mjs";
-import { PAGE_COLORS } from "./scene-colors.mjs";
 import { sail, SAMPLES } from "./scene-fleet.mjs";
 import { listener, openHarbour } from "./scene-harness.mjs";
 import { contrast, openPaper } from "./scene-paper.mjs";
+import { usual } from "./theme.mjs";
 
 const states = [
   ["taken", "--bad", "TAKEN", "far"], ["missing", "--accent", "MISSING", "far"],
@@ -45,7 +45,7 @@ test("each lamp has its own colour and the plate spells out who needs attention"
     const [b] = berths(scene, f);
     const { x, y } = scene.lampAt(b);
     const what = state;
-    assert.ok(patch(paper, { x: x - 4, y: y - 4 }, 9, 9).includes(PAGE_COLORS[ink]), `${what}, ${PAGE_COLORS[ink]}`);
+    assert.ok(patch(paper, { x: x - 4, y: y - 4 }, 9, 9).includes(usual[ink]), `${what}, ${usual[ink]}`);
     const box = boxOf(scene, b);
     assertStandsOut(paper.read(3000, box), what);
     assert.equal(b.hit.word?.toUpperCase() ?? "", word, what);
@@ -73,7 +73,7 @@ test("only lamps in the dark cast their near or far glow on the water", () => {
     const f = fleet(state);
     const [b] = berths(scene, f);
     const { x, y } = scene.lampAt(b);
-    const rgb = scene.parseColor(PAGE_COLORS[ink]).join(",");
+    const rgb = scene.parseColor(usual[ink]).join(",");
     for (const tod of ["day", "dusk", "night", "dawn"]) {
       let distance = 0;
       const ctx = { fillText() {}, fillRect(left, top, w, h) {
@@ -100,10 +100,10 @@ for (const [state, ink] of states) test(`the ${state} lamp keeps its rhythm and 
   const [b] = berths(scene, fleet(state));
   const paper = openPaper();
   scene.drawState(paper.ctx, b, true);
-  const point = [...paper.pixels].find(([, color]) => color === PAGE_COLORS[ink])?.[0];
+  const point = [...paper.pixels].find(([, color]) => color === usual[ink])?.[0];
   assert.ok(point);
   const period = state === "taken" ? 120 : 90;
-  const bright = PAGE_COLORS[ink];
+  const bright = usual[ink];
   const dim = new Set();
   let full = 0;
   for (let frame = 0; frame < period; frame++) {
@@ -134,15 +134,15 @@ test("the small lamps have the shapes of the large ones in five pixels each way"
     const { x, y } = scene.lampAt(b);
     const glass = paper.pixels.get((y - 3) * 1000 + x);
     const colors = patch(paper, { x: x - 3, y: y - 3 }, 7, 7);
-    assert.ok(colors.includes(PAGE_COLORS[ink]), what);
-    const shape = colors.map((c) => c === glass ? "." : c === PAGE_COLORS[ink] ? "#" : "+");
+    assert.ok(colors.includes(usual[ink]), what);
+    const shape = colors.map((c) => c === glass ? "." : c === usual[ink] ? "#" : "+");
     const occupied = shape.flatMap((c, i) => c === "." ? [] : [i]);
     for (const side of [(i) => i % 7, (i) => Math.floor(i / 7)]) {
       assert.deepEqual([Math.min(...occupied.map(side)), Math.max(...occupied.map(side))], [1, 5], what);
     }
     const key = shape.join("");
     shapes.set(key, [...shapes.get(key) ?? [], state]);
-    assert.equal(colors.includes(PAGE_COLORS["--core"]), ["taken", "connected"].includes(state), what);
+    assert.equal(colors.includes(usual["--core"]), ["taken", "connected"].includes(state), what);
   }
   // Whoever is well has a cone, with clients one that burns.
   assert.deepEqual([...shapes.values()].filter((same) => same.length > 1), [["connected", "idle"]]);
