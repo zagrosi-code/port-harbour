@@ -4,6 +4,7 @@ import fs from "node:fs";
 import test from "node:test";
 import { inflateSync } from "node:zlib";
 import { brandFiles } from "./brand.mjs";
+import { PixelFile } from "./pixelFile.mjs";
 
 /** The size and the pixels of a PNG as PixelFile writes it: one piece of data, no line filtered. */
 function pixels(png) {
@@ -39,4 +40,8 @@ test("brand.mjs paints the icon, the sign and the banner that are committed, on 
     if (file.endsWith(".png")) assert.deepEqual(pixels(committed), pixels(content), hint);
     else assert.equal(committed.toString().replaceAll("\r\n", "\n"), content, hint);
   }
+});
+
+test("a colour that is not written out in full is refused, not painted as another", () => {
+  assert.throws(() => new PixelFile(1, 1, "#000"), /six or eight digits/);
 });

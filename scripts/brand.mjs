@@ -14,15 +14,15 @@ const scene = loadWebview(`
   export { drawLighthouse } from "./harbor/lighthouse";
   export { pose } from "./harbor/portrait";
   export { lettering } from "./lettering";
-  export { beamRows, LETTERS, LIGHTHOUSE } from "./mark";
+  export { beamInks, beamRows, LETTERS, LIGHTHOUSE } from "./mark";
 `, {
   // The lamps take their colours from the style sheets, and here those of the usual look.
   document: { body: {} },
   getComputedStyle: () => ({ getPropertyValue: (name) => usual[name] ?? "" })
 });
-const BEAM_INKS = Object.fromEntries([..."ABCDEFabcdef"].map((step) => [step, usual[`--beam-${step === step.toUpperCase() ? "" : "edge-"}${step.toLowerCase()}`]]));
+const BEAM_INKS = scene.beamInks((token) => usual[token]);
 
-const [NIGHT, SEA, INK] = ["#0b1422", "#17305c", "#1a1206"];
+const [NIGHT, SEA] = ["#0b1422", "#17305c"];
 const { R: RED, W: WHITE } = scene.LIGHTHOUSE.inks;
 const [STONE, IRON] = ["#4a5a78", "#2b211c"];
 
@@ -86,7 +86,7 @@ function banner() {
     x += w;
   }
   picture.put({ rows: scene.beamRows(width - 28, horizon, lamp, { slope: 0.3, sink: 0.1, steps: [60, 130, 212, 300] }), inks: BEAM_INKS }, 28, 0);
-  picture.put(scene.lettering("PORT HARBOUR", scene.LETTERS, { "#": INK }, { space: 5 }), 74, 9, 2);
+  picture.put(scene.lettering("PORT HARBOUR", scene.LETTERS, { "#": usual["--on-beam"] }, { space: 5 }), 74, 9, 2);
   scene.paintBands(ctx, horizon, height - horizon, 5, (t) => (t < 0.4 ? scene.mixColor(sky.waterShallow, sky.waterMid, t * 2.5) : scene.mixColor(sky.waterMid, sky.waterDeep, (t - 0.4) * 1.6)));
   // The beam on the water, in strokes that grow rarer further down. None runs through the bare masts of the ghost ship.
   const ghost = 127;

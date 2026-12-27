@@ -3,7 +3,11 @@ import { deflateSync, crc32 } from "node:zlib";
 
 /** Red, green, blue and how much it covers, from #rrggbb, #rrggbbaa, rgb() or rgba() */
 function channels(color) {
-  if (color[0] === "#") return [1, 3, 5, 7].map((at) => (color.length > at ? parseInt(color.slice(at, at + 2), 16) : 255));
+  if (color[0] === "#") {
+    // A shorter one would be read as another colour.
+    if (color.length !== 7 && color.length !== 9) throw new Error(`Not a colour of six or eight digits: ${color}`);
+    return [1, 3, 5, 7].map((at) => (color.length > at ? parseInt(color.slice(at, at + 2), 16) : 255));
+  }
   const [r, g, b, a = 1] = color.match(/[\d.]+/g).map(Number);
   return [r, g, b, a * 255];
 }
