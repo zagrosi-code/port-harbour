@@ -44,6 +44,7 @@ pub trait Table: Default {
     /// Takes over what the scan has read of all processes, on a system where it does that.
     fn read(&mut self, _: &System) {}
     fn all(&self) -> Vec<u32>;
+    /// `None` if the system does not tell.
     fn parent(&self, pid: u32) -> Option<u32>;
     fn usage(&self, pid: u32) -> Result<Usage, Missing>;
 }
