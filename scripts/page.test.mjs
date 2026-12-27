@@ -1,14 +1,13 @@
 // The page around the picture: its headings, what the keyboard can do there, the help and the footer.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import test from "node:test";
 import { listenerAt } from "./extension-host.mjs";
 import { openPage, textOf } from "./page.mjs";
 import { contrast } from "./scene-paper.mjs";
+import { source, usual } from "./theme.mjs";
 import { loadWebview } from "./webview.mjs";
 
 const { ACTION_LABELS } = loadWebview('export { ACTION_LABELS } from "../../src/rows";');
-const source = (file) => readFileSync(new URL(`../webview-ui/src/${file}`, import.meta.url), "utf8");
 const css = source("controls.css");
 const controls = (extra) => ({ type: "controls", muted: false, visible: true, closed: false, docker: true, ...extra });
 const snapshot = (conns, extra) => ({ type: "snapshot", data: { ts: 1, scan_ms: 12, listening_only: true, conns, ...extra } });
@@ -41,8 +40,7 @@ test("About, which has no control, can be scrolled with the keyboard, and shows 
 
 test("what has not been found yet is written as clearly as the rest", () => {
   assert.doesNotMatch(source("inspector/AboutTab.tsx"), /opacity/);
-  const usual = (name) => new RegExp(`^  --${name}: (#[\\da-f]{6});`, "m").exec(css)[1];
-  assert.ok(contrast(usual("dim"), usual("panel")) >= 4.5);
+  assert.ok(contrast(usual["--dim"], usual["--panel"]) >= 4.5);
 });
 
 test("the footer tells how long a scan took, but not while the harbour is asked to stand still", async (t) => {

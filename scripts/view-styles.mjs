@@ -1,8 +1,8 @@
 // Where the styles of the page put what lies over the picture, worked out for a view of some size.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { source } from "./theme.mjs";
 
-const css = readFileSync(new URL("../webview-ui/src/controls.css", import.meta.url), "utf8");
+const css = ["controls.css", "harbor/scene.css"].map(source).join("\n");
 
 /** Three buttons and their frame, eight pixels from the right edge. */
 const BUTTONS = { width: 84, height: 32, edge: 8 };

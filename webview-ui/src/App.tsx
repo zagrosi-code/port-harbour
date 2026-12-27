@@ -1,4 +1,6 @@
+import "./theme.css";
 import "./controls.css";
+import "./harbor/scene.css";
 import { useEffect, useState } from "react";
 import { BerthBar } from "./BerthBar";
 import { Harbor } from "./Harbor";

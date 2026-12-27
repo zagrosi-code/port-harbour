@@ -13,3 +13,7 @@
 !out/webview/index.html
 !out/webview/assets/index.css
 !out/webview/assets/index.js
+!out/webview/assets/quay.woff
+!out/webview/assets/quay-bold.woff
+!out/webview/assets/quay-small.woff
+!out/webview/assets/quay-small-bold.woff

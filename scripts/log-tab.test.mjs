@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import test from "node:test";
+import { followed, styles, usual } from "./theme.mjs";
 import { loadWebview } from "./webview.mjs";
 
 process.env.TZ = "Asia/Kolkata";
@@ -273,8 +273,9 @@ test("the inspector has a tab for the log, and counts one thing as one", () => {
 });
 
 test("the colours of the log have names, which a high-contrast theme can give other values", () => {
-  const css = readFileSync(new URL("../webview-ui/src/inspector/log.css", import.meta.url), "utf8");
-  const named = css.match(/var\(--[a-z]+, #[\da-f]{6}\)/g);
-  assert.deepEqual(named, ["var(--dim, #ada1ca)", "var(--focus, #ffde3c)", "var(--text, #e6e6f0)", "var(--cyan, #00f5ff)"]);
-  assert.equal(css.match(/#[\da-f]{3,8}\b|\b(?:rgba?|hsla?)\(/gi).length, named.length);
+  const css = styles("inspector/log.css");
+  const named = [...css.matchAll(/var\((--[a-z]+)\)/g)].map(([, name]) => name);
+  assert.ok(named.length > 0);
+  for (const name of named) assert.ok(usual[name] && followed[name], name);
+  assert.equal(css.match(/#[\da-f]{3,8}\b|\b(?:rgba?|hsla?)\(/gi), null);
 });

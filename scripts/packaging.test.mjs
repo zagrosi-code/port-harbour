@@ -53,8 +53,9 @@ test("a fresh native release wins over an older target-triple build", (t) => {
 /** All that a package holds, beside the scanner of its system. vsce gives three of them another name. */
 const NEEDED = [
   "LICENSE.txt", "assets/harbour-activity.svg", "assets/icon.png", "changelog.md", "out/NOTICES-rust.html", "out/NOTICES.txt",
-  "out/extension.js", "out/webview/assets/index.css", "out/webview/assets/index.js", "out/webview/index.html", "package.json",
-  "readme.md"
+  "out/extension.js", "out/webview/assets/index.css", "out/webview/assets/index.js", "out/webview/assets/quay-bold.woff",
+  "out/webview/assets/quay-small-bold.woff", "out/webview/assets/quay-small.woff", "out/webview/assets/quay.woff",
+  "out/webview/index.html", "package.json", "readme.md"
 ];
 
 test("a package holds what its user needs, and nothing that lies beside it", (t) => {

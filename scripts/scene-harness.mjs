@@ -43,7 +43,7 @@ const { outputFiles } = await build({
       `export { Harbor } from "./Harbor";`,
       `export { connKey, defaultSceneSettings } from "./types";`,
       // By folder, so a function can move between scene modules without touching the tests.
-      ...readdirSync(new URL("harbor/", source)).map((file) => `export * from "./harbor/${file}";`)
+      ...readdirSync(new URL("harbor/", source)).filter((file) => !file.endsWith(".css")).map((file) => `export * from "./harbor/${file}";`)
     ].join("\n"),
     resolveDir: fileURLToPath(source)
   },

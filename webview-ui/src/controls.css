@@ -1,32 +1,3 @@
-/* Every colour around the picture. A high-contrast theme of VS Code gives each of them another value, further down. */
-:root {
-  --ground: #080418;
-  --panel: #0e0620;
-  --bar: #100828;
-  --tabs: #1a0d3a;
-  --hover: #2a1850;
-  --glass: rgba(20, 12, 40, 0.7);
-  --line: #2a1452;
-  --bar-line: #38235f;
-  --button-edge: #645483;
-  --close-edge: #8c82aa;
-  --hover-edge: #00f5ff;
-  --focus: #ffde3c;
-  --thumb: #675191;
-  --text: #e6e6f0;
-  --bar-text: #b1a6d1;
-  --dim: #ada1ca;
-  --placeholder: #afa2cd;
-  --pink: #ff00aa;
-  --cyan: #00f5ff;
-  --green: #39ff14;
-  --yellow: #ffde3c;
-  --purple: #b464ff;
-  --red: #ff4060;
-  --orange: #ff8c28;
-  --title-line: 33.333%;
-}
-
 .harbour-controls {
   display: flex;
   grid-column: 1 / -1;
@@ -181,49 +152,7 @@ input::placeholder { color: var(--placeholder); }
   .tabs button { flex-basis: 40%; }
 }
 
-/* Over the picture, for the keyboard and for screen readers. The mouse reaches the picture through it. */
-.sights { position: absolute; pointer-events: none; }
-.sights [role="option"] { position: absolute; }
-/* The picture has every colour. Against each of them, one of these two stands out. */
-.sights [role="option"]:focus { outline: 2px solid #ffde3c; outline-offset: 1px; box-shadow: 0 0 0 5px #000000; }
-
-/* The counts and the small map grow with the height of the picture. Where they leave no room beside them, the buttons go below. */
-.zoom-controls { --least: 8px; top: clamp(var(--least), (17.8cqh + 100px - 100cqw) * 999, 17cqh + 4px); }
-@media (max-width: 450px) {
-  .zoom-controls { --least: 54px; }
-}
-@container (max-height: 300px) {
-  .zoom-controls { top: 8px; }
-}
-
 .vscode-high-contrast, .vscode-high-contrast #root { color: var(--text); background: var(--ground); }
-.vscode-high-contrast {
-  --ground: var(--vscode-editor-background);
-  --panel: var(--vscode-editor-background);
-  --bar: var(--vscode-editor-background);
-  --tabs: var(--vscode-editor-background);
-  --hover: var(--vscode-editor-background);
-  --glass: var(--vscode-editor-background);
-  --line: var(--vscode-contrastBorder);
-  --bar-line: var(--vscode-contrastBorder);
-  --button-edge: var(--vscode-contrastBorder);
-  --close-edge: var(--vscode-contrastBorder);
-  --hover-edge: var(--vscode-contrastActiveBorder);
-  --focus: var(--vscode-focusBorder);
-  --thumb: var(--vscode-contrastBorder);
-  --text: var(--vscode-foreground);
-  --bar-text: var(--vscode-foreground);
-  --dim: var(--vscode-descriptionForeground);
-  --placeholder: var(--vscode-descriptionForeground);
-  --pink: var(--vscode-foreground);
-  --cyan: var(--vscode-foreground);
-  --green: var(--vscode-foreground);
-  --yellow: var(--vscode-foreground);
-  --purple: var(--vscode-foreground);
-  --red: var(--vscode-errorForeground);
-  --orange: var(--vscode-foreground);
-  --title-line: 100%;
-}
 /* Covers what a tab colours by hand. */
 .vscode-high-contrast aside [style*="rgb("] { color: var(--text) !important; background-color: var(--ground) !important; }
 .vscode-high-contrast aside :focus-visible { outline-color: var(--focus); }
