@@ -31,13 +31,13 @@ function giveTo(controls: readonly (HTMLElement | null)[], options?: FocusOption
 export function keepFocus() {
   /** The focused control, then its own anchor and the others before it, the nearest first. */
   let trail: HTMLElement[] = [];
-  const remember = ({ target }: Event) => {
-    if (!(target instanceof HTMLElement)) return;
+  const follow = (control: HTMLElement) => {
     const anchors = [...document.querySelectorAll<HTMLElement>("[data-anchor]")]
-      .filter((anchor) => anchor.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING);
-    const own = target.closest<HTMLElement>("[data-own-anchor]");
-    trail = [target, ...(own ? [own] : []), ...anchors.reverse()];
+      .filter((anchor) => anchor.compareDocumentPosition(control) & Node.DOCUMENT_POSITION_FOLLOWING);
+    const own = control.closest<HTMLElement>("[data-own-anchor]");
+    trail = [control, ...(own ? [own] : []), ...anchors.reverse()];
   };
+  const remember = ({ target }: Event) => { if (target instanceof HTMLElement) follow(target); };
   const isLost = () => document.activeElement === document.body;
   // A press beside every control, as on the scene, takes the focus away for good, and one on a scrollbar leaves it.
   // The browser moves the focus only after this event. While VS Code has the keyboard, a press says nothing about it.
@@ -48,18 +48,21 @@ export function keepFocus() {
   };
   // The page comes back as it was left, so it must not scroll.
   const comeBack = () => restore({ preventScroll: true });
-  const removed = new MutationObserver(() => {
+  const changed = new MutationObserver(() => {
+    if (!trail.length) return;
+    // A scan can also put others before it, as in an order by load.
+    if (trail[0].isConnected) follow(trail[0]);
     // While the editor or a question has the keyboard, this waits until it comes back.
-    if (trail.length && !trail[0].isConnected && document.hasFocus()) restore();
+    else if (document.hasFocus()) restore();
   });
   document.addEventListener("focusin", remember);
   document.addEventListener("mousedown", forget);
   window.addEventListener("focus", comeBack);
-  removed.observe(document.body, { childList: true, subtree: true });
+  changed.observe(document.body, { childList: true, subtree: true });
   return () => {
     document.removeEventListener("focusin", remember);
     document.removeEventListener("mousedown", forget);
     window.removeEventListener("focus", comeBack);
-    removed.disconnect();
+    changed.disconnect();
   };
 }

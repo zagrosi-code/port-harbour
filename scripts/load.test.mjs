@@ -115,6 +115,18 @@ test("while no load is known there is nothing to sort by, and the list is by pro
   assert.deepEqual([page.choices(), page.headings()], [["Show sockets"], ["shop", "Other sockets"]]);
 });
 
+test("the keyboard of a server that ends goes to what stands before it now", async (t) => {
+  const page = await openList(t, listenerAt(3000, { load: load(90, 95) }), listenerAt(3001, { load: load(90, 40) }), listenerAt(3002, { load: load(90, 10) }));
+  await page.press("By CPU");
+  page.buttons()[1].focus();
+  const calmer = [listenerAt(3000, { load: load(90, 0) }), listenerAt(3002, { load: load(90, 10) })];
+  await page.scan(...calmer, listenerAt(3001, { load: load(90, 40) }));
+  assert.deepEqual(page.ports(), [3001, 3002, 3000]);
+  assert.match(textOf(page.document.activeElement), /^3001/);
+  await page.scan(...calmer);
+  assert.equal(page.document.activeElement.getAttribute("aria-label"), "Filter sockets");
+});
+
 const details = (conn, ...others) => text(SelectedSocket({ conn, conns: [conn, ...others], expected: [], onClear() {} }));
 
 test("the details say what the numbers mean", () => {
