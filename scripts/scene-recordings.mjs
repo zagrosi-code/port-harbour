@@ -20,14 +20,12 @@ const town = [
 ];
 const village = [listener(631, "cupsd"), listener(3000, "node", { clients: 0 }), listener(5432, "postgres", { clients: 3 })];
 
-/** Draws each scene once, then points at all of it to record what is where. */
+/** Draws each scene once, in a harbour of its own, then points at all of it to record what is where. */
 export function record(t, part, scenes, page) {
-  const { scene, clock, createCanvas, takeCalls } = openHarbour(page);
-  const canvas = createCanvas();
-  takeCalls();
-
   const recording = {};
   for (const [name, { date = hours.day, now = 0, conns = town, streets = 0, size = [640, 360], stoppedContainers = [], ...given }] of Object.entries(scenes)) {
+    const { scene, clock, createCanvas, takeCalls } = openHarbour(page);
+    const canvas = createCanvas();
     Object.assign(clock, { date, now });
     scene.setHarbourSize(...size);
     const state = {
