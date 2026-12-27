@@ -312,5 +312,7 @@ test("however low or narrow the picture is, the bar and the zoom buttons do not 
 
 test("where the sidebar leaves no room for the picture, no control is hidden below it", () => {
   assert.match(css, /main \{ container-type: size; \}/);
-  assert.match(css, /@container \(max-height: 48px\) \{\s*\.berth-bar, \.zoom-controls \{ display: none; \}/);
+  // Not "display", which the zoom buttons set for themselves
+  assert.match(css, /@container \(max-height: 48px\) \{\s*\.berth-bar, \.zoom-controls \{ visibility: hidden; \}/);
+  assert.match(css, /@container \(max-height: 0\) \{\s*\.sights \{ visibility: hidden; \}/, "no key stops in a picture that has given way to the list");
 });

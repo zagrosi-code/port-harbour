@@ -92,7 +92,11 @@ main { container-type: size; }
 }
 /* And in this one no control has room. */
 @container (max-height: 48px) {
-  .berth-bar, .zoom-controls { display: none; }
+  .berth-bar, .zoom-controls { visibility: hidden; }
+}
+/* Where the picture has given way to the list, no key stops in it. */
+@container (max-height: 0) {
+  .sights { visibility: hidden; }
 }
 
 @media (max-width: 680px) {
