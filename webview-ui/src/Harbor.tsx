@@ -1,39 +1,29 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { containersAt } from "../../src/docker";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { ExpectedPort } from "../../src/expected";
-import { reachOf } from "../../src/reach";
 import { useHoverColors, useStill } from "./appearance";
 import { audio } from "./audio";
-import { markNewBuildings } from "./harbor/cranes";
 import { useCrtMode } from "./harbor/crtMode";
-import { discover } from "./harbor/discoveries";
+import { describe } from "./harbor/describe";
 import { useDockerEvents } from "./harbor/dockerEvents";
 import { allScenicHits, hitAt } from "./harbor/hits";
 import { useKeyboard } from "./harbor/keyboard";
 import { createStillLayers } from "./harbor/layers";
 import { getSmoothSky, getTimeOfDay } from "./harbor/daylight";
-import { PIXEL_H, PIXEL_W } from "./harbor/palette";
+import { PIXEL_W } from "./harbor/palette";
 import { type Point, usePointer } from "./harbor/pointer";
 import { triggerPortMasterRomance } from "./harbor/portMaster";
 import { drawScene } from "./harbor/renderer";
 import { useRenderLoop } from "./harbor/renderLoop";
 import { litBerth } from "./harbor/screen";
 import { SightList } from "./harbor/SightList";
-import type { Sight } from "./harbor/sights";
-import { type Building, buildSkyline } from "./harbor/skyline";
-import { berthLines, drawScenicTooltip, drawSightTooltip, drawTooltip, type TooltipColors } from "./harbor/tooltips";
-import { recordPortTraffic } from "./harbor/traffic";
+import { useTown } from "./harbor/useTown";
 import type { ShipHit } from "./harbor/vessel";
-import { type Area, useView } from "./harbor/view";
+import { useView } from "./harbor/view";
 import { ZOOM_CONTROLS_WIDTH, ZoomControls } from "./harbor/ZoomControls";
 import {
   chosenAt,
-  clientTotal,
-  type Conn,
   connKey,
-  type DockerContainer,
   type DockerEvent,
-  type DockerImage,
   type DockerSnapshot,
   type SceneSettings,
   type Selection,
@@ -69,49 +59,8 @@ export function Harbor({
   onToggleJukebox
 }: Props) {
   const still = useStill(sceneSettings.paused);
-  const listenConns = useMemo<Conn[]>(() => {
-    if (!snapshot) return [];
-    return snapshot.conns.filter((c) => c.state === "LISTEN");
-  }, [snapshot]);
-
-  // A port alone can refer to multiple owners, addresses or IP families.
-  const total = useMemo(() => clientTotal(listenConns), [listenConns]);
-  const clients = useMemo(() => new Map(
-    listenConns.filter(c => c.clients !== undefined).map(c => [c, c.clients!])
-  ), [listenConns]);
-
-  const published = useMemo(() => containersAt(listenConns, docker?.containers ?? []), [listenConns, docker]);
-  const reaches = useMemo(
-    () => new Map(listenConns.map((conn) => [conn, reachOf(conn, published.get(conn))])),
-    [listenConns, published]
-  );
-
-  useEffect(() => {
-    recordPortTraffic(clients, still);
-  }, [clients]);
-
-  const buildings = useMemo<Building[]>(
-    () => buildSkyline(listenConns, sceneSettings.theme),
-    [listenConns, sceneSettings.theme]
-  );
-
-  const previousProcesses = useRef<Set<string> | null>(null);
-  useEffect(() => {
-    if (snapshot) previousProcesses.current = markNewBuildings(buildings, previousProcesses.current);
-  }, [snapshot, buildings]);
-
-  const runningContainers = useMemo<DockerContainer[]>(
-    () => docker?.containers.filter((c) => c.state === "running") ?? [],
-    [docker]
-  );
-  const stoppedContainers = useMemo<DockerContainer[]>(
-    () => docker?.containers.filter((c) => c.state !== "running") ?? [],
-    [docker]
-  );
-  const images = useMemo<DockerImage[]>(
-    () => docker?.images.slice(0, 12) ?? [],
-    [docker]
-  );
+  const { listenConns, total, clients, published, reaches, buildings, runningContainers, stoppedContainers, images } =
+    useTown({ snapshot, docker, theme: sceneSettings.theme, still });
 
   const dockerNotice = useDockerEvents(recentEvents);
 
@@ -274,25 +223,4 @@ export function Harbor({
       )}
     </div>
   );
-}
-
-/** Says what is under the mouse, or else what the keyboard is on. Scenery found this way is a discovery. */
-function describe(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement, { ships, point, sight, now, seen, colors }: {
-  ships: ShipHit[];
-  point: Point | null;
-  sight?: Sight;
-  now?: number;
-  seen: () => Area | undefined;
-  colors?: TooltipColors;
-}) {
-  const { shipHit, scenic } = point ? hitAt(ships, point.x, point.y) : {};
-  if (!shipHit && !scenic && !sight) return;
-  ctx.save();
-  ctx.scale(canvas.width / PIXEL_W, canvas.height / PIXEL_H);
-  if (point && shipHit) drawTooltip(ctx, point.x, point.y, berthLines(shipHit, now), seen(), colors);
-  else if (point && scenic) drawScenicTooltip(ctx, point.x, point.y, scenic, seen(), colors);
-  else if (sight) drawSightTooltip(ctx, sight, seen(), colors);
-  ctx.restore();
-  if (scenic) discover(scenic.key);
-  else if (sight && !shipHit && sight.kind !== "Vessels") discover(sight.key);
 }
