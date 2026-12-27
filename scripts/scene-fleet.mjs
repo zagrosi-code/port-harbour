@@ -60,7 +60,7 @@ export function assertEachIsClear(scene, conns) {
       const number = paper.read(hit.conn.port, hit);
       assert.ok(number, `${what} can be read`);
       for (const ground of number.ground) assert.ok(contrast(number.ink, ground) >= 4.5, `${what} stands out from ${ground}`);
-      for (const [x, y] of number.strokes) assert.equal(scene.hitAt(hits, x + 0.5, y + 0.5).shipHit, hit, `${what} answers`);
+      assert.ok(number.strokes.every(([x, y]) => scene.hitAt(hits, x + 0.5, y + 0.5).shipHit === hit), `${what} answers`);
     }
   }
 }

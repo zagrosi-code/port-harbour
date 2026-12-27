@@ -107,7 +107,7 @@ test("what moves in the town lies in the light of the hour as the town does, and
   for (const [what, draw] of Object.entries(parts)) {
     const [noon, night] = ["day", "night"].map((tod) => colorsOf(draw, tod));
     assert.ok(night.size, what);
-    assert.deepEqual([...night].filter((color) => noon.has(color)), what === "the bridge" ? ["#3a5a78", "#e2b692"] : [], what);
+    assert.deepEqual([...night].filter((color) => noon.has(color)).sort(), what === "the bridge" ? ["#3a5a78", "#e2b692"] : [], what);
   }
 });
 
