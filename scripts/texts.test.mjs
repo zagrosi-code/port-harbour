@@ -20,7 +20,8 @@ test("the texts name every setting", () => {
 
 test("every link inside the repository leads somewhere", () => {
   for (const file of files) {
-    for (const [, target] of read(file).matchAll(/\]\((?!https:)(.+?)\)/g)) {
+    for (const [, linked, source] of read(file).matchAll(/\]\((?!https:)(.+?)\)|<img[^>]+src="(?!https:)(.+?)"/g)) {
+      const target = linked ?? source;
       const [name, heading] = target.split("#");
       const to = name ? path.join(path.dirname(file), name) : file;
       assert.ok(fs.existsSync(to), `${file} leads to ${target}`);
