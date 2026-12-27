@@ -5,7 +5,7 @@ mod tests;
 
 use std::cmp::Reverse;
 
-use super::{App, Entry, Line, Project};
+use super::{App, Entry, Line, Project, SortKey};
 use crate::conn::Conn;
 
 /// What is selected, in a form that outlives the next scan.
@@ -65,12 +65,19 @@ impl App {
         self.choose();
     }
 
+    /// Goes to the first line. In an order by load, the cursor stays there when others come to it.
+    pub fn move_to_first(&mut self) {
+        self.move_cursor(isize::MIN);
+        self.stays_first = self.sort_key.is_by_load();
+    }
+
     /// Takes the selected line as the user's choice. A filter, a fold or a restart can hide
     /// that for a while, and it is selected again as soon as it is back.
     pub fn choose(&mut self) {
         let Some(line) = self.lines.get(self.cursor) else {
             return;
         };
+        self.stays_first = false;
         // A folded header stands for the row from which it was folded.
         let is_row = matches!(line, Line::Entry(_));
         let project = self.chosen.as_ref().map(Target::project);
@@ -92,6 +99,16 @@ impl App {
         self.apply_filter_and_sort();
     }
 
+    /// Puts the list in another order. Whoever wants one by load looks for the heaviest server, so
+    /// the cursor stays on the first line until the user takes a row. The other orders give back
+    /// what was chosen before.
+    pub fn order_by(&mut self, key: SortKey, is_reverse: bool) {
+        let has_taken_a_row = self.sort_key.is_by_load() && !self.stays_first;
+        self.stays_first = key.is_by_load() && !has_taken_a_row;
+        (self.sort_key, self.sort_reverse) = (key, is_reverse);
+        self.apply_filter_and_sort();
+    }
+
     /// Shows the list again after the user changed the filter, the order or a fold.
     pub fn apply_filter_and_sort(&mut self) {
         let shown = self.target();
@@ -110,6 +127,10 @@ impl App {
     /// the cursor stays with what was `shown`, or else in its place.
     fn arrange_around(&mut self, shown: &Option<Target>) {
         self.arrange();
+        if self.stays_first {
+            self.cursor = 0;
+            return;
+        }
         // The first of these that any line has decides. A server that was started again has
         // another process at its address, but other programs can be there too.
         let bonds = self.lines.iter().map(|line| {

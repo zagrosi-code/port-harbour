@@ -2,13 +2,17 @@
 
 use super::*;
 use crate::app::{App, Part, Show};
-use crate::conn::sample::{listener, public};
+use crate::conn::sample::{listener, load, public};
 use crate::forward::Forward;
 use crate::reach::keep_local;
 use crate::ui::tests::{screen, text};
 
 /// The five lines of the pane beside a list of `conns`.
 fn pane(conns: Vec<Conn>, prepare: fn(&mut App)) -> Vec<String> {
+    pane_in(80, conns, prepare)
+}
+
+fn pane_in(width: u16, conns: Vec<Conn>, prepare: fn(&mut App)) -> Vec<String> {
     let mut app = App::new();
     app.conns = conns;
     app.scanned_at = 7_200_000;
@@ -16,8 +20,8 @@ fn pane(conns: Vec<Conn>, prepare: fn(&mut App)) -> Vec<String> {
     prepare(&mut app);
     app.parts = [Show::Never; 3];
     app.parts[Part::Details as usize] = Show::Always;
-    let drawn = text(&screen(&mut app, 80, 24));
-    let top = drawn.iter().position(|l| l.starts_with("╠ DETAILS ═"));
+    let drawn = text(&screen(&mut app, width, 24));
+    let top = drawn.iter().position(|l| l.starts_with("╠ DETAILS "));
     let lines = drawn[top.expect("the pane is drawn") + 1..].iter();
     let inside = |line: &String| line.trim_matches('║').trim_end().to_owned();
     lines.take(LINES.into()).map(inside).collect()
@@ -27,16 +31,16 @@ fn pane(conns: Vec<Conn>, prepare: fn(&mut App)) -> Vec<String> {
 fn all_that_is_known_is_there() {
     let mut four = listener(3000, Some("/work/shop"), "storefront", "Next.js");
     (four.pid, four.clients, four.user) = (Some(4101), Some(2), "dev".into());
-    (four.started_at, four.memory_bytes) = (Some(0), Some(182_400_000));
+    (four.started_at, four.load) = (Some(0), load(480, Some(85), 5));
     let mut six = four.clone();
     (six.ipv6, six.local) = (true, "[::1]:3000".into());
     assert_eq!(
         pane(vec![four, six], |_| {}),
         [
             "Address  TCP46 127.0.0.1:3000, [::1]:3000           Reach    Localhost",
-            "Process  node, PID 4101                             User     dev",
+            "Process  node, PID 4101, with 4 others              User     dev",
             "Service  Next.js",
-            "Age      2h               Memory   182MB            Clients  4",
+            "Running  2h, 480MB, 85% of one core                 Clients  4",
             "Project  storefront in /work/shop",
         ]
     );
@@ -57,18 +61,93 @@ fn what_is_not_known_is_left_out() {
         ]
     );
     // The rest keeps its place.
-    (c.user, c.memory_bytes, c.clients) = ("dev".into(), Some(5_000), Some(0));
+    (c.user, c.load, c.clients) = ("dev".into(), load(5, None, 2), Some(0));
     c.local = "*:61234".into();
     assert_eq!(
         pane(vec![c], |_| {}),
         [
             "Address  TCP *:61234 on every address               Reach    Network",
-            "                                                    User     dev",
+            "Process  with 1 other                               User     dev",
             "",
-            "                          Memory   5KB              Clients  none",
+            "Running  5MB                                        Clients  none",
             "",
         ]
     );
+}
+
+#[test]
+fn the_words_for_the_load_have_room() {
+    let line = |width, megabytes, percent| {
+        let mut web = listener(3000, None, "", "Vite");
+        (web.started_at, web.clients) = (Some(0), Some(4));
+        web.load = load(megabytes, Some(percent), 5);
+        let after_twelve_days = |app: &mut App| app.scanned_at = 12 * 86_400_000;
+        pane_in(width, vec![web], after_twelve_days).remove(3)
+    };
+    for (width, megabytes, percent, words) in [
+        (80, 110_000, 1_200, "12d, 110GB, 1200% of one core "),
+        (60, 1_400, 120, "12d, 1.4GB, 120% of one core "),
+        // The number is whole in every window that has the pane.
+        (50, 480, 120, "12d, 480MB, 120% of o… "),
+    ] {
+        let line = line(width, megabytes, percent);
+        assert!(line.starts_with(&format!("Running  {words}")), "{line}");
+        assert!(line.ends_with(" Clients  4"), "{line}");
+    }
+}
+
+#[test]
+fn a_sum_that_holds_shared_memory_more_than_once_says_so() {
+    let edge = |processes, width| {
+        let mut app = App::new();
+        let mut web = listener(3000, None, "", "Vite");
+        web.load = load(480, Some(85), processes);
+        app.conns = vec![web];
+        app.apply_filter_and_sort();
+        let drawn = text(&screen(&mut app, width, 24));
+        drawn
+            .into_iter()
+            .find(|line| line.starts_with("╠ DETAILS "))
+    };
+    let note = " shared memory counts for each process ╣";
+    for width in [50, 80, 200] {
+        let several = edge(2, width).unwrap();
+        assert!(several.ends_with(note), "{several}");
+        let one = edge(1, width).unwrap();
+        assert!(one.ends_with("═══╣"), "{one}");
+    }
+}
+
+/// The list beside it can have some all the same.
+#[test]
+fn without_a_percentage_of_its_own_the_pane_says_what_those_of_the_list_mean() {
+    let mut app = App::new();
+    let web = |port, load| {
+        let mut web = listener(port, Some("/work/shop"), "", "Vite");
+        web.load = load;
+        web
+    };
+    app.conns = vec![web(3000, load(480, Some(85), 1)), web(3001, None)];
+    app.apply_filter_and_sort();
+    let edge = |app: &mut App, width| {
+        let drawn = text(&screen(app, width, 24));
+        let edge = drawn
+            .into_iter()
+            .find(|line| line.starts_with("╠ DETAILS "));
+        edge.unwrap()
+    };
+    let note = " 100% is one core ╣";
+    assert!(edge(&mut app, 80).ends_with("═══╣"));
+    app.move_cursor(1);
+    assert!(edge(&mut app, 80).ends_with(note));
+    app.toggle_fold();
+    assert!(edge(&mut app, 80).ends_with(note));
+    // Without the column there is nothing to explain, and neither without a row.
+    assert!(edge(&mut app, 56).ends_with(note));
+    assert!(edge(&mut app, 55).ends_with("═══╣"));
+    app.filter = "nothing".into();
+    app.apply_filter_and_sort();
+    assert!(edge(&mut app, 80).ends_with("═══╣"));
 }
 
 #[test]
@@ -170,6 +249,14 @@ fn a_folded_header_tells_its_folder_and_ports() {
 fn a_package_named_like_its_folder_is_told_once() {
     let lines = pane(vec![listener(3000, Some("/work/shop"), "Shop", "")], |_| {});
     assert_eq!(lines[4], "Project  /work/shop");
+}
+
+#[test]
+fn a_folder_has_its_line_alone() {
+    let root = "/work/customers/harbour-and-sons/applications/storefront-2";
+    let mut web = listener(3000, Some(root), "", "Vite");
+    (web.started_at, web.load) = (Some(0), load(480, Some(85), 5));
+    assert_eq!(pane(vec![web], |_| {})[4], format!("Project  {root}"));
 }
 
 #[test]

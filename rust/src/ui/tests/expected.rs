@@ -43,7 +43,7 @@ fn expected_ports_without_their_server_stand_above_the_list() {
         let drawn = text(&screen(&mut app, width, 24));
         assert_eq!(
             drawn[0],
-            " ◢ LIVE 1000ms  expected=2/5  scope=LISTEN  sort=project ▲  rows=7  scan  42ms"
+            " ◢ LIVE 1000ms  expected=2/5  scope=LISTEN  sort=project ▲  rows=7  scan   42ms"
         );
         assert_eq!(band(&drawn, " ◢ LIVE"), expected, "{width}");
     }
@@ -105,7 +105,7 @@ fn the_bar_tells_how_many_expected_ports_are_there_in_whole_words() {
         "scope=LISTEN",
         "sort=project ▲",
         "rows=7",
-        "scan  42ms",
+        "scan   42ms",
     ];
     for width in 14..=130 {
         let drawn = text(&screen(&mut app, width, 24));
@@ -133,15 +133,15 @@ fn a_scan_that_hangs_comes_before_all_that_it_leaves_old() {
     let mut app = harbour();
     app.expected.ports = some_missing();
     app.running = Some(Running::since(Instant::now() - Duration::from_secs(10)));
-    let rest = "expected=2/5  scope=LISTEN  sort=project ▲  rows=7";
+    let rest = "expected=2/5  scope=LISTEN  sort=project ▲  rows=7  scan   42ms";
     let drawn = text(&screen(&mut app, 120, 24));
-    assert_eq!(drawn[0], format!(" ◢ LIVE 1000ms  scanning 10s  {rest}"));
-    let narrow = text(&screen(&mut app, 80, 24));
-    assert!(narrow[0].contains("  scanning 10s  "), "{}", narrow[0]);
-    // One that has only begun moves nothing.
+    assert_eq!(drawn[0], format!(" ◢ scanning 10s {rest}"));
+    let narrow = text(&screen(&mut app, 20, 24));
+    assert_eq!(narrow[0], " ◢ scanning 10s");
+    // One that has only begun is not worth a word.
     app.running = Some(Running::since(Instant::now()));
     let drawn = text(&screen(&mut app, 120, 24));
-    assert_eq!(drawn[0], format!(" ◢ LIVE 1000ms  {rest}  scan  42ms"));
+    assert_eq!(drawn[0], format!(" ◢ LIVE 1000ms  {rest}"));
 }
 
 #[test]

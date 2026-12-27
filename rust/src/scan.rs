@@ -7,6 +7,7 @@ use std::net::{IpAddr, SocketAddr};
 use crate::activity::Clients;
 use crate::conn::Conn;
 use crate::detect::container;
+use crate::load::Loads;
 use crate::processes::Processes;
 use crate::program::Program;
 use crate::reach::keep_local;
@@ -19,6 +20,7 @@ use sysinfo::Pid;
 pub struct Scanner {
     pub processes: Processes,
     sockets: Sockets,
+    loads: Loads,
 }
 
 impl Scanner {
@@ -26,6 +28,7 @@ impl Scanner {
         Self {
             processes: Processes::new(),
             sockets: Sockets::default(),
+            loads: Loads::default(),
         }
     }
 
@@ -149,6 +152,7 @@ impl Scanner {
                 // The system reports 0 for what it does not know.
                 started_at: listener.map(|o| o.start_time * 1000).filter(|&at| at > 0),
                 memory_bytes: listener.map(|o| o.memory).filter(|&size| size > 0),
+                load: None,
                 container_engine,
                 inode,
                 identity: owner.map(|o| o.identity.clone()).unwrap_or_default(),
@@ -157,8 +161,38 @@ impl Scanner {
             conn.keep_local = keep_local(&conn);
             out.push(conn);
         }
+        self.weigh(&mut out);
         Ok(out)
     }
+
+    /// Adds the load to each server.
+    fn weigh(&mut self, rows: &mut [Conn]) {
+        let mut servers: Vec<_> = rows.iter_mut().filter(|row| is_server(row)).collect();
+        for server in &mut servers {
+            server.owners.sort_unstable();
+            server.owners.dedup();
+        }
+        if cfg!(windows) {
+            self.loads.read(&self.processes.sys);
+        }
+        let owners = servers.iter().map(|server| server.owners.clone());
+        self.loads.refresh(owners.collect());
+        for server in servers {
+            server.load = self.loads.of(&server.owners);
+        }
+    }
+}
+
+/// The first of these starts all services of a Linux system, and the others those of Windows. They
+/// hold ports of their own too.
+const START_ALL: [&str; 3] = ["systemd", "services.exe", "wininit.exe"];
+
+/// Whether what the process of a row takes is that of one server. A container engine holds the
+/// ports of all containers.
+fn is_server(row: &Conn) -> bool {
+    row.state == "LISTEN"
+        && row.container_engine.is_none()
+        && !START_ALL.contains(&row.process.as_str())
 }
 
 fn fmt_addr(ip: IpAddr, port: u16) -> String {
@@ -179,4 +213,26 @@ fn fmt_addr(ip: IpAddr, port: u16) -> String {
         }
     };
     format!("{s}:{port}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::conn::sample::listener;
+
+    #[test]
+    fn whoever_holds_the_ports_of_others_is_no_server() {
+        let server = |state: &str, process: &str, container_engine| {
+            let mut row = listener(3000, None, "", "");
+            (row.state, row.process) = (state.into(), process.into());
+            row.container_engine = container_engine;
+            is_server(&row)
+        };
+        assert!(server("LISTEN", "node", None));
+        assert!(!server("ESTABLISHED", "node", None));
+        assert!(!server("LISTEN", "docker-proxy", Some("docker")));
+        for starts_all in ["systemd", "services.exe", "wininit.exe"] {
+            assert!(!server("LISTEN", starts_all, None), "{starts_all}");
+        }
+    }
 }

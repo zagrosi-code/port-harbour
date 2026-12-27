@@ -13,7 +13,7 @@ use ratatui::backend::TestBackend;
 
 use super::*;
 use crate::conn::sample::listener;
-use crate::desktop::tests::with_opener;
+use crate::desktop::tests::{no_program, with_opener};
 use crate::ui::tests::text;
 
 /// Runs the view with `scan`, which gets the number of the scan, until it quits. After
@@ -196,7 +196,7 @@ fn a_page_that_does_not_open_is_told_even_while_paused() {
     app.conns = vec![listener(3000, None, "", "")];
     app.apply_filter_and_sort();
     (app.paused, app.scan_at) = (true, None);
-    app.desktop = with_opener(|_| Command::new("portharbour-has-no-such-program"));
+    app.desktop = with_opener(no_program);
     let mut keys = "o".chars();
     let started = Instant::now();
     let app = view(

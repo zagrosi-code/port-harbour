@@ -1,6 +1,7 @@
 //! The processes that may keep a tunnel without a socket, which is what shows all others.
 
 use std::fs;
+use std::path::Path;
 use std::time::{Duration, Instant};
 
 use sysinfo::{Pid, Process, ProcessRefreshKind, ProcessesToUpdate, System};
@@ -33,16 +34,30 @@ pub fn among(all: &System) -> Vec<Pid> {
         // Linux lists threads too.
         process.thread_kind().is_none()
             && tunnel::is_quiet(&process.name().to_string_lossy())
-            && !is_in_container(process.pid())
+            && !PROC.is_some_and(|folder| is_elsewhere(folder.as_ref(), process.pid()))
     };
     let quiet = all.processes().values().filter(is_quiet);
     quiet.map(Process::pid).collect()
 }
 
-/// Linux lists what runs in containers too. Their ports are not those of this computer.
-fn is_in_container(pid: Pid) -> bool {
-    // Other systems have no such file.
-    let status = fs::read_to_string(format!("/proc/{pid}/status"));
+/// Where Linux tells about its processes. On another system any user could make such a folder,
+/// and so hide a tunnel.
+const PROC: Option<&str> = if cfg!(target_os = "linux") {
+    Some("/proc")
+} else {
+    None
+};
+
+/// Whether a process is on another network than this one, so that it leads to other ports. Linux
+/// lists what runs in containers too, and some of them are on the network of the computer.
+fn is_elsewhere(folder: &Path, pid: Pid) -> bool {
+    let pid = pid.to_string();
+    let network = |process: &str| fs::read_link(folder.join(process).join("ns/net"));
+    if let (Ok(network), Ok(own)) = (network(&pid), network("self")) {
+        return network != own;
+    }
+    // Of another user's process, the network is not told. Most containers have their own.
+    let status = fs::read_to_string(folder.join(pid).join("status"));
     status.is_ok_and(|status| has_inner_number(&status))
 }
 
@@ -79,6 +94,44 @@ mod tests {
         assert!(!has_inner_number(&status("NStgid:\t4242\nNSpid:\t4242\n")));
         // Linux says so since version 4.1.
         assert!(!has_inner_number(&status("")));
-        assert!(!is_in_container(Pid::from_u32(std::process::id())));
+    }
+
+    #[test]
+    fn only_linux_is_asked_for_its_folder() {
+        // Elsewhere another user could make one, and so hide a tunnel.
+        assert_eq!(PROC.is_some(), cfg!(target_os = "linux"));
+        let own = Pid::from_u32(std::process::id());
+        assert!(!PROC.is_some_and(|folder| is_elsewhere(folder.as_ref(), own)));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_network_counts_and_not_the_container() {
+        let folder = std::env::temp_dir().join(format!("harbour-networks-{}", std::process::id()));
+        let process = |name: &str, network: Option<&str>, numbers: &str| {
+            let folder = folder.join(name);
+            fs::create_dir_all(folder.join("ns")).unwrap();
+            fs::write(folder.join("status"), format!("NSpid:\t{numbers}\n")).unwrap();
+            if let Some(network) = network {
+                std::os::unix::fs::symlink(network, folder.join("ns/net")).unwrap();
+            }
+        };
+        let (ours, other) = (Some("net:[4026531840]"), Some("net:[4026532601]"));
+        process("self", ours, "5");
+        process("10", ours, "10");
+        process("11", ours, "11\t7");
+        process("12", other, "12");
+        process("13", other, "13\t7");
+        // Linux does not tell the network of another user's process.
+        process("14", None, "14");
+        process("15", None, "15\t7");
+        let are_elsewhere =
+            || [10, 11, 12, 13, 14, 15].map(|pid| is_elsewhere(&folder, Pid::from_u32(pid)));
+        let known = are_elsewhere();
+        fs::remove_dir_all(folder.join("self")).unwrap();
+        let own_is_not_known = are_elsewhere();
+        fs::remove_dir_all(&folder).unwrap();
+        assert_eq!(known, [false, false, true, true, false, true]);
+        assert_eq!(own_is_not_known, [false, true, false, true, false, true]);
     }
 }

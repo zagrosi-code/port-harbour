@@ -12,6 +12,8 @@ use crate::reach::Reach;
 pub enum SortKey {
     Project,
     Port,
+    Cpu,
+    Memory,
     Proto,
     State,
     Pid,
@@ -20,9 +22,11 @@ pub enum SortKey {
 }
 
 impl SortKey {
-    pub const ALL: [SortKey; 7] = [
+    pub const ALL: [SortKey; 9] = [
         SortKey::Project,
         SortKey::Port,
+        SortKey::Cpu,
+        SortKey::Memory,
         SortKey::Proto,
         SortKey::State,
         SortKey::Pid,
@@ -33,6 +37,8 @@ impl SortKey {
         match self {
             SortKey::Project => "project",
             SortKey::Port => "port",
+            SortKey::Cpu => "cpu",
+            SortKey::Memory => "memory",
             SortKey::Proto => "proto",
             SortKey::State => "state",
             SortKey::Pid => "pid",
@@ -44,6 +50,10 @@ impl SortKey {
         let i = Self::ALL.iter().position(|s| *s == self).unwrap_or(0);
         Self::ALL[(i + 1) % Self::ALL.len()]
     }
+    /// These start with the heaviest, which may be why the computer is slow.
+    pub fn is_by_load(self) -> bool {
+        matches!(self, SortKey::Cpu | SortKey::Memory)
+    }
 }
 
 impl App {
@@ -53,10 +63,13 @@ impl App {
         let mut entries = pair(&self.conns);
         entries.retain(|e| f.is_empty() || self.sockets(*e).any(|c| match_filter(c, &f)));
         entries.retain(|e| !self.network_only || self.reach(*e) > Some(Reach::Localhost));
+        let memory = |c: &Conn| c.load.map(|load| load.memory_bytes);
         entries.sort_by(|a, b| {
             let (a, b) = (&self.conns[a.first], &self.conns[b.first]);
             let ord = match self.sort_key {
                 SortKey::Project | SortKey::Port => Ordering::Equal,
+                SortKey::Cpu => b.cpu_percent().cmp(&a.cpu_percent()),
+                SortKey::Memory => memory(b).cmp(&memory(a)),
                 SortKey::Proto => a.proto.cmp(b.proto),
                 SortKey::State => a.state.cmp(&b.state),
                 SortKey::Pid => a.pid.cmp(&b.pid),
@@ -87,7 +100,7 @@ fn address(c: &Conn) -> (u16, &str, Option<u32>, &str, &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::conn::sample::listener;
+    use crate::conn::sample::{listener, load};
 
     /// The ports on the list, without the headers.
     fn ports(app: &App) -> Vec<u16> {
@@ -135,6 +148,43 @@ mod tests {
             app.apply_filter_and_sort();
             assert!(ports(&app).iter().rev().eq(&order), "{key:?}");
         }
+    }
+
+    #[test]
+    fn the_heaviest_comes_first_and_whoever_is_not_known_last() {
+        let mut app = App::new();
+        app.conns = [
+            (80, None),
+            (5000, load(90, Some(120), 1)),
+            (4000, load(480, None, 5)),
+            (3000, load(90, Some(0), 1)),
+            (2000, load(90, Some(0), 2)),
+        ]
+        .map(|(port, load)| {
+            let mut c = listener(port, Some("/work/shop"), "", "");
+            c.load = load;
+            c
+        })
+        .into();
+        for (key, order) in [
+            (SortKey::Cpu, [5000, 2000, 3000, 80, 4000]),
+            (SortKey::Memory, [4000, 2000, 3000, 5000, 80]),
+        ] {
+            (app.sort_key, app.sort_reverse) = (key, false);
+            app.apply_filter_and_sort();
+            assert_eq!(ports(&app), order, "{key:?}");
+            assert_eq!(app.lines.len(), 5, "there are no headers");
+            app.sort_reverse = true;
+            app.apply_filter_and_sort();
+            assert!(ports(&app).iter().rev().eq(&order), "{key:?}");
+        }
+        let mut key = SortKey::Project;
+        let labels = SortKey::ALL.map(|_| {
+            key = key.next();
+            key.label()
+        });
+        assert_eq!(labels[..3], ["port", "cpu", "memory"]);
+        assert_eq!(key, SortKey::Project);
     }
 
     #[test]

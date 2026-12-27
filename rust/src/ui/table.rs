@@ -13,32 +13,48 @@ use super::{neon_block, palette as p, text};
 use crate::app::{plain_path, App, Entry, Group, Line as Shown, Project, SortKey};
 use crate::conn::Conn;
 use crate::reach::Reach;
+use crate::units;
 
-const TITLES: [&str; 10] = [
-    "  PORT",
-    "SERVICE / HINT",
-    "PROJECT / PROCESS",
-    "REACH",
-    "PROTO",
-    "STATE",
-    "PID",
-    "USER",
-    "LOCAL",
-    "REMOTE",
+/// The title of each column, and how wide the list is where it comes. The second width is for a
+/// list with connections: they have no load, and only their ends tell them apart.
+const COLUMNS: [(&str, u16, u16); 12] = [
+    ("  PORT", 0, 0),
+    ("SERVICE / HINT", 0, 0),
+    ("PROJECT / PROCESS", 0, 0),
+    ("REACH", 46, 46),
+    ("  CPU", 54, 126),
+    (" MEMORY", 62, 132),
+    ("STATE", 78, 60),
+    ("PROTO", 84, 66),
+    ("PID", 92, 78),
+    ("USER", 103, 89),
+    ("LOCAL", 121, 107),
+    ("REMOTE", 132, 118),
 ];
 
-/// Without the details below it, the list shows the folder of the selected line itself.
+const CPU: usize = 4;
+
+/// Without the details below it, the list itself says on its edge what they would say about the
+/// selected line and its numbers.
 pub fn draw(f: &mut Frame, area: Rect, app: &mut App, is_alone: bool) {
     let mut block = neon_block("PORTS", p::NEON_PINK);
     if !is_alone {
         block = block.borders(Borders::ALL - Borders::BOTTOM);
-    } else if let Some(Project::Folder(folder)) = app.selected_project() {
-        let room = usize::from(area.width).saturating_sub(12);
-        let folder = text::cut_start(&plain_path(&folder), room);
-        let title = Line::styled(format!(" {folder} "), Style::default().fg(p::TEXT));
-        block = block.title_bottom(title.right_aligned());
     }
     let inner = block.inner(area);
+    let columns = columns(inner, app);
+    if is_alone {
+        let mut room = usize::from(area.width).saturating_sub(12);
+        if let Some(note) = cpu_note(inner.width, app) {
+            block = block.title_bottom(Line::styled(note, p::TEXT_DIM));
+            room = room.saturating_sub(note.len());
+        }
+        if let Some(Project::Folder(folder)) = app.selected_project() {
+            let folder = text::cut_start(&plain_path(&folder), room);
+            let title = Line::styled(format!(" {folder} "), Style::default().fg(p::TEXT));
+            block = block.title_bottom(title.right_aligned());
+        }
+    }
     f.render_widget(block, area);
     // If there is only one line, it is for the selected row.
     let titles = Constraint::Length(u16::from(inner.height > 1));
@@ -48,14 +64,12 @@ pub fn draw(f: &mut Frame, area: Rect, app: &mut App, is_alone: bool) {
         return;
     }
 
-    // Listeners have no other end.
-    let columns = columns(inner, !app.listening_only && !app.network_only);
     let cell_of = |line: Rect, column: &Rect| Rect {
         x: column.x,
         width: column.width,
         ..line
     };
-    for (mut title, column) in TITLES.into_iter().zip(&columns) {
+    for ((mut title, ..), column) in COLUMNS.into_iter().zip(&columns) {
         if title.len() > column.width.into() {
             title = title.split(" / ").next().unwrap_or_default();
         }
@@ -107,19 +121,27 @@ fn nothing(app: &App) -> &'static str {
     }
 }
 
-/// The columns that fit into `list`, those of the owner first.
-fn columns(list: Rect, has_remote: bool) -> Vec<Rect> {
-    let count = match list.width {
-        0..=45 => 3,
-        46..=59 => 4,
-        60..=65 => 5,
-        66..=77 => 6,
-        78..=88 => 7,
-        89..=106 => 8,
-        107..=113 => 9,
-        114..=117 if has_remote => 9,
-        _ => 10,
-    };
+/// What the percentages of a list with this width mean, if it shows them.
+pub fn cpu_note(width: u16, app: &App) -> Option<&'static str> {
+    let has_any = !app.lines.is_empty() && fits(CPU, width, app);
+    has_any.then_some(" 100% is one core ")
+}
+
+/// Whether a list with this width has room for a column.
+fn fits(column: usize, width: u16, app: &App) -> bool {
+    let (_, servers, connections) = COLUMNS[column];
+    // Whoever sorts by the load wants to see it.
+    let has_ends_first = has_remote(app) && !app.sort_key.is_by_load();
+    width >= if has_ends_first { connections } else { servers }
+}
+
+/// Listeners have no other end.
+fn has_remote(app: &App) -> bool {
+    !app.listening_only && !app.network_only
+}
+
+/// The place of each column in `list`. Those that do not fit have no width.
+fn columns(list: Rect, app: &App) -> [Rect; 12] {
     let (rest, wide) = (Constraint::Fill(1), list.width > 38);
     let widths = [
         Constraint::Length(7),
@@ -127,12 +149,14 @@ fn columns(list: Rect, has_remote: bool) -> Vec<Rect> {
         rest,
         Constraint::Length(9),
         Constraint::Length(5),
+        Constraint::Length(7),
         Constraint::Length(11),
+        Constraint::Length(5),
         Constraint::Length(7),
         Constraint::Length(10),
         // This holds 127.0.0.1 with any port.
         Constraint::Min(15),
-        if has_remote {
+        if has_remote(app) {
             rest
         } else {
             Constraint::Length(6)
@@ -143,8 +167,15 @@ fn columns(list: Rect, has_remote: bool) -> Vec<Rect> {
         width: list.width.saturating_sub(2),
         ..list
     };
-    let areas = Layout::horizontal(&widths[..count]).spacing(1).split(cells);
-    areas.to_vec()
+    let shown = (0..COLUMNS.len()).filter(|&column| fits(column, list.width, app));
+    let shown: Vec<_> = shown.collect();
+    let widths = shown.iter().map(|&column| widths[column]);
+    let areas = Layout::horizontal(widths).spacing(1).split(cells);
+    let mut columns = [Rect::default(); 12];
+    for (column, area) in shown.into_iter().zip(areas.iter()) {
+        columns[column] = *area;
+    }
+    columns
 }
 
 /// The first line in view. It moves no further than the selected line needs.
@@ -190,10 +221,10 @@ fn header(app: &App, group: &Group, width: u16) -> Line<'static> {
     ])
 }
 
-/// What a row has in each of the `columns`, and in those that do not fit.
-fn cells(app: &App, entry: Entry, columns: &[Rect]) -> [Line<'static>; 10] {
+/// What a row has in each of the `columns`.
+fn cells(app: &App, entry: Entry, columns: &[Rect; 12]) -> [Line<'static>; 12] {
     let c = &app.conns[entry.first];
-    let width = |column: usize| columns.get(column).map_or(0, |area| area.width.into());
+    let width = |column: usize| columns[column].width.into();
     let cell = |column, text: &str, color| {
         let text = text::cut(text, width(column));
         Line::styled(text, Style::default().fg(color))
@@ -206,6 +237,10 @@ fn cells(app: &App, entry: Entry, columns: &[Rect]) -> [Line<'static>; 10] {
     };
     let unknown = || "·".to_owned();
     let reach = app.reach(entry);
+    let percent = |percent| format!("{percent}%");
+    let cpu = c.cpu_percent().map_or_else(unknown, percent);
+    let memory = c.load.map(|load| units::size(load.memory_bytes));
+    let memory = memory.unwrap_or_else(unknown);
     [
         cell(0, &format!("{sign} {}", c.port), color).bold(),
         cell(
@@ -215,16 +250,19 @@ fn cells(app: &App, entry: Entry, columns: &[Rect]) -> [Line<'static>; 10] {
         ),
         owner(app, c, width(2)),
         cell(3, reach.map_or("·", Reach::label), p::reach_color(reach)),
-        cell(4, &app.proto(entry), p::NEON_ORANGE),
-        cell(5, &state, p::state_color(&c.state)),
+        // From a hundred cores on, the sign has no room.
+        cell(CPU, &format!("{cpu:>5.5}"), p::TEXT),
+        cell(5, &format!("{memory:>7}"), p::TEXT),
+        cell(6, &state, p::state_color(&c.state)),
+        cell(7, &app.proto(entry), p::NEON_ORANGE),
         cell(
-            6,
+            8,
             &c.pid.map_or_else(unknown, |pid| pid.to_string()),
             p::TEXT,
         ),
-        cell(7, &c.user, p::TEXT_DIM),
-        cell(8, &c.local, p::TEXT),
-        cell(9, &c.remote, p::TEXT_DIM),
+        cell(9, &c.user, p::TEXT_DIM),
+        cell(10, &c.local, p::TEXT),
+        cell(11, &c.remote, p::TEXT_DIM),
     ]
 }
 

@@ -57,7 +57,7 @@ fn perform(app: &mut App, action: Action) {
         Action::Down => app.move_cursor(1),
         Action::PageUp => app.move_cursor(-10),
         Action::PageDown => app.move_cursor(10),
-        Action::First => app.move_cursor(isize::MIN),
+        Action::First => app.move_to_first(),
         Action::Last => app.move_cursor(isize::MAX),
         Action::Line(action) => actions::act(app, action),
         Action::Filter => app.filter_mode = true,
@@ -66,13 +66,11 @@ fn perform(app: &mut App, action: Action) {
             app.apply_filter_and_sort();
         }
         Action::NextOrder => {
-            app.sort_key = app.sort_key.next();
-            app.apply_filter_and_sort();
+            let next = app.sort_key.next();
+            // Whatever was reversed before, the heaviest server comes first.
+            app.order_by(next, app.sort_reverse && !next.is_by_load());
         }
-        Action::Reverse => {
-            app.sort_reverse = !app.sort_reverse;
-            app.apply_filter_and_sort();
-        }
+        Action::Reverse => app.order_by(app.sort_key, !app.sort_reverse),
         Action::Scope => {
             app.listening_only = !app.listening_only;
             app.network_only = false;

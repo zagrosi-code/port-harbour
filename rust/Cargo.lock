@@ -864,6 +864,7 @@ dependencies = [
  "arboard",
  "clap",
  "crossterm",
+ "libc",
  "netstat2",
  "ratatui",
  "serde",

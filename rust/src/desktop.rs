@@ -52,16 +52,17 @@ pub struct Desktop {
 }
 
 struct Copying {
-    text: String,
+    name: String,
     since: Instant,
     outcome: Receiver<Outcome>,
-    /// What to tell when the text is there.
-    success: String,
 }
 
 impl Desktop {
     pub fn new() -> Self {
         let is_set = |name: &str| std::env::var_os(name).is_some_and(|value| !value.is_empty());
+        // Whatever the tests do, it must not open on the desktop of whoever runs them.
+        #[cfg(test)]
+        let opener = tests::no_program;
         Self::with(cfg!(any(target_os = "macos", windows)), is_set, opener)
     }
 
@@ -124,27 +125,26 @@ impl Desktop {
         }
     }
 
-    /// Copies `text`, which the user knows as `name`. Returns what to tell for now.
+    /// Copies `text`. The `name` that the user reads has it too. Returns what to tell for now.
     pub fn copy(&mut self, name: &str, text: String) -> String {
         if let Some(reason) = self.no_clipboard {
-            return by_hand(reason, &text);
+            return by_hand(reason, name);
         }
         if let Some(terminal) = &mut self.terminal {
             let notice = match osc52::send(terminal, &text) {
                 Ok(()) => format!("Sent {name} to your terminal, which may ignore it"),
                 Err(error) => format!("The terminal took nothing ({error})"),
             };
-            return by_hand(&notice, &text);
+            return by_hand(&notice, name);
         }
         let start = || Clipboard::start(clipboard::system);
         let clipboard = self.clipboard.get_or_insert_with(start);
         let since = Instant::now();
         self.started = Some(since);
         self.copying = Some(Copying {
-            outcome: clipboard.copy(text.clone()),
-            text,
+            name: name.to_owned(),
             since,
-            success: format!("{name} → clipboard"),
+            outcome: clipboard.copy(text),
         });
         format!("Copying {name}")
     }
@@ -159,7 +159,7 @@ impl Desktop {
     fn copied(&mut self) -> Option<String> {
         let copying = self.copying.take()?;
         let reason = match copying.outcome.try_recv() {
-            Ok(Ok(())) => return Some(copying.success),
+            Ok(Ok(())) => return Some(format!("{} → clipboard", copying.name)),
             Ok(Err(error)) => format!("The clipboard does not work ({error})"),
             Err(TryRecvError::Disconnected) => "The clipboard broke down".into(),
             Err(TryRecvError::Empty) if copying.since.elapsed() > Duration::from_secs(2) => {
@@ -170,7 +170,7 @@ impl Desktop {
                 return None;
             }
         };
-        Some(by_hand(&reason, &copying.text))
+        Some(by_hand(&reason, &copying.name))
     }
 
     /// How long it takes until there may be news.
@@ -185,8 +185,8 @@ impl Desktop {
     }
 }
 
-fn by_hand(reason: &str, text: &str) -> String {
-    format!("{reason}. To copy by hand: {text}")
+fn by_hand(reason: &str, name: &str) -> String {
+    format!("{reason}. To copy by hand: {name}")
 }
 
 /// The program of this system that shows `sight`. No shell reads what it gets.

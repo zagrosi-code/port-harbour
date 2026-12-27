@@ -4,6 +4,7 @@ use serde::Serialize;
 
 use crate::detect::Identity;
 use crate::forward::{self, Forward};
+use crate::load::Load;
 use crate::tunnel::{self, Opening};
 
 #[derive(Debug, Clone, Serialize)]
@@ -35,9 +36,13 @@ pub struct Conn {
     /// When a listener's process started, in Unix milliseconds.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub started_at: Option<u64>,
-    /// The memory a listener's process occupied when `identity` was read.
+    /// The memory a listener's process occupied when `identity` was read, without those that it
+    /// started.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub memory_bytes: Option<u64>,
+    /// What a listener's process takes together with those that it started.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub load: Option<Load>,
     /// The container engine, in lower case, that the process belongs to.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub container_engine: Option<&'static str>,
@@ -70,6 +75,10 @@ impl Conn {
         }
     }
 
+    pub fn cpu_percent(&self) -> Option<u64> {
+        self.load?.cpu_percent
+    }
+
     /// What the port serves: a forward, a recognised server or, after a `~`, what
     /// usually has this port.
     pub fn service_label(&self) -> Option<String> {
@@ -94,6 +103,7 @@ pub mod sample {
     use super::Conn;
     use crate::detect::Identity;
     use crate::forward::Forward;
+    use crate::load::Load;
     use crate::services::well_known;
     use crate::tunnel::{Guests, Opening};
 
@@ -153,6 +163,14 @@ pub mod sample {
         Some(Opening { guests, tool })
     }
 
+    pub fn load(megabytes: u64, cpu_percent: Option<u64>, processes: usize) -> Option<Load> {
+        Some(Load {
+            memory_bytes: megabytes * 1_000_000,
+            cpu_percent,
+            processes,
+        })
+    }
+
     pub fn listener(port: u16, root: Option<&str>, project: &str, framework: &'static str) -> Conn {
         Conn {
             port,
@@ -172,6 +190,7 @@ pub mod sample {
             keep_local: None,
             started_at: None,
             memory_bytes: None,
+            load: None,
             container_engine: None,
             inode: None,
             identity: Identity {

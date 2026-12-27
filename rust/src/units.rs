@@ -6,24 +6,22 @@ const AGES: [(u64, &str); 4] = [
     (60_000, "m"),
     (1_000, "s"),
 ];
-const SIZES: [(u64, &str); 2] = [(1_000_000, "MB"), (1_000, "KB")];
 
-/// For an age in milliseconds.
+/// For an age in milliseconds, in the largest unit that it fills.
 pub fn age(millis: u64) -> String {
-    short(millis, &AGES)
+    let fits = AGES.iter().find(|(unit, _)| millis >= *unit);
+    let (unit, name) = fits.unwrap_or(&AGES[3]);
+    format!("{}{name}", millis / unit)
 }
 
-/// For a number of bytes.
+/// For the bytes of a load. It comes in steps, so no more than two of its digits say something.
 pub fn size(bytes: u64) -> String {
-    short(bytes, &SIZES)
-}
-
-/// `value` in the largest unit that it fills.
-fn short(value: u64, units: &[(u64, &str)]) -> String {
-    let fits = units.iter().find(|(size, _)| value >= *size);
-    fits.or(units.last())
-        .map(|(size, name)| format!("{}{name}", value / size))
-        .unwrap_or_default()
+    let (unit, name) = if bytes < 1_000_000_000 {
+        (1e6, "MB")
+    } else {
+        (1e9, "GB")
+    };
+    format!("{}{name}", bytes as f64 / unit)
 }
 
 #[cfg(test)]
@@ -31,10 +29,21 @@ mod tests {
     use super::*;
 
     #[test]
-    fn ages_and_sizes_use_the_largest_unit_they_fill() {
+    fn an_age_is_in_the_largest_unit_that_it_fills() {
         let ages = [0, 59_999, 60_000, 3_600_000, 86_400_000 * 12].map(age);
         assert_eq!(ages, ["0s", "59s", "1m", "1h", "12d"]);
-        let sizes = [800, 999_999, 1_000_000, 1_450_000_000].map(size);
-        assert_eq!(sizes, ["0KB", "999KB", "1MB", "1450MB"]);
+    }
+
+    #[test]
+    fn a_size_has_all_of_its_two_digits() {
+        let sizes = [
+            900_000,
+            2_600_000,
+            480_000_000,
+            1_400_000_000,
+            110_000_000_000,
+        ]
+        .map(size);
+        assert_eq!(sizes, ["0.9MB", "2.6MB", "480MB", "1.4GB", "110GB"]);
     }
 }
