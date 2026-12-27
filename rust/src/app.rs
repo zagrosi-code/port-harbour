@@ -62,6 +62,8 @@ pub struct App {
     chosen: Option<Target>,
     /// Whether the cursor stays on the first line, whoever is there.
     stays_first: bool,
+    /// When a scan last put another row under the cursor, unless the user has moved since.
+    pub came_at: Option<Instant>,
 
     pub paused: bool,
     pub listening_only: bool,
@@ -125,6 +127,7 @@ impl App {
             folded: HashSet::new(),
             chosen: None,
             stays_first: false,
+            came_at: None,
             paused: false,
             listening_only: true,
             network_only: false,

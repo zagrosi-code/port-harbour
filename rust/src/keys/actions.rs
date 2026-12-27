@@ -20,6 +20,10 @@ enum Deed {
 }
 
 pub fn act(app: &mut App, action: LineAction) {
+    // A stop that has to wait takes no row: the cursor goes on as before.
+    if let Some(notice) = stop::too_soon(app).filter(|_| action == LineAction::Stop) {
+        return app.set_toast(notice.into());
+    }
     // Another row may have been selected before, and is out of view.
     app.choose();
     let notice = match prepare(app, action) {

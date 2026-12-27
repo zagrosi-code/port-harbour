@@ -4,6 +4,7 @@
 mod tests;
 
 use std::cmp::Reverse;
+use std::time::Instant;
 
 use super::{App, Entry, Line, Project, SortKey};
 use crate::conn::Conn;
@@ -61,7 +62,12 @@ impl App {
             return;
         };
         let at = stops.iter().position(|&i| i == self.cursor).unwrap_or(0);
-        self.cursor = stops[at.saturating_add_signed(rows).min(last)];
+        let next = stops[at.saturating_add_signed(rows).min(last)];
+        // A row that the user goes to is meant.
+        if next != self.cursor {
+            self.came_at = None;
+        }
+        self.cursor = next;
         self.choose();
     }
 
@@ -118,9 +124,19 @@ impl App {
     /// Shows what a scan found.
     pub(super) fn replace_connections(&mut self, conns: Vec<Conn>) {
         let shown = self.target();
+        // Before the first rows there is none that a key could be meant for.
+        let before = (!self.lines.is_empty()).then(|| self.under_cursor());
         self.conns = conns;
         self.recompute_aggregates();
         self.arrange_around(&shown);
+        if before.is_some_and(|before| before != self.under_cursor()) {
+            self.came_at = Some(Instant::now());
+        }
+    }
+
+    /// What a stop reaches from the selected line: a process, at its port.
+    fn under_cursor(&self) -> Option<(Option<u32>, u16, &'static str)> {
+        self.selected_conn().map(|c| (c.pid, c.port, c.proto))
     }
 
     /// Builds the list, and selects in it what the user chose. While that is out of view,

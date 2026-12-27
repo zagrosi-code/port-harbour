@@ -18,6 +18,11 @@ use crate::terminate::{
 pub const UNKNOWN: &str = "The process on this row is not known. It may belong to another user";
 
 const NOT_SEEN: &str = "Could not look at the ports again, so nothing was stopped";
+const JUST_CAME: &str = "This row has only just come here. Look, then press k again";
+
+/// How long a row that has come by itself stands under the cursor before `k` asks about it.
+/// The key may have been meant for the row that was there before.
+const SETTLE: Duration = Duration::from_secs(1);
 
 /// A system that has not answered by then may never.
 const LOOK: Duration = Duration::from_secs(5);
@@ -38,6 +43,13 @@ pub fn target(app: &App, c: &Conn) -> Result<KillTarget, &'static str> {
         name: c.process.clone(),
         port: c.port,
     })
+}
+
+/// Why `k` has to wait: the row under the cursor has only just come there by itself, and the
+/// key may have been meant for the one before.
+pub fn too_soon(app: &App) -> Option<&'static str> {
+    let has_just_come = app.came_at.is_some_and(|at| at.elapsed() < SETTLE);
+    (has_just_come && app.selected_conn().is_some()).then_some(JUST_CAME)
 }
 
 /// Asks whether to stop `target`.
@@ -120,11 +132,14 @@ fn look_within(limit: Duration) -> Result<Vec<Conn>> {
 
 #[cfg(test)]
 pub mod tests {
+    use std::time::Instant;
+
     use anyhow::bail;
 
     use super::*;
+    use crate::app::SortKey;
     use crate::app::{Entry, Line};
-    use crate::conn::sample::listener;
+    use crate::conn::sample::{listener, load};
     use crate::expected::Watch;
     use crate::forward::Forward;
     use crate::keys::handle_key;
@@ -173,6 +188,7 @@ pub mod tests {
     fn select_only(app: &mut App, first: usize) {
         app.lines = vec![Line::Entry(Entry { first, twin: None })];
         app.cursor = 0;
+        app.came_at = None;
     }
 
     /// The first row of `app` belongs to `pid`, which only gets `notice`.
@@ -204,6 +220,82 @@ pub mod tests {
             handle_key(app, KeyCode::Char(key).into());
         }
         app.toast.take().expect("a word about the stop").0
+    }
+
+    /// A server of a process that no system has, with its share of the processor.
+    fn busy(port: u16, percent: u64) -> Conn {
+        let mut c = listener(port, None, "", "");
+        c.pid = Some(i32::MAX as u32 - u32::from(port));
+        c.load = load(50, Some(percent), 1);
+        c
+    }
+
+    /// Takes over a scan that has found `conns`.
+    fn scanned(app: &mut App, conns: Vec<Conn>) {
+        let starts = conns.iter().filter_map(|c| Some((c.pid?, 1))).collect();
+        app.show(Ok(Scan {
+            conns,
+            starts,
+            ..Scan::default()
+        }));
+    }
+
+    fn press(app: &mut App, code: KeyCode) {
+        handle_key(app, code.into());
+    }
+
+    /// In an order by load, another server can come to the first line just before `k`.
+    #[test]
+    fn a_row_that_has_just_come_is_not_offered_to_stop() {
+        let mut app = App::new();
+        app.order_by(SortKey::Cpu, false);
+        scanned(&mut app, vec![busy(3000, 90), busy(4000, 10)]);
+        scanned(&mut app, vec![busy(3000, 10), busy(4000, 90)]);
+        assert_eq!(app.selected_conn().unwrap().port, 4000);
+        press(&mut app, KeyCode::Char('k'));
+        assert!(app.confirm_kill.is_none(), "{:?}", app.confirm_kill);
+        assert_eq!(app.toast.take().unwrap().0, JUST_CAME);
+
+        // The refused key has taken no row: the cursor still stays on the first line.
+        scanned(&mut app, vec![busy(3000, 90), busy(4000, 10)]);
+        assert_eq!(app.selected_conn().unwrap().port, 3000);
+        scanned(&mut app, vec![busy(3000, 10), busy(4000, 90)]);
+
+        // Once it has stood there, it may be meant.
+        app.came_at = Some(Instant::now() - SETTLE);
+        press(&mut app, KeyCode::Char('k'));
+        assert_eq!(app.confirm_kill.take().unwrap().port, 4000);
+
+        // There is nothing above the first line, so this goes to no other row.
+        press(&mut app, KeyCode::Home);
+        scanned(&mut app, vec![busy(3000, 90), busy(4000, 10)]);
+        press(&mut app, KeyCode::Up);
+        press(&mut app, KeyCode::Char('k'));
+        assert!(app.confirm_kill.is_none());
+        // A row that the user goes to is meant at once.
+        press(&mut app, KeyCode::Down);
+        press(&mut app, KeyCode::Char('k'));
+        assert_eq!(app.confirm_kill.take().unwrap().port, 4000);
+
+        // While it stays where it is, others may come and go.
+        scanned(&mut app, vec![busy(3000, 10), busy(4000, 90)]);
+        press(&mut app, KeyCode::Char('k'));
+        assert_eq!(app.confirm_kill.take().unwrap().port, 4000);
+    }
+
+    #[test]
+    fn a_row_that_takes_the_place_of_a_gone_one_is_not_offered_at_once() {
+        let mut app = App::new();
+        // The first rows of all take nobody's place.
+        scanned(&mut app, vec![busy(3000, 0), busy(4000, 0)]);
+        press(&mut app, KeyCode::Char('k'));
+        assert_eq!(app.confirm_kill.take().unwrap().port, 3000);
+
+        press(&mut app, KeyCode::Down);
+        scanned(&mut app, vec![busy(3000, 0)]);
+        press(&mut app, KeyCode::Char('k'));
+        assert!(app.confirm_kill.is_none());
+        assert_eq!(app.toast.unwrap().0, JUST_CAME);
     }
 
     /// The list can be old, above all while it is paused.
