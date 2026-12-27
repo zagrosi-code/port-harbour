@@ -109,7 +109,7 @@ test("a Docker event shows in one place, for as long as ever", async () => {
     await harbour.update({ recentEvents: [event] });
     const picture = await harbour.after(40);
     assert.match(picture, new RegExp(`= ${hull}`), "its ship is there at once");
-    assert.doesNotMatch(picture, /#ff8c28\n[^\n]*arc/, "nothing explodes");
+    assert.doesNotMatch(picture, /rgba\(255,150,40/, "nothing explodes");
     assert.deepEqual(await changes(harbour, 9000), [5500], "the ship goes");
     await harbour.update({ recentEvents: [] });
     await harbour.update({ sceneSettings: { ...harbour.scene.defaultSceneSettings(), networkGraph: true, heatMap: true } });

@@ -15,27 +15,28 @@ function bridgeSpan(front: Building[]) {
   return { gapStart, gapEnd, bridgeY };
 }
 
-/** `lit` puts a colour into the light of the hour. */
+/** `lit` puts a colour into the light of the hour. People keep theirs, here as on the quay. */
 export function drawBridge(ctx: CanvasRenderingContext2D, front: Building[], still: boolean, lit: (color: string) => string) {
   const span = bridgeSpan(front);
   if (!span) return;
   const { gapStart, gapEnd, bridgeY } = span;
   const w = gapEnd - gapStart;
   const box = (x: number, y: number, w: number, h: number, color: string) => {
-    ctx.fillStyle = lit(color);
+    ctx.fillStyle = color;
     ctx.fillRect(x, y, w, h);
   };
+  const stone = lit(PALETTE.seawallStone);
   // The top of the deck
-  box(gapStart, bridgeY, w, 2, PALETTE.seawallTop);
-  box(gapStart, bridgeY + 2, w, 4, PALETTE.seawallStone);
+  box(gapStart, bridgeY, w, 2, lit(PALETTE.seawallTop));
+  box(gapStart, bridgeY + 2, w, 4, stone);
   // The arch that carries it from wall to wall
   const radius = Math.floor(w / 2);
   for (let dy = 0; dy < radius; dy++) {
     const pier = radius - Math.round(Math.sqrt(radius ** 2 - (radius - dy) ** 2));
-    for (const x of [gapStart, gapEnd - pier]) box(x, bridgeY + 6 + dy, pier, 1, PALETTE.seawallStone);
+    for (const x of [gapStart, gapEnd - pier]) box(x, bridgeY + 6 + dy, pier, 1, stone);
   }
   // Railing posts
-  for (let x = gapStart + 1; x < gapEnd; x += 3) box(x, bridgeY - 2, 1, 2, "#241a10");
+  for (let x = gapStart + 1; x < gapEnd; x += 3) box(x, bridgeY - 2, 1, 2, lit("#241a10"));
   // Tiny figure crossing
   const phase = still ? (w + 8) / 2 : (performance.now() / 80) % (w + 8);
   const fx = Math.floor(gapStart + phase - 4);

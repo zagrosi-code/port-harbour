@@ -91,15 +91,17 @@ export function fingerprint(name, lines) {
   return `${lines.length} lines, ${createHash("sha256").update(text).digest("hex").slice(0, 16)}`;
 }
 
-/** Loads the webview afresh. Nothing happens in it until a test makes it happen. */
-/** `isSafari` stands for a browser that cannot tell when a page moves to a screen with other pixels, and refuses to be asked. */
+/**
+ * Loads the webview afresh. Nothing happens in it until a test makes it happen. `isSafari` stands for a browser that cannot tell
+ * when a page moves to a screen with other pixels, and refuses to be asked.
+ */
 export function openHarbour({ reducedMotion = false, random = () => 0.5, isSafari = false } = {}) {
   const clock = { date: new Date(2026, 5, 16, 12, 34), now: 1_000_000 };
   const page = { width: 640, height: 360, focused: true, colors: {} };
   const frames = new Map();
   const keyHandlers = new Set();
   const focusHandlers = new Set();
-  const resizeHandlers = new Set();
+  const sizeObservers = new Set();
   const motionHandlers = new Set();
   const themeHandlers = new Set();
   let canvases = 0;
@@ -250,13 +252,22 @@ export function openHarbour({ reducedMotion = false, random = () => 0.5, isSafar
     },
     requestAnimationFrame: (draw) => { frames.set(++requests, draw); return requests; },
     cancelAnimationFrame: (request) => frames.delete(request),
+    // Of an element it watches the box that it was asked for last, and says nothing as long as that keeps its size.
     ResizeObserver: class {
       constructor(handle) { this.handle = handle; }
-      observe(_, { box } = {}) {
-        if (isSafari && box === "device-pixel-content-box") throw new TypeError(`Type error: ${box}`);
-        resizeHandlers.add(this.handle);
+      observe(target, { box } = {}) {
+        const countsScreen = box === "device-pixel-content-box";
+        if (isSafari && countsScreen) throw new TypeError(`Type error: ${box}`);
+        let told;
+        this.look = () => {
+          const size = [target.clientWidth, target.clientHeight].map((side) => Math.round(side * (countsScreen && window.devicePixelRatio || 1))).join();
+          if (size === told) return;
+          told = size;
+          this.handle();
+        };
+        sizeObservers.add(this);
       }
-      disconnect() { resizeHandlers.delete(this.handle); }
+      disconnect() { sizeObservers.delete(this); }
     }
   };
   compileFunction(outputFiles[0].text, Object.keys(browser), { filename: "harbour.js" })(...Object.values(browser));
@@ -349,7 +360,7 @@ export function openHarbour({ reducedMotion = false, random = () => 0.5, isSafar
       resize(width, height) {
         Object.assign(page, { width, height });
         const before = calls.length;
-        for (const handle of resizeHandlers) handle();
+        for (const observer of sizeObservers) observer.look();
         return calls.slice(before).map(({ text }) => text).join("\n");
       },
       /** Takes the harbour off the page and says how many callbacks it left behind. */
@@ -357,7 +368,7 @@ export function openHarbour({ reducedMotion = false, random = () => 0.5, isSafar
         root.unmount();
         await settle();
         document.body.removeChild(container);
-        return [frames, keyHandlers, focusHandlers, resizeHandlers, motionHandlers, themeHandlers]
+        return [frames, keyHandlers, focusHandlers, sizeObservers, motionHandlers, themeHandlers]
           .reduce((sum, { size }) => sum + size, 0);
       }
     };

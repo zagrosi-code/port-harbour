@@ -19,7 +19,7 @@ export function markNewProcesses(listenConns: Conn[], previous: ReadonlySet<stri
   return processes;
 }
 
-export function drawConstructionCranes(ctx: CanvasRenderingContext2D, front: Building[], still: boolean) {
+export function drawConstructionCranes(ctx: CanvasRenderingContext2D, front: Building[], still: boolean, lit: (color: string) => string) {
   const now = performance.now();
   const DURATION = 8000;
   for (let i = constructionEffects.length - 1; i >= 0; i--) {
@@ -36,31 +36,31 @@ export function drawConstructionCranes(ctx: CanvasRenderingContext2D, front: Bui
     const mastH = 36;
     const armSwing = Math.sin(t * Math.PI * 4) * 6;
     // Base footing
-    ctx.fillStyle = "#3a2516";
+    ctx.fillStyle = lit("#3a2516");
     ctx.fillRect(cx - 2, baseY - 2, 5, 2);
     // Mast (vertical, lattice pattern)
-    ctx.fillStyle = "#ffde3c";
+    ctx.fillStyle = lit("#ffde3c");
     ctx.fillRect(cx, baseY - mastH, 1, mastH);
     ctx.fillRect(cx + 2, baseY - mastH, 1, mastH);
     // Lattice X bars every 4px
-    ctx.fillStyle = "#a37a2e";
+    ctx.fillStyle = lit("#a37a2e");
     for (let y = baseY - mastH + 4; y < baseY - 2; y += 4) {
       ctx.fillRect(cx, y, 3, 1);
     }
     // Counterweight at top
-    ctx.fillStyle = "#3a2516";
+    ctx.fillStyle = lit("#3a2516");
     ctx.fillRect(cx - 1, baseY - mastH, 5, 2);
     // Operator cab
-    ctx.fillStyle = "#ffde3c";
+    ctx.fillStyle = lit("#ffde3c");
     ctx.fillRect(cx - 2, baseY - mastH + 2, 7, 3);
-    ctx.fillStyle = PALETTE.window;
+    ctx.fillStyle = lit(PALETTE.window);
     ctx.fillRect(cx, baseY - mastH + 3, 2, 1);
     // Arm
-    ctx.fillStyle = "#ffde3c";
+    ctx.fillStyle = lit("#ffde3c");
     ctx.fillRect(cx + 2 + Math.round(armSwing), baseY - mastH + 6, 16, 1);
     ctx.fillRect(cx + 2 + Math.round(armSwing), baseY - mastH + 7, 16, 1);
     // Hook line + hook
-    ctx.fillStyle = "#241a10";
+    ctx.fillStyle = lit("#241a10");
     const hookX = cx + Math.round(armSwing) + 14;
     const hookDrop = 10 + Math.floor((t * 60) % 10);
     ctx.fillRect(hookX, baseY - mastH + 8, 1, hookDrop);

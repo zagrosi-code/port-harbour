@@ -64,26 +64,26 @@ export function drawHolidayDecor(ctx: CanvasRenderingContext2D, frame: number) {
   }
 }
 
-export function drawPirateFlag(ctx: CanvasRenderingContext2D, front: Building[]) {
+export function drawPirateFlag(ctx: CanvasRenderingContext2D, front: Building[], lit: (color: string) => string) {
   if (new Date().getDate() !== 13) return;
   const cathedral = front.find((b) => b.isCathedralAnchor);
   if (!cathedral) return;
   const { x: tx, top: towerTop } = bellTower(cathedral);
   // Flag pole next to spire
-  ctx.fillStyle = "#241a10";
+  ctx.fillStyle = lit("#241a10");
   ctx.fillRect(tx + 11, towerTop - 16, 1, 8);
   // Flag (black)
-  ctx.fillStyle = "#1a1410";
+  ctx.fillStyle = lit("#1a1410");
   ctx.fillRect(tx + 12, towerTop - 16, 7, 4);
   // Skull
-  ctx.fillStyle = "#f0f0f0";
+  ctx.fillStyle = lit("#f0f0f0");
   ctx.fillRect(tx + 14, towerTop - 15, 3, 2);
   // Eye sockets
-  ctx.fillStyle = "#1a1410";
+  ctx.fillStyle = lit("#1a1410");
   ctx.fillRect(tx + 14, towerTop - 15, 1, 1);
   ctx.fillRect(tx + 16, towerTop - 15, 1, 1);
   // Crossbones (X)
-  ctx.fillStyle = "#f0f0f0";
+  ctx.fillStyle = lit("#f0f0f0");
   ctx.fillRect(tx + 13, towerTop - 13, 1, 1);
   ctx.fillRect(tx + 17, towerTop - 13, 1, 1);
 }

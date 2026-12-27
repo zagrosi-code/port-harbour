@@ -100,7 +100,7 @@ export function drawHeatShimmer(
   const px = PIXEL_W - 92;
   // Wavy heat distortion overlay
   for (let dy = 0; dy < ph; dy++) {
-    const wave = Math.sin((dy + frame * 0.2) * 0.5) * 1.5;
+    const wave = Math.round(Math.sin((dy + frame * 0.2) * 0.5) * 1.5);
     const alpha = 0.05 * (running / 10);
     ctx.fillStyle = `rgba(255,200,150,${alpha.toFixed(3)})`;
     ctx.fillRect(px + wave, py + dy, pw, 1);

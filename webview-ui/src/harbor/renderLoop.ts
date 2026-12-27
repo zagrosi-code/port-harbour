@@ -27,16 +27,18 @@ export function useRenderLoop(
     let request: number;
     let isNew = true;
     const drawIfDue = () => {
-      if (document.hidden || !canvas.height) return;
-      const now = performance.now();
+      const { width, height, style: { left } } = canvas;
       const last = progress.current;
+      // It may have its old size again by the time that it can be seen.
+      isNew ||= width !== last.width || height !== last.height || left !== last.left;
+      if (document.hidden || !height) return;
+      const now = performance.now();
       if (now - last.countedAt >= FRAME_MS) {
         last.countedAt = now;
         last.steps += 1;
       }
-      const { width, height, style: { left } } = canvas;
       const isDue = last.steps >= (document.hasFocus() || isPointedAt() ? 1 : UNATTENDED);
-      if (!isDue && !isNew && width === last.width && height === last.height && left === last.left) return;
+      if (!isDue && !isNew) return;
       isNew = false;
       draw(ctx, last.steps);
       progress.current = { countedAt: last.countedAt, steps: 0, width, height, left };

@@ -128,7 +128,7 @@ export function useKeyboard(view: ReturnType<typeof useView>, selection: Selecti
         follow();
       },
       onBlur({ currentTarget, relatedTarget }: FocusEvent) {
-        if (!currentTarget.contains(relatedTarget)) view.follow(null);
+        if (!currentTarget.contains(relatedTarget)) view.letGo();
       },
       onKeyDown(event: KeyboardEvent) {
         const { key, shiftKey, ctrlKey, metaKey, altKey, repeat } = event;

@@ -242,9 +242,12 @@ async function watch(conns, ts) {
 
 test("a listener chosen in the inspector comes into view and into the light at every zoom", async () => {
   const conns = town(40);
-  const { zoomIn, zoomOut, choose, inView, inLight, draw } = await watch(conns);
-  for (let i = 0; i < 2; i++) await zoomOut();
-  for (let step = 0; step <= 4; step++) {
+  const { canvas, resize, zoomIn, zoomOut, choose, inView, inLight, draw } = await watch(conns);
+  await resize(1280, 720);
+  await zoomOut();
+  const widths = new Set();
+  for (let step = -1; step <= 4; step++) {
+    widths.add(canvas.style.width);
     for (const conn of [conns[0], conns[39], conns[20]]) {
       await choose(conn);
       assert.ok(inView(conn), `${conn.port} after ${step} steps closer`);
@@ -252,8 +255,9 @@ test("a listener chosen in the inspector comes into view and into the light at e
     }
     await zoomIn();
     draw();
-    assert.ok(inView(conns[20]), `still in view after ${step + 1} steps closer`);
+    assert.ok(inView(conns[20]), `still in view after the step that follows ${step}`);
   }
+  assert.equal(widths.size, 5, "one step back shows more of the harbour at the same width, and four go closer");
 });
 
 test("the picture stays where it is when the chosen vessel is in view already", async () => {

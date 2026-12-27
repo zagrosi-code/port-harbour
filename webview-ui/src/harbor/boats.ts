@@ -69,7 +69,7 @@ export function drawBerths(ctx: CanvasRenderingContext2D, berths: Berth[], { nig
   /** Draws what lies over the hulls and under the plates. */
   between?: () => void;
 }) {
-  // Nothing glows in the colours of a high-contrast theme.
+  // In the colours of a high-contrast theme a lamp lights up nothing around it.
   const glows = night && !colors;
   if (glows) for (const berth of berths) if (berth.size === LARGE) drawGleam(ctx, berth, still);
   for (const berth of berths) if (berth.kind !== "empty") drawWater(ctx, berth);

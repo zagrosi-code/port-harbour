@@ -1,10 +1,25 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { held, missing } from "./berths.mjs";
 import { isLit, sail, town } from "./scene-fleet.mjs";
 import { listener, openHarbour } from "./scene-harness.mjs";
 
 const offset = (canvas) => [canvas.style.left, canvas.style.top];
 const size = (canvas) => [canvas.style.width, canvas.style.height, canvas.width, canvas.height];
+
+/** The ports whose whole plate is on a page of this size. Nothing may drift, so that everybody lies where `sail` says. */
+function platesInView(scene, canvas, [width, height], conns, expected = []) {
+  const scale = canvas.clientWidth / canvas.width;
+  const [left, top] = offset(canvas).map(parseFloat);
+  return sail(scene, conns, { expected }).hits.filter(({ signs: [{ x, y, w, h }] }) => x * scale + left >= 0 && (x + w) * scale + left <= width
+    && (y - scene.SKY_TOP) * scale + top >= 0 && (y + h - scene.SKY_TOP) * scale + top <= height).map(({ port }) => port);
+}
+
+/** A harbour in which nothing moves by itself, on a page of 640 by 360 */
+async function openPaused(props) {
+  const harbour = openHarbour();
+  return { ...harbour, ...await harbour.visit({ sceneSettings: { ...harbour.scene.defaultSceneSettings(), paused: true }, ...props }) };
+}
 
 test("the picture fills its window and is drawn for the display it is on", async () => {
   const { window, visit } = openHarbour();
@@ -100,7 +115,6 @@ test("a closer look keeps vessels in view, however few there are and wherever th
     const { scene, window, visit } = openHarbour();
     window.devicePixelRatio = ratio;
     const conns = town(count);
-    // Nothing drifts, so that everybody lies where `sail` says.
     const { canvas, resize, frame, zoomIn, reset, close } = await visit({
       snapshot: { conns }, sceneSettings: { ...scene.defaultSceneSettings(), paused: true }
     });
@@ -110,15 +124,72 @@ test("a closer look keeps vessels in view, however few there are and wherever th
       for (let step = 1; step <= 4; step++) {
         await zoomIn();
         frame();
-        const scale = canvas.clientWidth / canvas.width;
-        const [left, top] = offset(canvas).map(parseFloat);
-        const plates = sail(scene, conns).hits.filter(({ signs: [{ x, y, w, h }] }) => x * scale + left >= 0 && (x + w) * scale + left <= page[0]
-          && (y - scene.SKY_TOP) * scale + top >= 0 && (y + h - scene.SKY_TOP) * scale + top <= page[1]);
-        assert.ok(plates.length, `none of ${count} plates after ${step} steps in ${page}, ${ratio} pixels each`);
+        assert.ok(platesInView(scene, canvas, page, conns).length, `none of ${count} plates after ${step} steps in ${page}, ${ratio} pixels each`);
       }
     }
     await close();
     scene.setHarbourSize(640, 360);
+  }
+});
+
+test("the closest look has room for a whole vessel and its word, in a low window too", async () => {
+  const conns = [listener(3000, "node")];
+  const expected = [held("taken", conns[0])];
+  const { scene, canvas, resize, frame, zoomIn } = await openPaused({ snapshot: { conns }, expected });
+  for (const page of [[620, 150], [300, 150], [1000, 200], [640, 360]]) {
+    resize(...page);
+    for (let step = 1; step <= 4; step++) await zoomIn();
+    frame();
+    assert.deepEqual(platesInView(scene, canvas, page, conns, expected), [3000], `${page}`);
+  }
+  scene.setHarbourSize(640, 360);
+});
+
+test("a closer look goes on to whoever is there, once the berth that it went to has gone", async () => {
+  const server = (port, pid) => listener(port, "node", { pid });
+  const wanted = [missing(3000, "Web app")];
+  for (const [what, before, after, expected = []] of [
+    ["a server that has started again", [server(3000, 1)], [server(3000, 2)]],
+    ["the first server after an empty harbour", [], [server(3000, 1)]],
+    ["the server of an empty berth", [], [server(3000, 1)], wanted],
+    ["another server", [server(5000, 1), server(3000, 1)], [server(3000, 1)]]
+  ]) {
+    const { scene, canvas, update, frame, zoomIn, zoomOut } = await openPaused({ snapshot: { conns: before }, expected });
+    if (before.length > 1) await update({ selectedKey: scene.connKey(before[0]) });
+    frame();
+    await zoomIn();
+    frame();
+    await update({ snapshot: { conns: after } });
+    frame();
+    await zoomOut();
+    await zoomIn();
+    frame();
+    assert.deepEqual(platesInView(scene, canvas, [640, 360], after, expected), [3000], what);
+  }
+});
+
+test("a closer look stays where somebody has put the picture, and the closest one leaves it there", async () => {
+  const { canvas, frame, resize, drag, zoomIn, reset } = await openPaused({ snapshot: { conns: town(3) } });
+  const page = [640, 360];
+  /** The place in the scene that is in the middle of the page */
+  const middle = () => offset(canvas).map((side, i) => (page[i] / 2 - parseFloat(side)) * canvas.width / canvas.clientWidth);
+  resize(...page);
+  for (const [right, down] of [[200, 0], [-150, 0], [0, 150], [90, 40]]) {
+    await reset();
+    await zoomIn();
+    frame();
+    await drag(0, 0, right, down);
+    const before = middle();
+    for (let step = 2; step <= 4; step++) {
+      await zoomIn();
+      frame();
+      assert.ok(middle().every((place, i) => Math.abs(place - before[i]) < 1), `from ${before} to ${middle()} with step ${step}`);
+    }
+    await drag(0, 0, 60, 60);
+    const moved = offset(canvas);
+    await zoomIn();
+    frame();
+    assert.deepEqual(offset(canvas), moved, "no step is left");
   }
 });
 

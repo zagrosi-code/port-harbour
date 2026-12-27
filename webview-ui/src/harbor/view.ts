@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { FULL_H, NARROWEST, PIXEL_H, PIXEL_W, setHarbourSize, SKY_TOP, WIDEST } from "./palette";
+import { FULL_H, NARROWEST, PIXEL_H, PIXEL_W, setHarbourSize, SKY_TOP, WIDEST, ZONE } from "./palette";
 import type { Point } from "./pointer";
 import { LARGE } from "./vessel";
 
@@ -12,18 +12,24 @@ export interface Area {
   h: number;
 }
 
+/** Finds a part of the scene for as long as it is there. */
+type Find = () => Area | undefined;
+
 /** In a window that is higher than wide, the harbour is so wide. */
 const NARROW_W = 280;
+
+/** All ports lie in so many rows. */
+const WATER_H = FULL_H - ZONE.waterTop;
 
 const leastScale = (width: number) => Math.max(1, Math.ceil(width / WIDEST));
 
 /**
  * How many pixels of the screen show one of the scene, before the user zooms. Always a whole number, so that all of them are
- * alike. On a dense screen none gets smaller than a pixel of the page, or nobody could read the ports, as long as the harbour fits.
+ * alike. On a dense screen none gets smaller than a pixel of the page, or nobody could read the ports, as long as all of them fit.
  * A window that is wider than the widest harbour gets a larger one, so that nothing shows beside it.
  */
 function scaleFor(width: number, height: number, dpr: number) {
-  const legible = Math.min(Math.ceil(dpr), Math.floor(width / NARROWEST));
+  const legible = Math.min(Math.ceil(dpr), Math.floor(width / NARROWEST), Math.floor(height / WATER_H));
   return Math.max(leastScale(width), legible, width < 1.25 * height ? Math.floor(width / NARROW_W) : Math.round(height / FULL_H));
 }
 
@@ -34,18 +40,18 @@ const WHOLE: Point = { x: 0, y: Infinity };
  * How large the harbour is shown and which part of it. Unless the user zooms in, all of it fits into the wrapper. `closeUp` tells
  * what a closer look goes to, of all that is in view, and where that is from then on.
  */
-export function useView(closeUp: (seen: Area) => () => Area | undefined) {
+export function useView(closeUp: (seen: Area) => Find) {
   const wrapperRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   /** How many steps the scale is above the one that fits */
   const [zoom, setZoom] = useState(0);
-  /** The lowest zoom that still changes the picture, -1 or 0, and the highest one that has room for the longest vessel */
+  /** The lowest zoom that still changes the picture, -1 or 0, and the highest one that has room for the largest vessel and its word */
   const limits = useRef({ lowest: 0, highest: 4 });
   /**
    * How many pixels the screen has for one of the page, and the page for one of the scene, since browsers round the size of
-   * the canvas. `isWhole` as long as no step has been taken closer.
+   * the canvas. And how many steps have been taken closer. Without any, the whole harbour is in view.
    */
-  const lens = useRef({ dpr: 1, scale: 1, isWhole: true });
+  const lens = useRef({ dpr: 1, scale: 1, steps: 0 });
   /** The whole picture on the page, and how many columns the harbour has */
   const [{ columns, ...size }, setShown] = useState({ width: 0, height: 0, columns: PIXEL_W });
   const [panX, setPanX] = useState(0);
@@ -53,8 +59,12 @@ export function useView(closeUp: (seen: Area) => () => Area | undefined) {
   const [isCovered, setCovered] = useState(false);
   /** The place in the scene that belongs into the middle of an enlarged view. The edges of the picture may keep it from getting there. */
   const middle = useRef<Point>({ x: 0, y: 0 });
-  /** What is kept in view, and where it was in the last frame. */
-  const followed = useRef<{ find: () => Area | undefined; at?: Area } | null>(null);
+  /**
+   * What is kept in view: what somebody has chosen elsewhere, or as long as that is not there what a step closer went to. Nothing
+   * is, once the picture has been moved by hand. And where it was in the last frame.
+   */
+  const kept = useRef<{ chosen?: Find | null; near?: Find; isByHand?: boolean; at?: Area }>({});
+  const findKept = () => kept.current.chosen?.() ?? kept.current.near?.();
   /** Draws the picture. A canvas forgets it when it is given another size, and the browser would show it empty. */
   const redraw = useRef(() => {});
 
@@ -70,14 +80,14 @@ export function useView(closeUp: (seen: Area) => () => Area | undefined) {
   /** Where the picture begins when that place is in the middle, as far as its edges allow */
   const offsetOf = (axis: "x" | "y") => {
     const { room, first, count } = sideOf(axis);
-    const { dpr, scale, isWhole } = lens.current;
-    return keepInside(room / 2 - ((isWhole ? WHOLE : middle.current)[axis] - first) * scale, count * scale, room, dpr);
+    const { dpr, scale, steps } = lens.current;
+    return keepInside(room / 2 - ((steps > 0 ? middle.current : WHOLE)[axis] - first) * scale, count * scale, room, dpr);
   };
 
-  /** Puts the picture where it belongs. What is followed goes into the middle, unless all of it is in view anyway. */
+  /** Puts the picture where it belongs. What is kept in view goes into the middle, unless all of it is in view anyway. */
   const settle = () => {
-    const { scale, isWhole } = lens.current;
-    const area = isWhole ? undefined : followed.current?.find();
+    const { scale, steps } = lens.current;
+    const area = steps > 0 ? findKept() : undefined;
     for (const [axis, long] of [["x", "w"], ["y", "h"]] as const) {
       if (!area) break;
       const { room, first } = sideOf(axis);
@@ -99,7 +109,7 @@ export function useView(closeUp: (seen: Area) => () => Area | undefined) {
       const fitting = scaleFor(across, down, dpr);
       limits.current = {
         lowest: Math.max(-1, leastScale(across) - fitting),
-        highest: Math.max(0, Math.min(4, Math.floor(across / LARGE.yacht) - fitting))
+        highest: Math.max(0, Math.min(4, Math.floor(Math.min(across / LARGE.yacht, down / (LARGE.mast + LARGE.hull + LARGE.plank))) - fitting))
       };
       const steps = withinLimits(zoom);
       const scale = fitting + steps;
@@ -110,26 +120,31 @@ export function useView(closeUp: (seen: Area) => () => Area | undefined) {
       // A canvas that is given a size forgets its picture, even if the size is the same.
       if (canvas.width !== PIXEL_W) canvas.width = PIXEL_W;
       if (canvas.height !== height) canvas.height = height;
-      lens.current = { dpr, scale: scale / dpr, isWhole: steps <= 0 };
+      lens.current = { dpr, scale: scale / dpr, steps };
       const shown = { width: PIXEL_W * scale / dpr, height: height * scale / dpr, columns: PIXEL_W };
       canvas.style.width = `${shown.width}px`;
       canvas.style.height = `${shown.height}px`;
       setShown((last) => last.width === shown.width && last.height === shown.height && last.columns === shown.columns ? last : shown);
       settle();
     };
-    const observer = new ResizeObserver(() => {
+    const refit = () => {
       flushSync(fit);
       redraw.current();
-    });
-    observer.observe(wrapper);
+    };
+    // Counted in pixels of the page, a window also has another size once the page is zoomed. Counted in those of the screen, it
+    // has one on another screen. An observer counts in only one way.
+    const [ofPage, ofScreen] = [new ResizeObserver(refit), new ResizeObserver(refit)];
+    ofPage.observe(wrapper);
     try {
-      // Counted in pixels of the screen, a window has another size when it moves to another screen, too.
-      observer.observe(wrapper, { box: "device-pixel-content-box" });
+      ofScreen.observe(wrapper, { box: "device-pixel-content-box" });
     } catch {
-      // Safari refuses to count them, and goes on with those of the page.
+      // Safari refuses to count those of the screen.
     }
     fit();
-    return () => observer.disconnect();
+    return () => {
+      ofPage.disconnect();
+      ofScreen.disconnect();
+    };
   }, [zoom]);
 
   /** Puts the top left corner here in the wrapper, as far as the edges allow. */
@@ -139,7 +154,7 @@ export function useView(closeUp: (seen: Area) => () => Area | undefined) {
       const { room, first, count } = sideOf(axis);
       return first + (room / 2 - keepInside(offset, count * scale, room, dpr)) / scale;
     };
-    followed.current = null;
+    kept.current = { isByHand: true };
     middle.current = { x: seenAt("x", x), y: seenAt("y", y) };
     settle();
   };
@@ -178,26 +193,35 @@ export function useView(closeUp: (seen: Area) => () => Area | undefined) {
     },
     seen,
     /** Keeps a part of the scene in view from the next frame on, at any size, until the picture is moved by hand. */
-    follow(find: (() => Area | undefined) | null) {
-      followed.current = find && { find };
+    follow(find: Find | null) {
+      kept.current = { chosen: find };
     },
-    /** Within a frame, goes after what is followed if that has turned up elsewhere. */
+    /** Lets go of that part, and leaves the picture where it is. */
+    letGo() {
+      kept.current.chosen = null;
+    },
+    /** Within a frame, goes after what is kept in view if that has turned up elsewhere. */
     keepUp() {
-      const target = followed.current;
-      if (!target) return;
-      const { at } = target;
-      const area = target.find();
-      target.at = area;
+      const { at } = kept.current;
+      const area = findKept();
+      kept.current.at = area;
       // The words that are drawn next need to know what is in view.
       if (area && (area.x !== at?.x || area.y !== at.y)) flushSync(settle);
     },
-    /** The first step closer goes to what is followed, or else to a berth that is followed from then on. Without any, the middle of the lower edge stays where it is. */
+    /**
+     * A step closer goes to what is kept in view, or else to a berth, which is kept in view from then on. Without any, the middle
+     * of the lower edge stays where it is, and in a view that was moved by hand its own middle.
+     */
     zoomBy(step: number) {
       const all = seen();
-      if (step > 0 && all) {
-        followed.current ??= { find: closeUp(all) };
-        const area = followed.current.find();
-        if (lens.current.isWhole) middle.current = area ? { x: area.x + area.w / 2, y: area.y + area.h / 2 } : { x: PIXEL_W / 2, y: Infinity };
+      const { steps } = lens.current;
+      if (step > 0 && all && steps < limits.current.highest) {
+        const { chosen, isByHand } = kept.current;
+        if (!findKept() && (steps <= 0 || !isByHand)) kept.current = { chosen, near: closeUp(all) };
+        if (steps <= 0) {
+          const area = findKept();
+          middle.current = area ? { x: area.x + area.w / 2, y: area.y + area.h / 2 } : { x: PIXEL_W / 2, y: Infinity };
+        }
       }
       setZoom((z) => withinLimits(withinLimits(z) + step));
     },

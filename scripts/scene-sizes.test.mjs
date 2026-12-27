@@ -13,7 +13,7 @@ function geometry(canvas, ratio, what) {
   const [x, y, w, h] = ["left", "top", "width", "height"].map((key) => parseFloat(canvas.style[key]));
   const scale = w / canvas.width;
   const pixel = scale * ratio;
-  assert.ok(pixel >= 1 && near(pixel, Math.round(pixel)) && near(h * ratio / canvas.height, pixel), `${what}, pixel ${pixel}`);
+  assert.ok(Math.round(pixel) >= 1 && near(pixel, Math.round(pixel)) && near(h * ratio / canvas.height, pixel), `${what}, pixel ${pixel}`);
   for (const offset of [x, y]) assert.ok(near(offset * ratio, Math.round(offset * ratio)), `${what}, offset ${offset}`);
   return { x, y, w, h, scale, columns: canvas.width, rows: canvas.height };
 }
@@ -43,6 +43,43 @@ for (const ratio of [1, 1.25, 1.5, 2]) test(`every berth is in view in a window 
           assert.ok(left >= 0 && top >= 0 && left + hit.w * scale <= width + 1e-7 && top + hit.h * scale <= height + 1e-7,
             `${what}, port ${hit.port} at ${left},${top}`);
         }
+      }
+    }
+  } finally {
+    await view.close();
+    scene.setHarbourSize(640, 360);
+  }
+});
+
+test("a harbour that fills its window stays sharp when the page is zoomed, and when it comes to another screen", async () => {
+  for (const [what, [ratio, ...page]] of [["zoomed by a quarter", [1.25, 1000, 560]], ["on another screen", [2, 1250, 700]]]) {
+    const { window, visit, scene } = openHarbour();
+    window.devicePixelRatio = 1;
+    const view = await visit();
+    view.resize(1250, 700);
+    geometry(view.canvas, 1, "before");
+    window.devicePixelRatio = ratio;
+    view.resize(...page);
+    const { w, h } = geometry(view.canvas, ratio, what);
+    assert.ok(w >= page[0] && h >= page[1], `${what} it fills the window with ${w} by ${h}`);
+    await view.close();
+    scene.setHarbourSize(640, 360);
+  }
+});
+
+test("a low picture beside the list still has every number in it, on displays of every kind", async () => {
+  const { window, visit, scene } = openHarbour();
+  const view = await visit();
+  try {
+    for (const ratio of [1, 1.25, 1.44, 1.5, 1.75, 2]) for (const [width, height] of [[300, 110], [300, 150], [620, 150], [300, 180], [1000, 200]]) {
+      window.devicePixelRatio = ratio;
+      view.resize(width, height);
+      await view.settle();
+      const what = `${width} by ${height}, ${ratio} pixels each`;
+      const { x, y, scale } = geometry(view.canvas, ratio, what);
+      for (const count of [1, 24, 30]) for (const { port, signs: [plate] } of sail(scene, town(count)).hits) {
+        const [left, top] = [x + plate.x * scale, y + (plate.y - scene.SKY_TOP) * scale];
+        assert.ok(left >= 0 && top >= 0 && left + plate.w * scale <= width && top + plate.h * scale <= height, `${port} of ${count} at ${left},${top} in ${what}`);
       }
     }
   } finally {
@@ -101,7 +138,7 @@ for (const ratio of [1, 1.25, 1.5, 2]) {
 test("nothing is painted between two pixels, in a window of any size, at any hour and in any weather", async () => {
   const { scene, clock, visit } = openHarbour();
   const conns = town(24);
-  const containers = ["app", "db"].map((id) => ({ id, name: id, image: id, status: "Up", state: "running", ports: [] }));
+  const containers = ["app", "db", "web"].map((id) => ({ id, name: id, image: id, status: "Up", state: "running", ports: [] }));
   const view = await visit({ docker: { containers, images: [{ id: "i", size_bytes: 1 }] }, expected: [missing(4000, "API", { start: { is: "coming" } })] });
   const between = new Map();
   try {

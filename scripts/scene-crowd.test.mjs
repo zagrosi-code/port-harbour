@@ -31,9 +31,9 @@ test("no vessel hides the lighthouse, its keeper or his parrot", () => {
 });
 
 test("histories do not touch in a crowd, nor cross a number", () => {
-  const { scene } = openHarbour();
   let drawn = 0;
   for (const conns of [town(40), town(60), town(90), town(130), town(200), forwards(60)]) {
+    const { scene } = openHarbour();
     const clients = new Map(conns.map((conn, i) => [conn, 1 + i % 3]));
     for (let i = 0; i < 2; i++) scene.recordPortTraffic(clients);
     for (let frame = 0; frame < 4000; frame += 397) {

@@ -87,7 +87,7 @@ export function drawScene(
   drawBridge(ctx, front, still, lit);
   drawChimneySmoke(ctx, front, frame);
   addBuildingHits(front);
-  drawConstructionCranes(ctx, front, still);
+  drawConstructionCranes(ctx, front, still, lit);
   drawPortMaster(ctx, front, frame, still, isAwaited(wordForEmpty(s.expected)));
   drawFlags(ctx, frame, lit);
   drawMailman(ctx, frame);
@@ -142,7 +142,7 @@ export function drawScene(
   drawSparklines(ctx, s.selectedKey, ships, s.tickerEvents.length > 0);
 
   // Special days, then effects over the whole picture
-  drawPirateFlag(ctx, front);
+  drawPirateFlag(ctx, front, lit);
   drawFireworks(ctx, frame);
   if (s.crtMode) drawCrt(ctx);
 

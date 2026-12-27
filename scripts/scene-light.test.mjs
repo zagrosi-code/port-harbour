@@ -83,24 +83,31 @@ test("night darkens ordinary paint and leaves every shining colour alone", () =>
   }
 });
 
-test("what moves in the town lies in the light of the hour as the town does", () => {
-  const { scene } = openHarbour();
-  const conns = Array.from({ length: 8 }, (_, i) => listener(3000 + i, `service-${i}`));
+test("what moves in the town lies in the light of the hour as the town does, and only its people stay bright", () => {
+  const { scene, clock } = openHarbour();
+  // One of them has several ports, and with them a tower. On this day a flag flies from it.
+  const conns = [...Array.from({ length: 8 }, (_, i) => listener(3000 + i, `service-${i}`)), listener(4000, "service-0"), listener(4001, "service-0")];
   const front = scene.buildSkyline(conns, "mediterranean").filter(({ back }) => !back);
+  clock.date.setDate(13);
+  scene.markNewProcesses(conns, new Set());
   const parts = {
-    "the bridge": (ctx, light) => scene.drawBridge(ctx, front, true, light),
-    "its bunting": (ctx, light) => scene.drawBunting(ctx, front, light),
-    "the flags": (ctx, light) => scene.drawFlags(ctx, 0, light),
-    "the palms": (ctx, light) => scene.drawQuayside(ctx, 0, "day", "caribbean", light)
+    "the bridge": (ctx, lit) => scene.drawBridge(ctx, front, true, lit),
+    "its bunting": (ctx, lit) => scene.drawBunting(ctx, front, lit),
+    "the flags": (ctx, lit) => scene.drawFlags(ctx, 0, lit),
+    "the palms": (ctx, lit) => scene.drawQuayside(ctx, 0, "day", "caribbean", lit),
+    "a crane": (ctx, lit) => scene.drawConstructionCranes(ctx, front, true, lit),
+    "the flag of the pirates": (ctx, lit) => scene.drawPirateFlag(ctx, front, lit)
   };
-  const brightest = (draw, sky) => {
+  /** What it is painted with, but for what one can see through */
+  const colorsOf = (draw, tod) => {
     const { ctx, pixels } = openPaper();
-    draw(ctx, scene.inLight(sky));
-    return Math.max(...[...pixels.values()].map((color) => scene.parseColor(color).reduce((sum, part) => sum + part)));
+    draw(ctx, scene.inLight(scene.skyForTime(tod)));
+    return new Set([...pixels.values()].filter((color) => !color.startsWith("rgba")));
   };
   for (const [what, draw] of Object.entries(parts)) {
-    const [noon, night] = ["day", "night"].map((tod) => brightest(draw, scene.skyForTime(tod)));
-    assert.ok(night > 0 && night < noon * 0.6, `${what}: ${noon} at noon, ${night} at night`);
+    const [noon, night] = ["day", "night"].map((tod) => colorsOf(draw, tod));
+    assert.ok(night.size, what);
+    assert.deepEqual([...night].filter((color) => noon.has(color)), what === "the bridge" ? ["#3a5a78", "#e2b692"] : [], what);
   }
 });
 

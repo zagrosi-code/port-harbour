@@ -80,10 +80,10 @@ function drawStoneSteps(ctx: CanvasRenderingContext2D, front: Building[]) {
 }
 
 function drawLampPosts(ctx: CanvasRenderingContext2D, tod: TimeOfDay, frame: number) {
-  const lit = isDark(tod);
+  const areLampsLit = isDark(tod);
   for (const x of lampPosts()) {
     const baseY = ZONE.seawallTop;
-    if (lit) {
+    if (areLampsLit) {
       const flick = ((frame + x) % 60) < 50 ? 1 : 0.7;
       for (const [r, strength] of [[13, 0.07], [9, 0.1], [5, 0.2]]) {
         ctx.fillStyle = `rgba(255,214,110,${(strength * flick).toFixed(2)})`;
@@ -96,11 +96,11 @@ function drawLampPosts(ctx: CanvasRenderingContext2D, tod: TimeOfDay, frame: num
     // Crossbar
     ctx.fillRect(x - 1, baseY - 13, 3, 1);
     // Lamp body
-    ctx.fillStyle = lit ? "#ffde3c" : "#3a3028";
+    ctx.fillStyle = areLampsLit ? "#ffde3c" : "#3a3028";
     ctx.fillRect(x - 1, baseY - 16, 3, 3);
     ctx.fillStyle = "#1a1410";
     ctx.fillRect(x - 1, baseY - 17, 3, 1);
-    if (lit) {
+    if (areLampsLit) {
       ctx.fillStyle = PALETTE.lampGlow;
       ctx.fillRect(x, baseY - 15, 1, 1);
     }

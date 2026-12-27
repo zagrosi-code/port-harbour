@@ -72,12 +72,8 @@ export function openPaper() {
   };
   const ctx = {
     fillRect(x, y, w, h) { paint(x, y, w, h, this.fillStyle); },
-    strokeRect(x, y, w, h) {
-      for (const side of [y, y + h]) paint(x, side, w + 1, 1, this.strokeStyle);
-      for (const side of [x, x + w]) paint(side, y, 1, h + 1, this.strokeStyle);
-    },
-    // Slanted lines and typed text are not made of pixels.
-    beginPath() {}, moveTo() {}, lineTo() {}, stroke() {}, fillText() {}
+    // Typed text is not made of pixels.
+    fillText() {}
   };
 
   /** Where a number or words can be read in full between these edges, in which ink and on what ground. */
