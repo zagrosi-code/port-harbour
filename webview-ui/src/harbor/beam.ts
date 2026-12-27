@@ -107,6 +107,8 @@ export const shadeColor = (strength: number) => `rgba(5,9,22,${strength.toFixed(
 
 /** Darkens everything that the light does not reach. */
 export function drawShade(ctx: CanvasRenderingContext2D, pool: Pool) {
+  // At three decimal places, this still rounds to zero on an eight-bit canvas.
+  if (pool.shade < 0.0015) return;
   ctx.fillStyle = shadeColor(pool.shade);
   const rows = new Map(rowsOf(pool, 1).map(([y, from, to]) => [y, [from, to]]));
   for (let y = SKY_TOP; y < PIXEL_H; y++) {

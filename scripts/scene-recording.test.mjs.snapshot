@@ -556,7 +556,7 @@ exports[`vessels 1`] = `
     "targets": "349 lines, 4b1062c82d9950ba"
   },
   "expected ports": {
-    "drawn": "21194 lines, 6eba49c17a03cec3",
+    "drawn": "21125 lines, d5010eece92c2328",
     "targets": "332 lines, 2836e6f6175c8bf1"
   },
   "expected ports at night": {

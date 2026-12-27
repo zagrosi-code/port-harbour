@@ -76,6 +76,21 @@ test("a chosen boat keeps the light and the shade follows the choice and hour", 
   }
 });
 
+test("a night beam paints shade only while the shade can change a pixel", () => {
+  const { scene } = openHarbour();
+  const shadeCalls = (key, frame) => {
+    const pool = scene.turnBeam(hits, key, frame, false, "night", true);
+    let calls = 0;
+    scene.drawShade({ fillRect() { calls++; } }, pool);
+    return calls;
+  };
+  assert.equal(shadeCalls(null, 0), 0);
+  assert.ok(shadeCalls(hits[4].key, 60) > 0);
+  assert.ok(shadeCalls(null, 61) > 0);
+  assert.ok(shadeCalls(null, 102) > 0);
+  assert.equal(shadeCalls(null, 104), 0);
+});
+
 test("in an empty harbour the beam sweeps the water only in the dark", () => {
   const { scene } = openHarbour();
   try {

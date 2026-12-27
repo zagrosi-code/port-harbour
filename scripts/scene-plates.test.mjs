@@ -54,6 +54,18 @@ test("each lamp has its own colour and the plate spells out who needs attention"
   }
 });
 
+test("one scan that misses a server leaves its berth without a word or a call for light", () => {
+  const { scene } = openHarbour();
+  const conn = listener(3000, "node");
+  for (const is of ["up", "taken", "unclear"]) {
+    const expected = [held(is, conn)];
+    const { hits: [hit] } = sail(scene, [], { expected });
+    assert.equal(hit.word, undefined, is);
+    assert.equal(scene.turnBeam([hit], null, 0, true, "day", false), undefined, is);
+    assert.equal(scene.wordForEmpty([...expected, missing(conn.port)]), "missing");
+  }
+});
+
 test("the lamp of a server stays dark at an expected port while nobody is connected and nobody can tell whose server it is", () => {
   const { scene } = openHarbour();
   const conn = listener(3000, "node", { clients: 0 });

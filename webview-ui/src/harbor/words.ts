@@ -31,7 +31,7 @@ export function wordForEmpty(expected: readonly ExpectedPort[]): Exclude<Word, "
   if (expected.some(({ start }) => start?.is === "coming")) return "starting";
   if (expected.some(isLate)) return "late";
   if (expected.some(hasFailed)) return "failed";
-  return expected.some(({ now }) => now) ? "missing" : undefined;
+  return expected.some(({ now }) => now?.is === "missing") ? "missing" : undefined;
 }
 
 /** Whether nobody can tell if the server at a port is the one that is expected there */
