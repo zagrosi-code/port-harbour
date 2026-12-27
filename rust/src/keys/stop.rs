@@ -1,17 +1,26 @@
 //! Stopping the process on the selected row.
 
+use std::sync::mpsc::channel;
+use std::thread;
 use std::time::Duration;
 
+use anyhow::Result;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use super::{action, Action, LineAction};
 use crate::app::App;
 use crate::conn::Conn;
+use crate::scan::Scanner;
 use crate::terminate::{
     keeper_notice, refusal, terminate, KillTarget, CONTAINER_NOTICE, TERMINATION_LABEL,
 };
 
 pub const UNKNOWN: &str = "The process on this row is not known. It may belong to another user";
+
+const NOT_SEEN: &str = "Could not look at the ports again, so nothing was stopped";
+
+/// A system that has not answered by then may never.
+const LOOK: Duration = Duration::from_secs(5);
 
 /// The process that serves `c`, or why it cannot be stopped.
 pub fn target(app: &App, c: &Conn) -> Result<KillTarget, &'static str> {
@@ -62,8 +71,8 @@ pub fn answer(app: &mut App, k: KeyEvent) {
     let Some(target) = app.confirm_kill.take().filter(|_| confirms(k)) else {
         return;
     };
-    if let Some(notice) = refusal(&app.conns, target.pid) {
-        return app.set_toast(notice.into());
+    if let Some(notice) = objection(app, &target) {
+        return app.set_toast(notice);
     }
     app.set_toast(match terminate(&target) {
         Ok(()) => format!("{TERMINATION_LABEL} → {target}"),
@@ -73,8 +82,46 @@ pub fn answer(app: &mut App, k: KeyEvent) {
     app.rescan(Duration::from_millis(250));
 }
 
+/// Why `target` is not stopped after all. The list can be minutes old, above all while it is
+/// paused: since then the process may have opened a forward, or left the port of the question.
+fn objection(app: &App, target: &KillTarget) -> Option<String> {
+    if let Some(notice) = refusal(&app.conns, target.pid) {
+        return Some(notice.into());
+    }
+    let Ok(now) = (app.look)() else {
+        return Some(NOT_SEEN.into());
+    };
+    if let Some(notice) = refusal(&now, target.pid) {
+        return Some(notice.into());
+    }
+    let holds = |c: &Conn| c.pid == Some(target.pid) && c.port == target.port;
+    let gone = || {
+        let (pid, port) = (target.pid, target.port);
+        format!("PID {pid} has left port {port}, so nothing was stopped")
+    };
+    (!now.iter().any(holds)).then(gone)
+}
+
+/// Every socket as it is now.
+pub fn look() -> Result<Vec<Conn>> {
+    look_within(LOOK)
+}
+
+/// The scan runs on a thread of its own: a query that hangs must not take the view with it.
+fn look_within(limit: Duration) -> Result<Vec<Conn>> {
+    let (found, inbox) = channel();
+    let scan = move || {
+        // After the limit, nobody listens any more.
+        let _ = found.send(Scanner::new().scan(false));
+    };
+    thread::Builder::new().name("look".into()).spawn(scan)?;
+    inbox.recv_timeout(limit)?
+}
+
 #[cfg(test)]
 pub mod tests {
+    use anyhow::bail;
+
     use super::*;
     use crate::app::{Entry, Line};
     use crate::conn::sample::listener;
@@ -139,6 +186,67 @@ pub mod tests {
         app.confirm_kill = Some(question(pid));
         handle_key(&mut app, KeyCode::Char('y').into());
         assert_eq!(app.toast.unwrap().0, notice);
+    }
+
+    /// A view that has just scanned, with the row of `server` selected.
+    fn looking_at(server: &Server) -> App {
+        let mut app = App::new();
+        app.show(Scan::take(&mut Scanner::new(), &mut Watch::default(), true));
+        let mut rows = app.conns.iter();
+        let row = rows.position(|c| c.pid == Some(server.pid()) && c.port == server.port);
+        select_only(&mut app, row.expect("the server is listed"));
+        app
+    }
+
+    /// Asks to stop the selected row and says yes. Returns what the view says then.
+    fn stop_the_row(app: &mut App) -> String {
+        for key in ['k', 'y'] {
+            handle_key(app, KeyCode::Char(key).into());
+        }
+        app.toast.take().expect("a word about the stop").0
+    }
+
+    /// The list can be old, above all while it is paused.
+    #[test]
+    fn a_forward_opened_since_the_list_was_read_is_left_alone() {
+        let _turn = turn();
+        // Every listener of a program with this name counts as a forward.
+        let mut ssh = Server::start("ssh", 0, &[SERVE]);
+        let mut app = looking_at(&ssh);
+        app.conns.iter_mut().for_each(|c| c.forward = None);
+        assert_eq!(stop_the_row(&mut app), FORWARD_NOTICE);
+        assert!(ssh.is_running());
+    }
+
+    #[test]
+    fn a_port_that_was_given_up_is_left_alone() {
+        let _turn = turn();
+        let mut server = Server::start("node", 0, &[SERVE]);
+        let mut app = looking_at(&server);
+        // The list is from a time when the process had another port.
+        let row = app.selected_entry().unwrap().first;
+        app.conns[row].port = 1;
+        let notice = format!(
+            "PID {} has left port 1, so nothing was stopped",
+            server.pid()
+        );
+        assert_eq!(stop_the_row(&mut app), notice);
+        assert!(server.is_running());
+    }
+
+    #[test]
+    fn a_stop_is_refused_when_nobody_can_look_anew() {
+        let _turn = turn();
+        let mut server = Server::start("node", 0, &[SERVE]);
+        let mut app = looking_at(&server);
+        app.look = || bail!("no more files");
+        assert_eq!(stop_the_row(&mut app), NOT_SEEN);
+        assert!(server.is_running());
+    }
+
+    #[test]
+    fn a_look_that_takes_too_long_says_nothing() {
+        assert!(look_within(Duration::ZERO).is_err());
     }
 
     #[test]

@@ -15,6 +15,7 @@ use ratatui::layout::Rect;
 use crate::conn::Conn;
 use crate::desktop::Desktop;
 use crate::expected::Report;
+use crate::keys;
 use crate::scans::{Running, Scan};
 use crate::terminate::KillTarget;
 
@@ -102,6 +103,8 @@ pub struct App {
     /// Without them, signs and words have to do.
     pub has_colors: bool,
     pub desktop: Desktop,
+    /// Reads every socket anew, before a process is stopped.
+    pub look: fn() -> Result<Vec<Conn>>,
     pub confirm_kill: Option<KillTarget>,
     pub toast: Option<(String, Instant)>,
     pub should_quit: bool,
@@ -149,6 +152,7 @@ impl App {
             window: Rect::new(0, 0, 80, 24),
             has_colors: true,
             desktop: Desktop::new(),
+            look: keys::look,
             confirm_kill: None,
             toast: None,
             should_quit: false,
