@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { containersAt, type Published } from "../../../src/docker";
 import type { ExpectedPort } from "../../../src/expected";
+import { isListener } from "../../../src/listeners";
 import { reachOf } from "../../../src/reach";
 import { counted } from "../../../src/text";
 import { shownOf, wordOf } from "../state";
@@ -133,7 +134,7 @@ export function SocketsTab({
                 <SocketRow
                   key={key}
                   conn={c}
-                  label={own?.label}
+                  own={own}
                   now={snapshot?.ts}
                   published={published.get(c)}
                   expected={expected}
@@ -161,10 +162,10 @@ export function TidyUp() {
   );
 }
 
-function SocketRow({ conn, label, now, published, expected, selected, buttonRef, onSelect }: {
+function SocketRow({ conn, own, now, published, expected, selected, buttonRef, onSelect }: {
   conn: Conn;
-  /** What a project that expects this server calls it */
-  label?: string;
+  /** Where a project expects this server, if one does, and what it calls it */
+  own?: ExpectedPort;
   now?: number;
   published?: Published;
   expected: readonly ExpectedPort[];
@@ -174,7 +175,7 @@ function SocketRow({ conn, label, now, published, expected, selected, buttonRef,
 }) {
   const reach = reachOf(conn, published);
   const age = ageLabel(conn.started_at, now);
-  const [name, ...whose] = [label, published?.container.name || conn.framework || conn.process, conn.project].filter(Boolean);
+  const [name, ...whose] = [own?.label, published?.container.name || conn.framework || conn.process, conn.project].filter(Boolean);
   const shown = shownOf(conn, expectedHere(conn, expected));
   // That it has the port of somebody else is said first, and what goes on there besides.
   const about = [shown.state === "taken" && wordOf(shownOf(conn)), routeLabel(conn, published), conn.proto !== "TCP" && conn.proto, age && `${age} old`]
@@ -184,6 +185,7 @@ function SocketRow({ conn, label, now, published, expected, selected, buttonRef,
   const [told, setTold] = useState<string>();
   return (
     <StateRow
+      berth={own ? berthKey(own.port, own.folder) : isListener(conn) ? "" : undefined}
       port={conn.port}
       {...shown}
       name={name}

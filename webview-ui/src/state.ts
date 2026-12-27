@@ -1,7 +1,7 @@
 import type { ExpectedPort } from "../../src/expected";
 import { counted } from "../../src/text";
 import { LATE, STATE_WORDS } from "./signs";
-import { activityLabel, type Conn } from "./types";
+import { activityLabel, connKey, keyAt, type Conn } from "./types";
 
 /** What there is to know about a port at a glance. Every sign in the picture, in the lists and in the help shows one of these. */
 export type PortState = "missing" | "starting" | "idle" | "connected" | "taken" | "leftover";
@@ -25,9 +25,9 @@ export function activityOf(conn: Conn, state: PortState) {
   return isUncounted(conn, state) ? activityLabel(conn) : undefined;
 }
 
-/** The state of a port that a project expects, whoever is there. Undefined as long as nobody knows. */
+/** The state of a port that a project expects. Undefined as long as nobody knows who is there, or whose server that is. */
 export function expectedState({ now, start }: ExpectedPort): PortState | undefined {
-  if (!now) return;
+  if (!now || now.is === "unclear") return;
   // A minute without a server is long enough to call for somebody again.
   if (now.is === "missing") return start?.is === "coming" ? "starting" : "missing";
   return now.is === "taken" ? "taken" : "idle";
@@ -50,9 +50,11 @@ export function shownOf(conn: Conn, expected?: readonly ExpectedPort[]): Shown {
   return { state: isUncounted(conn, state) ? undefined : state, word: activityOf(conn, state) };
 }
 
-/** The same of a port that a project expects. `there` is the server at it. If a scan has missed that, nobody can tell what it does. */
-export function expectedShown(entry: ExpectedPort, there?: Conn): Shown {
+/** The same of a port that a project expects. If a scan has missed its server, nobody can tell what that does. */
+export function expectedShown(entry: ExpectedPort, conns: readonly Conn[] = []): Shown {
   const state = expectedState(entry);
-  if (state === "idle") return there ? shownOf(there) : {};
-  return { state, word: isLate(entry) ? LATE : undefined };
+  if (state !== "idle") return { state, word: isLate(entry) ? LATE : undefined };
+  const key = keyAt(entry, conns);
+  const there = conns.find((conn) => connKey(conn) === key);
+  return there ? shownOf(there) : {};
 }

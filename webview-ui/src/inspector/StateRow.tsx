@@ -3,7 +3,9 @@ import { SIGNS } from "../signs";
 import { wordOf, type Shown } from "../state";
 
 /** A port in a list: the sign of its state, its number, whose it is, the state in a word, and what else there is to say. */
-export function StateRow({ port, state, name, whose, word, answer, more, description, chosen, buttonRef, onClick, onFocus, onBlur }: {
+export function StateRow({ berth, port, state, name, whose, word, answer, more, description, chosen, buttonRef, onClick, onFocus, onBlur }: {
+  /** The expected port that it stands for, or "" for any other listener. The keyboard follows a port by it from list to list. */
+  berth?: string;
   port: number;
   name?: string;
   whose?: string;
@@ -21,7 +23,7 @@ export function StateRow({ port, state, name, whose, word, answer, more, descrip
 } & Shown) {
   return (
     <button
-      ref={buttonRef} data-anchor className="row" aria-pressed={chosen} aria-description={description}
+      ref={buttonRef} data-anchor data-port={port} data-berth={berth} className="row" aria-pressed={chosen} aria-description={description}
       onClick={onClick} onFocus={onFocus} onBlur={onBlur}
     >
       {state ? <Pixels picture={SIGNS[state]} scale={SIGN_SCALE} /> : <span />}

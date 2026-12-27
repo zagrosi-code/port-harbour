@@ -116,7 +116,7 @@ button.fold:hover { background: var(--hover); }
 .note b { color: var(--text); font-weight: 400; }
 
 /* A frame around what is chosen, with a thick edge that the ring of the keyboard does not hide */
-.vscode-high-contrast .row[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--text), inset 6px 0 var(--text); forced-color-adjust: none; }
+.vscode-high-contrast .row[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--text), inset 6px 0 var(--text); }
 .vscode-high-contrast .row:hover:not(:focus-visible) { outline: 1px dashed var(--hover-edge); outline-offset: -1px; }
 /* In letters that are wider the load never fits beside the rest. */
 .vscode-high-contrast .row .load { flex-basis: 100%; text-align: left; }

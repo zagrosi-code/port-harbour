@@ -1,5 +1,5 @@
 import type { Published } from "../../../src/docker";
-import { isPresent, type ExpectedPort } from "../../../src/expected";
+import type { ExpectedPort } from "../../../src/expected";
 import { groupRows, isListener } from "../../../src/listeners";
 import { isCalled, reachOf } from "../../../src/reach";
 import { folderName } from "../../../src/rows";
@@ -21,11 +21,11 @@ export function expectedHere(conn: Conn, expected: readonly ExpectedPort[]) {
   return isListener(conn) ? expected.filter(({ port }) => port === conn.port) : [];
 }
 
-/** The servers that are where a project expects them, by their key. If several expect the same one, the first name counts. */
+/** The servers that surely are the ones which a project expects, by their key. If several expect the same one, the first name counts. */
 export function expectedServers(expected: readonly ExpectedPort[], conns: readonly Conn[]) {
   const servers = new Map<string, ExpectedPort>();
   for (const entry of expected) {
-    if (!isPresent(entry)) continue;
+    if (entry.now?.is !== "up") continue;
     const key = keyAt(entry, conns);
     if (!servers.get(key)?.label) servers.set(key, entry);
   }

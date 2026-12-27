@@ -252,6 +252,8 @@ test("the watched ports are listed with their state, and each can be ended", () 
   ]);
   const list = WatchList({ watches });
   assert.deepEqual(find(list, "button").map(({ props }) => props.title), [3000, 4000, 5432, 6000, 7000].map((port) => `Stop watching port ${port}`));
+  // Whether a server that is up has clients is not known here, so the first one has no sign, like the last.
+  assert.deepEqual(find(list, "li").map((entry) => find(entry, "svg").length), [0, 1, 1, 1, 0]);
   assert.deepEqual(press(list, "End watch"), [{ type: "endWatch", port: 3000 }]);
   assert.doesNotMatch(draw([started(0)]).text, /watched port/);
 });

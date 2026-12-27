@@ -29,11 +29,21 @@ test("neither what is chosen nor the pointer hides the ring of the keyboard in a
   for (const rule of rules) if (rule.includes("outline")) assert.match(rule, /:hover:not\(:focus-visible\) \{/);
 });
 
-test("what is chosen keeps its ground and its frame when Windows has a contrast theme, too, which takes both from everything else", () => {
-  const rules = ["controls.css", "inspector/lists.css"].flatMap((file) => styles(file).split("}"))
-    .filter((rule) => rule.includes(".vscode-high-contrast") && /\[aria-pressed="true"\](?!:focus)|:checked\)/.test(rule.split("{")[0]));
-  assert.equal(rules.length, 2);
-  for (const rule of rules) assert.match(rule, /forced-color-adjust: none;/);
+test("what is chosen has a ground of its own in every theme, and keeps it when Windows has a contrast theme, which takes all others", () => {
+  const rules = files.filter((file) => file.endsWith(".css")).flatMap((file) => Array.from(styles(file).matchAll(/([^{}]+)\{([^{}]*)\}/g),
+    ([, selectors, body]) => [selectors.trim().split(/,\s+/), body]));
+  const chosen = new Set(rules.flatMap(([selectors]) => selectors)
+    .filter((selector) => /(\[aria-pressed="true"\]|:checked\))$/.test(selector) && !/^\.vscode-high-contrast|\) /.test(selector)));
+  assert.deepEqual([...chosen].map((selector) => selector.split(/[ [:]/)[0]).sort(), [".choices", ".harbour-controls", ".row", ".scopes", ".tabs"]);
+  for (const selector of chosen) {
+    const own = rules.filter(([selectors]) => selectors.includes(selector)).map(([, body]) => body).join("");
+    assert.match(own, /background: (var|linear-gradient)\(/, selector);
+    assert.match(own, /forced-color-adjust: none;/, selector);
+  }
+  const strong = rules.map(([selectors, body]) => [selectors.join(", "), body])
+    .filter(([selectors]) => /^\.vscode-high-contrast .*(\[aria-pressed="true"\]|:checked\))$/.test(selectors));
+  assert.equal(strong.length, 2, "one for controls and one for rows");
+  for (const [selectors, body] of strong) assert.match(body, /background: var\(--text\);|box-shadow: inset 0 0 0 1px var\(--text\), inset 6px 0 var\(--text\);/, selectors);
 });
 
 test("the mark of the keyboard stands out from every colour of the picture", () => {

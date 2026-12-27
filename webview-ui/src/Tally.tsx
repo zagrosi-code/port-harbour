@@ -1,5 +1,5 @@
 import { isUp } from "../../src/docker";
-import { countPresent, type ExpectedPort } from "../../src/expected";
+import { upLabel, type ExpectedPort } from "../../src/expected";
 import { counted } from "../../src/text";
 import { Pixels } from "./pixels";
 import { SIGNS, STATE_WORDS } from "./signs";
@@ -12,19 +12,19 @@ interface Count {
   state?: PortState;
 }
 
-/** What needs somebody comes first, and then who is on the way. If all that the projects expect is there, that is the news. */
+/** What needs somebody comes first, and then who is on the way. Without either, the news is how many are up that a project expects. */
 function countsOf(snapshot: Snapshot | null, docker: DockerSnapshot | null, expected: readonly ExpectedPort[]): Count[] {
   const states = expected.map(expectedState);
   const calls = [...CALLS, "starting" as const].flatMap((state) => {
     const count = states.filter((one) => one === state).length;
     return count ? [{ state, text: `${count} ${STATE_WORDS[state].toLowerCase()}` }] : [];
   });
-  const isWell = expected.length > 0 && countPresent(expected) === expected.length;
+  const up = calls.length ? undefined : upLabel(expected);
   const containers = docker?.containers ?? [];
   const running = containers.filter(isUp).length;
   return [
     ...calls,
-    ...(isWell ? [{ state: "connected" as const, text: `${expected.length} of ${expected.length} expected are up` }] : []),
+    ...(up ? [{ text: up }] : []),
     { text: counted(snapshot?.conns.filter(({ state }) => state === "LISTEN").length ?? 0, "port") },
     ...(containers.length ? [{ text: `${running < containers.length ? `${running} of ` : ""}${counted(containers.length, "container")}` }] : [])
   ];

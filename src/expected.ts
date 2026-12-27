@@ -75,10 +75,16 @@ export function purposeLabel({ label, folder }: ExpectedPort) {
   return `Expected here${folder ? ` by ${folder}` : ""}${label ? `: ${label}` : ""}`;
 }
 
-/** Whether its server is there. One of which nobody can tell may well be it. */
-export const isPresent = ({ now }: ExpectedPort) => now?.is === "up" || now?.is === "unclear";
-
-/** How many of them have a server. Nothing as long as nobody looks. */
+/** How many of them have a server. One of which nobody can tell may well be it. Nothing as long as nobody looks. */
 export function countPresent(expected: readonly ExpectedPort[]): number | undefined {
-  return expected.some(({ now }) => now) ? expected.filter(isPresent).length : undefined;
+  if (!expected.some(({ now }) => now)) return undefined;
+  return expected.filter(({ now }) => now?.is === "up" || now?.is === "unclear").length;
+}
+
+/** How many of them are up, in words that claim nothing of a server of which nobody can tell whose it is. */
+export function upLabel(expected: readonly ExpectedPort[]): string | undefined {
+  if (!expected.some(({ now }) => now)) return undefined;
+  const [up, unclear] = ["up", "unclear"].map((is) => expected.filter(({ now }) => now?.is === is).length);
+  if (unclear && !up) return `${unclear} of ${expected.length} expected may be up`;
+  return `${up} of ${expected.length} expected are up${unclear ? `, ${unclear} may be` : ""}`;
 }

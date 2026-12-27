@@ -37,6 +37,12 @@
 .section > header .scopes { margin-block: 0; }
 .scopes button { min-width: 0; min-height: 24px; margin-right: 2px; padding: 2px 5px; vertical-align: top; font: var(--small); color: var(--dim); border-color: transparent; }
 .scopes button[aria-pressed="true"] { color: var(--text); box-shadow: inset 0 -2px var(--on); }
+/* A contrast theme of Windows takes ground and shadow from everything but what is chosen. */
+@media (forced-colors: active) {
+  .tabs button[aria-pressed="true"], .scopes button[aria-pressed="true"], .harbour-controls button[aria-pressed="true"],
+  .choices label:has(:checked), .row[aria-pressed="true"] { forced-color-adjust: none; }
+  .scopes button[aria-pressed="true"] { background: var(--panel); }
+}
 
 .toggle {
   display: flex;
@@ -82,6 +88,6 @@ input::placeholder { color: var(--placeholder); }
 .vscode-high-contrast .toggle:hover { border-color: var(--hover-edge); }
 .vscode-high-contrast input[type="range"] { appearance: none; height: 10px; background: var(--ground); border: 1px solid var(--button-edge); outline-offset: 5px; }
 .vscode-high-contrast input[type="range"]::-webkit-slider-thumb { appearance: none; width: 10px; height: 18px; background: var(--text); }
-/* Here the colour of the text does not tell what is chosen. Its ground stays when Windows has a contrast theme, too. */
+/* Here the colour of the text does not tell what is chosen. */
 .vscode-high-contrast :is(.tabs, .scopes, .harbour-controls) button[aria-pressed="true"],
-.vscode-high-contrast .choices label:has(:checked) { color: var(--ground); background: var(--text); border-color: var(--text); forced-color-adjust: none; }
+.vscode-high-contrast .choices label:has(:checked) { color: var(--ground); background: var(--text); border-color: var(--text); }
