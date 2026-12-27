@@ -141,6 +141,22 @@ export function readLetters({ file, bold }) {
   return letters;
 }
 
+/** Whether two letters still have a pixel of air between them if the second one moves this far back */
+function isApart(before, { top, rows }, back) {
+  const start = before.rows[0].length + 1 - back;
+  return rows.every((row, y) => [...row].every((cell, x) => cell !== "#" || [-1, 0, 1].every((down) =>
+    !before.rows[top + y + down - before.top]?.slice(Math.max(0, start + x - 1), start + x + 2).includes("#"))));
+}
+
+/** A "j" has its hook below the letter before it, or else a hole would stand between them. Those of ASCII, by their glyphs. */
+function kerning(letters, line) {
+  const j = letters.findIndex(({ code }) => code === 0x6a), { top, rows } = letters[j];
+  const blank = Math.min(...rows.slice(0, line - top).filter((row) => row.includes("#")).map((row) => row.indexOf("#")));
+  const pairs = letters.flatMap((before, i) => before.code > 0x20 && before.code < 0x7f && isApart(before, letters[j], blank) ? [[i + 1, j + 1, -blank * UNIT]] : []);
+  const n = pairs.length, power = 2 ** Math.floor(Math.log2(n));
+  return u16(0, 1, 0, 14 + 6 * n, 1, n, power * 6, Math.log2(power), (n - power) * 6, ...pairs.flat());
+}
+
 export function build(font) {
   const { name, bold, line, ascent, descent, capital, small } = font;
   const letters = [...readLetters(font)].map(([letter, glyph]) => ({ code: letter.codePointAt(0), ...glyph })).sort((a, b) => a.code - b.code);
@@ -168,6 +184,7 @@ export function build(font) {
     head: Buffer.concat([u32(0x10000, 0x10000, 0, 0x5f0f3cf5), u16(3, em), Buffer.alloc(16), u16(...box, mac, 8, 2, 1, 0)]),
     hhea: Buffer.concat([u32(0x10000), u16(up, -down, 0, widest, 0, 0, widest, 1, 0, 0, 0, 0, 0, 0, 0, glyphs.length)]),
     hmtx: u16(...glyphs.flatMap(({ advance, box: [left] }) => [advance, left])),
+    kern: kerning(letters, line),
     loca: u32(...places),
     maxp: Buffer.concat([u32(0x10000), u16(glyphs.length, Math.max(...glyphs.map(({ points }) => points)), Math.max(...glyphs.map(({ contours }) => contours)), 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0)]),
     name: Buffer.concat([u16(0, words.length, 6 + 12 * words.length), ...strings.map(({ entry }) => entry), ...strings.map(({ b }) => b)]),

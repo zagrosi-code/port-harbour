@@ -54,6 +54,24 @@ for (const font of FONTS) {
     }
   });
 
+  test(`${name} has the hook of a "j" below the letter before it, and no hole between them`, () => {
+    const { kern } = tablesOf(build(font)), glyphs = [...letters.keys()].sort((a, b) => a.codePointAt(0) - b.codePointAt(0));
+    const moves = new Map(Array.from({ length: kern.readUInt16BE(10) }, (_, i) => {
+      const [before, letter] = [18, 20].map((at) => glyphs[kern.readUInt16BE(at + 6 * i) - 1]);
+      return [before + letter, kern.readInt16BE(22 + 6 * i) / 64];
+    }));
+    const right = letters.get("j"), stem = right.rows[0].indexOf("#");
+    assert.ok(stem > 0);
+    for (const before of "oDbn./-1") assert.equal(moves.get(`${before}j`), -stem, `${before}j`);
+    for (const [pair, move] of moves) {
+      const left = letters.get(pair[0]), start = left.rows[0].length + 1 + move;
+      for (const [y, row] of right.rows.entries()) for (const [x, cell] of [...row].entries()) {
+        const near = [-1, 0, 1].map((down) => left.rows[right.top + y + down - left.top]?.slice(Math.max(0, start + x - 1), start + x + 2) ?? "");
+        assert.ok(cell !== "#" || !near.join("").includes("#"), `${pair} is not in one piece`);
+      }
+    }
+  });
+
   test(`${name} is packed as it is drawn`, () => {
     const file = new URL(`../webview-ui/src/fonts/${font.file}${font.bold ? "-bold" : ""}.woff`, import.meta.url);
     assert.deepEqual(tablesOf(fs.readFileSync(file)), tablesOf(build(font)), "run node webview-ui/fonts/build.mjs");
