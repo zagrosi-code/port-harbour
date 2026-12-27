@@ -5,8 +5,9 @@ use std::path::Path;
 use crossterm::event::KeyCode;
 
 use super::*;
-use crate::app::Show;
+use crate::app::{Show, SortKey};
 use crate::conn::sample::{listener, load};
+use crate::conn::Conn;
 use crate::keys::handle_key;
 use crate::scans::Scan;
 use crate::ui::tests::{screen, text};
