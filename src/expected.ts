@@ -75,12 +75,6 @@ export function purposeLabel({ label, folder }: ExpectedPort) {
   return `Expected here${folder ? ` by ${folder}` : ""}${label ? `: ${label}` : ""}`;
 }
 
-/** How many of them have a server. One of which nobody can tell may well be it. Nothing as long as nobody looks. */
-export function countPresent(expected: readonly ExpectedPort[]): number | undefined {
-  if (!expected.some(({ now }) => now)) return undefined;
-  return expected.filter(({ now }) => now?.is === "up" || now?.is === "unclear").length;
-}
-
 /** How many of them are up, in words that claim nothing of a server of which nobody can tell whose it is. */
 export function upLabel(expected: readonly ExpectedPort[]): string | undefined {
   if (!expected.some(({ now }) => now)) return undefined;

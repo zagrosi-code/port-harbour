@@ -1,12 +1,13 @@
 import type { WeatherKind } from "../types";
 import { addScenicHit } from "./hits";
 import { PALETTE, PIXEL_W, ZONE } from "./palette";
+import { alongQuay, standOf } from "./places";
 import type { Building } from "./skyline";
 import { walk } from "./walk";
 
 export function drawMailman(ctx: CanvasRenderingContext2D, frame: number) {
   // Mailman walking the seawall, blue suit + sack
-  const x = 50 + Math.floor(walk(frame * 0.12, PIXEL_W - 100).along);
+  const x = alongQuay(50 + Math.floor(walk(frame * 0.12, 540).along));
   const y = ZONE.seawallTop;
   const bob = Math.floor(frame / 6) % 2;
   // Body (navy blue uniform)
@@ -50,9 +51,8 @@ export function drawWorkers(ctx: CanvasRenderingContext2D, frame: number, buildi
     drawWorker(ctx, x, y, frame, i);
   }
   // Stationary fishermen at fixed spots, casting lines into water.
-  const fishermenAt = [70, 240, 380];
-  for (let i = 0; i < fishermenAt.length; i++) {
-    drawFisherman(ctx, fishermenAt[i], ZONE.seawallTop, frame, i);
+  for (const [i, who] of (["fisherman", "secondFisherman", "thirdFisherman"] as const).entries()) {
+    drawFisherman(ctx, standOf(who), ZONE.seawallTop, frame, i);
   }
 }
 
@@ -123,19 +123,18 @@ function drawFisherman(
   // Line going down to water
   const rodTipX = x + 8;
   const rodTipY = y - 6 + 6 * rodAngle;
-  ctx.strokeStyle = "rgba(36,26,16,0.7)";
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(rodTipX, rodTipY);
+  const bobberY = ZONE.waterTop + 6;
   // Sway the line tip with wave
-  const tipX = rodTipX + 2 + Math.sin(frame * 0.05 + idx) * 1;
-  ctx.lineTo(tipX, ZONE.waterTop + 6);
-  ctx.stroke();
+  const sway = 2 + Math.round(Math.sin(frame * 0.05 + idx));
+  ctx.fillStyle = "rgba(36,26,16,0.7)";
+  for (let row = rodTipY + 1; row < bobberY; row++) {
+    ctx.fillRect(rodTipX + Math.round(sway * (row - rodTipY) / (bobberY - rodTipY)), row, 1, 1);
+  }
   // Bobber on water surface
   ctx.fillStyle = "#e25c66";
-  ctx.fillRect(Math.floor(tipX), ZONE.waterTop + 6, 1, 1);
+  ctx.fillRect(rodTipX + sway, bobberY, 1, 1);
   ctx.fillStyle = "#ffffff";
-  ctx.fillRect(Math.floor(tipX), ZONE.waterTop + 7, 1, 1);
+  ctx.fillRect(rodTipX + sway, bobberY + 1, 1, 1);
   // Hit
   addScenicHit({
     key: `fisherman_${idx}`,
@@ -203,7 +202,7 @@ export function drawSailors(
 }
 
 export function drawOldManAndPigeons(ctx: CanvasRenderingContext2D, frame: number) {
-  const x = 170;
+  const x = standOf("oldMan");
   const baseY = ZONE.seawallTop;
   // Bench
   ctx.fillStyle = "#5a3a1c";
@@ -236,11 +235,12 @@ export function drawOldManAndPigeons(ctx: CanvasRenderingContext2D, frame: numbe
 
 export function drawChildren(ctx: CanvasRenderingContext2D, frame: number) {
   // Tag chase: chaser (red) follows tagger (blue) with slight lag. Roles flip every 20 seconds.
-  const { along, direction } = walk(frame * 0.3, 220);
+  const from = alongQuay(240);
+  const { along, direction } = walk(frame * 0.3, alongQuay(460) - from);
   const role = Math.floor(frame / 600) % 2;
   const y = ZONE.seawallTop;
   const bob = Math.floor(frame / 6) % 2;
-  const kidA = 240 + Math.floor(along);
+  const kidA = from + Math.floor(along);
   const kidB = kidA - direction * 12; // chaser 12px behind
   drawChild(ctx, kidA, y, bob, role === 0 ? "#e25c66" : "#3a5a78");
   drawChild(ctx, kidB, y, 1 - bob, role === 0 ? "#3a5a78" : "#e25c66");

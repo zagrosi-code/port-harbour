@@ -1,7 +1,27 @@
 import type { ThemeKind } from "../types";
 
-export const PIXEL_W = 640;
-export const PIXEL_H = 360;
+/** How wide the harbour is, and where its water ends. It is built to the size of its window, and nothing of it lies outside. */
+export let PIXEL_W = 640;
+export let PIXEL_H = 360;
+/** The first row in view. A tall window shows more sky above the scene, and a low one less of it. */
+export let SKY_TOP = 0;
+
+/** The narrowest harbour, which fits into the narrowest side bar of VS Code, and the widest one. */
+export const NARROWEST = 170;
+export const WIDEST = 1280;
+/** Where the last house ends, before the palazzo */
+export const townEnd = () => PIXEL_W - 96;
+/** The height that the scene was drawn for. */
+export const FULL_H = 360;
+
+/** Lays the harbour out for a window of so many columns and rows. Of the height that a tall one has to spare, more goes to the vessels than to the sky. */
+export function setHarbourSize(columns: number, rows: number) {
+  const spare = rows - FULL_H;
+  const deeper = Math.max(0, Math.floor(spare * 0.6));
+  PIXEL_W = Math.min(WIDEST, Math.max(NARROWEST, columns));
+  PIXEL_H = FULL_H + deeper;
+  SKY_TOP = deeper - spare;
+}
 
 export const ZONE = {
   skyHeight: 140,
@@ -14,12 +34,14 @@ export const PALETTE = {
   // Facades
   window: "#314a5e",
   windowGlow: "#ffd884",
+  lampGlow: "#ffe9a8",
+  neon: ["#ff3fa8", "#2fe3ee", "#ffd23c", "#52f06a"],
   windowShutter: "#3e6276",
   windowShutterRed: "#9a443a",
   doorDark: "#3a2516",
   flower: "#e25c66",
   flowerLeaf: "#5fa371",
-  laundry: ["#ffb6c1", "#86c7ff", "#ffd884", "#c3f0a8", "#ff9ec1"],
+  laundry: ["#ffb6c1", "#86c7ff", "#f3d489", "#c3f0a8", "#ff9ec1"],
   // Tower / cathedral
   towerWall: "#f3ecd4",
   towerRoof: "#3c5c4f",
@@ -29,10 +51,10 @@ export const PALETTE = {
   palazzoBalc: "#3a1a14",
   palazzoRoof: "#5a2418",
   // Seawall
-  seawallStone: "#2c3434",
-  seawallTop: "#444c4c",
-  seawallShadow: "#1a1f1f",
-  seawallMortar: "#4a544c",
+  seawallStone: "#8d8371",
+  seawallTop: "#b9ad93",
+  seawallShadow: "#4b4a40",
+  seawallMortar: "#70685a",
   // Boats
   hullBlue: "#2e4a6b",
   hullRed: "#a64a36",
@@ -58,14 +80,14 @@ export const THEMES: Record<ThemeKind, { wallPalette: string[]; roof: string; ro
   },
   tokyo: {
     wallPalette: [
-      "#1a2a4c", "#2a1a4c", "#3a3a5c", "#1a1a3c", "#3a2a5c",
-      "#4a3a6c", "#2a3a5c", "#5a4a8c", "#3a4a6c", "#1a2a3c", "#0a0a2c"
+      "#a7adbd", "#b9aebb", "#94a3b4", "#c4bdc0", "#a3b1b6",
+      "#b0a6bf", "#8f9db0", "#cdc5bd", "#9fabbe", "#b5bcc2", "#8b95aa"
     ],
-    roof: "#ff00aa", roofDark: "#a4257a", roofTrim: "#5a0e4c"
+    roof: "#4a5472", roofDark: "#363e5a", roofTrim: "#262c44"
   },
   caribbean: {
     wallPalette: [
-      "#ffd884", "#ff8c28", "#5fa371", "#ff4a8d", "#ffde3c",
+      "#ffda8c", "#ff8c28", "#5fa371", "#f27ba0", "#ffde3c",
       "#3acdb5", "#ff7a3a", "#9ab2a3", "#e25c66", "#86c7ff", "#bff0ff"
     ],
     roof: "#e25c66", roofDark: "#a4253a", roofTrim: "#5a141a"

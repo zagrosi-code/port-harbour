@@ -1,7 +1,7 @@
 import { groupRows } from "../../../src/listeners";
 import type { Conn, ThemeKind } from "../types";
 import { strHash } from "./hash";
-import { PIXEL_W, THEMES, ZONE } from "./palette";
+import { PIXEL_W, THEMES, townEnd, ZONE } from "./palette";
 
 type RoofKind = "flat" | "peaked" | "hipped";
 
@@ -31,11 +31,16 @@ export function buildingKey({ process }: Building) {
   return `bldg:${process}`;
 }
 
-/** Where the bell tower stands on the roof of the cathedral. */
+export const TOWER_W = 12;
+/** Left of this column stands the lighthouse. */
+const LIGHTHOUSE_END = 36;
+
+/** Where the bell tower stands on the roof of the cathedral: in its middle, unless the lighthouse would stand before it. */
 export function bellTower(cathedral: Building) {
   const height = 40;
+  const middle = cathedral.x + Math.floor((cathedral.width - TOWER_W) / 2);
   return {
-    x: cathedral.x + Math.floor(cathedral.width / 2) - 6,
+    x: Math.max(middle, Math.min(LIGHTHOUSE_END, cathedral.x + cathedral.width - TOWER_W)),
     top: cathedral.topY - 4 - height,
     height
   };
@@ -44,22 +49,44 @@ export function bellTower(cathedral: Building) {
 /** Parts the fourth house from the fifth where six or more leave room for it, and has a bridge across it. */
 const ALLEY_W = 14;
 
-export function buildSkyline(listen: Conn[], theme: ThemeKind): Building[] {
-  const maxBuildings = 18;
-  const entries = [...groupRows(listen, (conn) => conn.process || "?")]
-    .map(([process, ports]) => ({ process, ports }))
-    .sort((a, b) => b.ports.length - a.ports.length)
-    .slice(0, maxBuildings);
+/** No house gets wider. Where those of a few programs end, the distant town stands behind the quay. */
+const HOUSE_W = 150;
+/** Nor does any get narrower. Whoever has no room before the palazzo, or comes after the eighteenth, has no house. */
+const NARROWEST_HOUSE_W = 22;
+const MOST_HOUSES = 18;
+/** The cathedral reaches past the lighthouse, which would hide its tower and the princess in it. */
+const CATHEDRAL_W = LIGHTHOUSE_END + TOWER_W;
 
+/** Divides this width in the ratio of these shares, but gives each its least. What that takes from the others they give in the same ratio. */
+function shareOut(width: number, shares: number[], least: (i: number) => number): number[] {
+  const given = new Map<number, number>();
+  for (;;) {
+    const open = shares.flatMap((share, i) => given.has(i) ? [] : [{ i, share }]);
+    const scale = (width - [...given.values()].reduce((a, b) => a + b, 0)) / open.reduce((sum, { share }) => sum + share, 0);
+    const short = open.filter(({ i, share }) => share * scale < least(i));
+    for (const { i } of short) given.set(i, least(i));
+    if (!short.length) return shares.map((share, i) => given.get(i) ?? share * scale);
+  }
+}
+
+/** Whose house a listener belongs to */
+export const ownerOf = ({ process }: Conn) => process || "?";
+
+export function buildSkyline(listen: Conn[], theme: ThemeKind): Building[] {
   const startX = 0;
-  const endX = PIXEL_W - 96;
+  const endX = townEnd();
+  const programs = [...groupRows(listen, ownerOf)]
+    .map(([process, ports]) => ({ process, ports }))
+    .sort((a, b) => b.ports.length - a.ports.length);
+  const hasCathedral = programs[0]?.ports.length >= 2;
+  const least = (i: number) => hasCathedral && i === 0 ? CATHEDRAL_W : NARROWEST_HOUSE_W;
+  const entries = programs.slice(0, Math.min(MOST_HOUSES, 1 + Math.floor((endX - startX - least(0)) / NARROWEST_HOUSE_W)));
   const baseY = ZONE.seawallTop - 1;
   const palette = THEMES[theme];
 
   const out: Building[] = [];
-  const anchorProcess = entries[0]?.process;
 
-  // First pass: foreground row with varied widths, guaranteed to fill startX→endX.
+  // First pass: foreground row with varied widths, which fills startX→endX if there are enough houses.
   // Compute raw widths first, then scale so sum equals endX-startX, less the alley.
   const rawW: number[] = [];
   for (const e of entries) {
@@ -68,16 +95,16 @@ export function buildSkyline(listen: Conn[], theme: ThemeKind): Building[] {
     const w = 32 + portWeight * 8 + (hash % 18);
     rawW.push(Math.min(82, Math.max(24, Math.floor(w))));
   }
-  const totalRaw = rawW.reduce((a, b) => a + b, 0) || 1;
+  const totalRaw = rawW.reduce((a, b) => a + b, 0);
   const target = endX - startX;
   const alley = entries.length >= 6 && totalRaw + ALLEY_W <= target ? ALLEY_W : 0;
-  const scale = (target - alley) / totalRaw;
+  const widths = shareOut(target - alley, rawW, least);
   let cursor = startX;
   for (let i = 0; i < entries.length; i++) {
     const e = entries[i];
     const hash = strHash(e.process);
     const portWeight = Math.log2(e.ports.length + 1);
-    const width = Math.max(22, Math.round(rawW[i] * scale));
+    const width = Math.min(HOUSE_W, Math.round(widths[i]));
     const stories = Math.min(7, Math.max(3, Math.floor(portWeight) + 2 + ((hash >> 1) % 2)));
     const storyH = 13;
     const totalH = stories * storyH + 6;
@@ -85,7 +112,6 @@ export function buildSkyline(listen: Conn[], theme: ThemeKind): Building[] {
     const roofKind: RoofKind = pickRoof(hash);
     const x = cursor;
     const topY = baseY - totalH;
-    const isCathedral = e.process === anchorProcess && e.ports.length >= 2;
     out.push({
       x,
       width: width + 1, // +1 overlap to prevent hairline gap
@@ -94,7 +120,7 @@ export function buildSkyline(listen: Conn[], theme: ThemeKind): Building[] {
       baseY,
       wallColor: wall,
       roofColor: ((hash >> 2) % 3) === 0 ? palette.roofDark : palette.roof,
-      windowCols: width < 36 ? 2 : width < 56 ? 3 : 4,
+      windowCols: Math.max(2, Math.round(width / 16)),
       windowRows: stories,
       hasShutters: (hash >> 3) % 2 === 0,
       hasLaundry: (hash >> 4) % 3 === 0,
@@ -103,7 +129,7 @@ export function buildSkyline(listen: Conn[], theme: ThemeKind): Building[] {
       roof: roofKind,
       process: e.process,
       ports: e.ports,
-      isCathedralAnchor: isCathedral
+      isCathedralAnchor: hasCathedral && i === 0
     });
     cursor += width + (i === 3 ? alley : 0);
   }
@@ -119,7 +145,7 @@ export function buildSkyline(listen: Conn[], theme: ThemeKind): Building[] {
     const stories = 3 + (hash % 3);
     const totalH = stories * 12 + 4;
     const wall = palette.wallPalette[(hash + 3) % palette.wallPalette.length];
-    const x = (i * (PIXEL_W - 100) / backCount) + ((hash % 8) - 4);
+    const x = Math.round(i * (PIXEL_W - 100) / backCount) + (hash % 8) - 4;
     backRow.push({
       x,
       width,

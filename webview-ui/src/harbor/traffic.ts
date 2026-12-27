@@ -1,6 +1,8 @@
 import { type Conn, connKey } from "../types";
 import type { Building } from "./skyline";
-import type { ShipHit, VesselHit } from "./vessel";
+import { TICKER } from "./dockerEvents";
+import { PALETTE, PIXEL_H } from "./palette";
+import type { ShipHit } from "./vessel";
 
 const HISTORY_LEN = 30;
 
@@ -24,57 +26,42 @@ export function recordPortTraffic(counts: ReadonlyMap<Conn, number>, still = fal
   }
 }
 
-/** Buildings glow with the traffic of their process. */
+/** The more clients the programs of a house have, the warmer it glows. */
 export function drawHeatMap(
   ctx: CanvasRenderingContext2D,
   clients: ReadonlyMap<Conn, number>,
   front: Building[],
   frame: number
 ) {
-  for (const b of front) {
-    const traffic = b.ports.reduce(
-      (acc, p) => acc + (clients.get(p) ?? 0),
-      0
-    );
-    if (traffic <= 0) continue;
-    const intensity = Math.min(1, traffic / 10);
-    const pulse = (Math.sin(frame * 0.1) + 1) / 2;
-    ctx.fillStyle = `rgba(255,64,96,${(intensity * (0.25 + pulse * 0.15)).toFixed(2)})`;
-    ctx.fillRect(b.x, b.topY, b.width, b.height);
+  const pulse = (Math.sin(frame * 0.1) + 1) / 2;
+  for (const { ports, x, topY, width, height } of front) {
+    const traffic = ports.reduce((sum, port) => sum + (clients.get(port) ?? 0), 0);
+    if (!traffic) continue;
+    ctx.fillStyle = `rgba(255,150,50,${(0.18 + Math.min(1, traffic / 10) * (0.3 + pulse * 0.12)).toFixed(2)})`;
+    ctx.fillRect(x, topY, width, height);
   }
 }
 
-/** Glowing lines from every vessel to the next five, brighter with more traffic, with a pulse along each. */
+/** From one dot of a line to the next */
+const DOTS = 4;
+
+/** Dotted lines from every vessel to the next five, brighter with more traffic, with a light that runs along each. */
 export function drawNetworkGraph(
   ctx: CanvasRenderingContext2D,
-  vessels: VesselHit[],
+  hits: readonly ShipHit[],
   clients: ReadonlyMap<Conn, number>,
   frame: number
 ) {
-  const hits = [...vessels].sort((a, b) => a.x - b.x);
-  for (let i = 0; i < hits.length; i++) {
-    for (let j = i + 1; j <= i + 5 && j < hits.length; j++) {
-      const a = hits[i];
-      const b = hits[j];
-      const ax = a.x + a.w / 2;
-      const ay = a.y + a.h / 2;
-      const bx = b.x + b.w / 2;
-      const by = b.y + b.h / 2;
-      const traffic =
-        (clients.get(a.conn) ?? 0) + (clients.get(b.conn) ?? 0);
-      const intensity = Math.min(1, 0.2 + traffic * 0.1);
-      ctx.strokeStyle = `rgba(0,245,255,${(0.35 * intensity).toFixed(2)})`;
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(ax, ay);
-      ctx.lineTo(bx, by);
-      ctx.stroke();
-      // Pulse dot moving along line
-      const t = ((frame + i * 7 + j * 11) % 90) / 90;
-      const px = ax + (bx - ax) * t;
-      const py = ay + (by - ay) * t;
-      ctx.fillStyle = "rgba(255,233,168,0.9)";
-      ctx.fillRect(Math.floor(px), Math.floor(py), 1, 1);
+  const ends = hits.flatMap(({ conn, x, y, w, h }) => (conn ? [{ x: x + w / 2, y: y + h / 2, traffic: clients.get(conn) ?? 0 }] : []))
+    .sort((a, b) => a.x - b.x);
+  for (const [i, a] of ends.entries()) {
+    for (const [j, b] of ends.slice(i + 1, i + 6).entries()) {
+      const dots = Math.max(1, Math.round(Math.hypot(b.x - a.x, b.y - a.y) / DOTS));
+      const dot = (at: number) => ctx.fillRect(Math.round(a.x + (b.x - a.x) * at), Math.round(a.y + (b.y - a.y) * at), 1, 1);
+      ctx.fillStyle = `rgba(255,244,214,${Math.min(0.75, 0.25 + (a.traffic + b.traffic) * 0.05).toFixed(2)})`;
+      for (let n = 0; n <= dots; n++) dot(n / dots);
+      ctx.fillStyle = PALETTE.lampGlow;
+      dot(((frame + i * 18 + j * 11) % 90) / 90);
     }
   }
 }
@@ -83,7 +70,8 @@ export function drawNetworkGraph(
 export function drawSparklines(
   ctx: CanvasRenderingContext2D,
   selectedKey: string | null,
-  hits: ShipHit[]
+  hits: ShipHit[],
+  isTextRunning: boolean
 ) {
   for (const hit of hits) {
     const hist = portHistory.get(hit.key);
@@ -95,10 +83,13 @@ export function drawSparklines(
     if (w <= 0) continue;
     const h = isSelected ? 8 : 4;
     const sx = hit.x + Math.floor((hit.w - w) / 2);
-    const sy = hit.y + hit.h;
-    if (isSelected) {
-      ctx.fillStyle = "rgba(20,12,40,0.7)";
-      ctx.fillRect(sx, sy, w, h);
+    const sy = Math.min(hit.y + hit.h + 3, PIXEL_H - h);
+    if (isTextRunning && sy + h > PIXEL_H - TICKER.height) {
+      // The text of Docker runs behind the history of the chosen one, as behind the hulls. The others would only spoil it.
+      if (!isSelected) continue;
+      const top = Math.max(hit.y + hit.h, PIXEL_H - TICKER.height);
+      ctx.fillStyle = TICKER.ground;
+      ctx.fillRect(sx - 2, top, w + 4, PIXEL_H - top);
     }
     ctx.fillStyle = isSelected
       ? "rgba(255,233,168,0.8)"

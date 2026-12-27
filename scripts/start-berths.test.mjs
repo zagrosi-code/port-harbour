@@ -1,18 +1,17 @@
 // The berth of a port whose server is on its way: a pilot boat waits there, with a word on its hull.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { assertEachHasPlace, assertStandsOut, berths, find, held, keyOf, missing } from "./berths.mjs";
-import { assertEachIsClear, forwards, sail, town } from "./scene-fleet.mjs";
+import { assertEachHasPlace, assertHasCorners, assertStandsOut, berths, find, held, keyOf, missing } from "./berths.mjs";
+import { assertEachIsClear, forwards, outline, sail, town } from "./scene-fleet.mjs";
 import { listener, openHarbour } from "./scene-harness.mjs";
 import { open, tooltip } from "./scene-keyboard.mjs";
-import { contrast, openPaper } from "./scene-paper.mjs";
+import { openPaper } from "./scene-paper.mjs";
 
 const DEV = "npm: dev";
-const sent = (entry, is = "coming") => ({ ...entry, starter: DEV, start: is === "ended" ? { is, by: DEV, code: 1 } : { is } });
+const sent = (entry, is = "coming", code = 1) => ({ ...entry, starter: DEV, start: is === "ended" ? { is, by: DEV, code } : { is } });
 /** What the hull says, which is all that a berth can say of itself without a pointer. */
-const WORDS = { coming: "COMING", silent: "LATE" };
+const WORDS = { coming: "STARTING", silent: "LATE" };
 const pixelsOf = ({ paper }) => [...paper.pixels].sort().join(" ");
-const outline = ({ paper }) => [...paper.pixels.keys()].sort().join(" ");
 
 test("a pilot boat with a word on its hull waits in the berth of a server that is on its way", () => {
   for (const [is, word] of Object.entries(WORDS)) for (const name of ["Web app", ""]) {
@@ -26,9 +25,11 @@ test("a pilot boat with a word on its hull waits in the berth of a server that i
     assertStandsOut(paper.read(3000, hit), "its number");
     if (name) assertStandsOut(find(scene, paper, name, hit), name);
     assert.notEqual(outline({ paper, ...picture }), outline(empty), "its shape tells it apart");
-    for (const other of ["COMING", "LATE", "TAKEN"]) if (other !== word) assert.equal(find(scene, paper, other, hit), undefined, other);
-    // Nothing is left of it afterwards.
-    assert.equal(pixelsOf(at(sent(missing(3000, name), "ended"))), pixelsOf(empty));
+    for (const other of ["STARTING", "LATE", "TAKEN"]) if (other !== word) assert.equal(find(scene, paper, other, hit), undefined, other);
+    // Nothing is left of it afterwards, unless it has failed.
+    assert.equal(pixelsOf(at(sent(missing(3000, name), "ended", 0))), pixelsOf(empty));
+    const failed = at(sent(missing(3000, name), "ended"));
+    assertStandsOut(find(scene, failed.paper, "FAILED", failed.hits[0]), "FAILED");
   }
 });
 
@@ -37,9 +38,9 @@ test("of two folders that expect one port, the berth tells of the one whose serv
   const word = (...starts) => {
     const expected = starts.map((is, i) => ({ ...(is ? sent(missing(3000), is) : missing(3000)), folder: `folder-${i}` }));
     const { paper, hits: [hit] } = sail(scene, [], { expected });
-    return ["COMING", "LATE"].filter((word) => find(scene, paper, word, hit)).join();
+    return ["STARTING", "LATE"].filter((word) => find(scene, paper, word, hit)).join();
   };
-  assert.deepEqual([word("silent", "coming"), word(undefined, "silent"), word("ended", undefined), word("ended", "coming")], ["COMING", "LATE", "", "COMING"]);
+  assert.deepEqual([word("silent", "coming"), word(undefined, "silent"), word("ended", undefined), word("ended", "coming")], ["STARTING", "LATE", "", "STARTING"]);
 });
 
 test("nobody moves when a server is sent for, and when it comes", () => {
@@ -55,14 +56,14 @@ test("nobody moves when a server is sent for, and when it comes", () => {
 
 test("a harbour full of vessels and pilot boats can still be read", () => {
   for (const [conns, expected] of [[[], berths(12)], [town(6), berths(6)], [town(11), berths(10, 30_000)], [town(18), berths(18, 30_000)],
-    [town(30), berths(20)], [forwards(20), berths(20)], [town(40), berths(50)], [town(80), berths(50)], [town(150), berths(50)], [[], berths(50)]]) {
+    [town(30), berths(20)], [forwards(20), berths(20)], [town(27), berths(50)], [town(40), berths(50)], [town(80), berths(50)], [town(150), berths(50)], [[], berths(50)]]) {
     const { scene } = openHarbour();
     const all = expected.map((entry, i) => i % 3 === 2 ? entry : sent(entry, i % 3 ? "silent" : "coming"));
     assertEachHasPlace(scene, conns, all);
     const listening = new Set(conns.map(({ port }) => port));
     for (let frame = 0; frame < 4000; frame += 397) {
       const { paper, hits } = sail(scene, conns, { expected: all, frame });
-      if (hits.length > 90) continue;
+      if (hits.length > scene.legible()) continue;
       for (const { port, start } of all.filter(({ port, start }) => start && !listening.has(port))) {
         const hit = hits.find(({ key }) => key === keyOf(port));
         const what = `${WORDS[start.is]} at ${port} of ${hits.length} in frame ${frame}`;
@@ -74,7 +75,7 @@ test("a harbour full of vessels and pilot boats can still be read", () => {
   }
 });
 
-test("in a crowd, where there is no room for a boat, an arrow points at the number", () => {
+test("in a crowd, where there is no room for a boat, the plate has the colours of the pilot", () => {
   for (const [conns, count] of [[town(91), 20], [town(150), 50]]) {
     const { scene } = openHarbour();
     const expected = berths(count, 30_000);
@@ -83,35 +84,30 @@ test("in a crowd, where there is no room for a boat, an arrow points at the numb
     const { x, y, w, h } = coming.hits.find((hit) => hit.key === keyOf(port));
     const number = coming.paper.read(port, { x, y, w, h });
     assertStandsOut(number, String(port));
-    const changed = [...coming.paper.pixels].filter(([spot, color]) => plain.paper.pixels.get(spot) !== color).map(([spot, color]) => [spot % 1000, Math.floor(spot / 1000), color]);
-    const left = Math.min(...number.strokes.map(([x]) => x));
-    const arrow = changed.filter(([, , color]) => color === number.ink);
-    assert.equal(arrow.length, 3, `${conns.length}: ${changed.join(" ")}`);
-    for (const [at] of arrow) assert.ok(at >= left - 4 && at < left, `${at} beside the number at ${left}`);
-    for (const [at, row, ground] of changed) {
-      if (at > x && at < left && row >= y && row < y + h && ground !== number.ink) assert.ok(contrast(ground, number.ink) >= 4.5, `${at} on ${ground}`);
+    assert.deepEqual([number.ink, number.ground], [scene.COAT.text, [scene.COAT.background]]);
+    const changed = [...coming.paper.pixels].filter(([spot, color]) => plain.paper.pixels.get(spot) !== color).map(([spot]) => [spot % 1000, Math.floor(spot / 1000)]);
+    // The light of the lighthouse goes on to another one, but nothing else changes.
+    for (const [at, row] of changed.filter(([at, row]) => coming.hits.some(({ signs: [sign] }) => at >= sign.x && at < sign.x + sign.w && row >= sign.y && row < sign.y + sign.h))) {
+      assert.ok(at >= x && at < x + w && row >= y && row < y + h, `${at},${row} belongs to the berth`);
     }
-    // The sticks of the board move with its edges.
-    for (const [at, row] of changed) assert.ok(at >= x - 2 && at <= x + w + 1 && row >= y - 2 && row <= y + h + 1, `${at},${row} belongs to the berth`);
     // Everybody else can be read as before.
     assertEachIsClear(scene, conns);
     assertEachHasPlace(scene, conns, expected.map((entry) => sent(entry)));
   }
 });
 
-test("a chosen berth has its ring around the pilot boat, too", () => {
+test("a chosen berth has its corners around the pilot boat, too", () => {
   const { scene } = openHarbour();
   const expected = [sent(missing(3000, "Web app")), missing(4000)];
-  const [plain, chosen] = [undefined, keyOf(3000)].map((selected) => sail(scene, [], { expected, selected }));
-  const { x, y, w, h } = chosen.hits.find(({ port }) => port === 3000);
-  const line = [];
-  for (let at = x; at < x + w; at++) line.push([at, y], [at, y + h - 1]);
-  for (let at = y + 1; at < y + h - 1; at++) line.push([x, at], [x + w - 1, at]);
-  const seen = line.filter(([x, y]) => chosen.paper.pixels.get(y * 1000 + x) !== plain.paper.pixels.get(y * 1000 + x));
-  assert.equal(seen.length, line.length);
-  for (const [at, row] of find(scene, chosen.paper, "COMING", { x, y, w, h }).strokes) {
-    assert.ok(at > x && at < x + w - 1 && row > y && row < y + h - 1, "the word lies within");
+  const key = keyOf(3000);
+  const [plain, chosen] = [undefined, key].map((selected) => sail(scene, [], { expected, selected }));
+  assertHasCorners({ plain, chosen, key }, "3000");
+  const { x, y, w, h } = chosen.hits.find((hit) => hit.key === key);
+  for (const [at, row] of find(scene, chosen.paper, "STARTING", { x, y, w, h }).strokes) {
+    assert.ok(at > x && at < x + w && row > y && row < y + h, "the word lies within");
   }
+  const boat = [...plain.paper.pixels].filter(([, color]) => color === scene.COAT.border).map(([spot]) => [spot % 1000, Math.floor(spot / 1000)]);
+  assert.ok(boat.length && boat.every(([at, row]) => at >= x && at <= x + w && row >= y && row <= y + h), "and so does the boat");
 });
 
 test("the lantern on its mast swings, and hangs still when asked to", async () => {

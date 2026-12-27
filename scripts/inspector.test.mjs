@@ -153,9 +153,9 @@ test("leftovers have a filter of their own, are counted there and are found by t
 test("the help names every vessel", () => {
   const help = text(createElement(HelpDialog, { onClose() {} }));
   for (const name of ["Trawler", "Sailing boat", "Ferry", "Tanker", "Freighter", "Yacht", "Ghost ship"]) {
-    assert.ok(help.includes(`${name}: `), name);
+    assert.ok(help.includes(`${name} `), name);
   }
-  assert.match(help, /Ghost ship: .* not open in any window that Port Harbour knows of/);
+  assert.match(help, /Leftover: [^:]* not open in any window that Port Harbour knows of/);
 });
 
 /** The Settings tab's radio groups by name, each with its options and the one that is checked. */

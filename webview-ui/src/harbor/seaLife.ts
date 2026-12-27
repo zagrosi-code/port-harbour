@@ -1,5 +1,6 @@
 import type { TimeOfDay } from "./daylight";
 import { PIXEL_W, ZONE } from "./palette";
+import { across } from "./places";
 
 /** Whatever drifts on the open water, swims in it or flies over it. */
 export function drawSeaLife(ctx: CanvasRenderingContext2D, frame: number, tod: TimeOfDay) {
@@ -14,8 +15,8 @@ export function drawSeaLife(ctx: CanvasRenderingContext2D, frame: number, tod: T
 function drawBuoys(ctx: CanvasRenderingContext2D, frame: number) {
   const buoys = [
     { x: 24, y: ZONE.waterTop + 18, color: "#ff4060" },
-    { x: PIXEL_W - 60, y: ZONE.waterTop + 22, color: "#39ff14" },
-    { x: 320, y: ZONE.waterTop + 90, color: "#ffde3c" }
+    { x: PIXEL_W - 60, y: ZONE.waterTop + 22, color: "#35b36a" },
+    { x: across(320), y: ZONE.waterTop + 90, color: "#ffde3c" }
   ];
   for (const b of buoys) {
     const bob = Math.sin((frame + b.x) * 0.06) * 0.6;
@@ -118,7 +119,7 @@ function drawSeagulls(ctx: CanvasRenderingContext2D, frame: number) {
   for (let i = 0; i < 5; i++) {
     const baseX = 80 + i * 90;
     const baseY = 50 + (i * 23) % 40;
-    const x = (baseX + frame * (0.4 + (i % 3) * 0.1)) % PIXEL_W;
+    const x = Math.floor((baseX + frame * (0.4 + (i % 3) * 0.1)) % PIXEL_W);
     const flap = Math.floor(frame / 8 + i) % 2;
     if (flap === 0) {
       ctx.fillRect(x, baseY, 1, 1);

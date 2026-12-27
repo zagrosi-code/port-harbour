@@ -1,13 +1,14 @@
 import { mixColor } from "./colors";
 import type { SkyPalette, TimeOfDay } from "./daylight";
-import { PIXEL_W } from "./palette";
+import { PIXEL_W, SKY_TOP } from "./palette";
 
 export function drawStarsOverlay(ctx: CanvasRenderingContext2D, frame: number, sky: SkyPalette) {
   if (sky.starsAlpha < 0.02) return;
-  // Only above hill line (y < 85) so stars never paint on mountains.
-  for (let i = 0; i < 60; i++) {
+  // Only above hill line (y < 85) so stars never paint on mountains. A higher sky has more of them.
+  const top = Math.min(0, SKY_TOP);
+  for (let i = 0; i < 60 * (80 - top) / 80; i++) {
     const x = (i * 47) % PIXEL_W;
-    const y = (i * 17) % 80;
+    const y = top + (i * 17) % (80 - top);
     const tw = ((frame + i * 9) % 90) / 90;
     if (tw < 0.5) continue;
     ctx.fillStyle = `rgba(255,255,230,${sky.starsAlpha.toFixed(2)})`;
@@ -16,9 +17,14 @@ export function drawStarsOverlay(ctx: CanvasRenderingContext2D, frame: number, s
 }
 
 export function drawClouds(ctx: CanvasRenderingContext2D, frame: number, sky: SkyPalette) {
+  // In fog nobody sees one of them.
+  if (sky.haze > 0.3) return;
   // Tint clouds darker at night
   const tint = sky.cloudTint;
   const t = frame * 0.15;
+  // They come in again on the left. Their places are those of a sky 640 wide, and a wider one spreads them.
+  const way = PIXEL_W + 120;
+  const spread = Math.max(1, way / 760);
   const clouds = [
     { x: 30, y: 26, w: 50, puffs: 4 },
     { x: 180, y: 18, w: 38, puffs: 3 },
@@ -27,7 +33,7 @@ export function drawClouds(ctx: CanvasRenderingContext2D, frame: number, sky: Sk
     { x: 580, y: 14, w: 30, puffs: 3 }
   ];
   for (const c of clouds) {
-    const dx = ((c.x + t) % (PIXEL_W + 120)) - 60;
+    const dx = ((c.x * spread + t) % way) - 60;
     cloudShape(ctx, dx, c.y, c.w, c.puffs, tint);
   }
 }
@@ -87,7 +93,9 @@ function fillEllipse(
   }
 }
 
-export function drawNightSky(ctx: CanvasRenderingContext2D, frame: number, tod: TimeOfDay) {
+export function drawNightSky(ctx: CanvasRenderingContext2D, frame: number, tod: TimeOfDay, { starsAlpha }: SkyPalette) {
+  // Clouds that hide the stars hide these, too.
+  if (!starsAlpha) return;
   drawShootingStars(ctx, frame, tod);
   drawAurora(ctx, frame, tod);
 }
@@ -125,19 +133,19 @@ function drawAurora(
   // Rare: only on ~1 in 8 cycles, very subtle high-sky glow.
   const seed = Math.floor(frame / 9000);
   if (seed % 8 !== 0) return;
+  // It waves in steps, each of them a few pixels wide.
+  const steps: { x: number; y: number; w: number }[] = [];
   for (let x = 0; x < PIXEL_W; x++) {
-    const wave = Math.sin(x * 0.02 + frame * 0.012) * 3
-               + Math.sin(x * 0.05 + frame * 0.018) * 1.5;
-    const baseY = 14 + wave;
-    // Thin band, soft fade
-    for (let dy = 0; dy < 12; dy++) {
-      const a = (1 - dy / 12) * 0.08;
-      const green = (1 - dy / 12);
-      const r = Math.floor(80 + green * 60);
-      const g = Math.floor(200 * green + 80);
-      const b = Math.floor(120 + (1 - green) * 100);
-      ctx.fillStyle = `rgba(${r},${g},${b},${a.toFixed(3)})`;
-      ctx.fillRect(x, Math.floor(baseY + dy), 1, 1);
-    }
+    const y = Math.floor(14 + Math.sin(x * 0.02 + frame * 0.012) * 3 + Math.sin(x * 0.05 + frame * 0.018) * 1.5);
+    const step = steps.at(-1);
+    if (step?.y === y) step.w++;
+    else steps.push({ x, y, w: 1 });
+  }
+  // Thin band, soft fade
+  for (let dy = 0; dy < 12; dy++) {
+    const green = 1 - dy / 12;
+    const [r, g, b] = [80 + green * 60, 80 + green * 200, 220 - green * 100].map(Math.floor);
+    ctx.fillStyle = `rgba(${r},${g},${b},${(green * 0.08).toFixed(3)})`;
+    for (const { x, y, w } of steps) ctx.fillRect(x, y + dy, w, 1);
   }
 }

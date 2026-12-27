@@ -109,12 +109,11 @@ test("a scan that finds nothing is not called a missing one", async (t) => {
   assert.match(says(), /No scan to show\./);
 });
 
-// The old help and the old zoom buttons still call colours by what they were once.
+/** What the colours were called before each of them had a meaning */
 const OLD_NAMES = /--(?:pink|cyan|green|yellow|purple|red|orange)\b|\bNEON\b/;
-const NOT_YET = ["HelpDialog.tsx", "theme.css"];
 
 test("no part of the panel sets a colour by hand, or calls it by what it was once", () => {
-  const own = files.filter((file) => !file.startsWith("harbor/") && !NOT_YET.includes(file));
+  const own = files.filter((file) => !file.startsWith("harbor/"));
   assert.ok(own.includes("inspector/controls.tsx"));
   assert.deepEqual(own.filter((file) => OLD_NAMES.test(source(file))), []);
   assert.deepEqual(own.filter((file) => file.startsWith("inspector/") && /#[\da-f]{6}\b/i.test(styles(file))), []);

@@ -1,41 +1,27 @@
-import { useEffect, useRef } from "react";
-import { truncate } from "../../../src/text";
+import { useEffect } from "react";
 import type { DockerEvent } from "../types";
 import { darken } from "./colors";
 import { PIXEL_H, PIXEL_W, ZONE } from "./palette";
+import { drawText, textWidth } from "./pixelText";
+import { drawRing } from "./round";
 
-const NOTICE_MS = 2400;
 const CROSSING_MS = 5500;
 const BERTH_Y = ZONE.waterTop + 30;
-const COURSES = {
-  in: { startX: -20, endX: PIXEL_W - 100, hull: "#00f5ff" },
-  out: { startX: PIXEL_W - 100, endX: PIXEL_W + 30, hull: "#5a3a78" }
-};
+const HULLS = { in: "#4b91ad", out: "#5a4a5e" };
+const courseOf = (kind: keyof typeof HULLS) =>
+  ({ hull: HULLS[kind], ...(kind === "in" ? { startX: -20, endX: PIXEL_W - 100 } : { startX: PIXEL_W - 100, endX: PIXEL_W + 30 }) });
 
-export interface DockerNotice {
-  text: string;
-  color: string;
-  expires: number;
-}
+let ships: { kind: keyof typeof HULLS; startT: number }[] = [];
 
-let ships: { kind: keyof typeof COURSES; startT: number }[] = [];
-
-/** Sends a ship when a container comes or goes. Returns a notice of the latest event. */
-export function useDockerEvents(events: DockerEvent[]) {
-  const notice = useRef<DockerNotice | null>(null);
+/** Sends a ship when a container comes or goes. */
+export function useDockerShips(events: DockerEvent[]) {
   useEffect(() => {
     if (!events[0]) return;
-    const { action, name, image, id } = events[0];
+    const { action } = events[0];
     const now = performance.now();
-    notice.current = {
-      text: `${action.toUpperCase()} ${truncate(name || image || id, 36)}`,
-      color: actionColor(action),
-      expires: now + NOTICE_MS
-    };
     if (action === "start" || action === "create") ships.push({ kind: "in", startT: now });
     else if (action === "die" || action === "stop" || action === "kill") ships.push({ kind: "out", startT: now });
   }, [events]);
-  return notice;
 }
 
 /** A new container sails in. A stopped one explodes at its berth and sails out. In a still harbour both lie half-way. */
@@ -43,7 +29,7 @@ export function drawDockerShips(ctx: CanvasRenderingContext2D, still: boolean) {
   const now = performance.now();
   ships = ships.filter((ship) => now <= ship.startT + CROSSING_MS);
   for (const { kind, startT } of ships) {
-    const { startX, endX, hull } = COURSES[kind];
+    const { startX, endX, hull } = courseOf(kind);
     const t = still ? 0.5 : Math.max(0, Math.min(1, (now - startT) / CROSSING_MS));
     const x = startX + (endX - startX) * t;
     const y = BERTH_Y + Math.sin(t * Math.PI * 4) * 0.6;
@@ -52,12 +38,9 @@ export function drawDockerShips(ctx: CanvasRenderingContext2D, still: boolean) {
       // Boom!
       const ex = startX;
       const ey = BERTH_Y;
-      const ringR = t * 30;
-      ctx.strokeStyle = `rgba(255,150,40,${(1 - t * 5).toFixed(2)})`;
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.arc(ex, ey, ringR, 0, Math.PI * 2);
-      ctx.stroke();
+      const ringR = Math.round(t * 30);
+      ctx.fillStyle = `rgba(255,150,40,${(1 - t * 5).toFixed(2)})`;
+      drawRing(ctx, ex, ey, ringR, ringR);
       // Flame particles
       for (let k = 0; k < 12; k++) {
         const ang = (k / 12) * Math.PI * 2;
@@ -83,30 +66,14 @@ export function drawDockerShips(ctx: CanvasRenderingContext2D, still: boolean) {
       ctx.fillRect(Math.floor(x) + (dir > 0 ? 14 : -1) + dir * k * 3, Math.floor(y) + 1, 2, 1);
     }
     if (kind === "in" && t < 0.6) {
-      ctx.fillStyle = "#39ff14";
+      ctx.fillStyle = "#5fa371";
       ctx.fillRect(Math.floor(x) + 6, Math.floor(y) - 6, 3, 2);
     }
   }
 }
 
-export function drawDockerNotice(ctx: CanvasRenderingContext2D, notice: DockerNotice, y: number, still: boolean) {
-  const ttl = (notice.expires - performance.now()) / NOTICE_MS;
-  if (ttl <= 0) return;
-  const alpha = still ? 1 : ttl < 0.2 ? ttl * 5 : ttl > 0.8 ? (1 - ttl) * 5 : 1;
-  ctx.font = "6px monospace";
-  ctx.textBaseline = "top";
-  const tw = Math.min(PIXEL_W - 220, ctx.measureText(notice.text).width + 18);
-  const x = Math.floor((PIXEL_W - tw) / 2);
-  ctx.fillStyle = `rgba(36,26,16,${(0.82 * alpha).toFixed(2)})`;
-  ctx.fillRect(x, y, tw, 11);
-  ctx.fillStyle = notice.color;
-  ctx.fillRect(x, y, 3, 11);
-  ctx.fillStyle = `rgba(255,233,168,${(0.9 * alpha).toFixed(2)})`;
-  ctx.fillRect(x, y, tw, 1);
-  ctx.fillRect(x, y + 10, tw, 1);
-  ctx.fillStyle = `rgba(255,251,230,${alpha.toFixed(2)})`;
-  ctx.fillText(notice.text, x + 7, y + 3);
-}
+/** The band at the lower edge in which the text runs */
+export const TICKER = { height: 13, ground: "#2b211c" };
 
 /** Recent events, running along the bottom edge. In a still harbour, as many of the latest as fit. */
 export function drawTicker(ctx: CanvasRenderingContext2D, events: DockerEvent[], still: boolean) {
@@ -114,44 +81,15 @@ export function drawTicker(ctx: CanvasRenderingContext2D, events: DockerEvent[],
   const items = events
     .slice(0, 12)
     .map((e) => `${e.action} ${e.name || e.image || e.id.slice(0, 10)}`)
-    .join("  •  ");
-  ctx.font = "5px monospace";
-  ctx.textBaseline = "top";
-  const fullText = `  •  ${items}  •  `;
-  const tw = ctx.measureText(fullText).width;
-  const speedPxPerSec = 24;
-  const off = still ? 0 : (performance.now() * 0.001 * speedPxPerSec) % tw;
-  const y = PIXEL_H - 9;
-  // BG strip
-  ctx.fillStyle = "rgba(20,12,40,0.85)";
-  ctx.fillRect(0, y - 1, PIXEL_W, 9);
-  ctx.fillStyle = "rgba(255,222,60,0.6)";
-  ctx.fillRect(0, y - 1, PIXEL_W, 1);
-  // Render text twice for seamless wrap
-  ctx.fillStyle = "#ffe9a8";
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(0, y - 1, PIXEL_W, 9);
-  ctx.clip();
-  ctx.fillText(fullText, -off, y + 1);
-  if (!still) ctx.fillText(fullText, -off + tw, y + 1);
-  ctx.restore();
-}
-
-function actionColor(action: string): string {
-  switch (action) {
-    case "start":
-    case "create":
-      return "#5fa371";
-    case "die":
-    case "stop":
-    case "kill":
-      return "#c97a72";
-    case "pause":
-      return "#e8c25a";
-    case "pull":
-      return "#7ec5d8";
-    default:
-      return "#9b8fc4";
+    .join("  ·  ");
+  const text = `${items}  ·  `;
+  const w = textWidth(text) + 1;
+  const off = still ? 0 : Math.floor(performance.now() * 0.024) % w;
+  const y = PIXEL_H - TICKER.height;
+  ctx.fillStyle = TICKER.ground;
+  ctx.fillRect(0, y, PIXEL_W, TICKER.height);
+  for (let x = -off; x < PIXEL_W; x += w) {
+    drawText(ctx, text, x + 4, y + 3, "#fff4d6");
+    if (still) break;
   }
 }

@@ -5,7 +5,7 @@ import { held, missing } from "./berths.mjs";
 import { listenerAt } from "./extension-host.mjs";
 import { openPage, textOf } from "./page.mjs";
 import { styles } from "./theme.mjs";
-import { skyRightEdge, zoomButtons } from "./view-styles.mjs";
+import { overSky, zoomButtons } from "./view-styles.mjs";
 import { loadWebview } from "./webview.mjs";
 
 const DEV = "npm: dev";
@@ -299,7 +299,7 @@ test("the list tells what becomes of a start by a word beside its sign, never by
 test("the help says how to start a server, and what the boat in its berth means", () => {
   const { HelpDialog, createElement, text } = loadWebview('export { HelpDialog } from "./HelpDialog";');
   const help = text(createElement(HelpDialog, { onClose() {} }));
-  assert.match(help, /Pilot boat: a server is on its way/);
+  assert.match(help, /Pilot boat A server is on its way/);
   assert.match(help, /LATE/);
   assert.match(help, /VS Code task or a Compose service/);
   assert.match(help, /Start missing…/);
@@ -308,13 +308,11 @@ test("the help says how to start a server, and what the boat in its berth means"
 const css = styles("window.css");
 
 test("however low or narrow the picture is, the bar and the zoom buttons do not lie on one another", () => {
-  for (const width of [142, 172, 240, 241, 300, 422, 423, 700, 1280]) {
+  for (const width of [142, 172, 240, 241, 300, 422, 423, 450, 451, 700, 1280]) {
     for (const height of [80, 150, 300, 301, 400, 600, 900, 1300]) {
-      if (width <= 240) {
-        assert.match(css, /@container \(max-width: 240px\) \{\s*\.over-sky \{ top: 36px; \}/);
-      } else {
-        assert.ok(skyRightEdge(width) <= zoomButtons([width, height]).left, `${width} × ${height}`);
-      }
+      const [buttons, sky] = [zoomButtons([width, height]), overSky(width)];
+      assert.ok(sky.right <= buttons.left || sky.top >= buttons.bottom, `${width} × ${height}`);
+      assert.ok(buttons.left >= 0 && buttons.bottom <= height, `the buttons are in a picture of ${width} × ${height}`);
     }
   }
   // From four pixels inside the picture down to four above its lower edge

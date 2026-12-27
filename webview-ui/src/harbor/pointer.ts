@@ -1,5 +1,5 @@
 import { type MouseEvent, useRef } from "react";
-import { PIXEL_H, PIXEL_W } from "./palette";
+import { PIXEL_H, PIXEL_W, SKY_TOP } from "./palette";
 import type { useView } from "./view";
 
 /** A place in the scene, at whatever size the scene is shown. */
@@ -24,17 +24,13 @@ export function usePointer(
     if (!rect) return null;
     return {
       x: (clientX - rect.left) * (PIXEL_W / rect.width),
-      y: (clientY - rect.top) * (PIXEL_H / rect.height)
+      y: (clientY - rect.top) * ((PIXEL_H - SKY_TOP) / rect.height) + SKY_TOP
     };
   };
 
   return {
     /** Where the mouse points now. The picture may have moved under it. */
-    hover() {
-      const point = mouse.current && pointAt(mouse.current);
-      // Left of a narrow picture, whatever is about to drift in does not answer yet.
-      return point && point.x >= 0 ? point : null;
-    },
+    hover: () => mouse.current && pointAt(mouse.current),
     /** Whether the mouse has moved over the harbour within the last second. */
     isMoving: () => performance.now() - movedAt.current < 1000,
     /** Leaves the word to the keyboard until the mouse moves again. */

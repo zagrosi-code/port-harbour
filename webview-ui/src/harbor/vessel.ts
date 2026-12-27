@@ -1,11 +1,15 @@
 import type { ExpectedPort } from "../../../src/expected";
 import type { Reach } from "../../../src/reach";
+import type { PortState } from "../state";
 import type { Conn } from "../types";
-import { darken } from "./colors";
+import { darken, lighten } from "./colors";
 import type { VesselKind } from "./fleet";
+import { strokesOf } from "./glyphs";
+import type { LoadSteps } from "./load";
 import { PALETTE } from "./palette";
-import { pixelTextWidth } from "./pixelText";
 import type { Point } from "./pointer";
+import type { Area } from "./view";
+import type { Word } from "./words";
 
 /** Where a vessel or an empty berth can be pointed at. */
 export interface ShipHit {
@@ -15,24 +19,40 @@ export interface ShipHit {
   y: number;
   w: number;
   h: number;
-  /** Where its hull or its number begins, below cabins, masts and posts. */
+  /** Where its hull or its board begins, below cabins, masts and posts. */
   deck: number;
+  /** Its number with the lamp, and below it a word that has no room beside them. They lie over everything else. */
+  signs: Area[];
   /** Where the middle of this box is while the vessel does not drift. */
   home: Point;
   /** How wide its port history may be without touching a neighbour's. */
   history: number;
   /** What the projects expect at its port. */
   expected: readonly ExpectedPort[];
+  /** What its plate says as long as something is not as expected. */
+  word?: Word;
   /** Nobody in an empty berth. */
   conn?: Conn;
   /** Who can reach that listener, which takes more than its row to tell. */
   reach?: Reach;
 }
 
-/** How wide a boat is, and with it an empty berth. */
-export const BOAT_W = 34;
+/** What vessels measure: how wide they are, how far their masts reach above the deck, and what lies below it. */
+export interface Size {
+  boat: number;
+  yacht: number;
+  mast: number;
+  hull: number;
+  /** How much a word below the number needs */
+  plank: number;
+}
 
-export type VesselHit = ShipHit & Required<Pick<ShipHit, "conn">>;
+export const LARGE: Size = { boat: 48, yacht: 72, mast: 32, hull: 12, plank: 10 };
+/** For a crowd */
+export const SMALL: Size = { boat: 34, yacht: 54, mast: 18, hull: 7, plank: 7 };
+
+/** How wide a small boat is, and with it an empty berth. */
+export const BOAT_W = SMALL.boat;
 
 /** What has a berth, and where it is in this frame. */
 export interface Moored {
@@ -41,14 +61,19 @@ export interface Moored {
   x: number;
   y: number;
   width: number;
+  size: Size;
   /** The frame that its motion has come to. */
   tick: number;
   selected: boolean;
+  /** What its lamp says. Without it, the lamp is dark. */
+  state: PortState | undefined;
   /** Whether others hide its hull. */
   packed: boolean;
   /** Whether others lie over it, so that only its left end is free. */
   cramped: boolean;
-  hit: ShipHit;
+  /** Whether the next row lies so close that no word fits between the hulls. */
+  tight: boolean;
+  hit: Omit<ShipHit, "signs">;
 }
 
 /** A listener's vessel. */
@@ -59,8 +84,8 @@ export interface Vessel extends Moored {
   clients: number | undefined;
   /** Yachts turn round to sail back. */
   mirrored: boolean;
-  /** Whether a project expects another server at its port. */
-  taken: boolean;
+  /** What its server takes of the computer. Undefined when nobody can tell. */
+  load?: LoadSteps;
 }
 
 /** Paints a rectangle, measured from the left end of the deck. */
@@ -93,28 +118,6 @@ const NUMERALS = [
   ["###", "# #", "###", "  #", "## "]
 ].map(strokesOf);
 
-/** The unbroken stretches of a picture written in rows of "#". */
-export function strokesOf(rows: string[]) {
-  return rows.flatMap((row, y) => [...row.matchAll(/#+/g)].map((run) => ({ x: run.index, y, w: run[0].length })));
-}
-
-const CROSS = strokesOf(["# #", " # ", "# #"]);
-
-/** Paints the port number at the left end of the hull, which no neighbour covers, or at the stern of a yacht. */
-export function drawNumber(pixel: Pixel, { conn, kind, width, mirrored, packed, taken }: Vessel) {
-  const numberW = pixelTextWidth(String(conn.port));
-  const yacht = kind === "forward";
-  const left = mirrored ? width - 5 - numberW : yacht ? 5 : 4;
-  const ink = yacht ? PALETTE.hullDeck : "#f4ebcf";
-  if (packed) {
-    // A plate stands in for a hull that others hide. There is no room for a word on whoever has taken a port, only for a cross.
-    const mark = taken ? 4 : 0;
-    pixel(left - 1 - mark, 0, mark + numberW + 2, 7, yacht ? IVORY : PALETTE.hullDeck);
-    if (taken) for (const { x, y, w } of CROSS) pixel(left - mark + x, 2 + y, w, 1, ink);
-  }
-  drawDigits(pixel, conn.port, left, 1, ink);
-}
-
 export function drawDigits(pixel: Pixel, port: number, left: number, top: number, ink: string) {
   for (const [i, digit] of [...String(port)].entries()) {
     for (const { x, y, w } of NUMERALS[Number(digit)]) pixel(left + i * 4 + x, top + y, w, 1, ink);
@@ -128,6 +131,23 @@ export function drawHull(pixel: Pixel, width: number, color: string, rail: strin
   pixel(1, 2, width - 1, 2, color);
   pixel(2, 4, width - 3, 2, color);
   pixel(3, 6, width - 5, 1, darken(color, 0.4));
+}
+
+/** What nobody sees of a hull unless it lies high */
+export const BOTTOM = "#8c3b30";
+
+/** The large hull: twelve rows, the bow to the left and a step higher than the deck */
+export function drawLargeHull(pixel: Pixel, width: number, color: string) {
+  const [shade, light] = [darken(color, 0.25), lighten(color, 0.3)];
+  pixel(0, -2, 8, 1, light);
+  pixel(0, -1, 10, 1, color);
+  pixel(0, 0, width, 1, light);
+  pixel(0, 1, width, 2, color);
+  pixel(1, 3, width - 1, 2, color);
+  pixel(2, 5, width - 2, 2, color);
+  pixel(3, 7, width - 4, 2, color);
+  pixel(4, 9, width - 6, 1, shade);
+  pixel(5, 10, width - 8, 5, BOTTOM);
 }
 
 export function windowColor(night: boolean) {

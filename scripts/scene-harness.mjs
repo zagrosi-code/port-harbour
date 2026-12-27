@@ -7,14 +7,14 @@ import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { compileFunction } from "node:vm";
 import { build } from "esbuild";
+import { usual } from "./theme.mjs";
+import "./scene-colors.mjs";
 
 const source = new URL("../webview-ui/src/", import.meta.url);
 
 // What draws the vessels, and what is drawn around them. Its calls are kept apart from the scenery's.
 const vesselParts = {
   boats: ["drawBoats"],
-  hud: ["drawMiniMap"],
-  screen: ["drawSpotlight"],
   tooltips: ["drawTooltip"],
   traffic: ["drawNetworkGraph", "drawSparklines"]
 };
@@ -28,7 +28,25 @@ const keepVesselsApart = {
       contents: [
         `import * as part from "./harbor/${path}.ts";`,
         `export * from "./harbor/${path}.ts";`,
-        ...vesselParts[path].map((name) => `export const ${name} = (...given) => window.asVessels(() => part.${name}(...given));`)
+        ...vesselParts[path].map((name) => `export const ${name} = (...given) => window.asVessels(() => { ${name === "drawTooltip" ? "given[0].scale?.(1, 1);" : ""} return part.${name}(...given); });`),
+        ...(path === "tooltips" ? WRITERS.tooltips : []).map((name) => `export const ${name} = (...given) => { given[0].scale?.(1, 1); return part.${name}(...given); };`)
+      ].join("\n")
+    }));
+  }
+};
+
+// Words that are painted pixel by pixel are written down as well, and so is where a tooltip begins.
+const WRITERS = { pixelText: ["drawText", "drawPixelText"], tooltips: ["drawScenicTooltip", "drawSightTooltip"] };
+const keepWords = {
+  name: "keep words",
+  setup({ onResolve, onLoad }) {
+    onResolve({ filter: /\/pixelText(\.ts)?$/ }, ({ namespace }) => namespace === "words" ? undefined : { path: "pixelText", namespace: "words" });
+    onLoad({ filter: /./, namespace: "words" }, ({ path }) => ({
+      resolveDir: fileURLToPath(source),
+      contents: [
+        `import * as part from "./harbor/${path}.ts";`,
+        `export * from "./harbor/${path}.ts";`,
+        ...WRITERS[path].map((name) => `export const ${name} = (ctx, text, x, y, ...rest) => { ctx.fillText?.(text, Math.round(x), Math.round(y)); part.${name}(ctx, text, x, y, ...rest); };`)
       ].join("\n")
     }));
   }
@@ -47,7 +65,7 @@ const { outputFiles } = await build({
     ].join("\n"),
     resolveDir: fileURLToPath(source)
   },
-  bundle: true, write: false, format: "cjs", plugins: [keepVesselsApart],
+  bundle: true, write: false, format: "cjs", plugins: [keepWords, keepVesselsApart],
   define: { "process.env.NODE_ENV": '"production"' }
 });
 
@@ -73,14 +91,18 @@ export function fingerprint(name, lines) {
   return `${lines.length} lines, ${createHash("sha256").update(text).digest("hex").slice(0, 16)}`;
 }
 
-/** Loads the webview afresh. Nothing happens in it until a test makes it happen. */
-export function openHarbour({ reducedMotion = false, random = () => 0.5 } = {}) {
+/**
+ * Loads the webview afresh. Nothing happens in it until a test makes it happen. `isSafari` stands for a browser that cannot tell
+ * when a page moves to a screen with other pixels, and refuses to be asked. A picture is thousands of calls and some tests ask
+ * for hundreds of pictures, so only the calls of the last one are kept, unless `keepsCalls`.
+ */
+export function openHarbour({ reducedMotion = false, random = () => 0.5, isSafari = false, keepsCalls = false } = {}) {
   const clock = { date: new Date(2026, 5, 16, 12, 34), now: 1_000_000 };
   const page = { width: 640, height: 360, focused: true, colors: {} };
   const frames = new Map();
   const keyHandlers = new Set();
   const focusHandlers = new Set();
-  const resizeHandlers = new Set();
+  const sizeObservers = new Set();
   const motionHandlers = new Set();
   const themeHandlers = new Set();
   let canvases = 0;
@@ -151,6 +173,15 @@ export function openHarbour({ reducedMotion = false, random = () => 0.5 } = {}) 
     return event;
   }
 
+  /** The calls that something makes on every canvas */
+  function drawnBy(work) {
+    const before = calls.length;
+    work();
+    const drawn = calls.slice(before);
+    if (!keepsCalls) calls = drawn;
+    return drawn.map(({ text }) => text).join("\n");
+  }
+
   /** Everything on the page, in its order. */
   function* everything(node = document.body) {
     yield node;
@@ -178,6 +209,7 @@ export function openHarbour({ reducedMotion = false, random = () => 0.5 } = {}) 
       get: (_, key) => key in state ? state[key] : (...args) => {
         record(`${key}(${args.map(show)})`);
         if (key === "measureText") return { width: args[0].length * 3 };
+        if (key === "getImageData") return { data: new Uint8ClampedArray(args[2] * args[3] * 4) };
         if (key.endsWith("Gradient")) return { name: key, addColorStop: (...stop) => record(`addColorStop(${stop.map(show)})`) };
       }
     });
@@ -188,6 +220,7 @@ export function openHarbour({ reducedMotion = false, random = () => 0.5 } = {}) 
   const document = {
     nodeType: 9, hidden: false, addEventListener() {},
     createElement: (name) => name === "canvas" ? createCanvas() : new Element(name),
+    createElementNS: (_, name) => new Element(name),
     hasFocus: () => page.focused,
     /** Knows only selectors that name an attribute. */
     querySelector: (selector) => everything().find((element) => element.attributes.has(selector.slice(1, -1))) ?? null
@@ -221,7 +254,7 @@ export function openHarbour({ reducedMotion = false, random = () => 0.5 } = {}) 
       addEventListener: (_, handle) => motionHandlers.add(handle),
       removeEventListener: (_, handle) => motionHandlers.delete(handle)
     }),
-    getComputedStyle: () => ({ getPropertyValue: (name) => page.colors[name] ?? "" }),
+    getComputedStyle: () => ({ getPropertyValue: (name) => page.colors[name] ?? usual[name] ?? "" }),
     MutationObserver: class {
       constructor(handle) { this.handle = handle; }
       observe() { themeHandlers.add(this.handle); }
@@ -229,14 +262,28 @@ export function openHarbour({ reducedMotion = false, random = () => 0.5 } = {}) 
     },
     requestAnimationFrame: (draw) => { frames.set(++requests, draw); return requests; },
     cancelAnimationFrame: (request) => frames.delete(request),
+    // Of an element it watches the box that it was asked for last, and says nothing as long as that keeps its size.
     ResizeObserver: class {
       constructor(handle) { this.handle = handle; }
-      observe() { resizeHandlers.add(this.handle); }
-      disconnect() { resizeHandlers.delete(this.handle); }
+      observe(target, { box } = {}) {
+        const countsScreen = box === "device-pixel-content-box";
+        if (isSafari && countsScreen) throw new TypeError(`Type error: ${box}`);
+        let told;
+        this.look = () => {
+          const size = [target.clientWidth, target.clientHeight].map((side) => Math.round(side * (countsScreen && window.devicePixelRatio || 1))).join();
+          if (size === told) return;
+          told = size;
+          this.handle();
+        };
+        sizeObservers.add(this);
+      }
+      disconnect() { sizeObservers.delete(this); }
     }
   };
   compileFunction(outputFiles[0].text, Object.keys(browser), { filename: "harbour.js" })(...Object.values(browser));
-  const { createElement, createRoot, Fragment, Harbor, useDiscoveries, ...scene } = module.exports;
+  // As it is, and not a copy, because the size of the harbour changes with the page.
+  const scene = module.exports;
+  const { createElement, createRoot, Fragment, Harbor, useDiscoveries } = scene;
 
   /** Puts the harbour on the page and returns what a person can do to it. */
   async function visit(given) {
@@ -300,16 +347,13 @@ export function openHarbour({ reducedMotion = false, random = () => 0.5 } = {}) 
       /** Lets the display ask for its next picture, and returns the calls that drew it. */
       frame(ms = 40) {
         clock.now += ms;
-        const before = calls.length;
         const due = [...frames.values()];
         frames.clear();
-        for (const draw of due) draw(clock.now);
+        const picture = drawnBy(() => { for (const draw of due) draw(clock.now); });
         assert.ok(frames.size <= 1, "a view asks for one picture at a time");
-        return calls.slice(before).map(({ text }) => text).join("\n");
+        return picture;
       },
       leave: () => fire("mouseout", canvas),
-      /** Goes off the page from the space beside a narrow picture. */
-      leaveMargin: () => fire("mouseout", wrapper),
       zoomOut: () => fire("click", minus),
       reset: () => fire("click", reset),
       zoomIn: () => fire("click", plus),
@@ -321,16 +365,17 @@ export function openHarbour({ reducedMotion = false, random = () => 0.5 } = {}) 
         await settle();
         return event.defaultPrevented;
       },
+      /** Gives the page another size, and returns the calls that drew it before the browser shows it. */
       resize(width, height) {
         Object.assign(page, { width, height });
-        for (const handle of resizeHandlers) handle();
+        return drawnBy(() => { for (const observer of sizeObservers) observer.look(); });
       },
       /** Takes the harbour off the page and says how many callbacks it left behind. */
       async close() {
         root.unmount();
         await settle();
         document.body.removeChild(container);
-        return [frames, keyHandlers, focusHandlers, resizeHandlers, motionHandlers, themeHandlers]
+        return [frames, keyHandlers, focusHandlers, sizeObservers, motionHandlers, themeHandlers]
           .reduce((sum, { size }) => sum + size, 0);
       }
     };
@@ -369,7 +414,7 @@ export function openHarbour({ reducedMotion = false, random = () => 0.5 } = {}) 
       page.focused = true;
       for (const handle of focusHandlers) handle({ type: "focus", target: window });
     },
-    /** The calls that a part of the scene has made on every canvas since this was last asked. */
+    /** The calls that a part of the scene has made on every canvas in the last picture and after it, or since this was last asked. */
     takeCalls(wanted) {
       const taken = [];
       let scenery = 0;

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { build } from "esbuild";
+import { openPaper } from "./scene-paper.mjs";
 
 const manifest = JSON.parse(readFileSync("package.json", "utf8"));
 
@@ -20,7 +21,6 @@ test("two forwarded ports on one process keep distinct selectable yachts", async
     process: "ssh", proto: "TCP", port, state: "LISTEN", pid: 9, local: "127.0.0.1:" + port,
     remote: "*:*", forward: { kind: "ssh", target_port: 8080 }, clients
   }));
-  const canvas = new Proxy({}, { get: () => () => {} });
-  const hits = drawBoats(canvas, [{ ports }], new Map(), null, 0, "day");
+  const hits = drawBoats(openPaper().ctx, [{ ports }], new Map(), null, 0, "day");
   assert.deepEqual(hits.map(hit => hit.conn.port).sort((a,b) => a-b), [9000, 37700]);
 });

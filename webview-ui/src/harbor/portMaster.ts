@@ -1,4 +1,5 @@
 import { ZONE } from "./palette";
+import { standOf } from "./places";
 import { COAT, drawLantern } from "./pilot";
 import { bellTower, type Building } from "./skyline";
 import type { Pixel } from "./vessel";
@@ -14,10 +15,6 @@ type MasterPhase =
   | "fainted"
   | "rising"
   | "returning";
-
-/** His usual post, near the lighthouse, and where the jukebox does not hide him. */
-const POST_X = 90;
-const LOOKOUT_X = 104;
 
 /** Where the harbour master is in his story. A click on the princess begins it. */
 const portMaster: { phase: MasterPhase; phaseStart: number } = {
@@ -74,7 +71,9 @@ export function drawPortMaster(
   /** How long something has been in the air. */
   const flight = (duration: number) => still ? duration / 2 : t;
 
-  let x = POST_X;
+  // His usual post, near the lighthouse. Only as a lookout does he stand where the jukebox does not hide him.
+  const post = standOf("jukebox");
+  let x = post;
   let bouquet = false;
   let fainted = false;
   let facingRight = true;
@@ -84,8 +83,8 @@ export function drawPortMaster(
     case "idle":
       break;
     case "to_door":
-      x = walk(POST_X, doorX, 2800, "in_door");
-      facingRight = doorX > POST_X;
+      x = walk(post, doorX, 2800, "in_door");
+      facingRight = doorX > post;
       break;
     case "in_door":
       x = doorX;
@@ -136,8 +135,8 @@ export function drawPortMaster(
       if (t > 900) advance("returning");
       break;
     case "returning":
-      x = walk(pathX, POST_X, 3600, "idle");
-      facingRight = POST_X > pathX;
+      x = walk(pathX, post, 3600, "idle");
+      facingRight = post > pathX;
       break;
   }
 
@@ -145,10 +144,11 @@ export function drawPortMaster(
 }
 
 function drawLookout(ctx: CanvasRenderingContext2D, y: number, frame: number) {
-  drawMasterSprite(ctx, LOOKOUT_X, y, frame, false, false, true);
+  const x = standOf("lookout");
+  drawMasterSprite(ctx, x, y, frame, false, false, true);
   const pixel: Pixel = (left, top, w, h, color) => {
     ctx.fillStyle = color;
-    ctx.fillRect(LOOKOUT_X + left, y + top, w, h);
+    ctx.fillRect(x + left, y + top, w, h);
   };
   // His arm, and what he holds up
   pixel(2, -5, 1, 1, COAT.background);

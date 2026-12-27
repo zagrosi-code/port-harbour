@@ -1,39 +1,28 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { containersAt } from "../../src/docker";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { ExpectedPort } from "../../src/expected";
-import { reachOf } from "../../src/reach";
 import { useHoverColors, useStill } from "./appearance";
 import { audio } from "./audio";
-import { markNewBuildings } from "./harbor/cranes";
+import { berthArea, closeUp } from "./harbor/closeUp";
 import { useCrtMode } from "./harbor/crtMode";
-import { discover } from "./harbor/discoveries";
-import { useDockerEvents } from "./harbor/dockerEvents";
+import { describe } from "./harbor/describe";
+import { useDockerShips } from "./harbor/dockerEvents";
 import { allScenicHits, hitAt } from "./harbor/hits";
 import { useKeyboard } from "./harbor/keyboard";
 import { createStillLayers } from "./harbor/layers";
 import { getSmoothSky, getTimeOfDay } from "./harbor/daylight";
-import { PIXEL_H, PIXEL_W } from "./harbor/palette";
 import { type Point, usePointer } from "./harbor/pointer";
 import { triggerPortMasterRomance } from "./harbor/portMaster";
 import { drawScene } from "./harbor/renderer";
 import { useRenderLoop } from "./harbor/renderLoop";
-import { litBerth } from "./harbor/screen";
 import { SightList } from "./harbor/SightList";
-import type { Sight } from "./harbor/sights";
-import { type Building, buildSkyline } from "./harbor/skyline";
-import { berthLines, drawScenicTooltip, drawSightTooltip, drawTooltip, type TooltipColors } from "./harbor/tooltips";
-import { recordPortTraffic } from "./harbor/traffic";
+import { useTown } from "./harbor/useTown";
 import type { ShipHit } from "./harbor/vessel";
-import { type Area, useView } from "./harbor/view";
-import { ZOOM_CONTROLS_WIDTH, ZoomControls } from "./harbor/ZoomControls";
+import { useView } from "./harbor/view";
+import { ZoomControls } from "./harbor/ZoomControls";
 import {
   chosenAt,
-  clientTotal,
-  type Conn,
   connKey,
-  type DockerContainer,
   type DockerEvent,
-  type DockerImage,
   type DockerSnapshot,
   type SceneSettings,
   type Selection,
@@ -69,56 +58,19 @@ export function Harbor({
   onToggleJukebox
 }: Props) {
   const still = useStill(sceneSettings.paused);
-  const listenConns = useMemo<Conn[]>(() => {
-    if (!snapshot) return [];
-    return snapshot.conns.filter((c) => c.state === "LISTEN");
-  }, [snapshot]);
-
-  // A port alone can refer to multiple owners, addresses or IP families.
-  const total = useMemo(() => clientTotal(listenConns), [listenConns]);
-  const clients = useMemo(() => new Map(
-    listenConns.filter(c => c.clients !== undefined).map(c => [c, c.clients!])
-  ), [listenConns]);
-
-  const published = useMemo(() => containersAt(listenConns, docker?.containers ?? []), [listenConns, docker]);
-  const reaches = useMemo(
-    () => new Map(listenConns.map((conn) => [conn, reachOf(conn, published.get(conn))])),
-    [listenConns, published]
-  );
-
-  useEffect(() => {
-    recordPortTraffic(clients, still);
-  }, [clients]);
-
-  const buildings = useMemo<Building[]>(
-    () => buildSkyline(listenConns, sceneSettings.theme),
-    [listenConns, sceneSettings.theme]
-  );
-
-  const previousProcesses = useRef<Set<string> | null>(null);
-  useEffect(() => {
-    if (snapshot) previousProcesses.current = markNewBuildings(buildings, previousProcesses.current);
-  }, [snapshot, buildings]);
-
-  const runningContainers = useMemo<DockerContainer[]>(
-    () => docker?.containers.filter((c) => c.state === "running") ?? [],
-    [docker]
-  );
-  const stoppedContainers = useMemo<DockerContainer[]>(
-    () => docker?.containers.filter((c) => c.state !== "running") ?? [],
-    [docker]
-  );
-  const images = useMemo<DockerImage[]>(
-    () => docker?.images.slice(0, 12) ?? [],
-    [docker]
-  );
-
-  const dockerNotice = useDockerEvents(recentEvents);
-
   const shipsRef = useRef<ShipHit[]>([]);
-  const boatSpotlight = useRef(false);
+  /** Which berth is chosen, for whoever asks later, when somebody else may lie there */
+  const latestKey = useRef<string | null>(null);
+  const view = useView((seen) => {
+    const key = closeUp(shipsRef.current, latestKey.current, seen);
+    return () => berthArea(key, shipsRef.current);
+  });
+  const { listenConns, clients, published, reaches, buildings, runningContainers, stoppedContainers, images } =
+    useTown({ snapshot, docker, theme: sceneSettings.theme, columns: view.columns, still });
+  useDockerShips(recentEvents);
+
+  const dimsOthers = useRef(false);
   const chosenHere = useRef<string | null>(null);
-  const view = useView();
   const select = (key: string | null) => {
     chosenHere.current = key;
     onSelect(key);
@@ -128,7 +80,7 @@ export function Harbor({
     // Browsers keep audio silent until the first click or key.
     audio.prime();
     if (berth) {
-      boatSpotlight.current = true;
+      dimsOthers.current = true;
       select(berth);
       // Nobody is there to sound the horn of an empty one.
       if (shipsRef.current.find(({ key }) => key === berth)?.conn) audio.playHorn(0.5);
@@ -140,8 +92,8 @@ export function Harbor({
       const building = buildings.find((b) =>
         !b.back && x >= b.x && x <= b.x + b.width && y >= b.topY && y <= b.baseY
       );
-      // A building selects the first port of its process, and leaves its vessel unlit.
-      boatSpotlight.current = false;
+      // A house chooses the first port of its program. The light goes there, and nothing else gets darker.
+      dimsOthers.current = false;
       select(building ? connKey(building.ports[0]) : null);
     }
   };
@@ -150,8 +102,6 @@ export function Harbor({
     press(point, { berth: shipHit?.key, scenery: scenic?.key });
   });
   const { key: selectedKey } = chosenAt(selection.key, listenConns, expected);
-  /** The same for whoever asks later, when somebody else may lie at the chosen berth. */
-  const latestKey = useRef(selectedKey);
   useEffect(() => { latestKey.current = selectedKey; });
   const keyboard = useKeyboard(view, selection, selectedKey, {
     onReach: pointer.forget,
@@ -163,30 +113,27 @@ export function Harbor({
   useEffect(() => {
     const elsewhere = selection.key !== chosenHere.current;
     chosenHere.current = null;
-    if (elsewhere) boatSpotlight.current = true;
+    if (elsewhere) dimsOthers.current = true;
     // The keyboard keeps in view what it is on.
-    if (!keyboard.isHere()) view.follow(elsewhere ? () => litBerth(latestKey.current, shipsRef.current) : null);
+    if (!keyboard.isHere()) view.follow(elsewhere ? () => berthArea(latestKey.current, shipsRef.current) : null);
   }, [selection]);
 
   const hoverColors = useHoverColors();
   const crtMode = useCrtMode();
   const [paintStillLayers] = useState(createStillLayers);
   const frameRef = useRef(still ? STILL_FRAME : 0);
-  const draw = useCallback((ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement, steps: number) => {
+  const draw = useCallback((ctx: CanvasRenderingContext2D, steps: number) => {
     if (!still) frameRef.current += steps;
     const tod = getTimeOfDay();
-    const sky = getSmoothSky(still);
-    const clear = view.seen(ZOOM_CONTROLS_WIDTH);
-    shipsRef.current = drawScene(ctx, canvas, {
+    const sky = getSmoothSky(still, sceneSettings.weather);
+    shipsRef.current = drawScene(ctx, {
       buildings,
       listenConns,
       // Before the first scan nobody knows which of them are empty.
       expected: snapshot ? expected : [],
       published,
       clients,
-      total,
       runningContainers,
-      stoppedContainers,
       images,
       selectedKey,
       frame: frameRef.current,
@@ -195,22 +142,19 @@ export function Harbor({
       theme: sceneSettings.theme,
       tod,
       tickerEvents: recentEvents,
-      dockerNotice: dockerNotice.current,
       weather: sceneSettings.weather,
       heatMap: sceneSettings.heatMap,
       networkGraph: sceneSettings.networkGraph,
-      boatSpotlight: boatSpotlight.current,
+      dimsOthers: dimsOthers.current,
       crtMode: crtMode.current,
       musicOn,
       jukeboxSeen,
       colors: hoverColors,
-      left: clear?.x ?? 0,
-      room: clear?.w ?? PIXEL_W,
-      ...paintStillLayers(buildings, sky, tod, sceneSettings.theme, still)
+      ...paintStillLayers(buildings, runningContainers, stoppedContainers, sky, tod, sceneSettings.theme, still)
     }).map((hit) => ({ ...hit, reach: hit.conn && reaches.get(hit.conn) }));
     keyboard.see(shipsRef.current, allScenicHits(), snapshot?.ts);
     view.keepUp();
-    describe(ctx, canvas, {
+    describe(ctx, {
       ships: shipsRef.current,
       point: pointer.hover(),
       sight: keyboard.described(),
@@ -226,7 +170,6 @@ export function Harbor({
     published,
     reaches,
     clients,
-    total,
     runningContainers,
     stoppedContainers,
     images,
@@ -238,7 +181,7 @@ export function Harbor({
     musicOn,
     jukeboxSeen
   ]);
-  useRenderLoop(view.canvasRef, draw, pointer.isMoving);
+  useRenderLoop(view, draw, pointer.isMoving);
 
   return (
     <div
@@ -248,7 +191,7 @@ export function Harbor({
         inset: 0,
         // Nothing that takes the keyboard may scroll the picture.
         overflow: "clip",
-        background: "linear-gradient(to bottom, #0a0a2a 0%, #1a2a5c 38%, #214a5c 60%, #0a1a3c 100%)",
+        background: "var(--ground)",
         imageRendering: "pixelated"
       }}
       {...pointer.wrapperHandlers}
@@ -268,31 +211,10 @@ export function Harbor({
       />
       {!view.isCovered && (
         <>
-          <SightList {...keyboard.list} selectedKey={selectedKey} panX={view.panX} panY={view.panY} zoom={view.zoom} />
+          <SightList {...keyboard.list} selectedKey={selectedKey} panX={view.panX} panY={view.panY} size={view.size} />
           <ZoomControls zoomBy={view.zoomBy} reset={view.reset} />
         </>
       )}
     </div>
   );
-}
-
-/** Says what is under the mouse, or else what the keyboard is on. Scenery found this way is a discovery. */
-function describe(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement, { ships, point, sight, now, seen, colors }: {
-  ships: ShipHit[];
-  point: Point | null;
-  sight?: Sight;
-  now?: number;
-  seen: () => Area | undefined;
-  colors?: TooltipColors;
-}) {
-  const { shipHit, scenic } = point ? hitAt(ships, point.x, point.y) : {};
-  if (!shipHit && !scenic && !sight) return;
-  ctx.save();
-  ctx.scale(canvas.width / PIXEL_W, canvas.height / PIXEL_H);
-  if (point && shipHit) drawTooltip(ctx, point.x, point.y, berthLines(shipHit, now), seen(), colors);
-  else if (point && scenic) drawScenicTooltip(ctx, point.x, point.y, scenic, seen(), colors);
-  else if (sight) drawSightTooltip(ctx, sight, seen(), colors);
-  ctx.restore();
-  if (scenic) discover(scenic.key);
-  else if (sight && !shipHit && sight.kind !== "Vessels") discover(sight.key);
 }

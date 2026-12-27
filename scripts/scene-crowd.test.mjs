@@ -1,8 +1,8 @@
 // Harbours with more vessels than can lie side by side.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { assertEachIsClear, forwards, sail, town } from "./scene-fleet.mjs";
-import { openHarbour } from "./scene-harness.mjs";
+import { assertEachIsClear, forwards, sail, SAMPLES, town } from "./scene-fleet.mjs";
+import { listener, openHarbour } from "./scene-harness.mjs";
 
 for (const [who, conns] of [
   ...[90, 91, 102, 120, 160, 200, 269].map((count) => [`${count} listeners`, town(count)]),
@@ -31,8 +31,9 @@ test("no vessel hides the lighthouse, its keeper or his parrot", () => {
 });
 
 test("histories do not touch in a crowd, nor cross a number", () => {
-  const { scene } = openHarbour();
+  let drawn = 0;
   for (const conns of [town(40), town(60), town(90), town(130), town(200), forwards(60)]) {
+    const { scene } = openHarbour();
     const clients = new Map(conns.map((conn, i) => [conn, 1 + i % 3]));
     for (let i = 0; i < 2; i++) scene.recordPortTraffic(clients);
     for (let frame = 0; frame < 4000; frame += 397) {
@@ -45,6 +46,7 @@ test("histories do not touch in a crowd, nor cross a number", () => {
       // Two samples are two dots, one at each end.
       const dots = [];
       scene.drawSparklines({ fillRect: (x, y) => dots.push([x, y]) }, null, hits);
+      drawn += dots.length;
       const spans = Array.from({ length: dots.length / 2 }, (_, i) => ({ from: dots[2 * i][0], to: dots[2 * i + 1][0], y: dots[2 * i][1] }));
       for (const one of spans) {
         for (const other of spans) {
@@ -53,5 +55,25 @@ test("histories do not touch in a crowd, nor cross a number", () => {
         }
       }
     }
+  }
+  assert.ok(drawn, "some of them have room for one");
+});
+
+test("a harbour of 640 by 360 has room for the words of 77 berths", () => {
+  assert.equal(openHarbour().scene.legible(), 77);
+});
+
+test("everybody has a place in a harbour that is high and narrow, however few they are", () => {
+  const { scene } = openHarbour();
+  const yachts = Array.from({ length: 12 }, (_, i) => listener(9000 + i, "ssh", SAMPLES.forward));
+  try {
+    for (let width = 170; width <= 260; width += 3) for (let height = 360; height <= 900; height += 11) {
+      scene.setHarbourSize(width, height);
+      for (const count of [4, 5, 6, 7, 8, 12]) for (const { home, port } of sail(scene, yachts.slice(0, count)).hits) {
+        assert.ok(home.x > 0 && home.x < width && home.y > 246 && home.y < scene.PIXEL_H, `${port} of ${count} in ${width} by ${height} at ${home.x},${home.y}`);
+      }
+    }
+  } finally {
+    scene.setHarbourSize(640, 360);
   }
 });

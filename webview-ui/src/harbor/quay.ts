@@ -1,77 +1,64 @@
 import type { ThemeKind } from "../types";
-import { darken } from "./colors";
-import type { SkyPalette, TimeOfDay } from "./daylight";
-import { addScenicHit } from "./hits";
+import { isDark, type TimeOfDay } from "./daylight";
 import { PALETTE, PIXEL_W, ZONE } from "./palette";
+import { fillDisc } from "./round";
 import type { Building } from "./skyline";
 
-/** Lamp posts, or palms in the Caribbean. */
-const LAMP_POSTS = [40, 130, 220, 310, 400, 490, 540];
+/** Lamp posts, or palms in the Caribbean, all along the quay as far as the palazzo. */
+const lampPosts = () => Array.from({ length: Math.floor((PIXEL_W - 130) / 90) + 1 }, (_, i) => 40 + i * 90);
 
-/** The seawall with its arches, the steps down to it and the lamps on it. */
-export function drawQuay(
-  ctx: CanvasRenderingContext2D,
-  front: Building[],
-  frame: number,
-  sky: SkyPalette,
-  tod: TimeOfDay,
-  theme: ThemeKind
-) {
+/** The seawall with its arches and the steps down to it, as they look at noon. */
+export function drawQuay(ctx: CanvasRenderingContext2D, front: Building[]) {
   drawSeawall(ctx);
-  drawArchesInSeawall(ctx, sky);
+  drawArchesInSeawall(ctx);
   drawStoneSteps(ctx, front);
-  if (theme === "caribbean") drawPalmTrees(ctx, frame);
+}
+
+/** What stands on the quay. The lamps burn after dark. */
+export function drawQuayside(ctx: CanvasRenderingContext2D, frame: number, tod: TimeOfDay, theme: ThemeKind, lit: (color: string) => string) {
+  if (theme === "caribbean") drawPalmTrees(ctx, frame, lit);
   else drawLampPosts(ctx, tod, frame);
 }
 
 function drawSeawall(ctx: CanvasRenderingContext2D) {
+  const { seawallTop: top, seawallHeight: height } = ZONE;
   ctx.fillStyle = PALETTE.seawallStone;
-  ctx.fillRect(0, ZONE.seawallTop, PIXEL_W, ZONE.seawallHeight);
-  // Top capstone
-  ctx.fillStyle = PALETTE.seawallTop;
-  ctx.fillRect(0, ZONE.seawallTop, PIXEL_W, 2);
-  // Mortar lines for stone texture
+  ctx.fillRect(0, top, PIXEL_W, height);
+  // Courses of large stones, each half a stone further than the last
   ctx.fillStyle = PALETTE.seawallMortar;
-  for (let y = ZONE.seawallTop + 4; y < ZONE.seawallTop + ZONE.seawallHeight; y += 4) {
-    for (let x = ((y / 4) | 0) % 8; x < PIXEL_W; x += 8) {
-      ctx.fillRect(x, y, 1, 1);
-    }
+  for (const [course, y] of [4, 8, 12].entries()) {
+    ctx.fillRect(0, top + y, PIXEL_W, 1);
+    for (let x = (course % 2) * 8; x < PIXEL_W; x += 16) ctx.fillRect(x, top + y + 1, 1, 3);
   }
-  // Shadow strip below
+  // Capstone, and the wet foot of the wall
+  ctx.fillStyle = PALETTE.seawallTop;
+  ctx.fillRect(0, top, PIXEL_W, 3);
+  ctx.fillStyle = PALETTE.seawallMortar;
+  ctx.fillRect(0, top + 3, PIXEL_W, 1);
   ctx.fillStyle = PALETTE.seawallShadow;
-  ctx.fillRect(0, ZONE.seawallTop + ZONE.seawallHeight, PIXEL_W, 1);
+  ctx.fillRect(0, top + height - 2, PIXEL_W, 3);
 }
 
-function drawArchesInSeawall(ctx: CanvasRenderingContext2D, sky: SkyPalette) {
-  // Stone arches every 90px-ish, opening into dark water underneath.
-  const positions = [50, 160, 280, 410, 530];
-  for (const x of positions) {
-    const archW = 12;
-    const archH = 8;
-    const yBase = ZONE.seawallTop + ZONE.seawallHeight - 1;
-    // Cut arch: fill with dark water peek
-    ctx.fillStyle = darken(sky.waterDeep, 0.4);
-    // Arch interior: rounded top
-    for (let dy = 0; dy < archH; dy++) {
-      const t = 1 - dy / archH;
-      const span = Math.floor(archW * (1 - Math.cos(t * Math.PI / 2)));
-      const w = Math.max(2, archW - span);
-      ctx.fillRect(x - Math.floor(w / 2), yBase - dy, w, 1);
+/** Half the width of an arch in each of its rows, from the keystone down to the water */
+const ARCH = [2, 4, 5, 5, 6, 6, 6, 6, 6];
+
+function drawArchesInSeawall(ctx: CanvasRenderingContext2D) {
+  const foot = ZONE.seawallTop + ZONE.seawallHeight + 1;
+  for (let x = 85; x < PIXEL_W - 100; x += 90) {
+    for (const [i, half] of ARCH.entries()) {
+      const y = foot - ARCH.length + i;
+      ctx.fillStyle = PALETTE.seawallTop;
+      ctx.fillRect(x - half - 1, y - (i ? 0 : 1), half * 2 + 2, 1);
+      ctx.fillStyle = "#14232b";
+      ctx.fillRect(x - half, y, half * 2, 1);
     }
-    // Arch keystone (lighter stone)
-    ctx.fillStyle = PALETTE.seawallTop;
-    ctx.fillRect(x - 1, yBase - archH, 2, 1);
-    // Side stones outlining
-    ctx.fillStyle = PALETTE.seawallMortar;
-    ctx.fillRect(x - Math.floor(archW / 2) - 1, yBase - archH + 1, 1, archH);
-    ctx.fillRect(x + Math.floor(archW / 2), yBase - archH + 1, 1, archH);
   }
 }
 
 function drawStoneSteps(ctx: CanvasRenderingContext2D, front: Building[]) {
   // Between every other pair of buildings, draw stone steps descending to seawall.
-  const stepColor = "#7a6a5a";
-  const stepShadow = "#3a2c1c";
+  const stepColor = PALETTE.seawallTop;
+  const stepShadow = PALETTE.seawallMortar;
   for (let i = 1; i < front.length; i += 3) {
     const b1 = front[i - 1];
     const b2 = front[i];
@@ -93,46 +80,46 @@ function drawStoneSteps(ctx: CanvasRenderingContext2D, front: Building[]) {
 }
 
 function drawLampPosts(ctx: CanvasRenderingContext2D, tod: TimeOfDay, frame: number) {
-  const lit = tod === "night" || tod === "dusk" || tod === "dawn";
-  for (const x of LAMP_POSTS) {
+  const areLampsLit = isDark(tod);
+  for (const x of lampPosts()) {
     const baseY = ZONE.seawallTop;
+    if (areLampsLit) {
+      const flick = ((frame + x) % 60) < 50 ? 1 : 0.7;
+      for (const [r, strength] of [[13, 0.07], [9, 0.1], [5, 0.2]]) {
+        ctx.fillStyle = `rgba(255,214,110,${(strength * flick).toFixed(2)})`;
+        fillDisc(ctx, x, baseY - 15, r);
+      }
+    }
     // Post
     ctx.fillStyle = "#1a1410";
     ctx.fillRect(x, baseY - 12, 1, 12);
     // Crossbar
     ctx.fillRect(x - 1, baseY - 13, 3, 1);
     // Lamp body
-    ctx.fillStyle = lit ? "#ffde3c" : "#3a3028";
+    ctx.fillStyle = areLampsLit ? "#ffde3c" : "#3a3028";
     ctx.fillRect(x - 1, baseY - 16, 3, 3);
     ctx.fillStyle = "#1a1410";
     ctx.fillRect(x - 1, baseY - 17, 3, 1);
-    if (lit) {
-      // Glow halo
-      const flick = ((frame + x) % 60) < 50 ? 1 : 0.7;
-      ctx.fillStyle = `rgba(255,222,60,${(0.18 * flick).toFixed(2)})`;
-      for (let r = 8; r > 1; r--) {
-        ctx.fillRect(x - r, baseY - 15 - r, r * 2 + 1, 1);
-      }
-      // Bright center
-      ctx.fillStyle = "rgba(255,255,200,0.9)";
+    if (areLampsLit) {
+      ctx.fillStyle = PALETTE.lampGlow;
       ctx.fillRect(x, baseY - 15, 1, 1);
     }
   }
 }
 
-function drawPalmTrees(ctx: CanvasRenderingContext2D, frame: number) {
-  for (const x of LAMP_POSTS) {
+function drawPalmTrees(ctx: CanvasRenderingContext2D, frame: number, lit: (color: string) => string) {
+  for (const x of lampPosts()) {
     const baseY = ZONE.seawallTop;
     const sway = Math.sin((frame + x) * 0.02) * 1;
     // Trunk
-    ctx.fillStyle = "#5a3a1c";
+    ctx.fillStyle = lit("#5a3a1c");
     ctx.fillRect(x, baseY - 18, 2, 18);
-    ctx.fillStyle = "#3a2516";
+    ctx.fillStyle = lit("#3a2516");
     ctx.fillRect(x, baseY - 16, 1, 2);
     ctx.fillRect(x, baseY - 10, 1, 2);
     ctx.fillRect(x, baseY - 4, 1, 2);
     // Fronds (5 drooping leaves)
-    ctx.fillStyle = "#5fa371";
+    ctx.fillStyle = lit("#5fa371");
     const tx = x + 1 + Math.round(sway);
     const ty = baseY - 18;
     // top fronds
@@ -143,115 +130,11 @@ function drawPalmTrees(ctx: CanvasRenderingContext2D, frame: number) {
     ctx.fillRect(tx - 3, ty - 3, 6, 1);
     ctx.fillRect(tx, ty - 4, 1, 1);
     // Brighter highlights
-    ctx.fillStyle = "#86c7ff";
+    ctx.fillStyle = lit("#86c7ff");
     ctx.fillRect(tx - 1, ty - 4, 3, 1);
     // Coconuts
-    ctx.fillStyle = "#3a2516";
+    ctx.fillStyle = lit("#3a2516");
     ctx.fillRect(tx - 1, ty + 1, 1, 1);
     ctx.fillRect(tx + 2, ty + 1, 1, 1);
   }
-}
-
-export function drawFlags(ctx: CanvasRenderingContext2D, frame: number) {
-  // Kurdish flag pole behind buildings
-  drawPoleFlag(ctx, frame, 200, [
-    { color: "#e25c66", h: 2 },
-    { color: "#f0f0f0", h: 3 },
-    { color: "#5fa371", h: 2 }
-  ], "kurd");
-  // Bulgarian flag pole, also behind buildings, different position
-  drawPoleFlag(ctx, frame + 47, 380, [
-    { color: "#f0f0f0", h: 2 },
-    { color: "#5fa371", h: 3 },
-    { color: "#e25c66", h: 2 }
-  ], "bg");
-}
-
-function drawPoleFlag(
-  ctx: CanvasRenderingContext2D,
-  frame: number,
-  px: number,
-  stripes: { color: string; h: number }[],
-  kind: "kurd" | "bg"
-) {
-  const baseY = ZONE.seawallTop - 2;
-  const topY = baseY - 60;
-  // Pole
-  ctx.fillStyle = "#3a2516";
-  ctx.fillRect(px, topY, 1, baseY - topY);
-  ctx.fillStyle = "#ffde3c";
-  ctx.fillRect(px, topY - 1, 1, 1);
-  // Flag
-  const flap = Math.sin(frame * 0.1) * 0.5 + 0.5;
-  const fw = 10 + Math.round(flap * 2);
-  const fx = px + 1;
-  let fy = topY;
-  for (const stripe of stripes) {
-    ctx.fillStyle = stripe.color;
-    ctx.fillRect(fx, fy, fw, stripe.h);
-    fy += stripe.h;
-  }
-  // Kurdish: sun in middle stripe
-  if (kind === "kurd") {
-    const sx = fx + Math.floor(fw / 2) - 1;
-    const sy = topY + 3;
-    ctx.fillStyle = "#ffde3c";
-    ctx.fillRect(sx, sy - 1, 2, 1);
-    ctx.fillRect(sx - 1, sy, 4, 1);
-    ctx.fillRect(sx, sy + 1, 2, 1);
-  }
-}
-
-export function drawJukebox(ctx: CanvasRenderingContext2D, frame: number, musicOn: boolean, seen: boolean) {
-  const x = 90;
-  const baseY = ZONE.seawallTop;
-  // Body
-  ctx.fillStyle = "#5a3a1c";
-  ctx.fillRect(x - 3, baseY - 8, 8, 8);
-  // Top dome
-  ctx.fillStyle = "#8a5a2c";
-  ctx.fillRect(x - 3, baseY - 11, 8, 3);
-  ctx.fillRect(x - 2, baseY - 12, 6, 1);
-  // Glass display
-  ctx.fillStyle = "#1a1410";
-  ctx.fillRect(x - 2, baseY - 10, 6, 2);
-  if (musicOn) {
-    const bars = ["#e25c66", "#ffde3c", "#39ff14", "#00f5ff", "#b464ff", "#ff8c28"];
-    for (let i = 0; i < 6; i++) {
-      const h = 1 + Math.floor(Math.abs(Math.sin(frame * 0.2 + i)) * 2);
-      ctx.fillStyle = bars[i];
-      ctx.fillRect(x - 2 + i, baseY - 9 + (2 - h), 1, h);
-    }
-  } else {
-    // Dim flat bars when off
-    ctx.fillStyle = "#3a3030";
-    ctx.fillRect(x - 2, baseY - 9, 6, 1);
-  }
-  // Speaker grille
-  ctx.fillStyle = "#3a2516";
-  ctx.fillRect(x - 2, baseY - 6, 6, 1);
-  ctx.fillRect(x - 2, baseY - 4, 6, 1);
-  ctx.fillRect(x - 2, baseY - 2, 6, 1);
-  // Note glyph
-  ctx.fillStyle = musicOn ? "#ffde3c" : "#5a4a2a";
-  ctx.fillRect(x + 1, baseY - 7, 1, 3);
-  ctx.fillRect(x + 1, baseY - 4, 2, 1);
-  // First-time only tiny pulsing note above jukebox to hint at clickability
-  if (!musicOn && !seen) {
-    const bob = Math.floor(frame / 20) % 2;
-    const py = baseY - 15 - bob;
-    const px = x;
-    const pulse = (frame / 12) % 2 < 1;
-    ctx.fillStyle = pulse ? "#ffde3c" : "#a37a2e";
-    ctx.fillRect(px, py, 1, 3);
-    ctx.fillRect(px, py + 3, 2, 1);
-  }
-  addScenicHit({
-    key: "jukebox",
-    x: x - 4,
-    y: baseY - 13,
-    w: 10,
-    h: 14,
-    lines: [musicOn ? "click to stop music" : "click to play music"]
-  });
 }

@@ -46,14 +46,19 @@
 }
 .group-name { margin: 14px 0 4px; font: var(--small); font-weight: 700; color: var(--dim); overflow-wrap: anywhere; }
 
-/* What is chosen, with all that there is to know about it. Its lamp lights what is near, and the light falls off in steps. */
+/* What is chosen, with all that there is to know about it. Its portrait lights what is near, and the light falls off in steps. */
 .chosen { margin: 0 -12px 18px; padding: 0 12px 8px; background: var(--chosen); }
 .chosen p { margin: 4px 0 8px; overflow-wrap: anywhere; }
-.plate { display: flex; margin: 0 -12px 10px; background: radial-gradient(circle at 25px 84px, var(--lit) 0 52px, var(--half-lit) 52px 104px, var(--dusk) 104px 168px, transparent 168px); }
-.plate > div { flex: 1; min-width: 0; padding: 10px 12px; }
+.plate { display: flex; flex-wrap: wrap; margin: 0 -12px 10px; background: radial-gradient(circle at 176px 100px, var(--lit) 0 84px, var(--half-lit) 84px 136px, var(--dusk) 136px); }
+.plate > div { flex: 1 1 110px; min-width: 0; padding: 10px 12px; }
 .plate h2 { margin: 0; font-size: 32px; line-height: 36px; }
 .plate p { margin: 2px 0 0; }
 .plate .state { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
+/* Too narrow for words beside the portrait */
+@media (max-width: 285px) {
+  .plate { background: radial-gradient(circle at 50% 100px, var(--lit) 0 84px, var(--half-lit) 84px 136px, var(--dusk) 136px); }
+  .plate > .portrait { flex: 1 0 100%; }
+}
 .detail { display: flex; gap: 8px; }
 .detail > :first-child { flex: 0 0 72px; color: var(--dim); }
 .detail > :last-child { overflow-wrap: anywhere; }

@@ -1,0 +1,3 @@
+/* It keeps the size of its pixels. Where it has less room it loses water on both sides, and where it has more the night goes on. */
+.portrait { display: flex; justify-content: center; overflow: hidden; }
+.portrait canvas { flex: none; image-rendering: pixelated; }

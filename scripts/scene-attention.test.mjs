@@ -57,22 +57,33 @@ test("news, a new size and a mouse that moves are answered at once", async () =>
   frame(100);
   assert.equal(frame(20), "", "not yet");
   await update({ snapshot: { conns: [...conns, listener(5432, "postgres")] } });
-  assert.match(frame(20), /map 0c 3b/);
+  assert.notEqual(frame(20), "");
 
   frame(100);
   assert.equal(frame(20), "");
-  resize(800, 500);
+  assert.match(resize(800, 500), /canvas1\.width = 800[^]*canvas1\.fillRect/, "a canvas is empty after a change of its size, and the browser would show it that way");
   await settle();
-  assert.notEqual(frame(20), "", "a canvas is empty after a change of its size");
 
   frame(100);
   assert.equal(frame(20), "");
-  await move(...find("lighthouse").map((side) => (side + 2) * 500 / 360));
+  await move(...find("lighthouse").map((side, i) => side + 2 + (i ? 91 : 0)));
   const pictures = watch(400);
   assert.ok(pictures.length >= 9, `${pictures.length} pictures while the mouse has just moved`);
-  assert.match(pictures[0], /beacon on rocky isle/);
+  assert.match(pictures[0], /lighthouse/);
   watch(3000);
   assert.ok(watch(1000).length <= 7, "a mouse at rest does not keep it busy");
+});
+
+test("a picture that is moved sideways is drawn at once, for its words stay in view", async () => {
+  const { leavePage, zoomIn, drag, frame } = await open();
+  await zoomIn();
+  frame(100);
+  leavePage();
+  // Too soon for another step, even while the mouse moves
+  assert.equal(frame(20), "");
+  await drag(300, 100, 260, 100);
+  assert.notEqual(frame(10), "");
+  assert.equal(frame(2), "");
 });
 
 test("a resize to the same size leaves the picture alone", async () => {
@@ -84,13 +95,22 @@ test("a resize to the same size leaves the picture alone", async () => {
 });
 
 test("a harbour without any height draws nothing until it has some again", async () => {
-  const { watch, resize, settle } = await open();
+  const { watch, resize, settle, leavePage } = await open();
+  leavePage();
   resize(640, 0);
   await settle();
   assert.deepEqual(watch(1000), [], "browsers throw an error at whoever paints with an empty canvas");
-  resize(640, 360);
-  await settle();
-  assert.notDeepEqual(watch(40), []);
+  assert.match(resize(640, 360), /canvas1\.fillRect/, "at once, as after any change of its size");
+});
+
+test("a harbour whose size has changed while it was hidden is drawn as soon as it is seen", async () => {
+  const { document, frame, resize, leavePage } = await open();
+  leavePage();
+  frame(100);
+  document.hidden = true;
+  for (const height of [300, 360]) resize(640, height);
+  document.hidden = false;
+  assert.notEqual(frame(10), "");
 });
 
 test("a hidden harbour draws nothing, with or without the keyboard", async () => {

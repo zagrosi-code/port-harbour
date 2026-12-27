@@ -1,8 +1,8 @@
-// What the mouse, the keyboard and the lines above the picture say of expected ports, and what choosing a berth does.
+// What the mouse and the keyboard say of expected ports, and what choosing a berth does.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { berths, held, keyOf, missing } from "./berths.mjs";
-import { sail, town } from "./scene-fleet.mjs";
+import { isLit, sail, town } from "./scene-fleet.mjs";
 import { listener, openHarbour } from "./scene-harness.mjs";
 import { label, open, portOf, tooltip } from "./scene-keyboard.mjs";
 
@@ -17,7 +17,7 @@ test("the mouse finds the words of an empty berth, and a click chooses it withou
   await click(x + w / 2, y + h / 2);
   assert.deepEqual([chosen, horns], [[keyOf(3000)], []]);
   await update({ selectedKey: keyOf(3000) });
-  assert.match(await draw(), /fill\(evenodd\)/, "it lies in the light");
+  assert.match(await draw(60), /rgba\(5,9,22,0\.3/, "all else lies in the shade, a deeper one than around whoever calls");
 });
 
 test("what is expected of a port stands in the words of its vessel", async () => {
@@ -25,15 +25,17 @@ test("what is expected of a port stands in the words of its vessel", async () =>
   const words = async (...expected) => {
     const { goTo, here } = await open([conn], { expected });
     await goTo("port 3000");
-    return here().split(", ").filter((line) => /expected|taken/i.test(line));
+    return here().split(", ").filter((line) => /expected|taken|nobody/i.test(line));
   };
   assert.deepEqual(await words(), []);
   assert.deepEqual(await words(held("up", conn)), ["Expected here: Web app"]);
-  assert.deepEqual(await words(held("unclear", conn, "")), ["Expected here"]);
+  assert.deepEqual(await words(held("unclear", conn, "")), ["Expected here", "Nobody can tell whether this is it"]);
   assert.deepEqual(await words({ port: 3000, label: "Web app" }), ["Expected here: Web app"], "before anybody knows whose it is");
   assert.deepEqual(await words(held("taken", conn)), ["Taken. Expected here: Web app"]);
   assert.deepEqual(await words({ ...held("taken", conn, "Blog"), folder: "blog" }, { ...held("up", conn, "Shop"), folder: "shop" }),
     ["Taken. Expected here by blog: Blog", "Expected here by shop: Shop"]);
+  assert.deepEqual(await words({ ...held("unclear", conn, "Blog"), folder: "blog" }, { ...held("up", conn, "Shop"), folder: "shop" }),
+    ["Expected here by blog: Blog", "Expected here by shop: Shop"], "it is the one of the shop");
   // One scan has missed it, which does not count yet.
   const { options } = await open([], { expected: [held("taken", conn)] });
   assert.ok(options().map(label).includes("port 3000, Expected here: Web app, Nothing listens"));
@@ -103,39 +105,31 @@ test("a berth that was chosen in the inspector stays in view and in the light wh
   const expected = ["blog", "shop"].map((folder) => missing(3500, "Web app", { folder }));
   const { scene, canvas, resize, zoomIn, reset, update, scan, draw } = await open(conns, { expected });
   resize(200, 360);
+  const homeOf = (present) => sail(scene, present, { expected }).hits.find(({ port }) => port === 3500).home;
   /** Where the middle of the berth is on a page of this width, as a part of it. */
-  const place = (present) => {
-    const { home } = sail(scene, present, { expected }).hits.find(({ port }) => port === 3500);
-    return (parseFloat(canvas.style.left) + home.x * canvas.clientWidth / 640) / 200;
-  };
+  const place = (present) => (parseFloat(canvas.style.left) + homeOf(present).x * canvas.clientWidth / canvas.width) / 200;
   for (const key of [keyOf(3500), `${keyOf(3500)}:shop`]) {
     await reset();
     await update({ selectedKey: key });
-    assert.match(await draw(2), /fill\(evenodd\)/, key);
+    assert.ok(isLit(await draw(40), homeOf(conns)), key);
     assert.ok(place(conns) > 0 && place(conns) < 1, `${key} at ${place(conns)}`);
     const server = [...conns, listener(3500, "node", { pid: 7 })];
     await scan(server);
-    for (let i = 0; i < 4; i++) await zoomIn();
-    assert.match(await draw(2), /fill\(evenodd\)/, key);
+    await zoomIn();
+    assert.ok(isLit(await draw(2), homeOf(server)), key);
     assert.ok(place(server) > 0 && place(server) < 1, `${key} at ${place(server)} of an enlarged picture`);
     await scan(conns, 2);
   }
 });
 
-test("the picture counts what is there of what is expected, and a berth is no vessel on its map", async () => {
-  const conn = listener(3000, "node");
-  const drawn = async (expected) => {
-    const { draw, update, scene } = await open([conn], { expected });
-    await update({ sceneSettings: { ...scene.defaultSceneSettings(), networkGraph: true } });
-    return draw();
+test("the lines between the servers lead to no empty berth", () => {
+  const { scene } = openHarbour();
+  const linesOf = (conns, expected) => {
+    const [plain, joined] = [false, true].map((networkGraph) => sail(scene, conns, { expected, networkGraph, still: true }).paper.pixels);
+    return [...joined].filter(([spot, color]) => plain.get(spot) !== color).length;
   };
-  const told = await drawn([held("up", conn), missing(4000), missing(5000), { ...held("unclear", conn), label: "again", folder: "b" }]);
-  // A narrow view shows only the beginning of the line.
-  assert.match(told, /fillText\(Port Harbour  expected=2\/4  listen=1  clients=\?  containers=0,/);
-  assert.match(told, /fillText\(map 0c 1b,/);
-  assert.doesNotMatch(told, /strokeStyle = rgba\(0,245,255/, "nothing is joined to an empty berth");
-  assert.doesNotMatch(await drawn([]), /expected=/);
-  assert.doesNotMatch(await drawn([{ port: 4000, label: "" }]), /expected=/, "nobody knows yet");
+  assert.ok(linesOf([listener(3000, "node"), listener(3001, "node")], []) > 10);
+  assert.equal(linesOf([listener(3000, "node")], [missing(4000), missing(5000)]), 0);
 });
 
 test("nothing is drawn for an expected port before the first scan", async () => {

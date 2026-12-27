@@ -17,10 +17,9 @@ test("whatever has the keyboard is in view, at every size", async () => {
   const harbour = await open(town(40), withDocker);
   const { enter, key, options, draw, canvas, here } = harbour;
   await enter();
-  for (const [press, width] of [["-", 480], ["=", 640], ["+", 800], ["+", 960], ["+", 1120], ["+", 1280]]) {
+  for (const [press, width] of [["+", 1280], ["+", 1920], ["+", 2560]]) {
     assert.equal(await key(press, { shiftKey: press === "+" }), true);
     assert.equal(canvas.clientWidth, width);
-    if (width % 640 && width !== 480) continue;
     await key("Home");
     const { length } = options();
     for (let i = 0; i < length; i++) {
@@ -39,7 +38,7 @@ test("Shift and the arrows move the view, until the next vessel is reached", asy
   const harbour = await open(town(40));
   const { enter, key, canvas, here, draw } = harbour;
   await enter();
-  for (let i = 0; i < 4; i++) await key("+");
+  await key("+");
   await draw();
   const before = here();
   const offset = () => [canvas.style.left, canvas.style.top].map(parseFloat);
@@ -78,7 +77,7 @@ test("a press on the picture that brings the page back finds it where it was", a
   const { enter, key, canvas, draw, document, leavePage, returnToPage } = harbour;
   const offset = () => [canvas.style.left, canvas.style.top];
   await enter();
-  for (let i = 0; i < 4; i++) await key("+");
+  await key("+");
   for (let i = 0; i < 9; i++) await key("ArrowRight", { shiftKey: true });
   await draw();
   const [element, before] = [document.activeElement, offset()];
@@ -101,7 +100,7 @@ test("a view that moves while a scan still settles leaves one harbour behind, an
   const conns = town(40);
   const { clock, enter, key, draw, update, frame } = await open(conns);
   await enter();
-  for (let i = 0; i < 4; i++) await key("+");
+  await key("+");
   for (let i = 0; i < 9; i++) await key("ArrowRight", { shiftKey: true });
   await draw();
   await key("Home");
@@ -118,9 +117,10 @@ test("a view that moves while a scan still settles leaves one harbour behind, an
   const scanned = update({ snapshot: slow });
   await new Promise(setImmediate);
   assert.ok(isRead);
-  assert.match(frame(), /listen=40 /);
+  const platesIn = (picture) => picture.match(/= #fff4d6\n.*fillRect\([^)]*,(?:7|9)\)/g).length;
+  assert.equal(platesIn(frame()), 40);
   await scanned;
-  assert.match(await draw(), /listen=41 /);
+  assert.equal(platesIn(await draw()), 41);
 });
 
 test("a harbour without any room, beside a sidebar as wide as the view, offers nothing to the keyboard", async () => {

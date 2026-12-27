@@ -402,7 +402,7 @@ test("the settings lead to the suggestions and to the setting", () => {
 test("the help says what an empty berth is, and what the word on a vessel means", () => {
   const { HelpDialog, createElement, text } = inspector();
   const help = text(createElement(HelpDialog, { onClose() {} }));
-  assert.match(help, /Empty berth: a port that this project expects/);
+  assert.match(help, /Empty berth A port that this project expects/);
   assert.match(help, /TAKEN/);
   assert.match(help, /Suggest Expected Ports/);
 });

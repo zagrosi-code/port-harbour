@@ -6,6 +6,8 @@ import { openPaper } from "./scene-paper.mjs";
 
 const at = (month, day, hour) => new Date(2026, month - 1, day, hour, 34);
 const processes = (count) => Array.from({ length: count }, (_, i) => listener(3000 + i, `service-${i}`));
+/** The light at noon */
+const asItIs = (color) => color;
 
 test("every colour is one that a browser knows", async () => {
   const { scene, clock, visit } = openHarbour();
@@ -31,14 +33,16 @@ test("a town with room to spare has an alley, and a bridge across it", () => {
   let bridges = 0;
   for (let count = 1; count <= 24; count++) {
     const front = scene.buildSkyline(processes(count), "mediterranean").filter(({ back }) => !back);
-    // The houses fill the quay as far as the palazzo, and only an alley may part two of them.
+    // The houses fill the quay as far as the palazzo, unless each is as wide as a house gets, and only an alley may part two of them.
     assert.equal(front[0].x, 0);
-    assert.ok(Math.abs(front.at(-1).x + front.at(-1).width - 545) <= front.length / 2, `${count} houses end at the palazzo`);
+    const [end, isWidest] = [front.at(-1).x + front.at(-1).width, front.every(({ width }) => width === 151)];
+    assert.ok(isWidest ? end < 545 : Math.abs(end - 545) <= front.length / 2, `${count} houses end at ${end}`);
+    assert.ok(front.every(({ width }) => width <= 151), `${count} houses stay houses`);
     const gaps = front.slice(1).map(({ x }, i) => x - (front[i].x + front[i].width - 1));
     const alleys = gaps.flatMap((gap, i) => gap ? [[i, gap]] : []);
 
     const paper = openPaper();
-    scene.drawBridge(paper.ctx, front);
+    scene.drawBridge(paper.ctx, front, true, asItIs);
     if (!alleys.length) {
       assert.equal(paper.pixels.size, 0, `no bridge among ${count} houses that stand wall to wall`);
       continue;
@@ -48,7 +52,7 @@ test("a town with room to spare has an alley, and a bridge across it", () => {
     const columns = [...paper.pixels.keys()].map((spot) => spot % 1000);
     assert.ok(Math.min(...columns) <= front[3].x + front[3].width && Math.max(...columns) >= front[4].x, "from house to house");
     const decor = { bunting: openPaper(), lovers: openPaper() };
-    scene.drawBunting(decor.bunting.ctx, front);
+    scene.drawBunting(decor.bunting.ctx, front, asItIs);
     scene.drawLovers(decor.lovers.ctx, front, 0, "goldenHour");
     for (const [name, { pixels }] of Object.entries(decor)) assert.notEqual(pixels.size, 0, name);
     // The poles are dark, and Tuesday flies green and yellow.
@@ -66,8 +70,8 @@ test("the bridge goes from wall to wall, however high the two houses are", () =>
       const front = scene.buildSkyline([0, 1, 2, 3, 4, 5].flatMap(house), "mediterranean").filter(({ back }) => !back);
       const [left, right] = front.slice(3);
       const { ctx, pixels } = openPaper();
-      scene.drawBridge(ctx, front);
-      scene.drawBunting(ctx, front);
+      scene.drawBridge(ctx, front, true, asItIs);
+      scene.drawBunting(ctx, front, asItIs);
       const rows = [...pixels.keys()].map((spot) => Math.floor(spot / 1000));
       if (!rows.length) continue;
       steps.add(Math.abs(left.topY - right.topY));
@@ -75,4 +79,36 @@ test("the bridge goes from wall to wall, however high the two houses are", () =>
     }
   }
   assert.deepEqual([...steps].sort((one, other) => one - other).slice(0, 4), [0, 13, 26, 39], "up to three storeys apart");
+});
+
+test("in a harbour of any width every house can be seen, and the bell tower stands clear of the lighthouse", () => {
+  const { scene } = openHarbour();
+  try {
+    for (const width of [170, 230, 300, 440, 640, 1280]) for (let count = 1; count <= 24; count++) {
+      scene.setHarbourSize(width, 360);
+      // One program listens at two ports, so its house is the cathedral.
+      const front = scene.buildSkyline([...processes(count), listener(4000, "service-0")], "mediterranean").filter(({ back }) => !back);
+      const what = `${count} programs, ${width} wide`;
+      const { x, width: last } = front.at(-1);
+      assert.ok(x + last <= scene.townEnd() + front.length / 2 + 1, `${what}: the last house ends at ${x + last}`);
+      assert.ok(front[0].isCathedralAnchor && scene.bellTower(front[0]).x > scene.LANTERN.x + 9, what);
+    }
+  } finally {
+    scene.setHarbourSize(640, 360);
+  }
+});
+
+test("a crane stands over the house of a program that is new, and not over one that only now has room", async () => {
+  const { visit } = openHarbour();
+  const { update, resize, settle, frame } = await visit({ snapshot: { conns: processes(12) } });
+  const cranes = async () => {
+    await settle();
+    return frame().match(/fillText\(NEW,/g)?.length ?? 0;
+  };
+  resize(230, 400);
+  assert.equal(await cranes(), 0);
+  resize(900, 400);
+  assert.equal(await cranes(), 0);
+  await update({ snapshot: { conns: processes(14) } });
+  assert.equal(await cranes(), 2);
 });

@@ -1,43 +1,29 @@
-// Where the styles of the page put what lies over the picture, worked out for a view of some size.
+// Where the styles of the page put what lies over the picture, worked out for a picture of some size.
 import assert from "node:assert/strict";
 import { source } from "./theme.mjs";
 
 const css = ["window.css", "harbor/scene.css"].map(source).join("\n");
 
-/** Three buttons and their frame, eight pixels from the right edge. */
-const BUTTONS = { width: 84, height: 32, edge: 8 };
-/** The closed sidebar is beside the picture, and part of the page. */
-const SIDEBAR = 28;
-
-/** What a pattern finds in the styles, as one or more sums of lengths. */
-function sums(pattern) {
+/** The numbers that a pattern finds in the styles */
+function numbers(pattern) {
   const found = css.match(pattern);
   assert.ok(found, `the styles have no ${pattern}`);
-  return found.slice(1);
+  return found.slice(1).map(Number);
 }
 
-/** The pixels of a sum in a picture of this size. */
-function lengthOf(sum, [width, height]) {
-  const units = { px: 1, "%": height / 100, cqw: width / 100, cqh: height / 100 };
-  return [...sum.matchAll(/(- )?([\d.]+)(px|%|cqw|cqh)/g)].reduce((all, [, minus, size, unit]) => all + (minus ? -size : +size) * units[unit], 0);
+/** Where the zoom buttons begin and end, from the left and from the top of the picture */
+export function zoomButtons([width, height]) {
+  const [top, right, gap, padding] = numbers(/\.zoom-controls \{ position: absolute; top: (\d+)px; right: (\d+)px; display: flex; gap: (\d+)px; padding: (\d+)px;[^}]* border: 1px /);
+  const [w, h] = numbers(/\.zoom-controls button \{[^}]* width: (\d+)px; height: (\d+)px;/);
+  const [narrow, low] = numbers(/@container \(max-width: (\d+)px\) or \(max-height: (\d+)px\) \{\s+\.zoom-controls \{ gap: 0; padding: 0; border: 0; \}\s+\.zoom-controls button \+ button \{ margin-left: -1px; \}/);
+  const [between, around] = width <= narrow || height <= low ? [-1, 0] : [gap, padding + 1];
+  return { left: width - right - 2 * around - 3 * w - 2 * between, right: width - right, top, bottom: top + 2 * around + h };
 }
 
-const isLow = ([, height]) => height <= 300;
-
-/** The zoom buttons, from the edges of the picture. */
-export function zoomButtons(size) {
-  const [wide, lack, below] = sums(/\.zoom-controls \{ --least: (\d+px); top: clamp\(var\(--least\), \((.*)\) \* 999, (.*)\); \}/);
-  const [narrow] = sums(/@media \(max-width: 450px\) \{\s+\.zoom-controls \{ --least: (\d+px); \}/);
-  const [low] = sums(/@container \(max-height: 300px\) \{\s+\.zoom-controls \{ top: (\d+px); \}/);
-  const least = lengthOf(size[0] + SIDEBAR <= 450 ? narrow : wide, size);
-  const top = isLow(size) ? lengthOf(low, size) : Math.max(least, Math.min(lengthOf(lack, size) * 999, lengthOf(below, size)));
-  const right = size[0] - BUTTONS.edge;
-  return { left: right - BUTTONS.width, right, top, bottom: top + BUTTONS.height };
-}
-
-/** How far across the sky its counts, berth bar and Docker news can reach. */
-export function skyRightEdge(width) {
-  const [inset] = sums(/\.over-sky \{ position: absolute; inset: (\d+)px; display: flex; flex-direction: column; align-items: flex-start;/);
-  const [room] = sums(/\.over-sky > \* \{ max-width: calc\(100% - (\d+)px\); \}/);
-  return width - Number(inset) - Number(room);
+/** What the sky has to say: where it begins, and how far across it can reach */
+export function overSky(width) {
+  const [inset] = numbers(/\.over-sky \{ position: absolute; inset: (\d+)px; display: flex; flex-direction: column; align-items: flex-start;/);
+  const [room] = numbers(/\.over-sky > \* \{ max-width: calc\(100% - (\d+)px\); \}/);
+  const [narrow, below] = numbers(/@container \(max-width: (\d+)px\) \{\s+\.over-sky \{ top: (\d+)px; \}\s+\.over-sky > \* \{ max-width: none; \}/);
+  return width <= narrow ? { right: width - inset, top: below } : { right: width - inset - room, top: inset };
 }

@@ -1,40 +1,45 @@
-import type { ThemeKind } from "../types";
+import type { DockerContainer, ThemeKind } from "../types";
 import { drawBackdrop } from "./backdrop";
 import { drawTown } from "./buildings";
 import { readTowerClock, type TowerClock } from "./cathedral";
-import type { SkyPalette, TimeOfDay } from "./daylight";
-import { PIXEL_H, PIXEL_W } from "./palette";
+import { isDark, type SkyPalette, type TimeOfDay } from "./daylight";
+import { drawDistantSkyline } from "./distantTown";
+import { putInLight } from "./light";
+import { drawPalazzo } from "./palazzo";
+import { PIXEL_H, PIXEL_W, SKY_TOP } from "./palette";
+import { drawQuay } from "./quay";
 import type { Building } from "./skyline";
+import { paintWater } from "./water";
 
 /** A canvas that is painted again only when its key changes. */
 function createLayer() {
   let canvas: HTMLCanvasElement | undefined;
   let painted: string | undefined;
-  return (key: string, paint: (ctx: CanvasRenderingContext2D) => void) => {
-    if (!canvas) {
-      canvas = document.createElement("canvas");
-      canvas.width = PIXEL_W;
-      canvas.height = PIXEL_H;
-    }
-    const ctx = key === painted ? null : canvas.getContext("2d");
+  return (look: string, paint: (ctx: CanvasRenderingContext2D) => void) => {
+    const key = `${PIXEL_W}|${PIXEL_H}|${SKY_TOP}|${look}`;
+    canvas ??= document.createElement("canvas");
+    const ctx = key === painted ? null : canvas.getContext("2d", { willReadFrequently: true });
     if (ctx) {
       painted = key;
-      ctx.imageSmoothingEnabled = false;
-      ctx.clearRect(0, 0, PIXEL_W, PIXEL_H);
+      // A canvas that is given a size forgets its picture and all of its settings.
+      canvas.width = PIXEL_W;
+      canvas.height = PIXEL_H - SKY_TOP;
+      ctx.translate(0, -SKY_TOP);
       paint(ctx);
     }
     return canvas;
   };
 }
 
-/** The parts of the picture that stay still for minutes: the backdrop and the buildings. */
+/** The parts of the picture that stay still for minutes: the sky, the town, the quay and the water. */
 export function createStillLayers() {
-  const paintBackdrop = createLayer();
-  const paintBuildings = createLayer();
+  const [paintSky, paintTown, paintQuay, paintSea] = [createLayer(), createLayer(), createLayer(), createLayer()];
   let facades: { of?: Building[]; key: string } = { key: "" };
   let shown: TowerClock | undefined;
 
-  return (buildings: Building[], sky: SkyPalette, tod: TimeOfDay, theme: ThemeKind, still: boolean) => {
+  return (
+    buildings: Building[], running: DockerContainer[], stopped: DockerContainer[], sky: SkyPalette, tod: TimeOfDay, theme: ThemeKind, still: boolean
+  ) => {
     // Every scan brings fresh socket objects, but only buildings that look different are painted again.
     if (facades.of !== buildings) {
       facades = {
@@ -46,11 +51,22 @@ export function createStillLayers() {
     const clock = readTowerClock(still, shown);
     shown = clock;
     const time = buildings.some((b) => b.isCathedralAnchor) ? JSON.stringify(clock) : "";
-    // The sky interpolates each minute before a day/night transition.
-    const light = `${tod}|${sky.skyHigh}|${theme}`;
+    // The sky interpolates each minute before a day/night transition, and changes with the weather.
+    const areLampsLit = isDark(tod);
+    const light = `${tod}|${sky.skyHigh}|${sky.skyLow}|${theme}`;
     return {
-      bgCache: paintBackdrop(light, (ctx) => drawBackdrop(ctx, sky, theme)),
-      buildingsCache: paintBuildings(`${light}|${time}|${facades.key}`, (ctx) => drawTown(ctx, buildings, sky, theme, clock))
+      skyLayer: paintSky(light, (ctx) => drawBackdrop(ctx, sky)),
+      townLayer: paintTown(`${light}|${time}|${running.length}|${stopped.length}|${facades.key}`, (ctx) => {
+        drawDistantSkyline(ctx, theme, sky.windowGlowChance);
+        drawTown(ctx, buildings, { sky, theme, clock, areLampsLit });
+        drawPalazzo(ctx, running.length, stopped.length, areLampsLit);
+        putInLight(ctx, sky);
+      }),
+      quayLayer: paintQuay(`${light}|${facades.key}`, (ctx) => {
+        drawQuay(ctx, buildings.filter((b) => !b.back));
+        putInLight(ctx, sky);
+      }),
+      waterLayer: paintSea(light, (ctx) => paintWater(ctx, sky))
     };
   };
 }
