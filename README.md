@@ -45,7 +45,7 @@ Look closer for a whale, a sea serpent, cats on the roofs, someone in the bell t
 
 Get it from the [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=zagrosi-code.port-harbour), or search for **Port Harbour** in the Extensions view. There are packages for macOS, for Windows on x64 and for Linux on x64 with glibc 2.34 or later, such as Ubuntu 22.04.
 
-No telemetry, no account, and it draws nothing while hidden. [What it stores](docs/harbour.md#what-is-stored) stays in VS Code’s storage. [Everything in the harbour](docs/harbour.md) has the details, with every command, setting and key.
+No telemetry, no account, and the harbour stands still while it is hidden. [What it stores](docs/harbour.md#what-is-stored) stays in VS Code’s storage. [Everything in the harbour](docs/harbour.md) has the details, with every command, setting and key.
 
 ## In the terminal
 

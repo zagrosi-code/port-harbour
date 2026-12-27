@@ -11,6 +11,7 @@
 - More tunnels are recognised: localtunnel, bore, zrok, Dev Tunnels, Tailscale and `ssh -R`. Where a tunnel asks for a password, a token or an account, the port says `Network`, and why, and no longer `Internet`.
 - The terminal view has the colours, lamps and words of the harbour. Before it stops a process it looks again, and refuses if the process has opened a forward or a tunnel or left the port. A copy over SSH goes to the terminal in front of you, the history ends at now and columns come as soon as they fit.
 - **Port Harbour: Tidy Up Leftover Servers…** spares a server whose project is open in another window that Port Harbour knows of. The containers of a Docker that runs as root are freighters, on Windows a stop says that it ends a process at once, and a socket that closes during a scan no longer gets another owner. Each package holds the notices of the libraries in it.
+- A harbour in a tab comes back to life when VS Code restarts its extensions, as after an update of one. After <kbd>Esc</kbd> in a list that a button of the harbour has opened, the keyboard is back in the harbour.
 
 ## 0.4.0 – Ghost Ships – 2026-12-25
 

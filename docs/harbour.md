@@ -35,7 +35,7 @@ A harbour that you have opened goes on scanning while it is out of sight, such a
 - A ghost ship is a [leftover server](#leftover-servers).
 - A wake means that somebody is connected. On a yacht there is a party instead.
 - A vessel that lies deep holds much in memory, and one that smokes a lot keeps the processor busy.
-- Buildings are the programs that own the ports. In the red palazzo every lit window is a Docker container that runs, and every crate at its door one that is stopped. It has 20 windows and room for 8 crates.
+- Buildings are the programs that own the ports. In the red palazzo every lit window is a Docker container that runs, and every crate at its door one that does not. It has 20 windows and room for 8 crates.
 - An empty berth waits for a server that your project expects. Where there is room, a plate also says in a word what is wrong: **TAKEN**, **MISSING**, **STARTING**, **LATE** or **FAILED**. A pilot boat lies in the berth of a server that is on its way.
 - The lighthouse shines on what you have chosen, or else on each port that is taken, missing, failed or late, one after the other. With nothing to call for, it sweeps the water at night.
 
@@ -130,12 +130,12 @@ In `.vscode/settings.json` everybody who works on the project has them. **Port H
 
 Under **Ports**, a line says how many of them are up, such as `2 of 4 expected are up`. The ones that are not stand first:
 
-- **Taken** by somebody else: the next free port. The details have a button that copies it, and Port Harbour tries that port again first.
+- **Taken** by somebody else. The row names the next free port, if there is one close by. The details have a button that copies it, once Port Harbour has made sure that it is still free.
 - **Missing**: nothing listens, and you can start it.
 
-If nobody can tell whose a server is, the row only says who listens, and the line counts it as one that may be up.
+If nobody can tell whose a server is, the row only says who listens, and the line counts it as one that may be up. Only TCP ports count. On macOS Port Harbour cannot see the servers of other users, so a port that one of them has is called missing.
 
-**Start a missing server** from its empty berth or its details with **Start…**. Pick one of your VS Code tasks or a service of your Compose files. Port Harbour remembers what you picked and names it on the button from then on. **Start with…** picks another, and **Start missing…** or **Port Harbour: Start Expected Servers…** starts several at once. VS Code runs the task as if you had picked it there, and a Compose service is started by `docker` without a shell. Nothing runs without a click, and a task that is running already has its terminal shown instead of running twice. After a minute without a server the berth says **LATE**, and a start that fails brings one message with its exit code. **Show task terminal** leads to what the task printed. A reload of the window ends most tasks, while background tasks go on.
+**Start a missing server** from its empty berth or its details with **Start…**. Pick one of your VS Code tasks or a service of your Compose files. Port Harbour remembers what you picked and names it on the button from then on. **Start with…** picks another, and **Start missing…** or **Port Harbour: Start Expected Servers…** starts several at once. VS Code runs the task as if you had picked it there, and a Compose service is started by `docker` without a shell. Nothing runs without a click, and a task that is running already has its terminal shown instead of running twice. After a minute without a server the berth says **LATE**, and a start that fails brings one message, with the exit code if it got that far. **Show task terminal** leads to what the task printed. A reload of the window ends most tasks, while background tasks go on.
 
 On a Mac, AirPlay takes ports 5000 and 7000 by itself and counts as somebody else.
 
@@ -164,6 +164,8 @@ The **Log** tab lists what started, stopped, restarted or took over a port while
 
 Needs the `docker` command. The **Docker** tab groups your containers by Compose project and shows their health. Unfold one to open its page, start, stop or restart it, or follow its logs in a terminal. In **Ports**, a port that a container publishes has the container’s name.
 
+If your `docker` command talks to another computer, the tab shows the containers there. You can start, stop and restart them, but Port Harbour opens no page of theirs, and no port of this computer is named after them.
+
 On Linux, Docker usually runs as root, and then nobody else can see which program holds its ports. They still get the name of the container, and their vessels are freighters.
 
 With `harbour.docker` turned off, Port Harbour runs no `docker` command.
@@ -181,6 +183,8 @@ With `harbour.docker` turned off, Port Harbour runs no `docker` command.
 | <kbd>+</kbd> <kbd>-</kbd> | zoom |
 | <kbd>0</kbd> | usual size |
 | <kbd>Shift</kbd> with an arrow | moves the view |
+
+A button such as **Start…** opens a list of VS Code. <kbd>Esc</kbd> closes it, and the keyboard goes back to the harbour.
 
 Screen readers say the same words that the mouse finds.
 
@@ -205,8 +209,8 @@ In a remote window you see the ports of the computer that runs the extension. Th
 Port Harbour sends no telemetry and needs no account. What it keeps stays in VS Code’s storage:
 
 - your choices: sound, the look of the harbour and whether the list is open, and whether you have seen the help and found the jukebox
-- for each workspace, the ports that you watch, what you picked to start a port, whether you closed the harbour, what it has told you about a faulty setting, and of each task that runs in its window, whoever started it, its name, start time and process ID
-- the paths of the folders that each window has open, so that Tidy Up can spare a server whose project is open in another window. Only your user account can read them, they lie on the computer where the extension runs, and a window takes them back when it closes.
+- for each workspace, the ports that you watch, what you picked to start a port, whether you closed the harbour, what it has told you about a faulty setting, and up to 50 tasks that run in its window, whoever started them: the name of each, its folder or Compose file, when it began and its process ID
+- so that Tidy Up can spare a server whose project is open in another window, the paths of the folders that each window has open, of whatever the links in them lead to and of their Git repositories, and the process ID of the window’s extensions. Only your user account can read them, and they lie on the computer where the extension runs. A window takes them back when it closes, and another one clears away what a crash has left.
 
 The log is kept in memory only. Another editor or edition, an older or disabled copy of Port Harbour and another computer leave no record, so before Tidy Up stops anything it asks you to make sure that nothing else needs the server.
 

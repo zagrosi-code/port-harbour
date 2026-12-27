@@ -37,7 +37,7 @@ Listening ports are grouped by project, and the selected row has its details bel
 | `Network` | Others too, unless a firewall keeps them out |
 | `Internet` | Anyone, through a tunnel |
 
-Ports that the project expects and does not have stand above the list: who has a taken one, and **Nothing listens** for a missing one. In the bar, `expected=3/5` means that three of five surely have their server, **1 may be** counts one more whose server nobody can tell, such as a container’s, which has a line above the list too, and a **?** warns that the setting could not be read in full.
+Ports that the project expects and does not have stand above the list: who has a taken one, and **Nothing listens** for a missing one. On macOS that can also be the port of another user’s server, which only `portharbour check` notices. In the bar, `expected=3/5` means that three of five surely have their server, **1 may be** counts one more whose server nobody can tell, such as a container’s, which has a line above the list too, and a **?** warns that the setting could not be read in full.
 
 **CPU** and **MEMORY** show what a server takes, together with everything that it started, and the details say both on the line **Running**, after the age. In lists with connections they need a wider window, unless the list is sorted by them. In the orders `cpu` and `memory` the heaviest comes first, and the cursor stays on the first line, whoever is there, until you take a row. <kbd>Home</kbd> takes it back there.
 
@@ -106,9 +106,9 @@ Every command takes `--json`. The exit code is `0` when it is done, `1` when not
 
 `portharbour check --wait` waits until none is missing, 30 seconds or `--timeout <SECONDS>`. The exit code is `0` if every port is up or unclear, `1` if one is taken or missing, and `2` if the check could not be made, such as when the settings expect no port.
 
-`kill` refuses a port with several owners, a process that it cannot verify, container engines, and the forwards and tunnels that it recognises. After the question it checks that the same process is still there. It does not wait for the end, but `portharbour wait 3000 --free` does.
+`kill` refuses a port with several owners, a process that it cannot verify, container engines, and the forwards and tunnels that it recognises. After the question it checks that the same process is still there. It does not wait for the end. `portharbour wait 3000 --free` waits until nobody listens at the port any more.
 
-So a script can start a server, wait for it, test it and stop it again, unless somebody else is on its port:
+So a script can start a server, wait for it, test it and stop it again. The first line gives up if somebody else is on the port:
 
 ```sh
 portharbour wait 3000 --free --timeout 0 || exit
