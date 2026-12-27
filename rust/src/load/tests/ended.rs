@@ -216,25 +216,38 @@ fn one_that_cannot_end_holds_no_number_up() {
 /// one of another user. Its server gets it all the same when it waits for that one at last.
 #[test]
 fn whoever_stays_after_its_end_brings_no_past_along() {
-    // Nobody ever told its time, or it has got that of its own child since.
-    for is_hidden in [true, false] {
+    const PAST: Duration = Duration::from_secs(60);
+    // Nobody ever told its time, or it has got that of its own child since, and is told again.
+    for (is_hidden, is_told_again) in [(true, false), (false, false), (false, true)] {
         let mut trial = Trial::of(&[(1, 0, 1), (100, 1, 10), (101, 100, 10), (102, 101, 10)]);
-        trial.work(102, 60.0);
+        trial.usage(102).time = PAST;
         if is_hidden {
             trial.processes().insert(101, (100, Err(Missing::Hidden)));
         }
         trial.cpu(0.0, 100);
         trial.end(102);
         trial.processes().insert(101, (100, Err(Missing::Ended)));
-        // The last of these asks for the parents again.
-        let shares = [3.0, 3.0, IDENTITY_TTL.as_secs_f64()].map(|seconds| trial.cpu(seconds, 100));
-        assert_eq!(shares[2], Some(0));
-        trial.end(101);
-        trial.usage(100).left_by_children += Duration::from_secs(60);
-        let shares = [3.0; 3].map(|seconds| trial.cpu(seconds, 100));
-        assert_eq!(shares, [Some(0); 3], "{is_hidden}");
-        // What comes after that counts.
-        trial.work(100, 3.0);
-        assert_eq!(trial.cpu(3.0, 100), Some(50));
+        // Jobs that come and go keep one core busy. The last look asks for the parents again.
+        let shares = [3.0, 3.0, IDENTITY_TTL.as_secs_f64()].map(|seconds| {
+            trial.usage(100).left_by_children += Duration::from_secs_f64(seconds);
+            trial.cpu(seconds, 100)
+        });
+        assert_eq!(shares[2], Some(100));
+
+        if is_told_again {
+            let usage = Usage {
+                time: PAST,
+                ..Usage::default()
+            };
+            trial.processes().insert(101, (100, Ok(usage)));
+        } else {
+            trial.end(101);
+            trial.usage(100).left_by_children += PAST;
+        }
+        let shares = [3.0; 3].map(|seconds| {
+            trial.work(100, seconds);
+            trial.cpu(seconds, 100)
+        });
+        assert_eq!(shares, [Some(100); 3], "{is_hidden}, {is_told_again}");
     }
 }
