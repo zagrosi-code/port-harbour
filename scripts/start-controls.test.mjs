@@ -5,7 +5,7 @@ import { held, missing } from "./berths.mjs";
 import { listenerAt } from "./extension-host.mjs";
 import { openPage, textOf } from "./page.mjs";
 import { styles } from "./theme.mjs";
-import { skyRightEdge, zoomButtons } from "./view-styles.mjs";
+import { overSky, zoomButtons } from "./view-styles.mjs";
 import { loadWebview } from "./webview.mjs";
 
 const DEV = "npm: dev";
@@ -298,13 +298,11 @@ test("the help says how to start a server, and what the boat in its berth means"
 const css = styles("window.css");
 
 test("however low or narrow the picture is, the bar and the zoom buttons do not lie on one another", () => {
-  for (const width of [142, 172, 240, 241, 300, 422, 423, 700, 1280]) {
+  for (const width of [142, 172, 240, 241, 300, 422, 423, 450, 451, 700, 1280]) {
     for (const height of [80, 150, 300, 301, 400, 600, 900, 1300]) {
-      if (width <= 240) {
-        assert.match(css, /@container \(max-width: 240px\) \{\s*\.over-sky \{ top: 36px; \}/);
-      } else {
-        assert.ok(skyRightEdge(width) <= zoomButtons([width, height]).left, `${width} × ${height}`);
-      }
+      const [buttons, sky] = [zoomButtons([width, height]), overSky(width)];
+      assert.ok(sky.right <= buttons.left || sky.top >= buttons.bottom, `${width} × ${height}`);
+      assert.ok(buttons.left >= 0 && buttons.bottom <= height, `the buttons are in a picture of ${width} × ${height}`);
     }
   }
   assert.match(css, /\.berth-bar \{[^}]*min-height: 0;[^}]*overflow-y: auto;/, "what is too long for the picture scrolls in it");
