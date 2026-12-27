@@ -204,7 +204,7 @@ In a remote window you see the ports of the computer that runs the extension. Th
 
 Port Harbour sends no telemetry and needs no account. What it keeps stays in VS Code’s storage:
 
-- your choices: sound, the look of the harbour, whether the list is open and whether you have seen the help
+- your choices: sound, the look of the harbour and whether the list is open, and whether you have seen the help and found the jukebox
 - for each workspace, the ports that you watch, what you picked to start a port, whether you closed the harbour, what it has told you about a faulty setting, and of each task that runs in its window, whoever started it, its name, start time and process ID
 - the paths of the folders that each window has open, so that Tidy Up can spare a server whose project is open in another window. Only your user account can read them, they lie on the computer where the extension runs, and a window takes them back when it closes.
 
