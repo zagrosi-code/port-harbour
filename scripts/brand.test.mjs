@@ -6,13 +6,13 @@ import { inflateSync } from "node:zlib";
 import { brandFiles } from "./brand.mjs";
 import { PixelFile } from "./pixelFile.mjs";
 
-/** The size and the pixels of a PNG as PixelFile writes it: one piece of data, no line filtered. */
+/** The pixels of a PNG as PixelFile writes it, one piece of data with no line filtered, behind its signature and its head. */
 function pixels(png) {
   const data = [];
   for (let at = 8; at < png.length; at += png.readUInt32BE(at) + 12) {
     if (png.toString("latin1", at + 4, at + 8) === "IDAT") data.push(png.subarray(at + 8, at + 8 + png.readUInt32BE(at)));
   }
-  return [png.readUInt32BE(16), png.readUInt32BE(20), inflateSync(Buffer.concat(data))];
+  return [png.subarray(0, 33), inflateSync(Buffer.concat(data))];
 }
 
 /** Paints as on this day of June. On every fifth day the keeper of the lighthouse has a parrot. */
