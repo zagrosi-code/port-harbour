@@ -7,7 +7,7 @@ use ratatui::symbols::border;
 use ratatui::text::{Line, Span};
 use ratatui::Frame;
 
-use super::{neon_block, palette as p, table, text};
+use super::{palette as p, pane, table, text, words};
 use crate::app::{plain_path, App, Entry, Group, Line as Shown, Project};
 use crate::conn::Conn;
 use crate::services::well_known;
@@ -25,11 +25,11 @@ type Fields = [Option<(&'static str, String)>; 3];
 
 pub fn draw(f: &mut Frame, area: Rect, app: &App) {
     let edges = border::Set {
-        top_left: "╠",
-        top_right: "╣",
-        ..border::DOUBLE
+        top_left: "├",
+        top_right: "┤",
+        ..border::PLAIN
     };
-    let mut block = neon_block("DETAILS", p::NEON_PINK).border_set(edges);
+    let mut block = pane(words::DETAILS).border_set(edges);
     let inner = block.inner(area);
     if let Some(note) = note(app, inner.width) {
         block = block.title(Line::styled(note, p::TEXT_DIM).right_aligned());
@@ -171,7 +171,7 @@ fn project(app: &App, group: &Group) -> [Fields; LINES as usize] {
     ports.dedup();
     let ports: Vec<_> = ports.iter().map(u16::to_string).collect();
     [
-        [Some(("Ports", ports.join(", "))), None, None],
+        [Some((words::PORTS, ports.join(", "))), None, None],
         [None, None, None],
         [None, None, None],
         [None, None, None],

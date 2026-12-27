@@ -1,4 +1,4 @@
-//! Rendering. Retro neon pixel-art look.
+//! The Harbour Lights terminal view.
 
 mod bars;
 mod details;
@@ -7,11 +7,13 @@ mod help;
 mod layout;
 mod modal;
 mod palette;
+mod signs;
 mod stats;
 mod table;
 #[cfg(test)]
 pub mod tests;
 pub mod text;
+mod words;
 
 use ratatui::style::{Color, Modifier, Style, Stylize};
 use ratatui::text::Span;
@@ -24,11 +26,11 @@ use palette as p;
 
 pub fn draw(f: &mut Frame, app: &mut App) {
     app.window = f.area();
-    let bg = Block::new().style(Style::default().bg(p::BG).fg(p::TEXT));
+    let bg = Block::new().style(Style::default().bg(p::GROUND).fg(p::TEXT));
     f.render_widget(bg, app.window);
 
     let areas = layout::areas(app.window, app);
-    bars::banner(f, areas.banner, app);
+    bars::banner(f, areas.banner);
     bars::state(f, areas.state, app);
     stats::draw(f, areas.totals, app);
     expected::draw(f, areas.expected, app);
@@ -56,7 +58,7 @@ pub fn draw(f: &mut Frame, app: &mut App) {
 fn remove_colors(f: &mut Frame) {
     for cell in &mut f.buffer_mut().content {
         // The background is what tells the selected line from the others.
-        if cell.bg == p::FRAME {
+        if cell.bg == p::ACCENT {
             cell.modifier.insert(Modifier::REVERSED);
         }
         (cell.fg, cell.bg) = (Color::Reset, Color::Reset);
@@ -69,14 +71,14 @@ fn fact(name: &'static str, value: String, color: Color) -> Vec<Span<'static>> {
     vec![Span::styled(name, p::TEXT_DIM), value]
 }
 
-fn neon_block(title: &str, color: Color) -> Block<'_> {
+fn pane(title: &str) -> Block<'_> {
     Block::default()
         .borders(Borders::ALL)
-        .border_type(BorderType::Double)
-        .border_style(Style::default().fg(color))
+        .border_type(BorderType::Plain)
+        .border_style(p::LINE)
         .style(Style::default().bg(p::PANEL).fg(p::TEXT))
         .title(Span::styled(
             format!(" {title} "),
-            Style::default().fg(color).bold(),
+            Style::default().fg(p::ACCENT).bold(),
         ))
 }

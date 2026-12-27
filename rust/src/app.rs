@@ -15,6 +15,7 @@ use ratatui::layout::Rect;
 use crate::conn::Conn;
 use crate::desktop::Desktop;
 use crate::expected::Report;
+use crate::keys;
 use crate::scans::{Running, Scan};
 use crate::terminate::KillTarget;
 
@@ -61,6 +62,8 @@ pub struct App {
     chosen: Option<Target>,
     /// Whether the cursor stays on the first line, whoever is there.
     stays_first: bool,
+    /// When a scan last put another row under the cursor, unless the user has moved since.
+    pub came_at: Option<Instant>,
 
     pub paused: bool,
     pub listening_only: bool,
@@ -102,6 +105,8 @@ pub struct App {
     /// Without them, signs and words have to do.
     pub has_colors: bool,
     pub desktop: Desktop,
+    /// Reads every socket anew, before a process is stopped.
+    pub look: fn() -> Result<Vec<Conn>>,
     pub confirm_kill: Option<KillTarget>,
     pub toast: Option<(String, Instant)>,
     pub should_quit: bool,
@@ -122,6 +127,7 @@ impl App {
             folded: HashSet::new(),
             chosen: None,
             stays_first: false,
+            came_at: None,
             paused: false,
             listening_only: true,
             network_only: false,
@@ -149,6 +155,7 @@ impl App {
             window: Rect::new(0, 0, 80, 24),
             has_colors: true,
             desktop: Desktop::new(),
+            look: keys::look,
             confirm_kill: None,
             toast: None,
             should_quit: false,

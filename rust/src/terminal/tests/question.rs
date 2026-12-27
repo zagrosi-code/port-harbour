@@ -1,17 +1,25 @@
 //! What answers the stop question in the running view.
 
 use super::*;
+use crate::conn::Conn;
+
+/// No system gives a process this number, so a failure of these tests stops nothing.
+const NOBODY: u32 = i32::MAX as u32;
+
+/// The only row, at the start and when the view looks anew before the signal.
+fn row() -> Conn {
+    let mut c = listener(3000, None, "", "");
+    c.pid = Some(NOBODY);
+    c
+}
 
 /// Presses `keys` in a view where `k` asks. At a blank, nothing comes until the view does
 /// something by itself. Returns what was seen, and the view.
 fn ask(keys: &str) -> (String, App) {
     let mut app = App::new();
-    let mut c = listener(3000, None, "", "");
-    // No system gives a process this number, so a failure of this test stops nothing.
-    let nobody = i32::MAX as u32;
-    c.pid = Some(nobody);
-    app.starts.insert(nobody, 1);
-    app.conns = vec![c];
+    app.starts.insert(NOBODY, 1);
+    app.conns = vec![row()];
+    app.look = || Ok(vec![row()]);
     app.apply_filter_and_sort();
     (app.paused, app.scan_at) = (true, None);
     app.desktop.no_clipboard = Some("None for tests");
@@ -25,7 +33,7 @@ fn ask(keys: &str) -> (String, App) {
             keys.next().filter(|&key| key != ' ')
         },
     );
-    assert!(pictures.contains("KILL PROCESS"), "{pictures}");
+    assert!(pictures.contains("Kill process"), "{pictures}");
     (pictures, app)
 }
 
@@ -55,6 +63,21 @@ fn a_no_counts_at_once() {
     // The next key is one for the list again, and copies.
     let (pictures, _) = ask("k.ny.q");
     assert!(pictures.contains("To copy by hand"), "{pictures}");
+}
+
+/// Else a later `y`, meant to copy, would say yes to a question that has been answered.
+#[test]
+fn a_no_counts_also_right_after_the_question() {
+    for keys in ["kn..y..q", "knq..y..q", "k.yn..y..q"] {
+        let (pictures, _) = ask(keys);
+        assert!(!pictures.contains("kill failed"), "{keys:?}");
+        assert!(pictures.contains("To copy by hand"), "{keys:?}");
+    }
+    // The key that asks is held, the yes comes too fast to count, or a wheel is turned.
+    for keys in ["kkk..y q", "ky..y q", "k.yy..y q", "k↑..y q"] {
+        let (pictures, _) = ask(keys);
+        assert!(pictures.contains("kill failed"), "{keys:?}");
+    }
 }
 
 #[test]

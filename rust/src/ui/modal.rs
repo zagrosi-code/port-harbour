@@ -6,7 +6,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, BorderType, Clear, Padding, Paragraph};
 use ratatui::Frame;
 
-use super::{palette as p, text};
+use super::{palette as p, text, words};
 use crate::terminate::{KillTarget, TERMINATION_LABEL};
 
 /// The columns of both edges with the space beside them.
@@ -20,14 +20,14 @@ pub fn kill(f: &mut Frame, target: &KillTarget) {
     let question = format!("{TERMINATION_LABEL} → PID {} ({})", target.pid, target.name);
     let mut lines: Vec<_> = wrap(f, &question)
         .into_iter()
-        .map(|line| Line::styled(line, Style::default().fg(p::NEON_YELLOW).bold()))
+        .map(|line| Line::styled(line, Style::default().fg(p::WARN).bold()))
         .collect();
-    let port = format!("holding port {}", target.port);
+    let port = format!("holding {} {}", words::PORT, target.port);
     lines.push(Line::styled(port, Style::default().fg(p::TEXT_DIM)));
     let keys = vec![
-        Span::styled("[Y]", Style::default().fg(p::NEON_RED).bold()),
+        Span::styled("[Y]", Style::default().fg(p::BAD).bold()),
         Span::raw(" confirm   "),
-        Span::styled("[N/Esc]", Style::default().fg(p::NEON_CYAN).bold()),
+        Span::styled("[N/Esc]", Style::default().fg(p::ACCENT).bold()),
         Span::raw(" cancel"),
     ];
     lines.push(keys.into());
@@ -37,7 +37,13 @@ pub fn kill(f: &mut Frame, target: &KillTarget) {
         lines.insert(0, Line::default());
     }
     let width = lines.iter().map(Line::width).max().unwrap_or(0);
-    let inner = open(f, " ⚠  KILL PROCESS ", p::NEON_RED, width, lines.len());
+    let inner = open(
+        f,
+        &format!(" ⚠  {} ", words::KILL),
+        p::BAD,
+        width,
+        lines.len(),
+    );
     f.render_widget(Paragraph::new(lines).centered(), inner);
 }
 
@@ -58,12 +64,12 @@ pub fn toast(f: &mut Frame, msg: &str) {
         height,
     };
     let block = Block::bordered()
-        .border_type(BorderType::Rounded)
-        .border_style(Style::default().fg(p::NEON_YELLOW))
-        .style(Style::default().bg(p::BG_ALT));
+        .border_type(BorderType::Plain)
+        .border_style(Style::default().fg(p::WARN))
+        .style(Style::default().bg(p::GROUND).fg(p::TEXT));
     let inner = frame(f, place, block);
     let lines: Vec<_> = lines.into_iter().map(Line::raw).collect();
-    let style = Style::default().fg(p::NEON_YELLOW).bold();
+    let style = Style::default().fg(p::WARN).bold();
     f.render_widget(Paragraph::new(lines).style(style), inner);
 }
 
@@ -80,10 +86,10 @@ pub fn open(f: &mut Frame, title: &str, color: Color, width: usize, lines: usize
     };
     let style = Style::default().fg(color).bold();
     let block = Block::bordered()
-        .border_type(BorderType::Double)
+        .border_type(BorderType::Plain)
         .border_style(style)
         .title(Span::styled(title, style))
-        .style(Style::default().bg(p::BG_ALT));
+        .style(Style::default().bg(p::GROUND).fg(p::TEXT));
     frame(f, place, block)
 }
 
