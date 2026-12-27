@@ -182,6 +182,18 @@ fn a_server_stays_the_same_while_helpers_that_hold_its_socket_come_and_go() {
     assert_eq!(seen[2], (Some((50, 3)), Some(50)));
 }
 
+/// A server can start its helpers by a shell, which does not hold its socket.
+#[test]
+fn a_server_stays_the_same_while_helpers_below_a_shell_come_and_go() {
+    let mut trial = Trial::of(&[(1, 0, 1), (100, 1, 10), (101, 100, 20), (102, 101, 5)]);
+    trial.look(0.0, &[&[100, 102]]);
+    trial.work(100, 3.0);
+    trial.end(102);
+    let load = trial.look(3.0, &[&[100]])[0];
+    assert_eq!(size(&load), Some((30, 2)));
+    assert_eq!(load.unwrap().cpu_percent, Some(100));
+}
+
 /// The sockets are read first, so a helper can have ended when its server is looked at.
 #[test]
 fn a_server_stays_the_same_when_a_helper_ends_between_its_socket_and_the_look() {
@@ -315,6 +327,15 @@ fn one_without_memory_can_be_there_all_the_same() {
     // A server that takes nothing says nothing.
     trial.end(101);
     assert_eq!(trial.look(3.0, &[&[100]]), [None]);
+}
+
+/// On macOS the kernel is its own parent. To go round there for each server takes longer than all
+/// the rest.
+#[test]
+fn the_way_up_ends_before_the_kernel() {
+    let mut trial = Trial::of(&[(0, 0, 1), (1, 0, 1), (100, 1, 10), (101, 100, 20)]);
+    trial.size(0.0, 101);
+    assert_eq!(trial.loads.above(101).collect::<Vec<_>>(), [100, 1]);
 }
 
 #[test]

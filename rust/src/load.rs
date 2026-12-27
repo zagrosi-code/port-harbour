@@ -14,7 +14,7 @@ use sysinfo::System;
 
 use crate::processes::IDENTITY_TTL;
 use steps::settle;
-use table::{Missing, SystemTable, Table};
+use table::{Missing, SystemTable, Table, NOBODY};
 use work::Work;
 
 /// All servers are looked at together once in so many seconds, and not at every scan: where they
@@ -107,14 +107,22 @@ impl<T: Table> Loads<T> {
     /// Those of the `owners` that are still there and that have no other one of them above them. The
     /// helpers of a server can hold its socket too, and it stays the same one while they come and go.
     fn heads(&self, owners: &[u32]) -> Vec<u32> {
-        let parent = |pid: &u32| self.processes.get(pid)?.parent;
         let is_head = |pid: &&u32| {
-            // Numbers that were given out again can make a circle.
-            let mut above = successors(parent(pid), parent).take(self.processes.len());
-            self.processes.contains_key(pid)
-                && !above.any(|above| above != **pid && owners.contains(&above))
+            let is_owner = |above| above != **pid && owners.contains(&above);
+            self.processes.contains_key(pid) && !self.above(**pid).any(is_owner)
         };
         owners.iter().filter(is_head).copied().collect()
+    }
+
+    /// Whoever started a process, then whoever started that one, and so on.
+    fn above(&self, pid: u32) -> impl Iterator<Item = u32> + '_ {
+        let parent = |pid: &u32| {
+            let parent = self.processes.get(pid)?.parent;
+            // On macOS the kernel is on the list too, as its own parent.
+            parent.filter(|parent| *parent != NOBODY)
+        };
+        // Numbers that were given out again can make a circle.
+        successors(parent(&pid), parent).take(self.processes.len())
     }
 
     /// Whether a server needs no look in this round. Whoever has just come does not wait for its
