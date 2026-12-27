@@ -2,8 +2,9 @@ import { useEffect } from "react";
 
 /**
  * Keeps the keyboard where it was. VS Code empties the focus of a page that loses it, as to a question, and a scan can
- * remove the focused control, such as Stop on what has stopped. Then the nearest `data-anchor` before it takes over,
- * or the first of the page if another one was drawn, as by Close. A `data-own-anchor` does so for what it contains alone.
+ * remove the focused control, such as Stop on what has stopped. Then the row that has its port now takes over, or the
+ * nearest `data-anchor` before it, or the first of the page if another one was drawn, as by Close. A `data-own-anchor`
+ * does so for what it contains alone.
  */
 export function useFocusReturn() {
   useEffect(keepFocus, []);
@@ -27,6 +28,18 @@ function giveTo(controls: readonly (HTMLElement | null)[], options?: FocusOption
   }
 }
 
+/**
+ * The row that has the port of a lost one now, for a server that starts or ends takes it from one list to the other.
+ * Several can have it: folders that expect it, and servers. The one with the same `data-berth` comes first.
+ */
+function heirOf(control: HTMLElement) {
+  const lost = control.closest("[data-berth]");
+  const [port, berth] = ["data-port", "data-berth"].map((name) => lost?.getAttribute(name));
+  if (!port) return null;
+  const rows = [...document.querySelectorAll<HTMLElement>("[data-berth]")].filter((row) => row.getAttribute("data-port") === port);
+  return rows.find((row) => row.getAttribute("data-berth") === berth) ?? rows.at(-1) ?? null;
+}
+
 /** Runs until what it returns is called. */
 export function keepFocus() {
   /** The focused control, then its own anchor and the others before it, the nearest first. */
@@ -44,7 +57,9 @@ export function keepFocus() {
   const forget = () => setTimeout(() => { if (document.hasFocus() && isLost()) trail = []; });
   const restore = (options?: FocusOptions) => {
     if (!trail.length || !isLost()) return;
-    giveTo([...trail.filter(({ isConnected }) => isConnected), document.querySelector<HTMLElement>("[data-anchor]")], options);
+    const [control, ...anchors] = trail;
+    const heir = control.isConnected ? control : heirOf(control);
+    giveTo([heir, ...anchors.filter(({ isConnected }) => isConnected), document.querySelector<HTMLElement>("[data-anchor]")], options);
   };
   // The page comes back as it was left, so it must not scroll.
   const comeBack = () => restore({ preventScroll: true });

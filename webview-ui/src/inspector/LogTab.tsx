@@ -2,17 +2,21 @@ import "./log.css";
 import { memo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { LOG_SCOPES, eventLabel, filterLog, localTime, nameParts, uptimeLabel, type LogScope } from "../../../src/log";
+import { counted } from "../../../src/text";
 import { stateLabel } from "../../../src/watches";
+import { Pixels } from "../pixels";
+import { SIGNS } from "../signs";
+import type { PortState } from "../state";
 import type { Change, WatchedPort } from "../types";
 import { vscode } from "../vscode";
-import { NEON, portColor } from "./colors";
 import { ActionButton, FilterInput, ScopeButtons, Section } from "./controls";
 import { NOTHING, groupByDay, listed, timeLabel } from "./logEntries";
+import { SIGN_SCALE } from "./StateRow";
 
-const EVENT_COLORS: Record<Change["kind"], string> = {
-  started: NEON.green, stopped: NEON.red, restarted: NEON.yellow, replaced: NEON.orange
+/** What each of these left at the port. Whether a server that is up has clients is not known here. */
+const LEFT: Record<Change["kind"] | NonNullable<WatchedPort["now"]>["is"], PortState | undefined> = {
+  started: "idle", restarted: "idle", stopped: "missing", replaced: "taken", up: undefined, down: "missing", taken: "taken"
 };
-const STATE_COLORS: Record<NonNullable<WatchedPort["now"]>["is"], string> = { up: NEON.green, down: NEON.red, taken: NEON.orange };
 
 /** What happened at the ports, the newest first, below those that VS Code tells about. */
 export const LogTab = memo(function LogTab({ log, watches, visible, query, setQuery }: {
@@ -44,7 +48,7 @@ export const LogTab = memo(function LogTab({ log, watches, visible, query, setQu
       <WatchList watches={watches} />
       <FilterInput label="Filter log" placeholder="Find port, project or program…" value={query} onChange={afresh(setQuery)} />
       <ScopeButtons label="Show entries" scopes={LOG_SCOPES} value={scope} onChange={afresh(setScope)} />
-      <Section title={`LOG (${shown.length})`} color={NEON.cyan}>
+      <Section title={counted(shown.length, "entry", "entries")}>
         <LogTools
           waiting={waiting}
           canExport={shown.length > 0}
@@ -89,17 +93,17 @@ export function LogTools({ waiting, canExport, canClear, onShowNew, onExport, on
 export function WatchList({ watches }: { watches: readonly WatchedPort[] }) {
   if (!watches.length) return null;
   return (
-    <Section title={`WATCHED (${watches.length})`} color={NEON.yellow}>
+    <Section title={counted(watches.length, "watched port")}>
       <ul className="log-list">
         {watches.map(({ port, name, now }) => {
           const state = now ? stateLabel(now, name) : "Not known right now";
           return (
             <li key={port} className="log-entry watched">
-              <PortName port={port} name={name} />
+              <PortName port={port} name={name} state={now && LEFT[now.is]} />
               <span className="row-actions">
                 <ActionButton label="End watch" title={`Stop watching port ${port}`} onClick={() => vscode().postMessage({ type: "endWatch", port })} />
               </span>
-              <span title={state} style={{ color: now ? STATE_COLORS[now.is] : NEON.dim }}>{state}</span>
+              <span title={state}>{state}</span>
             </li>
           );
         })}
@@ -113,22 +117,20 @@ function Entry({ entry, day }: { entry: Change; day: string }) {
   const uptime = uptimeLabel(entry).replace(/(\d) /g, "$1\u00a0");
   return (
     <li className="log-entry">
-      <PortName port={entry.port} name={entry.server} />
+      <PortName port={entry.port} name={entry.server} state={LEFT[entry.kind]} />
       <time dateTime={localTime(entry.at)}>{timeLabel(entry, day)}</time>
-      <span><span style={{ color: EVENT_COLORS[entry.kind] }}>{eventLabel(entry)}</span>{uptime && `, ${uptime}`}</span>
+      <span>{eventLabel(entry)}{uptime && `, ${uptime}`}</span>
     </li>
   );
 }
 
-function PortName({ port, name }: { port: number; name: Change["server"] }) {
+function PortName({ port, name, state }: { port: number; name: Change["server"]; state?: PortState }) {
   const [server, ...rest] = nameParts(name);
   return (
     <>
-      <span style={{ color: portColor(port) }}>{port}</span>
-      <span>
-        <span style={{ color: NEON.cyan }}>{server}</span>
-        {rest.length > 0 && <span style={{ color: NEON.dim }}> · {rest.join(" · ")}</span>}
-      </span>
+      {state ? <Pixels picture={SIGNS[state]} scale={SIGN_SCALE} /> : <span />}
+      <b>{port}</b>
+      <span className="name">{server}{rest.length > 0 && <span> · {rest.join(" · ")}</span>}</span>
     </>
   );
 }

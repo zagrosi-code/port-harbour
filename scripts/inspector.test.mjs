@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { listener, listenerAt } from "./extension-host.mjs";
+import { openPage, textOf } from "./page.mjs";
+import { styles } from "./theme.mjs";
 import { loadWebview } from "./webview.mjs";
 
 const {
@@ -24,14 +26,14 @@ const select = (conn, conns = [conn], published) => SelectedSocket({ conn, conns
 test("a selected socket offers what can work and leaves the rest out", () => {
   const forward = listenerAt(9000, { forward: { kind: "ssh", target_port: 80 } });
   for (const [conn, conns, expected] of [
-    [inProject, [inProject], ["Open in browser", "Copy address", "Open project folder", "Open terminal", "Watch port", "Mark as forward", "Stop process", "Clear"]],
-    [listener(), [listener()], ["Open in browser", "Copy address", "Watch port", "Mark as forward", "Stop process", "Clear"]],
-    [listenerAt(6379), [], ["Copy address", "Watch port", "Mark as forward", "Stop process", "Clear"]],
-    [listener({ pid: null }), [], ["Open in browser", "Copy address", "Watch port", "Mark as forward", "Clear"]],
-    [forward, [forward], ["Open in browser", "Copy address", "Watch port", "Clear"]],
-    [listener({ watched: true }), [], ["Open in browser", "Copy address", "End watch", "Mark as forward", "Stop process", "Clear"]],
-    [listener(), [listener(), forward], ["Open in browser", "Copy address", "Watch port", "Mark as forward", "Clear"]],
-    [listener({ proto: "UDP", clients: undefined }), [], ["Stop process", "Clear"]]
+    [inProject, [inProject], ["Open in browser", "Copy address", "Open project folder", "Open terminal", "Watch port", "Mark as forward", "Stop process", "Back to list"]],
+    [listener(), [listener()], ["Open in browser", "Copy address", "Watch port", "Mark as forward", "Stop process", "Back to list"]],
+    [listenerAt(6379), [], ["Copy address", "Watch port", "Mark as forward", "Stop process", "Back to list"]],
+    [listener({ pid: null }), [], ["Open in browser", "Copy address", "Watch port", "Mark as forward", "Back to list"]],
+    [forward, [forward], ["Open in browser", "Copy address", "Watch port", "Back to list"]],
+    [listener({ watched: true }), [], ["Open in browser", "Copy address", "End watch", "Mark as forward", "Stop process", "Back to list"]],
+    [listener(), [listener(), forward], ["Open in browser", "Copy address", "Watch port", "Mark as forward", "Back to list"]],
+    [listener({ proto: "UDP", clients: undefined }), [], ["Stop process", "Back to list"]]
   ]) assert.deepEqual(labels(select(conn, conns)), expected);
 });
 
@@ -64,7 +66,7 @@ test("a watch begins and ends with one button, which keeps its place and with it
 
 test("a published port names its container and offers to stop that, never Docker itself", () => {
   const details = select(publishedRow, [publishedRow], { container: web, port: 80 });
-  assert.deepEqual(labels(details), ["Open in browser", "Copy address", "Watch port", "Mark as forward", "Stop container", "Clear"]);
+  assert.deepEqual(labels(details), ["Open in browser", "Copy address", "Watch port", "Mark as forward", "Stop container", "Back to list"]);
   assert.match(text(details), /containershop-web-1.*imageshop\/web:1.*routeContainer → 80/);
   posted.length = 0;
   buttons(details).find((button) => text(button) === "Stop container").props.onClick();
@@ -79,7 +81,7 @@ test("a published port names its container and offers to stop that, never Docker
   assert.deepEqual(posted, []);
 
   const nameless = select(publishedRow);
-  assert.deepEqual(labels(nameless), ["Open in browser", "Copy address", "Watch port", "Mark as forward", "Clear"]);
+  assert.deepEqual(labels(nameless), ["Open in browser", "Copy address", "Watch port", "Mark as forward", "Back to list"]);
   assert.match(text(nameless), /This process runs every container/);
   const unowned = { pid: null, process: "?" };
   const marked = listenerAt(9000, { ...unowned, marked: true, forward: { kind: "marked" } });
@@ -87,19 +89,19 @@ test("a published port names its container and offers to stop that, never Docker
   assert.doesNotMatch(text(select(listener(unowned), [listener(unowned), marked])), /Stop forwarding/, "two unknown owners need not be one");
 });
 
-test("the list of sockets shows a port under its container's name and finds it by that name", () => {
+test("the list of ports shows a port under its container's name and finds it by that name", () => {
   const list = (filterText, rows = [publishedRow, listener()]) => text(createElement(SocketsTab, {
     snapshot: { conns: rows }, containers: [web], expected: [], selected: null, filterText, setFilterText() {}, onSelect() {}
   }));
-  assert.match(list(""), /8080TCPshop-web-1NetworkContainer → 80Idle/);
-  assert.match(list("shop-web"), /SOCKETS \(1\)/);
-  assert.match(list("container →"), /SOCKETS \(1\)/);
-  assert.match(list("backend"), /SOCKETS \(1\)/, "the process still finds it");
+  assert.match(list(""), /8080shop-web-1IdleContainer → 80 · Network/);
+  assert.match(list("shop-web"), /1 port8080shop-web-1/);
+  assert.match(list("container →"), /1 port8080shop-web-1/);
+  assert.match(list("backend"), /1 port8080shop-web-1/, "the process still finds it");
   const dns = listener({ port: 53, local: "*:53", proto: "UDP", clients: undefined, ...engine });
   const resolver = { ...web, name: "dns", ports: [{ host_ip: "0.0.0.0", host_port: 53, container_port: 5353, proto: "UDP" }] };
   assert.match(text(createElement(SocketsTab, {
     snapshot: { conns: [dns] }, containers: [resolver], expected: [], selected: null, filterText: "", setFilterText() {}, onSelect() {}
-  })), /53UDPdnsContainer → 5353/);
+  })), /53dnsContainer → 5353 · UDP/);
 });
 
 const NOW = 1_790_000_000_000;
@@ -109,14 +111,20 @@ const tab = (conns, filterText = "") => text(createElement(SocketsTab, {
   snapshot: { ts: NOW, conns }, containers: [], expected: [], selected: null, filterText, setFilterText() {}, onSelect() {}
 }));
 
-test("a row says how old its process is, and that it was left over", () => {
-  assert.match(tab([leftover]), /5190TCPnode · old-shopLocalhostLeftover3 days old · Idle/);
+test("a row says how old its process is, and that it was left over", async (t) => {
+  assert.match(tab([leftover]), /5190node · old-shopLeftover3 days old · Localhost/);
   for (const [started_at, clients, expected] of [
-    [NOW - 30_000, 0, "under 1 min old · Idle"], [NOW - HOUR + 1, 2, "59 min old · Connected · 2"],
-    [NOW - 47.9 * HOUR, undefined, "47 h old · Unknown"], [NOW - 48 * HOUR, 0, "2 days old · Idle"],
+    [NOW - 30_000, 0, "Idleunder 1 min old · "], [NOW - HOUR + 1, 2, "2 clients59 min old · "],
+    [NOW - 47.9 * HOUR, undefined, "Unknown47 h old · "], [NOW - 48 * HOUR, 0, "Idle2 days old · "],
     [undefined, 0, "Idle"], [NOW + 60_000, 0, "Idle"]
-  ]) assert.ok(tab([listener({ started_at, clients })]).endsWith(`3000TCPnodeLocalhost${expected}`), expected);
-  assert.match(tab([listener({ proto: "UDP", clients: undefined, started_at: NOW - HOUR })]), /UDPnode1 h old$/);
+  ]) assert.ok(tab([listener({ started_at, clients })]).endsWith(`3000node${expected}Localhost`), expected);
+  const datagram = listener({ proto: "UDP", clients: undefined, started_at: NOW - HOUR });
+  assert.match(tab([datagram]), /3000nodeUDP · 1 h old$/);
+  const page = await openPage(t, { hasSeenTutorial: true, sidebarOpen: true });
+  const conns = [listenerAt(4000, { clients: undefined }), datagram];
+  await page.say({ type: "snapshot", data: { ts: NOW, scan_ms: 1, listening_only: true, conns } });
+  assert.deepEqual(page.all(".state").map(textOf), ["Unknown", ""]);
+  for (const row of page.all(".row")) assert.equal(row.querySelector("svg"), null);
 });
 
 test("the details of a socket name its age, and why it counts as left over", () => {
@@ -130,8 +138,8 @@ test("leftovers have a filter of their own, are counted there and are found by t
   const [young, forward] = [listener(), listenerAt(9000, { forward: { kind: "ssh" } })];
   assert.deepEqual(filterSockets([young, leftover, forward], new Map(), "Leftover", ""), [leftover]);
   assert.deepEqual(filterSockets([young, leftover, forward], new Map(), "All", "leftover"), [leftover]);
-  assert.match(tab([young, leftover]), /IdleLeftover 1SOCKETS/);
-  assert.match(tab([young]), /IdleLeftoverSOCKETS/);
+  assert.match(tab([young, leftover]), /IdleLeftover 12 ports/);
+  assert.match(tab([young]), /IdleLeftover1 port/);
   const scopes = ScopeButtons({ label: "", scopes: ["All", "Leftover"], counts: { Leftover: 2 }, value: "All", onChange() {} });
   assert.deepEqual(labels(scopes), ["All", "Leftover 2"]);
 
@@ -154,16 +162,17 @@ test("the help names every vessel", () => {
 function pickers(sceneSettings, onSceneChange = () => {}) {
   const tab = SettingsTab({ sceneSettings, audioSettings: readAudioSettings(), onSceneChange, onAudioChange() {} });
   return Object.fromEntries(find(tab, "fieldset").map((group) => {
+    assert.equal(group.props.className, "choices");
     const options = find(group, "label").map((label) => ({ name: text(label), input: find(label, "input")[0].props }));
     return [text(find(group, "legend")[0]), options];
   }));
 }
 
-test("sockets come under the folder of their project, and all others after them", () => {
+test("ports come under the folder of their project, and all others after them", () => {
   const at = (port, project_root) => listenerAt(port, { project_root });
   const [web, api, loose] = [at(3000, "/srv/shop"), at(4000, "/srv/shop"), at(5173)];
   for (const [rows, expected] of [
-    [[loose, web, api], [["shop", [3000, 4000]], ["Other sockets", [5173]]]],
+    [[loose, web, api], [["shop", [3000, 4000]], ["Without a project", [5173]]]],
     [[loose], [["", [5173]]]],
     [[web, at(4000, "/home/dev/shop")], [["/srv/shop", [3000]], ["/home/dev/shop", [4000]]]],
     [[], []]
@@ -173,9 +182,10 @@ test("sockets come under the folder of their project, and all others after them"
 test("the Settings tab offers every theme and weather and shows the current ones", () => {
   const groups = pickers(readSceneSettings({ theme: "caribbean", weather: "fog" }));
   assert.deepEqual(Object.entries(groups).map(([group, options]) => [group, options.map(({ name }) => name)]), [
-    ["theme", ["mediterranean", "tokyo", "caribbean", "scandinavian"]],
-    ["weather", ["clear", "rain", "storm", "fog"]]
+    ["Theme", ["mediterranean", "tokyo", "caribbean", "scandinavian"]],
+    ["Weather", ["clear", "rain", "storm", "fog"]]
   ]);
+  assert.match(styles("controls.css"), /\.choices label \{[^}]*text-transform: capitalize;/);
   const options = Object.values(groups).flat();
   assert.ok(options.every(({ input }) => input.type === "radio"));
   assert.deepEqual(options.filter(({ input }) => input.checked).map(({ name }) => name), ["caribbean", "fog"]);
@@ -185,11 +195,11 @@ test("the Settings tab offers every theme and weather and shows the current ones
 
 test("a theme or weather applies at once, changes nothing else and survives being saved", () => {
   const scene = readSceneSettings({ heatMap: true, networkGraph: true });
-  for (const group of ["theme", "weather"]) {
+  for (const group of ["Theme", "Weather"]) {
     for (const { name } of pickers(scene)[group]) {
       const changes = [];
       pickers(scene, (next) => changes.push(next))[group].find((option) => option.name === name).input.onChange();
-      assert.deepEqual(changes, [{ ...scene, [group]: name }]);
+      assert.deepEqual(changes, [{ ...scene, [group.toLowerCase()]: name }]);
       assert.deepEqual(readSceneSettings(JSON.parse(JSON.stringify(changes[0]))), changes[0]);
     }
   }

@@ -25,20 +25,26 @@ async function open(t, rows, now) {
   };
 }
 
-for (const [what, rows, now, shown] of [
-  ["an empty berth", [], missing, /port3000.*expectedWeb.*Nothing listens/], ["a server", [shop], up, /port3000.*expectedWeb.*pid30/]
+for (const [what, rows, now, before, after] of [
+  ["an empty berth", [], missing, /^3000Web · shopMissing.*Nothing listens/, /^3000WebMissingNothing listens/],
+  ["a server", [shop], up, /^3000Web · Vite · shopIdle.*expectedWeb · shop.*pid30/, /^3000Web · Vite · shopIdle.*expectedWebreach.*pid30/]
 ]) {
   test(`the details of ${what} stay open and keep the keyboard`, async (t) => {
     const page = await open(t, rows, now);
-    await page.press(`3000Web · shop${now === up ? "Listening" : "Nothing listens"}`);
-    assert.match(page.details(), shown);
+    await page.press(now === up ? "3000Web · Vite · shopIdleLocalhost" : "3000Web · shopMissingNothing listens");
+    assert.match(page.details(), before);
     assert.equal(page.hasKeyboard(), true);
 
     await page.tell({ port: 3000, label: "Web", now }, { port: 30000, label: "Docs", now: missing });
-    assert.match(page.details(), shown);
+    assert.match(page.details(), after);
     assert.equal(page.hasKeyboard(), true);
-    if (now === missing) assert.match(page.bar(), /^3000 Web Nothing listens/);
-    await page.press("Clear");
+    if (now === missing) {
+      assert.equal(page.bar(), "");
+      await page.press("Collapse sidebar");
+      assert.match(page.bar(), /^3000 Web Nothing listens/);
+      await page.press("Expand sidebar");
+    }
+    await page.press("Back to list");
     assert.match(textOf(page.document.activeElement), /^3000/, "and then it goes to the same port in one of the lists");
     assert.equal(page.details(), "");
   });
@@ -46,15 +52,16 @@ for (const [what, rows, now, shown] of [
 
 test("they close with the folder if no other one expects the port", async (t) => {
   const page = await open(t, [], missing);
-  await page.press("3000Web · shopNothing listens");
+  await page.press("3000Web · shopMissingNothing listens");
   await page.tell({ port: 30000, label: "Docs", now: missing }, { port: 300, label: "Mail", now: missing });
   assert.equal(page.details(), "");
+  await page.press("Collapse sidebar");
   assert.equal(page.bar(), "");
 });
 
 test("of two folders that are left, the details are of none if theirs has gone", async (t) => {
   const page = await open(t, [], missing);
-  await page.press("3000Web · shopNothing listens");
+  await page.press("3000Web · shopMissingNothing listens");
   await page.tell({ port: 3000, label: "Blog", folder: "blog", now: missing }, { port: 3000, label: "Mail", folder: "mail", now: missing });
   assert.equal(page.details(), "");
 });

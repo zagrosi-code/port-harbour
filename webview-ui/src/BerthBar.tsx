@@ -1,12 +1,13 @@
 import { useMemo } from "react";
 import { presenceLabel, type ExpectedPort } from "../../src/expected";
-import { isListener } from "../../src/listeners";
-import { namesOf, presenceColor } from "./inspector/ExpectedList";
-import { startable, StartControls } from "./inspector/StartControls";
-import { NEON } from "./inspector/colors";
+import { namesOf } from "./inspector/ExpectedList";
+import { offersAt, StartControls } from "./inspector/StartControls";
+import { Pixels } from "./pixels";
+import { SIGNS } from "./signs";
+import { expectedShown, wordOf } from "./state";
 import { chosenAt, type Selection, type Snapshot } from "./types";
 
-/** Lies over the foot of the picture and starts the server of the chosen berth, for each folder that expects one there. */
+/** Stands in the sky of the picture and starts the server of the chosen berth, for each folder that expects one there. */
 export function BerthBar({ snapshot, expected, selection }: {
   snapshot: Snapshot | null;
   expected: readonly ExpectedPort[];
@@ -15,20 +16,24 @@ export function BerthBar({ snapshot, expected, selection }: {
   const { conn, berth } = useMemo(
     () => chosenAt(selection.key, snapshot?.conns ?? [], expected), [snapshot, expected, selection]
   );
-  const port = conn && !isListener(conn) ? undefined : conn?.port ?? berth?.port;
-  const entries = port === undefined ? [] : startable(port, expected);
+  const entries = offersAt({ conn, berth }, expected);
   if (!entries.length) return null;
+  const { port } = entries[0];
   return (
     <div className="berth-bar" data-own-anchor role="group" aria-label={`Berth of port ${port}`} tabIndex={-1}>
-      {entries.map((entry) => (
-        <div key={entry.folder ?? ""}>
-          <p>
-            <strong>{port}</strong> <span style={{ color: NEON.cyan }}>{namesOf(entry)}</span>{" "}
-            <span style={{ color: presenceColor(entry) }}>{presenceLabel(entry)}</span>
-          </p>
-          <StartControls entry={entry} />
-        </div>
-      ))}
+      {entries.map((entry) => {
+        const shown = expectedShown(entry, snapshot?.conns);
+        return (
+          <div key={entry.folder ?? ""}>
+            <p>
+              {shown.state && <Pixels picture={SIGNS[shown.state]} />}
+              <strong>{port}</strong> <span className="dim">{namesOf(entry)}</span> {presenceLabel(entry)}
+              {entry.now?.is === "up" && shown.state && ` · ${wordOf(shown)}`}
+            </p>
+            <StartControls entry={entry} />
+          </div>
+        );
+      })}
     </div>
   );
 }

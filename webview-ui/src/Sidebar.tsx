@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { isUp } from "../../src/docker";
 import type { ExpectedPort } from "../../src/expected";
-import { counted } from "../../src/text";
+import { Brand } from "./Brand";
+import { CHEVRON, Pixels } from "./pixels";
+import { Tally } from "./Tally";
 import { AboutTab } from "./inspector/AboutTab";
 import { DockerTab } from "./inspector/DockerTab";
 import { LogTab } from "./inspector/LogTab";
 import { SettingsTab } from "./inspector/SettingsTab";
 import { SocketsTab } from "./inspector/SocketsTab";
-import { NEON } from "./inspector/colors";
 import { deriveStats } from "./inspector/sockets";
 import { chosenAt, connKey } from "./types";
 import type {
@@ -33,6 +33,8 @@ interface Props {
   sceneSettings: SceneSettings;
   open: boolean;
   onToggleOpen: () => void;
+  tab: TabKey;
+  onTab: (tab: TabKey) => void;
   /** VS Code leads to something in here, which has to come into sight. */
   onShow: () => void;
   onAudioChange: (s: AudioSettings) => void;
@@ -40,7 +42,8 @@ interface Props {
   onSelect: (key: string | null) => void;
 }
 
-type TabKey = "sockets" | "docker" | "log" | "settings" | "about";
+export type TabKey = "sockets" | "docker" | "log" | "settings" | "about";
+const TAB_NAMES: Record<TabKey, string> = { sockets: "Ports", docker: "Docker", log: "Log", settings: "Settings", about: "About" };
 
 export function Sidebar({
   snapshot,
@@ -53,12 +56,13 @@ export function Sidebar({
   sceneSettings,
   open,
   onToggleOpen,
+  tab,
+  onTab,
   onShow,
   onAudioChange,
   onSceneChange,
   onSelect
 }: Props) {
-  const [tab, setTab] = useState<TabKey>("sockets");
   const [filterText, setFilterText] = useState("");
   const [containerFilter, setContainerFilter] = useState("");
   const [logFilter, setLogFilter] = useState("");
@@ -70,7 +74,7 @@ export function Sidebar({
   const { log, watches, visible } = useLog((row) => {
     flushSync(() => {
       onShow();
-      setTab(row ? "sockets" : "log");
+      onTab(row ? "sockets" : "log");
       if (row) onSelect(connKey(row));
       else {
         setLogFilter("");
@@ -101,103 +105,26 @@ export function Sidebar({
 
   if (!open) {
     return (
-      <button
-        style={{
-          background: NEON.bgPanel,
-          border: "none",
-          fontFamily: "inherit",
-          borderLeft: `1px solid ${NEON.border}`,
-          display: "flex",
-          flexDirection: "column",
-          alignItems: "center",
-          padding: "8px 4px",
-          cursor: "pointer"
-        }}
-        data-anchor
-        onClick={onToggleOpen}
-        title="Open sidebar"
-        aria-label="Expand sidebar"
-      >
-        <span style={{ color: NEON.pink, fontSize: 16 }}>◀</span>
-        <span
-          style={{
-            writingMode: "vertical-rl",
-            transform: "rotate(180deg)",
-            color: NEON.dim,
-            fontSize: 10,
-            marginTop: 8,
-            letterSpacing: 2
-          }}
-        >
-          PORT HARBOUR
-        </span>
+      <button className="unfold" data-anchor onClick={onToggleOpen} title="Open sidebar" aria-label="Expand sidebar">
+        <Pixels picture={CHEVRON} scale={2} />
+        <span>All ports</span>
       </button>
     );
   }
 
   return (
-    <aside
-      style={{
-        background: NEON.bgPanel,
-        borderLeft: `1px solid ${NEON.border}`,
-        display: "flex",
-        flexDirection: "column",
-        fontFamily: "inherit",
-        fontSize: 12,
-        lineHeight: 1.45,
-        height: "100%",
-        minHeight: 0,
-        overflow: "hidden"
-      }}
-    >
-      {/* Compact header */}
-      <header
-        style={{
-          padding: "10px 12px 8px",
-          borderBottom: `1px solid ${NEON.border}`,
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center"
-        }}
-      >
-        <div>
-          <div
-            style={{
-              color: NEON.pink,
-              fontWeight: 700,
-              letterSpacing: 2,
-              fontSize: 13
-            }}
-          >
-            PORT HARBOUR
-          </div>
-          <div style={{ color: NEON.dim, fontSize: 10 }}>
-            {[
-              counted(stats.total, "socket"), counted(docker?.containers.filter(isUp).length ?? 0, "container"),
-              counted(stats.clients, "client")
-            ].join(" · ")}
-          </div>
-        </div>
-        <button
-          onClick={onToggleOpen}
-          style={{
-            background: "transparent",
-            border: "none",
-            color: NEON.pink,
-            fontSize: 14,
-            cursor: "pointer"
-          }}
-          aria-label="Collapse sidebar"
-        >
-          ▶
-        </button>
+    <aside>
+      <header className="masthead">
+        <Brand />
+        <Tally snapshot={snapshot} docker={docker} expected={expected} />
+        <button onClick={onToggleOpen} title="Close sidebar" aria-label="Collapse sidebar"><Pixels picture={CHEVRON} scale={2} /></button>
       </header>
 
       {/* Tab strip */}
       <div className="tabs">
-        {(["sockets", "docker", "log", "settings", "about"] as TabKey[]).map((t) => (
-          <button key={t} data-anchor={tab === t || undefined} aria-pressed={tab === t} onClick={() => setTab(t)}>
-            {t}
+        {(Object.keys(TAB_NAMES) as TabKey[]).map((t) => (
+          <button key={t} data-anchor={tab === t || undefined} aria-pressed={tab === t} onClick={() => onTab(t)}>
+            {TAB_NAMES[t]}
           </button>
         ))}
       </div>

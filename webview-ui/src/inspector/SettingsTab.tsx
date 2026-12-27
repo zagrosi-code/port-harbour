@@ -3,8 +3,7 @@ import { audio } from "../audio";
 import { readAudioSettings, readSceneSettings } from "../settings";
 import { THEME_NAMES, WEATHER_NAMES, type AudioChannel, type AudioSettings, type SceneSettings } from "../types";
 import { vscode } from "../vscode";
-import { NEON } from "./colors";
-import { ChoiceRow, Section, ToggleRow, btnStyle } from "./controls";
+import { ChoiceRow, Section, ToggleRow } from "./controls";
 import { exportSettings, importSettings, saveScreenshot } from "./files";
 
 export function SettingsTab({
@@ -22,110 +21,66 @@ export function SettingsTab({
     audio.prime();
     onAudioChange({ ...audioSettings, [channel]: !audioSettings[channel] });
   };
+  const toggleScene = (setting: "heatMap" | "networkGraph" | "paused") => onSceneChange({ ...sceneSettings, [setting]: !sceneSettings[setting] });
+  const volume = Math.round(audioSettings.master * 100);
   return (
     <>
-      <Section title="WORLD" color={NEON.green}>
+      <Section title="Expected ports">
+        <p className="fine-print">Every port that this project expects has a berth, which is empty as long as nothing listens there.</p>
+        <div className="row-actions">
+          <button onClick={() => vscode().postMessage({ type: "suggestPorts" })}>Suggest ports…</button>
+          <button onClick={() => vscode().postMessage({ type: "openExpected" })}>Open setting</button>
+        </div>
+      </Section>
+      <Section title="World">
         <ChoiceRow
-          label="theme"
+          label="Theme"
           options={THEME_NAMES}
           value={sceneSettings.theme}
           onChange={(theme) => onSceneChange({ ...sceneSettings, theme })}
         />
         <ChoiceRow
-          label="weather"
+          label="Weather"
           options={WEATHER_NAMES}
           value={sceneSettings.weather}
           onChange={(weather) => onSceneChange({ ...sceneSettings, weather })}
         />
-        <ToggleRow
-          label="heat map"
-          on={sceneSettings.heatMap}
-          onChange={() =>
-            onSceneChange({ ...sceneSettings, heatMap: !sceneSettings.heatMap })
-          }
-          color={NEON.red}
-        />
-        <ToggleRow
-          label="network graph"
-          on={sceneSettings.networkGraph}
-          onChange={() =>
-            onSceneChange({
-              ...sceneSettings,
-              networkGraph: !sceneSettings.networkGraph
-            })
-          }
-          color={NEON.cyan}
-        />
-        <ToggleRow
-          label="pause world"
-          on={sceneSettings.paused}
-          onChange={() =>
-            onSceneChange({ ...sceneSettings, paused: !sceneSettings.paused })
-          }
-          color={NEON.yellow}
-        />
-        {isStill() && (
-          <p style={{ color: NEON.dim, fontSize: 10, margin: "4px 0" }}>
-            The world stands still, because your system or VS Code asks for less motion.
-          </p>
-        )}
-        <button onClick={saveScreenshot} style={{ ...btnStyle(NEON.purple), width: "100%", marginTop: 4 }}>
-          📸 SCREENSHOT
-        </button>
+        <ToggleRow label="Heat map" on={sceneSettings.heatMap} onChange={() => toggleScene("heatMap")} />
+        <ToggleRow label="Network graph" on={sceneSettings.networkGraph} onChange={() => toggleScene("networkGraph")} />
+        <ToggleRow label="Pause world" on={sceneSettings.paused} onChange={() => toggleScene("paused")} />
+        {isStill() && <p className="fine-print">The world stands still, because your system or VS Code asks for less motion.</p>}
+        <div className="row-actions"><button onClick={saveScreenshot}>Save screenshot</button></div>
       </Section>
-      <Section title="AUDIO" color={NEON.yellow}>
-        <ToggleRow label="ship horns" on={audioSettings.horn} onChange={() => toggleAudio("horn")} color={NEON.orange} />
-        <ToggleRow label="birds" on={audioSettings.birds} onChange={() => toggleAudio("birds")} color={NEON.yellow} />
-        <ToggleRow label="sea waves" on={audioSettings.waves} onChange={() => toggleAudio("waves")} color={NEON.cyan} />
-        <ToggleRow label="retro music" on={audioSettings.music} onChange={() => toggleAudio("music")} color={NEON.pink} />
-        <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 6 }}>
-          <span style={{ color: NEON.dim, width: 50 }}>volume</span>
+      <Section title="Sound">
+        <ToggleRow label="Ship horns" on={audioSettings.horn} onChange={() => toggleAudio("horn")} />
+        <ToggleRow label="Birds" on={audioSettings.birds} onChange={() => toggleAudio("birds")} />
+        <ToggleRow label="Sea waves" on={audioSettings.waves} onChange={() => toggleAudio("waves")} />
+        <ToggleRow label="Retro music" on={audioSettings.music} onChange={() => toggleAudio("music")} />
+        <label className="volume">
+          <span>Volume</span>
           <input
             type="range"
-            aria-label="volume"
+            aria-label="Volume"
             min={0}
             max={1}
             step={0.05}
             value={audioSettings.master}
+            aria-valuetext={`${volume}%`}
             onChange={(e) => {
               audio.prime();
               onAudioChange({ ...audioSettings, master: Number(e.target.value) });
             }}
-            style={{ flex: 1 }}
           />
-          <span style={{ color: NEON.text, width: 26, textAlign: "right" }}>
-            {Math.round(audioSettings.master * 100)}
-          </span>
-        </div>
-        <div style={{ color: NEON.dim, fontSize: 10, marginTop: 4 }}>
-          click anything above to enable audio
-        </div>
+          <span aria-hidden="true">{volume}</span>
+        </label>
+        <p className="fine-print">Sound begins with your first click here.</p>
       </Section>
-      <Section title="EXPECTED PORTS" color={NEON.cyan}>
-        <p style={{ color: NEON.dim, fontSize: 10, margin: "0 0 6px" }}>
-          Every port that this project expects has a berth, which is empty as long as nothing listens there.
-        </p>
-        <div style={{ display: "flex", gap: 6 }}>
-          <button onClick={() => vscode().postMessage({ type: "suggestPorts" })} style={btnStyle(NEON.cyan)}>SUGGEST…</button>
-          <button onClick={() => vscode().postMessage({ type: "openExpected" })} style={btnStyle(NEON.cyan)}>OPEN SETTING</button>
-        </div>
+      <Section title="Scanner">
+        <div className="row-actions"><button onClick={() => vscode().postMessage({ type: "restartScanner" })}>Restart scanner</button></div>
       </Section>
-      <Section title="SCANNER" color={NEON.dim}>
-        <button
-          onClick={() => vscode().postMessage({ type: "restartScanner" })}
-          style={{ ...btnStyle(NEON.cyan), width: "100%" }}
-        >
-          RESTART SCANNER
-        </button>
-      </Section>
-      <Section title="PROFILE" color={NEON.purple}>
-        <div style={{ display: "flex", gap: 6 }}>
-          <button
-            onClick={() => exportSettings(sceneSettings, audioSettings)}
-            style={{ ...btnStyle(NEON.purple), flex: 1 }}
-          >
-            EXPORT
-          </button>
+      <Section title="These settings">
+        <div className="row-actions">
+          <button onClick={() => exportSettings(sceneSettings, audioSettings)}>Export…</button>
           <button
             onClick={() =>
               importSettings((s, a) => {
@@ -133,9 +88,8 @@ export function SettingsTab({
                 if (a) onAudioChange(readAudioSettings(a, audioSettings));
               })
             }
-            style={{ ...btnStyle(NEON.purple), flex: 1 }}
           >
-            IMPORT
+            Import…
           </button>
         </div>
       </Section>

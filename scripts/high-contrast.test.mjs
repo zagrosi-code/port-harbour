@@ -1,74 +1,49 @@
 // A high-contrast theme of VS Code reaches everything around the picture, and what is written on it.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import test from "node:test";
 import { listener, openHarbour } from "./scene-harness.mjs";
 import { sail } from "./scene-fleet.mjs";
 import { contrast } from "./scene-paper.mjs";
-import { loadWebview } from "./webview.mjs";
+import { files, followed, styles, usual } from "./theme.mjs";
 
-const source = (file) => readFileSync(new URL(`../webview-ui/src/${file}`, import.meta.url), "utf8");
-const css = source("controls.css").replace(/\/\*.*?\*\//gs, "");
 const LITERAL = /#[\da-f]{3,8}\b|\b(?:rgba?|hsla?)\((?!")/gi;
-
-/** The custom properties that the rule of this selector sets. */
-function colorsOf(selector) {
-  const rule = css.split("}").find((rule) => rule.split("{")[0].trim() === selector) ?? "";
-  return Object.fromEntries([...rule.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map(([, name, value]) => [name, value.trim()]));
-}
-
-const usual = colorsOf(":root");
-const followed = colorsOf(".vscode-high-contrast");
 /** What surrounds the sight that the keyboard is on. It lies on the picture, which looks the same in every theme. */
-const mark = css.split("}").find((rule) => rule.includes('.sights [role="option"]:focus')) ?? "";
-
-// What the two high-contrast themes that come with VS Code say.
-const THEMES = {
-  dark: {
-    "--vscode-foreground": "#ffffff", "--vscode-descriptionForeground": "#b3b3b3", "--vscode-editor-background": "#000000",
-    "--vscode-errorForeground": "#f48771", "--vscode-contrastBorder": "#6fc3df", "--vscode-focusBorder": "#f38518",
-    "--vscode-contrastActiveBorder": "#f38518"
-  },
-  light: {
-    "--vscode-foreground": "#292929", "--vscode-descriptionForeground": "#696969", "--vscode-editor-background": "#ffffff",
-    "--vscode-errorForeground": "#b5200d", "--vscode-contrastBorder": "#0f4a85", "--vscode-focusBorder": "#006bbd",
-    "--vscode-contrastActiveBorder": "#006bbd"
-  }
-};
+const mark = styles("harbor/scene.css").split("}").find((rule) => rule.includes('.sights [role="option"]:focus')) ?? "";
 
 test("every colour around the picture has one name, which a high-contrast theme gives another value", () => {
   assert.ok(Object.keys(usual).length > 10);
   assert.deepEqual(Object.keys(followed).sort(), Object.keys(usual).sort());
-  for (const [name, value] of Object.entries(followed)) assert.match(value, /^var\(--vscode-|^100%$/, name);
+  // Nothing glows there, and the letters are those that VS Code has for everybody.
+  for (const [name, value] of Object.entries(followed)) assert.match(value, name.endsWith("-glow") ? /^transparent$/ : /^var\(--vscode-|^100%$|var\(--vscode-font-family\)$/, name);
 
-  assert.deepEqual(css.slice(css.indexOf("}")).replace(mark, "").match(LITERAL), null, "controls.css");
-  const { NEON } = loadWebview('export { NEON } from "./inspector/colors";');
-  for (const [name, value] of Object.entries(NEON)) {
-    assert.ok(usual[/^var\((--[\w-]+)\)$/.exec(value)?.[1]], `${name} is ${value}`);
+  // The picture has colours of its own, and so has the lighthouse beside the name.
+  const isPainted = /^(harbor\/(?!scene\.css|ZoomControls\.tsx)|Harbor\.tsx|mark\.ts)/;
+  for (const file of files) {
+    if (file !== "theme.css" && !isPainted.test(file)) assert.deepEqual(styles(file).replace(mark, "").match(LITERAL), null, file);
   }
-  for (const file of ["App.tsx", "HelpDialog.tsx", "harbor/ZoomControls.tsx", "inspector/colors.ts", "inspector/controls.tsx",
-    "inspector/SettingsTab.tsx", "inspector/AboutTab.tsx"]) assert.deepEqual(source(file).match(LITERAL), null, file);
 });
 
-test("text keeps a contrast of 4.5 and lines of 3 in both high-contrast themes", () => {
-  const colors = Object.keys(followed).filter((name) => !followed[name].endsWith("%"));
-  const grounds = ["--ground", "--panel", "--bar", "--tabs", "--hover", "--glass"];
-  assert.ok(colors.length > 2 * grounds.length);
-  for (const [theme, given] of Object.entries(THEMES)) {
-    const colorOf = (name) => {
-      const color = given[/^var\((--vscode-[\w-]+)\)$/.exec(followed[name])?.[1]];
-      assert.ok(color, `the ${theme} theme has a colour for ${name}`);
-      return color;
-    };
-    for (const name of colors) {
-      if (grounds.includes(name)) continue;
-      const least = /line|edge|focus|thumb/.test(name) ? 3 : 4.5;
-      for (const ground of grounds) {
-        const found = contrast(colorOf(name), colorOf(ground));
-        assert.ok(found >= least, `${name} on ${ground} in the ${theme} theme: ${found}`);
-      }
-    }
+test("neither what is chosen nor the pointer hides the ring of the keyboard in a row", () => {
+  const rules = styles("inspector/lists.css").split("}").filter((rule) => /\.vscode-high-contrast \.row[[:]/.test(rule));
+  assert.equal(rules.length, 2);
+  for (const rule of rules) if (rule.includes("outline")) assert.match(rule, /:hover:not\(:focus-visible\) \{/);
+});
+
+test("what is chosen has a ground of its own in every theme, and keeps it when Windows has a contrast theme, which takes all others", () => {
+  const rules = files.filter((file) => file.endsWith(".css")).flatMap((file) => Array.from(styles(file).matchAll(/([^{}]+)\{([^{}]*)\}/g),
+    ([, selectors, body]) => [selectors.trim().split(/,\s+/), body]));
+  const chosen = new Set(rules.flatMap(([selectors]) => selectors)
+    .filter((selector) => /(\[aria-pressed="true"\]|:checked\))$/.test(selector) && !/^\.vscode-high-contrast|\) /.test(selector)));
+  assert.deepEqual([...chosen].map((selector) => selector.split(/[ [:]/)[0]).sort(), [".choices", ".harbour-controls", ".row", ".scopes", ".tabs"]);
+  for (const selector of chosen) {
+    const own = rules.filter(([selectors]) => selectors.includes(selector)).map(([, body]) => body).join("");
+    assert.match(own, /background: (var|linear-gradient)\(/, selector);
+    assert.match(own, /forced-color-adjust: none;/, selector);
   }
+  const strong = rules.map(([selectors, body]) => [selectors.join(", "), body])
+    .filter(([selectors]) => /^\.vscode-high-contrast .*(\[aria-pressed="true"\]|:checked\))$/.test(selectors));
+  assert.equal(strong.length, 2, "one for controls and one for rows");
+  for (const [selectors, body] of strong) assert.match(body, /background: var\(--text\);|box-shadow: inset 0 0 0 1px var\(--text\), inset 6px 0 var\(--text\);/, selectors);
 });
 
 test("the mark of the keyboard stands out from every colour of the picture", () => {

@@ -10,6 +10,8 @@ export default defineConfig({
     emptyOutDir: true,
     sourcemap: true,
     target: "es2022",
+    // The panel may load a font from a file of its own, but none that is written into the styles.
+    assetsInlineLimit: 0,
     rolldownOptions: {
       output: {
         entryFileNames: "assets/[name].js",
