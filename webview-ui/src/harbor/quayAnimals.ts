@@ -1,11 +1,13 @@
 import { addScenicHit } from "./hits";
-import { PIXEL_W, ZONE } from "./palette";
+import { ZONE } from "./palette";
+import { alongQuay } from "./places";
 import { walk } from "./walk";
 
 export function drawDolly(ctx: CanvasRenderingContext2D, frame: number) {
   // Pomeranian trotting along seawall (slow gait so users can hover).
-  const { along, direction: facing } = walk(frame * 0.18, PIXEL_W - 200);
-  const x = 80 + Math.floor(along);
+  const from = alongQuay(80);
+  const { along, direction: facing } = walk(frame * 0.18, alongQuay(520) - from);
+  const x = from + Math.floor(along);
   const y = ZONE.seawallTop;
   const bob = Math.floor(frame / 6) % 2;
   // Body fluffy (cream)
@@ -62,7 +64,8 @@ export function drawDolly(ctx: CanvasRenderingContext2D, frame: number) {
 export function drawCrabs(ctx: CanvasRenderingContext2D, frame: number) {
   // Two crabs scuttling along TOP of seawall stone capstone.
   for (let i = 0; i < 2; i++) {
-    const x = 60 + i * 280 + Math.floor(walk(frame * 0.25 + i * 200, 80).along);
+    const from = alongQuay(60 + i * 280);
+    const x = from + Math.floor(walk(frame * 0.25 + i * 200, alongQuay(140 + i * 280) - from).along);
     const y = ZONE.seawallTop + 1; // sits on the stone top
     // Body
     ctx.fillStyle = "#c97a72";

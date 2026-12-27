@@ -1,6 +1,7 @@
 import type { TimeOfDay } from "./daylight";
 import { addScenicHit } from "./hits";
 import { PIXEL_H, PIXEL_W, ZONE } from "./palette";
+import { across, crossing } from "./places";
 
 export function drawSeaSerpent(ctx: CanvasRenderingContext2D, frame: number) {
   // Rare sea serpent: humps surface for 4 seconds every 3 minutes
@@ -9,7 +10,7 @@ export function drawSeaSerpent(ctx: CanvasRenderingContext2D, frame: number) {
   if (phase > 120) return;
   const seed = Math.floor(frame / cycle);
   if (seed % 3 !== 0) return;
-  const baseX = 220 + (seed * 53) % 200;
+  const baseX = across(220 + (seed * 53) % 200);
   const baseY = ZONE.waterTop + 60;
   ctx.fillStyle = "#2a4a3a";
   // 3 humps
@@ -45,9 +46,7 @@ export function drawSeaSerpent(ctx: CanvasRenderingContext2D, frame: number) {
 
 export function drawMessageInBottle(ctx: CanvasRenderingContext2D, frame: number) {
   // Floating bottle drifts slowly across far water.
-  const span = PIXEL_W + 60;
-  const phase = (frame * 0.08) % span;
-  const x = -20 + phase;
+  const x = crossing(frame, 0.08, [20, 40]);
   const y = ZONE.waterTop + 60 + Math.sin(frame * 0.05) * 1;
   if (x < -10 || x > PIXEL_W) return;
   // Bottle body (glass green)
@@ -79,7 +78,7 @@ export function drawWhale(ctx: CanvasRenderingContext2D, frame: number) {
   const cycle = 1800;
   const phase = frame % cycle;
   if (phase > 240) return;
-  const x = 380 + Math.sin(frame * 0.003) * 30;
+  const x = across(380) + Math.sin(frame * 0.003) * 30;
   const y = ZONE.waterTop + 4;
   // Body hump
   ctx.fillStyle = "#3a4a5a";
@@ -147,7 +146,7 @@ export function drawSubmarine(ctx: CanvasRenderingContext2D, frame: number) {
   if (phase > 180) return;
   const seed = Math.floor(frame / cycle);
   if (seed % 4 !== 0) return;
-  const x = 360 + ((seed * 47) % 220);
+  const x = across(360 + ((seed * 47) % 220));
   const y = ZONE.waterTop + 14;
   // Periscope shaft
   ctx.fillStyle = "#3a4a4c";

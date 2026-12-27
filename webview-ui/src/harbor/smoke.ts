@@ -51,6 +51,9 @@ function drawSmokePuff(
     if (alpha < 0.05) continue;
     const size = baseSize + Math.floor(phase / 18);
     ctx.fillStyle = `rgba(218,218,228,${alpha.toFixed(2)})`;
-    ctx.fillRect(Math.floor(x + drift), Math.floor(py), size, size);
+    // A square with its corners cut off
+    const [left, top, cut] = [Math.floor(x + drift), Math.floor(py), size > 2 ? 1 : 0];
+    ctx.fillRect(left + cut, top, size - 2 * cut, size);
+    if (cut) for (const side of [left, left + size - 1]) ctx.fillRect(side, top + 1, 1, size - 2);
   }
 }

@@ -1,4 +1,5 @@
 import type { ShipHit } from "./vessel";
+import type { Area } from "./view";
 
 /** Something in the scenery that answers when it is pointed at. */
 export interface ScenicHit {
@@ -28,8 +29,9 @@ export function allScenicHits(): readonly ScenicHit[] {
 
 /** What answers at this place: a vessel, or else the scenery. Where two overlap, the one on top does. */
 export function hitAt(ships: ShipHit[], x: number, y: number) {
+  const isHere = (sign: Area) => x >= sign.x && x < sign.x + sign.w && y >= sign.y && y < sign.y + sign.h;
   // Masts reach over the hulls behind them, but hide next to nothing.
-  const shipHit = topmost(ships.filter(({ deck }) => y >= deck), x, y) ?? topmost(ships, x, y);
+  const shipHit = ships.filter(({ signs }) => signs.some(isHere)).at(-1) ?? topmost(ships.filter(({ deck }) => y >= deck), x, y) ?? topmost(ships, x, y);
   return shipHit ? { shipHit } : { scenic: topmost(scenicHits, x, y) };
 }
 

@@ -1,21 +1,26 @@
 import type { ExpectedPort } from "../../../src/expected";
 import { groupRows, isListener } from "../../../src/listeners";
 import { berthKey, type Conn, connKey } from "../types";
-import { GAP, LEGIBLE, YACHT_W } from "./crowd";
+import { legible } from "./crowd";
 import { vesselKind } from "./fleet";
-import { BOAT_W, type ShipHit } from "./vessel";
+import type { LoadSteps } from "./load";
+import type { ShipHit } from "./vessel";
 
 /** Whoever needs a berth: a listener, or an expected port without one. */
 export type Guest = Pick<ShipHit, "key" | "port" | "expected" | "conn">;
 
-export interface Berth {
+interface Mooring {
   key: string;
+  /** Which expected port the berth belongs to */
   port?: number;
-  width: number;
+  /** Whether it has room for a yacht */
+  isWide: boolean;
+  /** The steps that the load of whoever lies there was last shown at */
+  load?: LoadSteps;
 }
 
-/** Who lies where, counted from the left, and which expected port the berth belongs to. */
-let berths: Berth[] = [];
+/** Who lies where, counted from the left */
+let berths: Mooring[] = [];
 
 /** By their keys. The listeners come first. */
 export function guestsOf(listeners: Conn[], ports: readonly ExpectedPort[]): ReadonlyMap<string, Guest> {
@@ -32,21 +37,21 @@ export function guestsOf(listeners: Conn[], ports: readonly ExpectedPort[]): Rea
  * A listener keeps its berth for as long as it is there. The berth of an expected port passes from its server to the next
  * one, and waits for it empty. All other arrivals take the first one that is free.
  */
-export function moor(guests: ReadonlyMap<string, Guest>): readonly Berth[] {
+export function moor(guests: ReadonlyMap<string, Guest>): readonly Mooring[] {
   // A harbour that is more than half empty is laid out again, and so is one that has room for every number again.
-  if (guests.size < berths.length / 2 || (guests.size <= LEGIBLE && berths.length > LEGIBLE)) berths = [];
+  if (guests.size < berths.length / 2 || (guests.size <= legible() && berths.length > legible())) berths = [];
   const arrivals = new Map(guests);
   const free = berths.filter(({ key }) => !arrivals.delete(key));
   for (const { key, port, expected } of arrivals.values()) {
     const own = expected.length ? free.findIndex((berth) => berth.port === port) : -1;
     if (own < 0) continue;
-    free.splice(own, 1)[0].key = key;
+    Object.assign(free.splice(own, 1)[0], { key, load: undefined });
     arrivals.delete(key);
   }
   for (const key of arrivals.keys()) {
     const berth = free.shift();
-    if (berth) berth.key = key;
-    else berths.push({ key, width: 0 });
+    if (berth) Object.assign(berth, { key, load: undefined });
+    else berths.push({ key, isWide: false });
   }
   // Of several servers at one expected port, the one that lies in its berth leaves that empty.
   const own = new Map<number, string>();
@@ -58,7 +63,7 @@ export function moor(guests: ReadonlyMap<string, Guest>): readonly Berth[] {
     const guest = guests.get(berth.key);
     berth.port = guest && own.get(guest.port) === berth.key ? guest.port : undefined;
     // An empty berth stays as wide as it was, or all others would move.
-    if (guest?.conn || !berth.width) berth.width = (guest?.conn && vesselKind(guest.conn) === "forward" ? YACHT_W : BOAT_W) + GAP;
+    if (guest?.conn) berth.isWide = vesselKind(guest.conn) === "forward";
   }
   return berths;
 }

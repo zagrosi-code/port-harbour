@@ -1,16 +1,18 @@
 import { useEffect, useMemo, useRef } from "react";
 import { containersAt } from "../../../src/docker";
 import { reachOf } from "../../../src/reach";
-import { clientTotal, type Conn, type DockerContainer, type DockerImage, type DockerSnapshot, type Snapshot, type ThemeKind } from "../types";
-import { markNewBuildings } from "./cranes";
+import type { Conn, DockerContainer, DockerImage, DockerSnapshot, Snapshot, ThemeKind } from "../types";
+import { markNewProcesses } from "./cranes";
 import { type Building, buildSkyline } from "./skyline";
 import { recordPortTraffic } from "./traffic";
 
 /** What the harbour works out from a scan and from Docker before it draws: who listens, for whom, and which houses that makes. */
-export function useTown({ snapshot, docker, theme, still }: {
+export function useTown({ snapshot, docker, theme, columns, still }: {
   snapshot: Snapshot | null;
   docker: DockerSnapshot | null;
   theme: ThemeKind;
+  /** How wide the harbour is, which decides where its houses stand */
+  columns: number;
   still: boolean;
 }) {
   const listenConns = useMemo<Conn[]>(() => {
@@ -18,8 +20,6 @@ export function useTown({ snapshot, docker, theme, still }: {
     return snapshot.conns.filter((c) => c.state === "LISTEN");
   }, [snapshot]);
 
-  // A port alone can refer to multiple owners, addresses or IP families.
-  const total = useMemo(() => clientTotal(listenConns), [listenConns]);
   const clients = useMemo(() => new Map(
     listenConns.filter(c => c.clients !== undefined).map(c => [c, c.clients!])
   ), [listenConns]);
@@ -36,13 +36,13 @@ export function useTown({ snapshot, docker, theme, still }: {
 
   const buildings = useMemo<Building[]>(
     () => buildSkyline(listenConns, theme),
-    [listenConns, theme]
+    [listenConns, theme, columns]
   );
 
   const previousProcesses = useRef<Set<string> | null>(null);
   useEffect(() => {
-    if (snapshot) previousProcesses.current = markNewBuildings(buildings, previousProcesses.current);
-  }, [snapshot, buildings]);
+    if (snapshot) previousProcesses.current = markNewProcesses(listenConns, previousProcesses.current);
+  }, [snapshot, listenConns]);
 
   const runningContainers = useMemo<DockerContainer[]>(
     () => docker?.containers.filter((c) => c.state === "running") ?? [],
@@ -57,5 +57,5 @@ export function useTown({ snapshot, docker, theme, still }: {
     [docker]
   );
 
-  return { listenConns, total, clients, published, reaches, buildings, runningContainers, stoppedContainers, images };
+  return { listenConns, clients, published, reaches, buildings, runningContainers, stoppedContainers, images };
 }

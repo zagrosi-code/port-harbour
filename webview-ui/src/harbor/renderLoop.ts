@@ -6,7 +6,7 @@ const FRAME_MS = 1000 / 30;
 const UNATTENDED = 4;
 
 /** Draws the frame that is so many steps after the last one. */
-type Draw = (ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement, steps: number) => void;
+type Draw = (ctx: CanvasRenderingContext2D, steps: number) => void;
 
 /**
  * Draws at most 30 times a second, less often without the keyboard or a mouse that moves, and never while hidden or without
@@ -34,7 +34,7 @@ export function useRenderLoop(canvasRef: RefObject<HTMLCanvasElement>, draw: Dra
       const isDue = last.steps >= (document.hasFocus() || isPointedAt() ? 1 : UNATTENDED);
       if (!isDue && !isNew && width === last.width && height === last.height && left === last.left) return;
       isNew = false;
-      draw(ctx, canvas, last.steps);
+      draw(ctx, last.steps);
       progress.current = { countedAt: last.countedAt, steps: 0, width, height, left };
     };
     const loop = () => {

@@ -102,15 +102,14 @@ async function changes({ after }, ms, step = 100) {
 }
 
 test("a Docker event shows in one place, for as long as ever", async () => {
-  for (const [event, hull] of [[start, "#00f5ff"], [die, "#5a3a78"]]) {
+  for (const [event, hull] of [[start, "#4b91ad"], [die, "#5a4a5e"]]) {
     const harbour = await open();
     const quiet = await harbour.after(40);
     await harbour.update({ recentEvents: [event] });
     const picture = await harbour.after(40);
-    assert.match(picture, new RegExp(`${event.action.toUpperCase()} ${event.name}`));
     assert.match(picture, new RegExp(`= ${hull}`), "its ship is there at once");
     assert.doesNotMatch(picture, /#ff8c28\n[^\n]*arc/, "nothing explodes");
-    assert.deepEqual(await changes(harbour, 9000), [2400, 5500], "first the notice goes, then the ship");
+    assert.deepEqual(await changes(harbour, 9000), [5500], "the ship goes");
     await harbour.update({ recentEvents: [] });
     await harbour.update({ sceneSettings: { ...harbour.scene.defaultSceneSettings(), networkGraph: true, heatMap: true } });
     assert.equal(await harbour.after(40), quiet);
@@ -149,32 +148,45 @@ test("a port's history grows only when its clients come or go", async () => {
 
 test("a vessel that arrives is at its berth in the next picture", async () => {
   const { update, after } = await open();
-  assert.match(await after(40), /map 4c 8b/);
+  const before = await after(40);
   await update({ snapshot: { conns: [...conns, listener(7777, "node")] } });
   await after(40);
   const picture = await after(40);
-  assert.match(picture, /map 4c 9b/);
+  assert.notEqual(picture, before);
   assert.equal(await after(MINUTE), picture);
 });
 
-test("a harbour that opens with less motion has every sight that can be discovered", async () => {
-  const { scene, clock, visit } = openHarbour({ reducedMotion: true });
-  const { frame, settle } = await visit({ snapshot: { conns } });
-  const there = new Set();
-  // The mermaid comes at the golden hour, a visitor at three, and the owl by night.
-  for (const hour of [12, 18, 3]) {
-    clock.date = new Date(2026, 5, 16, hour, 34);
-    frame();
-    await settle();
-    const first = frame();
-    assert.equal(frame(MINUTE), first);
-    assert.doesNotMatch(first, /NaN/);
-    for (const { key } of scene.allScenicHits()) there.add(key);
-  }
+test("a harbour that opens with less motion has every sight that can be discovered, however wide it is", async () => {
   const about = readFileSync(new URL("../webview-ui/src/inspector/AboutTab.tsx", import.meta.url), "utf8");
   const eggs = [...about.matchAll(/\{ key: "(\w+)", label:/g)].map(([, key]) => key);
   assert.ok(eggs.length > 15);
-  assert.deepEqual([...eggs, "submarine"].filter((egg) => !there.has(egg)), []);
+  const { scene, clock, visit } = openHarbour({ reducedMotion: true });
+  const { frame, settle, resize } = await visit({ snapshot: { conns } });
+  /** Whether the mouse finds it somewhere in the picture, and nothing hides it */
+  const isInView = ({ key, x, y, w, h }) => {
+    for (let row = Math.max(scene.SKY_TOP, Math.ceil(y)); row <= Math.min(scene.PIXEL_H - 1, y + h); row++) {
+      for (let column = Math.max(0, Math.ceil(x)); column <= Math.min(scene.PIXEL_W - 1, x + w); column++) {
+        if (scene.hitAt([], column, row).scenic?.key === key) return true;
+      }
+    }
+    return false;
+  };
+  for (const width of [170, 230, 300, 440, 640, 940, 1280]) {
+    resize(width, 500);
+    await settle();
+    const there = new Set();
+    // The mermaid comes at the golden hour, a visitor at three, and the owl by night.
+    for (const hour of [12, 18, 3]) {
+      clock.date = new Date(2026, 5, 16, hour, 34);
+      frame();
+      await settle();
+      const first = frame();
+      assert.equal(frame(MINUTE), first);
+      assert.doesNotMatch(first, /NaN/);
+      for (const hit of scene.allScenicHits()) if (isInView(hit)) there.add(hit.key);
+    }
+    assert.deepEqual([...eggs, "submarine"].filter((egg) => !there.has(egg)), [], `${width} wide`);
+  }
 });
 
 test("the inspector does not slide when less motion is asked for, and the settings say who asks", (t) => {

@@ -1,6 +1,6 @@
 import { berthKey } from "../types";
 import type { ScenicHit } from "./hits";
-import { PIXEL_H, PIXEL_W } from "./palette";
+import { PIXEL_H, PIXEL_W, SKY_TOP } from "./palette";
 import { berthLines } from "./tooltips";
 import type { ShipHit } from "./vessel";
 import type { Area } from "./view";
@@ -30,8 +30,8 @@ export interface Sight {
 /** Scenery is told apart by how its keys begin. */
 const SCENERY = [
   { kind: "Buildings", prefix: "bldg:", row: 0 },
-  { kind: "Containers", prefix: "cont:", row: PIXEL_H + 1 },
-  { kind: "Scenery", prefix: "", row: PIXEL_H + 2 }
+  { kind: "Containers", prefix: "cont:", row: 2001 },
+  { kind: "Scenery", prefix: "", row: 2002 }
 ] as const;
 
 type SightKind = "Vessels" | (typeof SCENERY)[number]["kind"];
@@ -76,7 +76,7 @@ export function inOrder(one: Sight, other: Sight) {
 
 /** Cuts off what is beyond the edges of the scene. */
 export function inPicture({ x, y, w, h }: Area): Area {
-  const [left, top] = [Math.max(0, x), Math.max(0, y)];
+  const [left, top] = [Math.max(0, x), Math.max(SKY_TOP, y)];
   return { x: left, y: top, w: Math.min(PIXEL_W, x + w) - left, h: Math.min(PIXEL_H, y + h) - top };
 }
 

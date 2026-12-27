@@ -1,5 +1,5 @@
 import { type MouseEvent, useRef } from "react";
-import { PIXEL_H, PIXEL_W } from "./palette";
+import { PIXEL_H, PIXEL_W, SKY_TOP } from "./palette";
 import type { useView } from "./view";
 
 /** A place in the scene, at whatever size the scene is shown. */
@@ -24,7 +24,7 @@ export function usePointer(
     if (!rect) return null;
     return {
       x: (clientX - rect.left) * (PIXEL_W / rect.width),
-      y: (clientY - rect.top) * (PIXEL_H / rect.height)
+      y: (clientY - rect.top) * ((PIXEL_H - SKY_TOP) / rect.height) + SKY_TOP
     };
   };
 

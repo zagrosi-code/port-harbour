@@ -79,5 +79,6 @@ test("a theme without colours for hovers still has words that can be read", asyn
   const picture = frame();
   const colors = [...picture.slice(picture.lastIndexOf(".scale(")).matchAll(/fillStyle = (.*)/g)].map(([, color]) => color);
   assert.ok(colors.length && colors.every((color) => color), JSON.stringify(colors));
-  assert.ok(contrast(colors[0], colors.at(-1)) >= 4.5);
+  // The edge comes first, then the ground, and the words come last.
+  assert.ok(contrast(colors[1], colors.at(-1)) >= 4.5);
 });

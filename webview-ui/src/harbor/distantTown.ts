@@ -1,30 +1,37 @@
 import type { ThemeKind } from "../types";
 import { darken, desat } from "./colors";
-import { PALETTE, PIXEL_W, THEMES } from "./palette";
+import { PALETTE, PIXEL_W, THEMES, ZONE } from "./palette";
 
-export function drawDistantSkyline(ctx: CanvasRenderingContext2D, theme: ThemeKind) {
+/** Where the nearest of these houses end, and the street in front of them begins */
+const STREET_TOP = 222;
+
+/** The town behind the houses of the harbour, in the colours of noon. After dark some of its windows are lit. */
+export function drawDistantSkyline(ctx: CanvasRenderingContext2D, theme: ThemeKind, glowChance: number) {
   // Four layers. stripH = gap-to-layer-above so each layer's flat baseline
   // bridges to the next, no sky-bleed, no giant flat plate.
-  drawSkylineLayer(ctx, theme, {
+  drawSkylineLayer(ctx, theme, glowChance, {
     baseY: 150, minH: 10, maxH: 22, minW: 6, maxW: 14,
     desatAmt: 0.7, roofAmt: 0.6, roofChance: 0.5,
     seed: 2027, towerChance: 0.04, stripH: 6
   });
-  drawSkylineLayer(ctx, theme, {
+  drawSkylineLayer(ctx, theme, glowChance, {
     baseY: 172, minH: 16, maxH: 32, minW: 9, maxW: 18,
     desatAmt: 0.5, roofAmt: 0.42, roofChance: 0.7,
     seed: 5101, towerChance: 0.05, stripH: 24
   });
-  drawSkylineLayer(ctx, theme, {
+  drawSkylineLayer(ctx, theme, glowChance, {
     baseY: 198, minH: 24, maxH: 46, minW: 12, maxW: 24,
     desatAmt: 0.3, roofAmt: 0.24, roofChance: 0.85,
     seed: 9103, towerChance: 0.06, stripH: 28
   });
-  drawSkylineLayer(ctx, theme, {
-    baseY: 222, minH: 38, maxH: 68, minW: 16, maxW: 30,
+  drawSkylineLayer(ctx, theme, glowChance, {
+    baseY: STREET_TOP, minH: 38, maxH: 68, minW: 16, maxW: 30,
     desatAmt: 0.15, roofAmt: 0.1, roofChance: 0.95,
     seed: 13507, towerChance: 0.05, stripH: 26
   });
+  // The houses of the harbour stand on it. It lies open where there are none.
+  ctx.fillStyle = PALETTE.seawallMortar;
+  ctx.fillRect(0, STREET_TOP, PIXEL_W, ZONE.seawallTop - STREET_TOP);
 }
 
 interface SkylineLayer {
@@ -41,7 +48,7 @@ interface SkylineLayer {
   stripH: number;
 }
 
-function drawSkylineLayer(ctx: CanvasRenderingContext2D, theme: ThemeKind, L: SkylineLayer) {
+function drawSkylineLayer(ctx: CanvasRenderingContext2D, theme: ThemeKind, glowChance: number, L: SkylineLayer) {
   const palette = THEMES[theme];
   // Solid baseline strip sized to bridge gap between this layer and the one
   // above. Tuned per layer.
@@ -105,8 +112,9 @@ function drawSkylineLayer(ctx: CanvasRenderingContext2D, theme: ThemeKind, L: Sk
         const wy = top + 2 + wr * 7;
         if (wx + 1 >= x + w - 1) continue;
         if (wy + 1 >= L.baseY) continue;
-        ctx.fillStyle = darken(wall, 0.3);
-        ctx.fillRect(wx, wy, 1, 1);
+        const lit = (wr * 31 + wc * 17 + (s >> 3)) % 100 < glowChance * 45;
+        ctx.fillStyle = lit ? PALETTE.windowGlow : darken(wall, 0.3);
+        ctx.fillRect(wx, wy, 1, lit ? 2 : 1);
       }
     }
     // Occasional tower (church spire) in middle/back layers
@@ -119,7 +127,7 @@ function drawSkylineLayer(ctx: CanvasRenderingContext2D, theme: ThemeKind, L: Sk
       ctx.fillStyle = desat(PALETTE.towerRoof, L.roofAmt);
       ctx.fillRect(tx - 1, top - tHeight - 2, tw + 2, 2);
       ctx.fillRect(tx, top - tHeight - 4, tw, 2);
-      ctx.fillStyle = "rgba(36,26,16,0.8)";
+      ctx.fillStyle = darken(PALETTE.towerRoof, 0.5);
       ctx.fillRect(tx + 1, top - tHeight - 7, 2, 3);
     }
     x += w - 2;

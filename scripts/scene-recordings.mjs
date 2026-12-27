@@ -1,6 +1,7 @@
 // Scenes that together reach every branch of the drawing code, and a record of every call that
 // the harbour makes on its canvases for them.
 import test from "node:test";
+import { sail } from "./scene-fleet.mjs";
 import { fingerprint, listener, openHarbour } from "./scene-harness.mjs";
 
 const at = (month, day, hour, minute = 34, second = 0) => new Date(2026, month - 1, day, hour, minute, second);
@@ -22,29 +23,28 @@ const village = [listener(631, "cupsd"), listener(3000, "node", { clients: 0 }),
 /** Draws each scene once, then points at all of it to record what is where. */
 export function record(t, part, scenes, page) {
   const { scene, clock, createCanvas, takeCalls } = openHarbour(page);
-  const [canvas, bgCache, buildingsCache] = [createCanvas(), createCanvas(), createCanvas()];
-  Object.assign(canvas, { width: 1280, height: 720 });
+  const canvas = createCanvas();
   takeCalls();
 
   const recording = {};
-  for (const [name, { date = hours.day, now = 0, conns = town, streets = 0, ...given }] of Object.entries(scenes)) {
+  for (const [name, { date = hours.day, now = 0, conns = town, streets = 0, size = [640, 360], stoppedContainers = [], ...given }] of Object.entries(scenes)) {
     Object.assign(clock, { date, now });
+    scene.setHarbourSize(...size);
     const state = {
       buildings: scene.buildSkyline(conns, "mediterranean").map((b, i) => ({ ...b, x: b.x + i * streets })),
-      listenConns: conns, expected: [], total: "7", clients: new Map(conns.map((c) => [c, c.clients]).filter(([, n]) => n !== undefined)),
-      frame: 0, sky: scene.getSmoothSky(), tod: scene.getTimeOfDay(), theme: "mediterranean", weather: "clear",
+      listenConns: conns, expected: [], published: new Map(), clients: new Map(conns.map((c) => [c, c.clients]).filter(([, n]) => n !== undefined)),
+      frame: 0, sky: scene.getSmoothSky(false, given.weather ?? "clear"), tod: scene.getTimeOfDay(), theme: "mediterranean", weather: "clear",
       heatMap: false, networkGraph: false, crtMode: false, musicOn: false, jukeboxSeen: true,
-      runningContainers: [], stoppedContainers: [], images: [], tickerEvents: [], dockerNotice: null,
-      selectedKey: null, boatSpotlight: false, left: 0, room: 640, bgCache, buildingsCache,
-      // Only the renderer that was recorded first asks for these.
-      bubbles: [],
+      runningContainers: [], images: [], tickerEvents: [], selectedKey: null, boatSpotlight: false, still: false,
       ...given
     };
-    const ships = scene.drawScene(canvas.getContext("2d"), canvas, state);
+    const { buildings, runningContainers, sky, tod, theme, still } = state;
+    const layers = scene.createStillLayers()(buildings, runningContainers, stoppedContainers, sky, tod, theme, still);
+    const ships = scene.drawScene(canvas.getContext("2d"), { ...state, ...layers });
 
     const targets = [];
-    for (let y = 0; y < 360; y += 3) {
-      for (let x = 0; x < 640; x += 3) {
+    for (let y = scene.SKY_TOP; y < scene.PIXEL_H; y += 3) {
+      for (let x = 0; x < scene.PIXEL_W; x += 3) {
         const target = JSON.stringify(part === "vessels"
           ? { ship: scene.hitAt(ships, x, y).shipHit?.key } : { ...scene.hitAt([], x, y).scenic });
         if (target !== targets.at(-1)?.target) targets.push({ x, y, target });
@@ -135,6 +135,10 @@ export function recordScenes(part) {
       { port: 5432, label: "Taken too", now: { is: "taken", by: { program: "PostgreSQL" }, row: town[5] } },
       { port: 7000, label: "Web app", now: { is: "missing" } }, { port: 7001, label: "", now: { is: "missing" } }
     ];
+    const starts = ["coming", "silent", "ended"].map((is, i) => (
+      { port: 7000 + i, label: "Web app", now: { is: "missing" }, starter: "npm: dev", start: { is, by: "npm: dev", code: 1 } }
+    ));
+    const load = (i) => ({ memory_bytes: i * 2e8, cpu_percent: i * 12, processes: 1 });
     record(t, part, {
       ...scenes,
       "more forwards than berths": { conns: forwards, date: hours.night },
@@ -143,7 +147,23 @@ export function recordScenes(part) {
       "a spotlight without a selection": { boatSpotlight: true },
       "expected ports": { expected, frame: 200, networkGraph: true },
       "expected ports at night": { expected, date: hours.night, selectedKey: "expected:7000", boatSpotlight: true },
-      "expected ports in a crowd": { expected, conns: crowd }
+      "expected ports in a crowd": { expected, conns: crowd },
+      "servers on their way": { expected: starts, frame: 200 },
+      "servers on their way at night": { expected: starts, date: hours.night, frame: 200 },
+      "servers on their way to a crowd": { expected: starts, conns: crowd },
+      "servers with a load": { conns: town.map((conn, i) => ({ ...conn, load: load(i) })), frame: 30 },
+      "the ports of containers": { published: new Map(town.slice(-2).map((conn) => [conn, "web"])) },
+      "servers that nobody has used for long": { conns: town.map((conn, i) => ({ ...conn, clients: 0, leftover: i % 2 > 0 })), date: hours.night }
+    });
+  });
+
+  test("windows of every size", (t) => {
+    record(t, part, {
+      "a side bar in the rain": { size: [170, 868], weather: "rain", frame: 40 },
+      "a side bar at night": { size: [300, 720], date: hours.night, frame: 200 },
+      "a high window in December": { size: [440, 700], date: at(12, 8, 12), frame: 100 },
+      "a wide window in a storm": { size: [1280, 360], weather: "storm", frame: 100 },
+      "the widest window at dusk": { size: [1280, 604], date: hours.dusk, frame: 1000 }
     });
   });
 
@@ -235,9 +255,9 @@ export function recordScenes(part) {
     };
     await tell(t, part, {}, async ({ scene, canvas, createCanvas, update, move, leave, frame, find, moment }) => {
       for (const [name, conn] of Object.entries(vessels)) {
-        // A lone vessel lies beside the lighthouse.
         await update({ snapshot: { conns: [conn] } });
-        await move(69, 262);
+        const [{ x, y, w, h }] = sail(openHarbour().scene, [conn]).hits;
+        await move(x + w / 2, y + h - 6);
         frame();
         moment(name);
       }

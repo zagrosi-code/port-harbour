@@ -1,6 +1,6 @@
 import type { TimeOfDay } from "./daylight";
 import { addScenicHit } from "./hits";
-import { PIXEL_W } from "./palette";
+import { across } from "./places";
 import { bellTower, type Building } from "./skyline";
 
 export function drawOwl(
@@ -42,7 +42,7 @@ export function drawBat(
   tod: TimeOfDay
 ) {
   if (tod !== "night") return;
-  const x = (Math.sin(frame * 0.02) * 200 + PIXEL_W / 2) | 0;
+  const x = (across(320) + Math.sin(frame * 0.02) * across(200)) | 0;
   const y = 70 + Math.sin(frame * 0.07) * 10;
   const flap = Math.floor(frame / 5) % 2;
   ctx.fillStyle = "#1a1410";

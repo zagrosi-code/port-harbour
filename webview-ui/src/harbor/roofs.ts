@@ -1,19 +1,22 @@
 import type { ThemeKind } from "../types";
 import { darken, desat } from "./colors";
 import { strHash } from "./hash";
-import { THEMES } from "./palette";
+import { PALETTE, THEMES } from "./palette";
 import type { Building } from "./skyline";
 
-export function drawRoof(ctx: CanvasRenderingContext2D, b: Building, theme: ThemeKind) {
+export function drawRoof(ctx: CanvasRenderingContext2D, b: Building, theme: ThemeKind, areLampsLit: boolean) {
   const eaveY = b.topY - 2;
   const wall = b.back ? desat(b.wallColor, 0.45) : b.wallColor;
   const roofColor = b.back ? desat(b.roofColor, 0.35) : b.roofColor;
+  // Tokyo has neon along its roofs, and signs of it. By day the tubes are grey.
+  const neon = theme === "tokyo" && !b.back ? (areLampsLit ? PALETTE.neon[strHash(b.process) % PALETTE.neon.length] : "#5d6478") : undefined;
+  const trim = neon ?? THEMES[theme].roofTrim;
   ctx.fillStyle = roofColor;
   ctx.fillRect(b.x - 1, eaveY, b.width + 2, 2);
 
   if (b.roof === "flat") {
     // Cornice line + roof terrace fence
-    ctx.fillStyle = THEMES[theme].roofTrim;
+    ctx.fillStyle = trim;
     ctx.fillRect(b.x - 1, eaveY + 2, b.width + 2, 1);
     ctx.fillStyle = darken(wall, 0.18);
     ctx.fillRect(b.x + 1, eaveY - 2, b.width - 2, 2);
@@ -31,7 +34,7 @@ export function drawRoof(ctx: CanvasRenderingContext2D, b: Building, theme: Them
       ctx.fillStyle = roofColor;
       ctx.fillRect(cx - Math.floor(span / 2), eaveY - dy, span, 1);
     }
-    ctx.fillStyle = THEMES[theme].roofTrim;
+    ctx.fillStyle = trim;
     ctx.fillRect(b.x - 1, eaveY + 2, b.width + 2, 1);
   } else {
     // Hipped: trapezoidal
@@ -43,7 +46,7 @@ export function drawRoof(ctx: CanvasRenderingContext2D, b: Building, theme: Them
       ctx.fillStyle = roofColor;
       ctx.fillRect(b.x + inset, eaveY - dy, span, 1);
     }
-    ctx.fillStyle = THEMES[theme].roofTrim;
+    ctx.fillStyle = trim;
     ctx.fillRect(b.x - 1, eaveY + 2, b.width + 2, 1);
   }
 
@@ -71,15 +74,12 @@ export function drawRoof(ctx: CanvasRenderingContext2D, b: Building, theme: Them
     }
   }
   // Tokyo: neon vertical sign strip on building side
-  if (theme === "tokyo" && !b.back && b.height > 50) {
-    const hash = strHash(b.process);
+  if (neon && b.height > 50) {
     const sx = b.x + b.width - 3;
-    const colors = ["#ff00aa", "#00f5ff", "#ffde3c", "#39ff14"];
-    const sc = colors[hash % colors.length];
     const segments = 4;
     const segH = Math.floor((b.height - 20) / segments);
     for (let s = 0; s < segments; s++) {
-      ctx.fillStyle = sc;
+      ctx.fillStyle = neon;
       ctx.fillRect(sx, b.topY + 8 + s * segH, 2, segH - 2);
       // Bracket
       ctx.fillStyle = "#1a1a3c";

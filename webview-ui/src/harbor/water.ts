@@ -1,43 +1,30 @@
-import { parseColor } from "./colors";
+import { paintBands } from "./backdrop";
+import { mixColor, parseColor } from "./colors";
 import type { SkyPalette } from "./daylight";
-import { PIXEL_H, PIXEL_W, ZONE } from "./palette";
+import { PIXEL_H, PIXEL_W, SKY_TOP, ZONE } from "./palette";
 
-function drawSunGlintLane(
-  ctx: CanvasRenderingContext2D,
-  sky: SkyPalette,
-  frame: number,
-  waterH: number
-) {
-  // Only show glint while sun is in upper sky (day/golden hour).
-  // Below ~140 the sun has "set" → use a softer moon glint instead.
-  const sunBelowHorizon = sky.sunY > 140;
-  const baseX = sky.sunX;
-  const top = ZONE.waterTop;
-  if (sunBelowHorizon) {
-    // Silvery moon glint, narrower and bluer.
-    for (let dy = 0; dy < waterH; dy++) {
-      const dist = dy / waterH;
-      const w = 3 + dy * 0.18;
-      const alpha = (1 - dist) * 0.22 * sky.ambient;
-      if (alpha < 0.04) continue;
-      if ((dy + (frame >> 1)) % 4 === 2) continue;
-      const wob = Math.sin((dy + frame * 0.15) * 0.35) * 1.2;
-      ctx.fillStyle = `rgba(220,228,255,${alpha.toFixed(2)})`;
-      ctx.fillRect(Math.floor(baseX - w / 2 + wob), top + dy, Math.ceil(w), 1);
+/** The colour of the water, from the quay down to the front, without anything that moves. */
+export function paintWater(ctx: CanvasRenderingContext2D, { waterShallow, waterMid, waterDeep }: SkyPalette) {
+  paintBands(ctx, ZONE.waterTop, PIXEL_H - ZONE.waterTop, 6, (t) =>
+    t < 0.4 ? mixColor(waterShallow, waterMid, t / 0.4) : mixColor(waterMid, waterDeep, (t - 0.4) / 0.6));
+}
+
+/** A path of light below the sun or the moon, in the colour of either, in short strokes that come and go. */
+function drawGlintLane(ctx: CanvasRenderingContext2D, sky: SkyPalette, frame: number) {
+  if (sky.overcast >= 0.5) return;
+  // Once the sun has set, a crescent stands above it.
+  const moon = sky.sunY > 140;
+  const depth = PIXEL_H - ZONE.waterTop;
+  const [color, wide] = moon ? ["220,228,255", 0.2] : [parseColor(sky.sunColor).join(","), 0.42];
+  for (let dy = 2; dy < depth; dy += 3) {
+    const strength = (1 - dy / depth) * (moon ? 0.4 : 0.55) * Math.max(0.5, sky.ambient);
+    const reach = 5 + dy * wide;
+    for (let i = 0; i < 2 + dy / 34; i++) {
+      const phase = (dy * 37 + i * 61 + Math.floor(frame / 9) * 13) % 100 / 100;
+      const w = 2 + (dy * 7 + i * 5) % 6;
+      ctx.fillStyle = `rgba(${color},${(strength * (0.4 + 0.6 * phase)).toFixed(2)})`;
+      ctx.fillRect(Math.round(sky.sunX + (phase * 2 - 1) * reach - w / 2), ZONE.waterTop + dy, w, 1);
     }
-    return;
-  }
-  // Daytime sun glint cone.
-  const widthBase = 6;
-  for (let dy = 0; dy < waterH; dy++) {
-    const dist = dy / waterH;
-    const w = widthBase + dy * 0.5;
-    const alpha = (1 - dist) * 0.28 * sky.ambient;
-    if (alpha < 0.04) continue;
-    if ((dy + (frame >> 1)) % 3 === 2) continue;
-    const wob = Math.sin((dy + frame * 0.2) * 0.4) * 2;
-    ctx.fillStyle = `rgba(255,239,200,${alpha.toFixed(2)})`;
-    ctx.fillRect(Math.floor(baseX - w / 2 + wob), top + dy, Math.ceil(w), 1);
   }
 }
 
@@ -46,10 +33,8 @@ export function drawMoonShimmer(
   sky: SkyPalette,
   frame: number
 ) {
-  // Already handled in drawSunGlintLane via moon-mode. Add subtle silver lane below moon.
-  if (sky.sunY < 140) return; // sun visible -> skip
+  if (sky.sunY < 140 || sky.overcast >= 0.5) return; // sun visible -> skip
   const cx = sky.sunX;
-  // Already done in drawSunGlintLane; this adds extra shimmer dots scattered.
   for (let i = 0; i < 14; i++) {
     const x = cx + Math.sin((frame + i * 30) * 0.04) * 18;
     const y = ZONE.waterTop + 6 + (i * 7) % 90;
@@ -60,105 +45,48 @@ export function drawMoonShimmer(
   }
 }
 
-function drawRealisticReflection(
-  ctx: CanvasRenderingContext2D,
-  sky: SkyPalette,
-  frame: number
-) {
-  const canvas = ctx.canvas;
-  const cssScaleY = canvas.height / PIXEL_H;
-  // Mirror line = water surface (ZONE.waterTop). Source rows above mirror,
-  // destination rows below, 1:1 vertical flip.
-  const mirrorY = ZONE.waterTop;
-  const waterH = PIXEL_H - mirrorY;
-  for (let d = 0; d < waterH; d++) {
-    const srcYpixel = mirrorY - 1 - d;
-    if (srcYpixel < 0) break;
-    const destYpixel = mirrorY + d;
-    const srcYcanvas = Math.floor(srcYpixel * cssScaleY);
-    const srcHcanvas = Math.max(1, Math.ceil(cssScaleY));
-    // Horizontal wobble + scanline breaks for water surface ripples.
-    const wob = Math.sin((d + frame * 0.25) * 0.22) * 1.4
-              + Math.sin((d + frame * 0.18) * 0.55) * 0.6;
-    const fade = Math.max(0.1, 0.8 - (d / waterH) * 0.55);
-    // Skip every 9th row only (less aggressive cutting → readable reflections).
-    if ((d + (frame >> 1)) % 10 === 9) continue;
-    ctx.globalAlpha = fade;
-    ctx.drawImage(
-      canvas,
-      0,
-      srcYcanvas,
-      canvas.width,
-      srcHcanvas,
-      Math.round(wob),
-      destYpixel,
-      PIXEL_W,
-      1
-    );
+/** How many rows of the quay and the town the water shows. Further out it belongs to the vessels. */
+const MIRROR_H = 34;
+
+function drawMirror(ctx: CanvasRenderingContext2D, frame: number) {
+  for (let d = 0; d < MIRROR_H; d++) {
+    ctx.globalAlpha = 0.5 * (1 - d / MIRROR_H) ** 1.4;
+    const sway = Math.round(Math.sin((d + frame * 0.2) * 0.3) * (0.5 + d / 16));
+    ctx.drawImage(ctx.canvas, 0, ZONE.waterTop - 1 - d - SKY_TOP, PIXEL_W, 1, sway, ZONE.waterTop + d, PIXEL_W, 1);
   }
   ctx.globalAlpha = 1;
-  // Lighter water-color tint so reflections (esp plaques) remain visible.
-  const [wr, wg, wb] = parseColor(sky.waterDeep);
-  ctx.fillStyle = `rgba(${wr},${wg},${wb},0.18)`;
-  ctx.fillRect(0, mirrorY, PIXEL_W, waterH);
 }
 
-export function drawWaterAndReflection(
-  ctx: CanvasRenderingContext2D,
-  frame: number,
-  sky: SkyPalette
-) {
-  const waterBottom = PIXEL_H;
-  const waterH = waterBottom - ZONE.waterTop;
+/** Everything about the water that moves: what it mirrors, light, ripples and the foam at the foot of the quay. */
+export function drawWaterLife(ctx: CanvasRenderingContext2D, frame: number, sky: SkyPalette) {
+  const waterH = PIXEL_H - ZONE.waterTop;
+  drawMirror(ctx, frame);
+  drawGlintLane(ctx, sky, frame);
 
-  const grad = ctx.createLinearGradient(0, ZONE.waterTop, 0, waterBottom);
-  grad.addColorStop(0, sky.waterShallow);
-  grad.addColorStop(0.4, sky.waterMid);
-  grad.addColorStop(1, sky.waterDeep);
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, ZONE.waterTop, PIXEL_W, waterH);
-
-  // SUN GLINT LANE: vertical column of bright shimmer beneath the sun.
-  drawSunGlintLane(ctx, sky, frame, waterH);
-
-  // Realistic reflection: mirror the actual rendered canvas region into water.
-  drawRealisticReflection(ctx, sky, frame);
-
-  // Sparse short ripples scattered through the water column.
-  // Each ripple = a 6-14px wide horizontal squiggle with a subtle highlight.
-  const ripples = 70;
-  for (let i = 0; i < ripples; i++) {
-    // Deterministic per-i position, drifting over time.
-    const baseX = (i * 47 + frame * 0.25 + (i % 7) * 11) % PIXEL_W;
-    const baseY = ZONE.waterTop + 4 + ((i * 19) % (waterH - 8));
-    // Skip if directly under reflected building density (purely aesthetic)
-    const len = 4 + (i % 7);
-    const tilt = ((i + frame / 30) | 0) % 2 === 0 ? 0 : 1;
-    // Body
-    const dist = (baseY - ZONE.waterTop) / waterH; // 0 near top, 1 deep
-    const alpha = 0.35 - dist * 0.18;
-    ctx.fillStyle = `rgba(220,236,243,${alpha.toFixed(2)})`;
-    for (let dx = 0; dx < len; dx++) {
-      const px = Math.floor(baseX + dx);
-      if (px >= PIXEL_W) break;
-      ctx.fillRect(px, baseY + (dx === Math.floor(len / 2) ? tilt : 0), 1, 1);
-    }
-    // Highlight pixel at center
-    if (i % 4 === 0 && baseY < ZONE.waterTop + 30) {
-      ctx.fillStyle = "rgba(255,255,255,0.55)";
-      ctx.fillRect(Math.floor(baseX + len / 2), baseY - 1, 1, 1);
-    }
+  // A few short ripples, close together near the quay and longer further out
+  const ripple = mixColor(sky.waterShallow, "#ffffff", 0.3);
+  ctx.fillStyle = ripple;
+  for (let i = 0; i < PIXEL_W / 14; i++) {
+    const depth = ((i * 29) % 97) / 97;
+    const y = ZONE.waterTop + 5 + Math.floor(depth * (waterH - 8));
+    const x = Math.floor((i * 83 + frame * (0.1 + depth * 0.15)) % (PIXEL_W + 20)) - 10;
+    const w = 3 + Math.floor(depth * 6) + (i % 3);
+    ctx.globalAlpha = 0.34 - depth * 0.12;
+    ctx.fillRect(x, y, w, 1);
+    ctx.fillRect(x + 2, y + 1, Math.max(1, w - 5), 1);
   }
+  ctx.globalAlpha = 1;
 
-  // Smooth foam line right at seawall base (continuous, soft).
+  // Smooth foam line right at seawall base (continuous, soft), fainter in the dark
+  const bright = 0.3 + 0.7 * sky.ambient;
   for (let x = 0; x < PIXEL_W; x++) {
     const fw = Math.sin(x * 0.18 + frame * 0.1) * 0.5 + 0.5;
     if (fw > 0.55) {
-      ctx.fillStyle = `rgba(255,255,255,${(0.6 * fw).toFixed(2)})`;
+      ctx.fillStyle = `rgba(255,255,255,${(0.6 * fw * bright).toFixed(2)})`;
       ctx.fillRect(x, ZONE.waterTop, 1, 1);
     }
     if (fw > 0.85 && (x + frame) % 11 === 0) {
-      ctx.fillStyle = "rgba(255,255,255,0.5)";
+      ctx.fillStyle = `rgba(255,255,255,${(0.5 * bright).toFixed(2)})`;
       ctx.fillRect(x, ZONE.waterTop - 1, 1, 1);
     }
   }
@@ -169,22 +97,11 @@ export function drawWaterAndReflection(
     const splash = Math.sin(ph) * Math.sin(ph * 0.5);
     const intensity = splash > 0.4 ? 1 : splash > 0 ? 0.5 : 0;
     if (intensity === 0) continue;
-    ctx.fillStyle = `rgba(255,255,255,${(0.55 * intensity).toFixed(2)})`;
+    ctx.fillStyle = `rgba(255,255,255,${(0.55 * intensity * bright).toFixed(2)})`;
     ctx.fillRect(x, ZONE.waterTop, 1, 1);
     // Occasional splash droplets up onto seawall
     if (intensity === 1 && (x + frame) % 7 === 0) {
       ctx.fillRect(x, ZONE.waterTop - 1, 1, 1);
-    }
-  }
-
-  // Sun glints in deeper water
-  for (let i = 0; i < 40; i++) {
-    const baseX = (i * 71 + frame * 0.5) % PIXEL_W;
-    const baseY = ZONE.waterTop + 14 + (i * 19) % (waterH - 14);
-    const phase = (frame + i * 7) % 260;
-    if (phase < 90) {
-      ctx.fillStyle = "rgba(255,239,200,0.5)";
-      ctx.fillRect(baseX, baseY, 2, 1);
     }
   }
 }

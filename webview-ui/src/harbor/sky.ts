@@ -1,13 +1,14 @@
 import { mixColor } from "./colors";
 import type { SkyPalette, TimeOfDay } from "./daylight";
-import { PIXEL_W } from "./palette";
+import { PIXEL_W, SKY_TOP } from "./palette";
 
 export function drawStarsOverlay(ctx: CanvasRenderingContext2D, frame: number, sky: SkyPalette) {
   if (sky.starsAlpha < 0.02) return;
-  // Only above hill line (y < 85) so stars never paint on mountains.
-  for (let i = 0; i < 60; i++) {
+  // Only above hill line (y < 85) so stars never paint on mountains. A higher sky has more of them.
+  const top = Math.min(0, SKY_TOP);
+  for (let i = 0; i < 60 * (80 - top) / 80; i++) {
     const x = (i * 47) % PIXEL_W;
-    const y = (i * 17) % 80;
+    const y = top + (i * 17) % (80 - top);
     const tw = ((frame + i * 9) % 90) / 90;
     if (tw < 0.5) continue;
     ctx.fillStyle = `rgba(255,255,230,${sky.starsAlpha.toFixed(2)})`;
@@ -16,9 +17,14 @@ export function drawStarsOverlay(ctx: CanvasRenderingContext2D, frame: number, s
 }
 
 export function drawClouds(ctx: CanvasRenderingContext2D, frame: number, sky: SkyPalette) {
+  // In fog nobody sees one of them.
+  if (sky.haze > 0.3) return;
   // Tint clouds darker at night
   const tint = sky.cloudTint;
   const t = frame * 0.15;
+  // They come in again on the left. Their places are those of a sky 640 wide, and a wider one spreads them.
+  const way = PIXEL_W + 120;
+  const spread = Math.max(1, way / 760);
   const clouds = [
     { x: 30, y: 26, w: 50, puffs: 4 },
     { x: 180, y: 18, w: 38, puffs: 3 },
@@ -27,7 +33,7 @@ export function drawClouds(ctx: CanvasRenderingContext2D, frame: number, sky: Sk
     { x: 580, y: 14, w: 30, puffs: 3 }
   ];
   for (const c of clouds) {
-    const dx = ((c.x + t) % (PIXEL_W + 120)) - 60;
+    const dx = ((c.x * spread + t) % way) - 60;
     cloudShape(ctx, dx, c.y, c.w, c.puffs, tint);
   }
 }

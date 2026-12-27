@@ -2,7 +2,7 @@ import { type FocusEvent, type KeyboardEvent, useEffect, useLayoutEffect, useRef
 import type { Selection } from "../types";
 import { focusOffers } from "../useFocusReturn";
 import type { ScenicHit } from "./hits";
-import { PIXEL_H, PIXEL_W } from "./palette";
+import { PIXEL_H, PIXEL_W, SKY_TOP } from "./palette";
 import { heirOf, inOrder, inPicture, listSights, type Sight, sightAfter, wordsOf } from "./sights";
 import type { ShipHit } from "./vessel";
 import type { Area, useView } from "./view";
@@ -31,7 +31,8 @@ export function useKeyboard(view: ReturnType<typeof useView>, selection: Selecti
 }) {
   const listRef = useRef<HTMLDivElement>(null);
   const [options] = useState(() => new Map<string, HTMLElement>());
-  const [places] = useState(() => new WeakMap<HTMLElement, Area>());
+  /** Where each option was put, in a harbour of which size */
+  const [places] = useState(() => new WeakMap<HTMLElement, { area: Area; harbour: string }>());
   const [reach, setReach] = useState<Reach>({ sights: [] });
   const latest = useRef(reach);
   /** What the keyboard is on, for as long as it is in the picture. */
@@ -56,15 +57,16 @@ export function useKeyboard(view: ReturnType<typeof useView>, selection: Selecti
   const place = () => {
     const { sights, last } = latest.current;
     const here = isHere();
+    const harbour = [PIXEL_W, PIXEL_H, SKY_TOP].join();
     for (const { key, area } of sights) {
       const option = options.get(key);
       if (!option) continue;
       const before = places.get(option);
-      if (before && isNear(before, area, here && key === last ? 0 : DRIFT)) continue;
-      places.set(option, area);
+      if (before?.harbour === harbour && isNear(before.area, area, here && key === last ? 0 : DRIFT)) continue;
+      places.set(option, { area, harbour });
       Object.assign(option.style, {
-        left: percent(area.x, PIXEL_W), top: percent(area.y, PIXEL_H),
-        width: percent(area.w, PIXEL_W), height: percent(area.h, PIXEL_H)
+        left: percent(area.x, PIXEL_W), top: percent(area.y - SKY_TOP, PIXEL_H - SKY_TOP),
+        width: percent(area.w, PIXEL_W), height: percent(area.h, PIXEL_H - SKY_TOP)
       });
     }
   };
@@ -133,7 +135,7 @@ export function useKeyboard(view: ReturnType<typeof useView>, selection: Selecti
         const { sights, last } = latest.current;
         const here = find(last);
         if (!here || ctrlKey || metaKey || altKey) return;
-        const zoom = { "+": 0.25, "=": 0.25, "-": -0.25 }[key];
+        const zoom = { "+": 1, "=": 1, "-": -1 }[key];
         const next = sightAfter(key, here, sights);
         if (shiftKey && key in STEPS) view.panBy(...STEPS[key]);
         else if (key === "Escape") focusOffers();

@@ -1,12 +1,13 @@
 import { addScenicHit } from "./hits";
-import { PIXEL_H, PIXEL_W } from "./palette";
+import { PIXEL_W } from "./palette";
+import { crossing, falling } from "./places";
 import { bellTower, type Building } from "./skyline";
 
 // What the harbour shows only on certain days, or at a certain hour.
 
 export function drawUFO(ctx: CanvasRenderingContext2D, frame: number) {
   if (new Date().getHours() !== 3) return;
-  const x = (frame * 1.5) % (PIXEL_W + 60) - 30;
+  const x = crossing(frame, 1.5, [30, 30]);
   const y = 40 + Math.sin(frame * 0.04) * 4;
   // Saucer body
   ctx.fillStyle = "#9ab2cd";
@@ -16,7 +17,7 @@ export function drawUFO(ctx: CanvasRenderingContext2D, frame: number) {
   ctx.fillStyle = "#a8e0ff";
   ctx.fillRect(x - 2, y - 2, 4, 2);
   // Lights
-  ctx.fillStyle = (frame >> 2) % 2 === 0 ? "#ff4060" : "#39ff14";
+  ctx.fillStyle = (frame >> 3) % 2 === 0 ? "#ff4060" : "#39ff14";
   ctx.fillRect(x - 5, y + 2, 1, 1);
   ctx.fillRect(x + 4, y + 2, 1, 1);
   // Tractor beam
@@ -39,12 +40,8 @@ export function drawHolidayDecor(ctx: CanvasRenderingContext2D, frame: number) {
   // Christmas (December)
   if (m === 11) {
     // Snow particles
-    for (let i = 0; i < 120; i++) {
-      const x = (i * 47 + frame * 0.8) % PIXEL_W;
-      const y = (i * 19 + frame * 1.4) % PIXEL_H;
-      ctx.fillStyle = "rgba(255,255,255,0.7)";
-      ctx.fillRect(x, y, 1, 1);
-    }
+    ctx.fillStyle = "rgba(255,255,255,0.7)";
+    for (const { x, y } of falling(120, frame, [47, 19], [0.8, 1.4])) ctx.fillRect(x, y, 1, 1);
     // Reindeer flying across sky once per cycle
     const phase = (frame * 0.6) % (PIXEL_W + 80);
     const rx = phase - 40;

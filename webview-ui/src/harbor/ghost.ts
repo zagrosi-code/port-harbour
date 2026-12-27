@@ -1,8 +1,10 @@
+import { strokesOf } from "./glyphs";
 import { PALETTE } from "./palette";
-import { drawHull, type DrawVessel, strokesOf } from "./vessel";
+import { inksOf, paint, sprite } from "./sprites";
+import { drawHull, drawLargeHull, type DrawVessel } from "./vessel";
 
-const TIMBER = "#3d3844";
-const EDGE = "#6f6875";
+const TIMBER = "#4a4452";
+const EDGE = "#7d7585";
 const HOLE = "#15111b";
 const CANVAS = "#dde3d6";
 const FOLD = "#bcc6b9";
@@ -48,4 +50,38 @@ export const drawGhostShip: DrawVessel = (pixel, { width, berth, tick }, night) 
 
   const drift = Math.round(Math.sin(tick * 0.02 + berth) * 2);
   for (const [x, y, w] of MIST) pixel(x + drift, y, w, 1, "rgba(214,228,224,0.3)");
+};
+
+const SQUARE_RIGGER = sprite(2, `
+  ....................MMMMMMMMMMMMM..........
+  ....................CC.CCCCCCCCC...........
+  .....................CCCCC.CCCCC...........
+  .....MMMMMMMMMMMMM..CCCC...CCCCC...........
+  .....CCCCCCCC.CCC...CCCCCCCCC.CC...........
+  .....CC..CCCCCCC....F..CC.FFF..F...........
+  .....CCCC.CCCCCCC..........................
+  .....F.FFF..FF.F..MMMMMMMMMMMMMMMMM........
+  ..................CCCCCCCCCC.CCCCC.........
+  ...MMMMMMMMMMMMMM.CCC.CCCCCCCCCCCC.........
+  ...CCCCCC.CCCCC...CCCCCCCC..CCCCC..EEEEEEEE
+  ...CCC..CCCCCCCC..CCCCC..CCCCCCCC..TTTTTTTT
+  ...CCCCCCC.CCCC...CC.CCCCCC.CCC.C..THHTTHHT
+  ...CC.CCCCCCC.C...FF..FF.FFF..F....THHTTHHT
+  ...F..FF..FFF.....F....F..F........TTTTTTTT
+  ....F......F.......................TTTTTTTT
+`);
+
+/** The same at its full size */
+export const drawLargeGhostShip: DrawVessel = (pixel, vessel, night) => {
+  pixel(27, -28, 1, 28, PALETTE.mast);
+  pixel(11, -26, 1, 26, PALETTE.mast);
+  for (let i = 0; i < 6; i++) pixel(i - 3, i - 7, 2, 1, PALETTE.mast);
+  paint(pixel, SQUARE_RIGGER, inksOf(night, { C: "#dde3d6", F: "#aab5a8", T: TIMBER, E: EDGE, H: night ? COLD_LIGHT : HOLE }));
+  drawLargeHull(pixel, vessel.width, TIMBER);
+  // Missing planks
+  pixel(37, 3, 6, 3, HOLE);
+  pixel(39, 6, 3, 2, HOLE);
+  pixel(43, 8, 2, 2, HOLE);
+  const drift = Math.round(Math.sin(vessel.tick * 0.02 + vessel.berth) * 2);
+  for (const [x, y, w] of [[-2, 12, 20], [24, 12, 22], [4, 13, 34], [12, 14, 18]]) pixel(x + drift, y, w, 1, "rgba(214,228,224,0.35)");
 };

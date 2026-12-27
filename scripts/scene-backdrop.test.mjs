@@ -27,7 +27,7 @@ test("the sea serpent swims on the water, where the mouse and the keyboard find 
 });
 
 /** The calls that paint the town, if this picture did. It has a layer of its own. */
-const townIn = (picture) => picture.split("canvas3.clearRect(0,0,640,360)\n")[1]?.match(/^canvas3.*$/gm).join("\n");
+const townIn = (picture) => picture.match(/^canvas3\..*$/gm)?.join("\n");
 /** How long the bells are. They swing towards whoever looks at them. */
 const bellsOf = (town) => town.match(/= #a08038\n.*,2,(\d)\)\n.*,2,\1\)/)[1];
 /** Only a process with several ports has a tower. */
@@ -38,7 +38,7 @@ async function openAt(hour, minute, { conns = tower, ...given } = {}) {
   const harbour = openHarbour(given);
   const turn = (hour, minute) => { harbour.clock.date = new Date(2026, 5, 16, hour, minute); };
   turn(hour, minute);
-  return { ...await harbour.visit({ snapshot: { conns } }), turn };
+  return { ...await harbour.visit({ snapshot: { conns } }), scene: harbour.scene, turn };
 }
 
 test("the tower clock goes, and its bells ring in the hour", async () => {
@@ -76,14 +76,14 @@ test("a town without a tower is not painted for the time", async () => {
 
 test("the ground behind the quay is paved from edge to edge, however many houses stand on it", async () => {
   for (const count of [0, 1, 3, 6, 18]) {
-    const { frame } = await openAt(12, 34, { conns: Array.from({ length: count }, (_, i) => listener(3000 + i, `service-${i}`)) });
+    const { scene, frame } = await openAt(12, 34, { conns: Array.from({ length: count }, (_, i) => listener(3000 + i, `service-${i}`)) });
     // From the foot of the distant town down to the quay
     const ground = new Map(Array.from({ length: 640 * 8 }, (_, i) => [`${i % 640},${222 + Math.floor(i / 640)}`, undefined]));
     for (const { color, box: [x, y, w, h] } of rectanglesIn(townIn(frame()))) {
       for (let row = Math.max(222, y); row < Math.min(230, y + h); row++) for (let column = Math.floor(x); column < x + w; column++) ground.set(`${column},${row}`, color);
     }
     assert.deepEqual([...ground.keys()].filter((spot) => !ground.get(spot)), [], `behind ${count} houses`);
-    // The houses end above its last row, and what stands behind them does not show below them.
-    assert.deepEqual(new Set(Array.from({ length: 640 }, (_, x) => ground.get(`${x},229`))), new Set(["#444c4c"]));
+    // The houses end above its last row, and what stands behind them does not show below them. Only the palazzo stands on the quay.
+    assert.deepEqual(new Set(Array.from({ length: scene.townEnd() }, (_, x) => ground.get(`${x},229`))), new Set([scene.PALETTE.seawallTop]));
   }
 });

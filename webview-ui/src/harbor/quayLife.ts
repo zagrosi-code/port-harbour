@@ -1,15 +1,24 @@
 import { addScenicHit } from "./hits";
-import { ZONE } from "./palette";
+import { PIXEL_W, townEnd, ZONE } from "./palette";
+import { standOf } from "./places";
+
+export const FLAG_W = 13;
+/** Where the poles of the two flags stand. Both fly over the town, however narrow that is, and neither before the other. */
+export const flagPoles = () => {
+  const second = Math.min(Math.round(PIXEL_W * 0.6), townEnd() - FLAG_W);
+  return [Math.min(Math.round(PIXEL_W * 0.31), second - FLAG_W - 3), second];
+};
 
 export function drawFlags(ctx: CanvasRenderingContext2D, frame: number) {
+  const [kurdish, bulgarian] = flagPoles();
   // Kurdish flag pole behind buildings
-  drawPoleFlag(ctx, frame, 200, [
+  drawPoleFlag(ctx, frame, kurdish, [
     { color: "#e25c66", h: 2 },
     { color: "#f0f0f0", h: 3 },
     { color: "#5fa371", h: 2 }
   ], "kurd");
   // Bulgarian flag pole, also behind buildings, different position
-  drawPoleFlag(ctx, frame + 47, 380, [
+  drawPoleFlag(ctx, frame + 47, bulgarian, [
     { color: "#f0f0f0", h: 2 },
     { color: "#5fa371", h: 3 },
     { color: "#e25c66", h: 2 }
@@ -52,7 +61,7 @@ function drawPoleFlag(
 }
 
 export function drawJukebox(ctx: CanvasRenderingContext2D, frame: number, musicOn: boolean, seen: boolean) {
-  const x = 90;
+  const x = standOf("jukebox");
   const baseY = ZONE.seawallTop;
   // Body
   ctx.fillStyle = "#5a3a1c";

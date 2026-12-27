@@ -2,7 +2,8 @@ import { NOBODY, presenceLabel, purposeLabel } from "../../../src/expected";
 import { truncate } from "../../../src/text";
 import { forwardLabel, statusLabel } from "../types";
 import type { ScenicHit } from "./hits";
-import { PIXEL_H, PIXEL_W } from "./palette";
+import { PIXEL_H, PIXEL_W, SKY_TOP } from "./palette";
+import { drawText, fitText, inPixelLetters, textWidth } from "./pixelText";
 import type { Point } from "./pointer";
 import type { Sight } from "./sights";
 import type { ShipHit } from "./vessel";
@@ -16,12 +17,12 @@ export interface TooltipColors {
 }
 
 interface Look extends TooltipColors {
-  indent: number;
   mark?: string;
 }
 
-const VESSEL: Look = { background: "rgba(36,26,16,0.85)", border: "#ffe9a8", text: "#fffbe6", indent: 4 };
-const SCENERY: Look = { background: "rgba(36,26,16,0.9)", border: "#e25c66", text: "#fffbe6", indent: 7, mark: "#ffde3c" };
+const TOOLTIP_LINE = 10;
+const VESSEL: Look = { background: "#fff4d6", border: "#2b211c", text: "#1d1712" };
+const SCENERY: Look = { ...VESSEL, mark: "#c86457" };
 
 /** Finds a place for a box of this size, all of it in view. */
 type Placing = (w: number, h: number, seen: Area) => Point;
@@ -51,34 +52,26 @@ function overSight({ area }: Sight): Placing {
 function drawBox(
   ctx: CanvasRenderingContext2D,
   placing: Placing,
-  lines: string[],
+  says: string[],
   look: Look,
-  seen: Area = { x: 0, y: 0, w: PIXEL_W, h: PIXEL_H },
+  seen: Area = { x: 0, y: SKY_TOP, w: PIXEL_W, h: PIXEL_H - SKY_TOP },
   colors: TooltipColors = look
 ) {
-  const { indent, mark } = look;
-  ctx.font = "5px monospace";
-  ctx.textBaseline = "top";
-  const widths = lines.map((l) => Math.ceil(ctx.measureText(l).width));
-  const w = Math.min(Math.max(...widths) + 8, seen.w - 4);
-  const h = lines.length * 7 + 6;
+  const { mark } = look;
+  const lines = says.map(inPixelLetters).filter(Boolean);
+  const w = Math.min(Math.max(...lines.map((line, i) => textWidth(line, !i))) + 12, seen.w - 4);
+  const h = lines.length * TOOLTIP_LINE + 9;
   const { x, y } = placing(w, h, seen);
-  ctx.fillStyle = colors.background;
-  ctx.fillRect(x, y, w, h);
   ctx.fillStyle = colors.border;
-  ctx.fillRect(x, y, w, 1);
-  ctx.fillRect(x, y + h - 1, w, 1);
-  ctx.fillRect(x, y, 1, h);
-  ctx.fillRect(x + w - 1, y, 1, h);
+  ctx.fillRect(x, y, w, h);
+  ctx.fillStyle = colors.background;
+  ctx.fillRect(x + 1, y + 1, w - 2, h - 2);
   if (mark) {
     ctx.fillStyle = colors === look ? mark : colors.border;
-    ctx.fillRect(x + 2, y + 2, 3, 1);
+    ctx.fillRect(x + 1, y + 1, 2, h - 2);
   }
-  ctx.fillStyle = colors.text;
-  for (let i = 0; i < lines.length; i++) {
-    // The letters of a line are equally wide.
-    const fitting = Math.floor(((w - 8) / widths[i]) * lines[i].length);
-    ctx.fillText(truncate(lines[i], fitting), x + indent, y + 3 + i * 7);
+  for (const [i, line] of lines.entries()) {
+    drawText(ctx, fitText(line, w - 12, !i), x + 6, y + 6 + i * TOOLTIP_LINE, colors.text, !i);
   }
 }
 

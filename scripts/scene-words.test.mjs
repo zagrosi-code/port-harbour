@@ -30,11 +30,11 @@ test("what Docker tells of a port counts for the words of its vessel too", async
 
 test("what Docker has just done is in the ticker of the next picture, without any other news", async () => {
   const { frame, update } = await openHarbour().visit({ snapshot: { conns: [listener(3000, "node")] } });
-  const ticker = () => /fillText\(  •  (.*?)  •  ,/.exec(frame())?.[1];
+  const ticker = () => /fillText\((.*?) +· +,/.exec(frame())?.[1];
   assert.equal(ticker(), undefined);
   const [started, died] = [{ action: "start", name: "web", id: "c1" }, { action: "die", name: "db", id: "c2" }];
   await update({ recentEvents: [started] });
   assert.equal(ticker(), "start web");
   await update({ recentEvents: [died, started] });
-  assert.equal(ticker(), "die db  •  start web");
+  assert.equal(ticker(), "die db  ·  start web");
 });

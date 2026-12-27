@@ -1,13 +1,42 @@
 // Paper for the vessels to be drawn on. It knows the colour of every pixel, and reads the numbers.
 
-// A numeral takes three of these columns, and the gap after it a fourth.
-const NUMERALS = [
-  " #   #  ##  ##  # # ###  ## ### ### ### ",
-  "# # ##    #   # # # #   #     # # # # # ",
-  "# #  #   #   #  ### ##  ###  #  ### ### ",
-  "# #  #  #     #   #   # # # #   # #   # ",
-  " #  ### ### ##    # ##  ### #   ### ##  "
-];
+import { fileURLToPath } from "node:url";
+import { build } from "esbuild";
+import { PAGE_COLORS } from "./scene-colors.mjs";
+
+// What is drawn on it asks the page for its colours. A test that has no page gets one that knows nothing else.
+globalThis.document ??= { body: { classList: { contains: () => false } } };
+globalThis.getComputedStyle ??= () => ({ getPropertyValue: (name) => PAGE_COLORS[name] ?? "" });
+
+// The letterings that the scene writes with, and the figures of a crowd.
+const { outputFiles } = await build({
+  stdin: {
+    contents: `export { drawPixelText, drawText } from "./pixelText"; export { drawDigits } from "./vessel";`,
+    resolveDir: fileURLToPath(new URL("../webview-ui/src/harbor/", import.meta.url))
+  },
+  bundle: true, write: false, format: "esm"
+});
+const { drawDigits, drawPixelText, drawText } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString("base64")}`);
+
+const patterns = new Map();
+/** What these words look like in each lettering: the pixels of their letters, and those between them. */
+function patternsOf(words) {
+  if (!patterns.has(words)) {
+    const figures = (ctx, port, x, y, color) => drawDigits((left, top, w, h) => { ctx.fillStyle = color; ctx.fillRect(left, top, w, h); }, port, x, y, color);
+    patterns.set(words, [[drawPixelText], [drawText, false], [drawText, true], ...(/^\d+$/.test(words) ? [[figures]] : [])].map(([draw, bold]) => {
+      const { ctx, pixels } = openPaper();
+      draw(ctx, words, 100, 100, "#ffffff", bold);
+      const spots = [...pixels.keys()].map((spot) => [spot % 1000, Math.floor(spot / 1000)]);
+      const [left, top] = [0, 1].map((side) => Math.min(...spots.map((spot) => spot[side])));
+      const strokes = spots.map(([x, y]) => [x - left, y - top]);
+      const [w, h] = [0, 1].map((side) => 1 + Math.max(...strokes.map((spot) => spot[side])));
+      const gaps = [];
+      for (let dx = 0; dx < w; dx++) for (let dy = 0; dy < h; dy++) if (!pixels.has((dy + top) * 1000 + dx + left)) gaps.push([dx, dy]);
+      return { strokes, gaps, w, h };
+    }));
+  }
+  return patterns.get(words);
+}
 
 /** What translucent paint, such as smoke, makes of the solid colour below it. */
 function blend(paint, ground) {
@@ -52,20 +81,16 @@ export function openPaper() {
     beginPath() {}, moveTo() {}, lineTo() {}, stroke() {}, fillText() {}
   };
 
-  /** Where a number can be read in full between these edges, in which ink and on what ground. */
-  function read(number, { x, y, w, h }) {
-    const strokes = [];
-    const gaps = [];
-    [...String(number)].forEach((digit, i) => NUMERALS.forEach((row, dy) => {
-      for (let dx = 0; dx < 3; dx++) (row[digit * 4 + dx] === "#" ? strokes : gaps).push([i * 4 + dx, dy]);
-    }));
-    const width = String(number).length * 4 - 1;
-    for (let top = Math.floor(y); top + 5 <= y + h; top++) {
-      for (let left = Math.floor(x); left + width <= x + w; left++) {
-        const colorAt = ([dx, dy]) => pixels.get(place(left + dx, top + dy));
-        const ink = colorAt(strokes[0]);
-        if (!ink || strokes.some((spot) => colorAt(spot) !== ink) || gaps.some((spot) => colorAt(spot) === ink)) continue;
-        return { ink, ground: [...new Set(gaps.map(colorAt))], strokes: strokes.map(([dx, dy]) => [left + dx, top + dy]) };
+  /** Where a number or words can be read in full between these edges, in which ink and on what ground. */
+  function read(words, { x, y, w, h }) {
+    for (const { strokes, gaps, w: wide, h: high } of patternsOf(String(words))) {
+      for (let top = Math.floor(y); top + high <= y + h; top++) {
+        for (let left = Math.floor(x); left + wide <= x + w; left++) {
+          const colorAt = ([dx, dy]) => pixels.get(place(left + dx, top + dy));
+          const ink = colorAt(strokes[0]);
+          if (!ink || strokes.some((spot) => colorAt(spot) !== ink) || gaps.some((spot) => colorAt(spot) === ink)) continue;
+          return { ink, ground: [...new Set(gaps.map(colorAt))], strokes: strokes.map(([dx, dy]) => [left + dx, top + dy]) };
+        }
       }
     }
   }

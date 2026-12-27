@@ -60,7 +60,7 @@ export function drawBunting(ctx: CanvasRenderingContext2D, front: Building[]) {
     2: ["#5fa371", "#ffde3c", "#5fa371"], // Tue
     3: ["#b464ff", "#e25c66", "#b464ff"], // Wed
     4: ["#ff8c28", "#ffde3c", "#ff8c28"], // Thu
-    5: ["#39ff14", "#00f5ff", "#39ff14"], // Fri
+    5: ["#2a9d8f", "#fff4d6", "#2a9d8f"], // Fri
     6: ["#ffde3c", "#e25c66", "#ffde3c"]  // Sat
   };
   const cols = palettes[day];

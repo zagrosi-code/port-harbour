@@ -2,24 +2,23 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { ExpectedPort } from "../../src/expected";
 import { useHoverColors, useStill } from "./appearance";
 import { audio } from "./audio";
+import { litBerth } from "./harbor/beam";
 import { useCrtMode } from "./harbor/crtMode";
 import { describe } from "./harbor/describe";
-import { useDockerEvents } from "./harbor/dockerEvents";
+import { useDockerShips } from "./harbor/dockerEvents";
 import { allScenicHits, hitAt } from "./harbor/hits";
 import { useKeyboard } from "./harbor/keyboard";
 import { createStillLayers } from "./harbor/layers";
 import { getSmoothSky, getTimeOfDay } from "./harbor/daylight";
-import { PIXEL_W } from "./harbor/palette";
 import { type Point, usePointer } from "./harbor/pointer";
 import { triggerPortMasterRomance } from "./harbor/portMaster";
 import { drawScene } from "./harbor/renderer";
 import { useRenderLoop } from "./harbor/renderLoop";
-import { litBerth } from "./harbor/screen";
 import { SightList } from "./harbor/SightList";
 import { useTown } from "./harbor/useTown";
 import type { ShipHit } from "./harbor/vessel";
 import { useView } from "./harbor/view";
-import { ZOOM_CONTROLS_WIDTH, ZoomControls } from "./harbor/ZoomControls";
+import { ZoomControls } from "./harbor/ZoomControls";
 import {
   chosenAt,
   connKey,
@@ -59,15 +58,14 @@ export function Harbor({
   onToggleJukebox
 }: Props) {
   const still = useStill(sceneSettings.paused);
-  const { listenConns, total, clients, published, reaches, buildings, runningContainers, stoppedContainers, images } =
-    useTown({ snapshot, docker, theme: sceneSettings.theme, still });
-
-  const dockerNotice = useDockerEvents(recentEvents);
+  const view = useView();
+  const { listenConns, clients, published, reaches, buildings, runningContainers, stoppedContainers, images } =
+    useTown({ snapshot, docker, theme: sceneSettings.theme, columns: view.columns, still });
+  useDockerShips(recentEvents);
 
   const shipsRef = useRef<ShipHit[]>([]);
   const boatSpotlight = useRef(false);
   const chosenHere = useRef<string | null>(null);
-  const view = useView();
   const select = (key: string | null) => {
     chosenHere.current = key;
     onSelect(key);
@@ -121,21 +119,18 @@ export function Harbor({
   const crtMode = useCrtMode();
   const [paintStillLayers] = useState(createStillLayers);
   const frameRef = useRef(still ? STILL_FRAME : 0);
-  const draw = useCallback((ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement, steps: number) => {
+  const draw = useCallback((ctx: CanvasRenderingContext2D, steps: number) => {
     if (!still) frameRef.current += steps;
     const tod = getTimeOfDay();
-    const sky = getSmoothSky(still);
-    const clear = view.seen(ZOOM_CONTROLS_WIDTH);
-    shipsRef.current = drawScene(ctx, canvas, {
+    const sky = getSmoothSky(still, sceneSettings.weather);
+    shipsRef.current = drawScene(ctx, {
       buildings,
       listenConns,
       // Before the first scan nobody knows which of them are empty.
       expected: snapshot ? expected : [],
       published,
       clients,
-      total,
       runningContainers,
-      stoppedContainers,
       images,
       selectedKey,
       frame: frameRef.current,
@@ -144,7 +139,6 @@ export function Harbor({
       theme: sceneSettings.theme,
       tod,
       tickerEvents: recentEvents,
-      dockerNotice: dockerNotice.current,
       weather: sceneSettings.weather,
       heatMap: sceneSettings.heatMap,
       networkGraph: sceneSettings.networkGraph,
@@ -153,13 +147,11 @@ export function Harbor({
       musicOn,
       jukeboxSeen,
       colors: hoverColors,
-      left: clear?.x ?? 0,
-      room: clear?.w ?? PIXEL_W,
-      ...paintStillLayers(buildings, sky, tod, sceneSettings.theme, still)
+      ...paintStillLayers(buildings, runningContainers, stoppedContainers, sky, tod, sceneSettings.theme, still)
     }).map((hit) => ({ ...hit, reach: hit.conn && reaches.get(hit.conn) }));
     keyboard.see(shipsRef.current, allScenicHits(), snapshot?.ts);
     view.keepUp();
-    describe(ctx, canvas, {
+    describe(ctx, {
       ships: shipsRef.current,
       point: pointer.hover(),
       sight: keyboard.described(),
@@ -175,7 +167,6 @@ export function Harbor({
     published,
     reaches,
     clients,
-    total,
     runningContainers,
     stoppedContainers,
     images,
@@ -197,7 +188,7 @@ export function Harbor({
         inset: 0,
         // Nothing that takes the keyboard may scroll the picture.
         overflow: "clip",
-        background: "linear-gradient(to bottom, #0a0a2a 0%, #1a2a5c 38%, #214a5c 60%, #0a1a3c 100%)",
+        background: "var(--ground)",
         imageRendering: "pixelated"
       }}
       {...pointer.wrapperHandlers}
@@ -217,7 +208,7 @@ export function Harbor({
       />
       {!view.isCovered && (
         <>
-          <SightList {...keyboard.list} selectedKey={selectedKey} panX={view.panX} panY={view.panY} zoom={view.zoom} />
+          <SightList {...keyboard.list} selectedKey={selectedKey} panX={view.panX} panY={view.panY} size={view.size} />
           <ZoomControls zoomBy={view.zoomBy} reset={view.reset} />
         </>
       )}

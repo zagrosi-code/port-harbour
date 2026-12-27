@@ -12,19 +12,24 @@ import { bellTower, type Building, buildingKey } from "./skyline";
 // From the foot of the distant town down to the quay
 const PAVING_H = 8;
 
-/** The houses, and the ground between them. The back row stands behind it. */
-export function drawTown(ctx: CanvasRenderingContext2D, buildings: Building[], sky: SkyPalette, theme: ThemeKind, clock: TowerClock) {
-  for (const b of buildings) if (b.back) drawBuilding(ctx, b, sky, theme, clock);
-  ctx.fillStyle = PALETTE.seawallTop;
-  ctx.fillRect(0, ZONE.seawallTop - PAVING_H, PIXEL_W, PAVING_H);
-  for (const b of buildings) if (!b.back) drawBuilding(ctx, b, sky, theme, clock);
+interface TownLook {
+  sky: SkyPalette;
+  theme: ThemeKind;
+  clock: TowerClock;
+  /** From dusk to dawn */
+  areLampsLit: boolean;
 }
 
-function drawBuilding(ctx: CanvasRenderingContext2D, b: Building, sky: SkyPalette, theme: ThemeKind, clock: TowerClock) {
-  const ambient = sky.ambient;
-  const nightDarken = (1 - ambient) * 0.45;
-  const rawWall = b.back ? desat(b.wallColor, 0.45) : b.wallColor;
-  const wall = nightDarken > 0 ? darken(rawWall, nightDarken) : rawWall;
+/** The houses, and the ground between them. The back row stands behind it. */
+export function drawTown(ctx: CanvasRenderingContext2D, buildings: Building[], look: TownLook) {
+  for (const b of buildings) if (b.back) drawBuilding(ctx, b, look);
+  ctx.fillStyle = PALETTE.seawallTop;
+  ctx.fillRect(0, ZONE.seawallTop - PAVING_H, PIXEL_W, PAVING_H);
+  for (const b of buildings) if (!b.back) drawBuilding(ctx, b, look);
+}
+
+function drawBuilding(ctx: CanvasRenderingContext2D, b: Building, { sky, theme, clock, areLampsLit }: TownLook) {
+  const wall = b.back ? desat(b.wallColor, 0.45) : b.wallColor;
   ctx.fillStyle = wall;
   ctx.fillRect(b.x, b.topY, b.width, b.height);
   // Side shading
@@ -41,7 +46,7 @@ function drawBuilding(ctx: CanvasRenderingContext2D, b: Building, sky: SkyPalett
     ctx.fillRect(b.x + setbackInset, b.topY, b.width - setbackInset * 2, setbackH);
   }
 
-  drawRoof(ctx, b, theme);
+  drawRoof(ctx, b, theme, areLampsLit);
 
   if (b.isCathedralAnchor) drawCathedral(ctx, b, clock);
 

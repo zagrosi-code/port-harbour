@@ -1,5 +1,6 @@
 import { PALETTE } from "./palette";
-import { type DrawVessel, IVORY, IVORY_SHADE, type Pixel, type Vessel, windowColor } from "./vessel";
+import { DARK, inksOf, paint, sprite, WOOD } from "./sprites";
+import { BOTTOM, drawMast, type DrawVessel, IVORY, IVORY_SHADE, type Pixel, type Vessel, windowColor } from "./vessel";
 
 const hullTrim = {
   ssh: "#c86457",
@@ -106,3 +107,57 @@ export const drawClubYacht: DrawVessel = (pixel, { conn, clients, tick }, night)
 
   if (clients) drawParty(pixel, tick + conn.port % 24, night);
 };
+
+const YACHT = sprite(34, `
+  ....IIIIIIIIIIIIIII..............
+  ..wwwwwwwwwwwwwwwwwwwww..........
+  ...IGGGGGGGGIGGGGGIII............
+  ...IGGGGGGGGIGGGGGGIII...........
+  ...IGGGGGGGGIGGGGGGGIIII.........
+  ...IGGGGGGGGIGGGGGGGGIIIII.......
+  ...IIIIIIIIIIIIIIIIIIIIIIIII.....
+  ...IIIIIIIIIIIIIIIIIIIIIIIIIIIwww
+  ...wwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+`);
+
+/** The same at its full size */
+export const drawLargeYacht: DrawVessel = (pixel, vessel, night) => {
+  const { conn, clients, tick } = vessel;
+  const trim = hullTrim[conn.forward?.kind ?? "marked"];
+  drawMast(pixel, vessel, false, 44, -16, 7);
+  paint(pixel, YACHT, inksOf(night, { I: IVORY }));
+  // A long low hull with a clipped transom, a teak deck and a rising bow
+  pixel(2, -1, 66, 1, WOOD);
+  pixel(1, 0, 70, 3, IVORY);
+  pixel(66, -2, 6, 2, IVORY);
+  pixel(2, 3, 67, 3, IVORY);
+  pixel(3, 6, 64, 2, trim);
+  pixel(4, 8, 61, 1, IVORY_SHADE);
+  pixel(5, 9, 58, 1, IVORY_SHADE);
+  pixel(6, 10, 55, 1, DARK);
+  pixel(8, 11, 51, 4, BOTTOM);
+  for (let x = 40; x < 62; x += 6) pixel(x, 3, 3, 1, windowColor(night));
+  if (clients) drawLargeParty(pixel, tick + conn.port % 24, night);
+};
+
+function drawLargeParty(pixel: Pixel, frame: number, night: boolean) {
+  const beat = Math.floor(frame / 12);
+  // A festoon runs from a pole at the stern to the flying bridge.
+  pixel(4, -20, 1, 19, PALETTE.mast);
+  for (let i = 0; i < 32; i++) pixel(5 + i, -20 + Math.round(4 * Math.sin(i / 32 * Math.PI) + i / 11), 1, 1, PALETTE.window);
+  for (let i = 0; i < 5; i++) {
+    const x = 8 + 6 * i, y = -19 + Math.round(4 * Math.sin((x - 5) / 32 * Math.PI) + (x - 5) / 11);
+    pixel(x, y, 2, 2, bulbs[(i + Math.floor(beat / 2)) % bulbs.length]);
+    if (night) pixel(x - 1, y - 1, 4, 4, "rgba(255,207,157,0.25)");
+  }
+  for (let i = 0; i < 3; i++) {
+    const x = 9 + i * 9, up = (beat + i * 2) % 4 < 2, skin = i % 2 ? PALETTE.workerSkin : "#aa7555";
+    pixel(x, -12 - (up ? 1 : 0), 3, 1, PALETTE.ropeColor);
+    pixel(x, -11 - (up ? 1 : 0), 3, 2, skin);
+    pixel(x, -9, 3, 5, bulbs[(i + 1) % bulbs.length]);
+    pixel(x - 1, up ? -11 : -8, 1, 2, skin);
+    pixel(x + 3, up ? -9 : -11, 1, 2, skin);
+    pixel(x, -4, 1, 3, PALETTE.window);
+    pixel(x + 2, -4, 1, 3, PALETTE.window);
+  }
+}

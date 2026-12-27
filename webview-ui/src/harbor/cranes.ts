@@ -1,11 +1,16 @@
+import type { Conn } from "../types";
+import { drawPixelText } from "./pixelText";
 import { PALETTE, ZONE } from "./palette";
-import type { Building } from "./skyline";
+import { type Building, ownerOf } from "./skyline";
 
 const constructionEffects: { proc: string; startT: number }[] = [];
 
-/** Puts a crane over every process that was not there before. Returns the processes for the next time. */
-export function markNewBuildings(buildings: Building[], previous: ReadonlySet<string> | null) {
-  const processes = new Set(buildings.filter((b) => !b.back).map((b) => b.process));
+/**
+ * Puts a crane over the house of every process that was not there before. Returns the processes for the next time. One whose
+ * house only finds room in a wider window is not new.
+ */
+export function markNewProcesses(listenConns: Conn[], previous: ReadonlySet<string> | null) {
+  const processes = new Set(listenConns.map(ownerOf));
   if (previous) {
     for (const proc of processes) {
       if (!previous.has(proc)) constructionEffects.push({ proc, startT: performance.now() });
@@ -62,10 +67,7 @@ export function drawConstructionCranes(ctx: CanvasRenderingContext2D, front: Bui
     ctx.fillRect(hookX - 1, baseY - mastH + 8 + hookDrop, 3, 1);
     // Flash label
     if (fade > 0.4) {
-      ctx.font = "5px monospace";
-      ctx.fillStyle = `rgba(255,222,60,${fade.toFixed(2)})`;
-      ctx.textBaseline = "top";
-      ctx.fillText("NEW", cx - 8, baseY - mastH - 8);
+      drawPixelText(ctx, "NEW", cx - 8, baseY - mastH - 8, `rgba(255,222,60,${fade.toFixed(2)})`);
     }
   }
 }

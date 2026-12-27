@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { assertEachIsClear, forwards, sail, SAMPLES, town } from "./scene-fleet.mjs";
+import { assertEachIsClear, forwards, outline, sail, SAMPLES, town } from "./scene-fleet.mjs";
 import { listener, openHarbour } from "./scene-harness.mjs";
+import { openPaper } from "./scene-paper.mjs";
 
 // Every label the scanner gives.
 const LABELS = {
@@ -19,8 +20,11 @@ const LABELS = {
   ]
 };
 
-/** Everything a drawing covers, whatever its colour. */
-const outline = ({ paper }) => [...paper.pixels.keys()].sort().join(" ");
+/** The outline of a single vessel, without the place of a plate with five figures */
+const hullOf = ({ paper, hits: [{ x, deck }] }) => outline({ paper: { pixels: [...paper.pixels].filter(([spot]) => {
+  const [column, row] = [spot % 1000 - x, Math.floor(spot / 1000) - deck];
+  return column < 4 || column >= 49 || row < 0 || row >= 11;
+}) } });
 
 for (const [who, conns] of [
   ...[1, 2, 6, 12, 23, 40, 70, 90].map((count) => [`${count} listeners`, town(count)]),
@@ -56,7 +60,7 @@ test("the framework, a forward, a container engine or having been left over deci
 test("every kind has an outline of its own, the same on any port", () => {
   const { scene } = openHarbour();
   const outlines = Object.values(SAMPLES).map((extra) => {
-    const [first, ...others] = [3000, 80, 5432, 60000].map((port) => outline(sail(scene, [listener(port, "node", extra)])));
+    const [first, ...others] = [3000, 80, 5432, 60000].map((port) => hullOf(sail(scene, [listener(port, "node", extra)])));
     for (const other of others) assert.equal(other, first);
     return first;
   });
@@ -90,22 +94,23 @@ test("vessels stay at their berths while others come and go", () => {
   assert.equal(after.get(scene.connKey(again)), before.get(scene.connKey(left)));
   for (const [key, place] of without) assert.equal(after.get(key), place);
 
-  const [{ x, w }] = sail(scene, [again]).hits;
-  assert.equal(x + w / 2, 69, "the last one lies where the first one lay");
+  const placeIn = (harbour) => sail(harbour, [again]).hits.map(({ x, y }) => [x, y]);
+  assert.deepEqual(placeIn(scene), placeIn(openHarbour().scene), "the last one lies where the first one lay");
 });
 
-test("the vessel on top answers, but a mast hides no hull", () => {
+test("the vessel on top answers, but a mast hides no hull, and nothing a plate", () => {
   const { scene } = openHarbour();
-  const box = { w: 36, h: 26 };
-  const behind = { ...box, key: "behind", x: 100, y: 100, deck: 118 };
-  const beside = { ...box, key: "beside", x: 120, y: 100, deck: 118 };
-  const before = { ...box, key: "before", x: 100, y: 122, deck: 140 };
+  const vessel = (key, x, y) => ({ key, x, y, w: 36, h: 26, deck: y + 18, signs: [{ x: x + 1, y: y + 18, w: 28, h: 7 }] });
+  const [behind, beside, before] = [vessel("behind", 100, 100), vessel("beside", 120, 100), vessel("before", 100, 122)];
   const at = (x, y) => scene.hitAt([behind, beside, before], x, y).shipHit?.key;
   assert.equal(at(110, 120), "behind");
   assert.equal(at(125, 120), "beside");
   assert.equal(at(110, 124), "behind", "under the mast of the one before it");
   assert.equal(at(110, 130), "before");
   assert.equal(at(99, 120), undefined);
+  assert.equal(at(120.5, 125.5), "beside", "its hull lies over the end of the one behind");
+  assert.equal(scene.hitAt([beside, behind], 128.5, 120).shipHit?.key, "behind");
+  assert.equal(scene.hitAt([beside, { ...behind, signs: [] }], 125, 120).shipHit?.key, "beside", "its number");
 });
 
 test("vessels lie still with reduced motion", () => {
@@ -135,11 +140,21 @@ test("no history crosses a number or the Docker events", () => {
       const { paper, hits } = sail(scene, conns, { frame });
       const numbers = () => hits.map((hit) => paper.read(hit.conn.port, hit));
       const before = numbers();
+      const events = 360 - scene.TICKER.height;
+      const histories = openPaper();
+      scene.drawSparklines(histories.ctx, null, hits, true);
+      const lowest = Math.max(...[...histories.pixels.keys()].map((place) => Math.floor(place / 1000)));
+      assert.ok(lowest < events, `row ${lowest} is under the Docker events`);
+      // The one of the chosen vessel is larger, and has a ground of its own there.
       const chosen = hits[frame % hits.length];
-      scene.drawSparklines(paper.ctx, chosen.key, hits);
+      scene.drawSparklines(paper.ctx, chosen.key, hits, true);
       assert.deepEqual(numbers(), before);
-      const lowest = Math.max(...[...paper.pixels.keys()].map((place) => Math.floor(place / 1000)));
-      assert.ok(lowest < 350, `row ${lowest} is under the Docker events`);
+      const text = openPaper();
+      scene.drawSparklines(text.ctx, chosen.key, [chosen], true);
+      for (const [place, color] of text.pixels) {
+        const row = Math.floor(place / 1000);
+        assert.ok(row < 360 && (row < events || !color.startsWith("rgba")), `${color} in row ${row}, history of ${chosen.port}`);
+      }
     }
   }
 });
@@ -151,7 +166,8 @@ test("the network graph joins neighbours in a crowd, and everyone in a small har
     const { hits } = sail(scene, conns);
     takeCalls("vessels");
     scene.drawNetworkGraph(createCanvas().getContext("2d"), hits, new Map(), 0);
-    return takeCalls("vessels").filter((call) => call.endsWith("stroke()")).length;
+    // A light runs along each line.
+    return takeCalls("vessels").filter((call) => call.endsWith(`fillStyle = ${scene.PALETTE.lampGlow}`)).length;
   };
   assert.deepEqual([1, 2, 6, 40].map(lines), [0, 1, 15, 185]);
 });
@@ -170,14 +186,14 @@ async function watch(conns, ts) {
   };
   const boxOf = (conn) => {
     const { x, y, w, h } = sail(scene, present, { frame: drawn }).of(conn);
-    const { style, clientWidth } = view.canvas;
-    const scale = clientWidth / 640;
-    const [left, top] = [parseFloat(style.left) + x * scale, parseFloat(style.top) + y * scale];
+    const { style, clientWidth, width: columns } = view.canvas;
+    const scale = clientWidth / columns;
+    const [left, top] = [parseFloat(style.left) + x * scale, parseFloat(style.top) + (y - scene.SKY_TOP) * scale];
     return { left, top, right: left + w * scale, bottom: top + h * scale };
   };
   draw();
   return {
-    ...view, chosen, draw, boxOf,
+    ...view, scene, chosen, draw, boxOf,
     offset: () => [view.canvas.style.left, view.canvas.style.top],
     async choose(conn) {
       await view.update({ selectedKey: scene.connKey(conn) });
@@ -197,7 +213,7 @@ async function watch(conns, ts) {
     /** Vessels are never quite still, so a pixel or two may be missing. */
     inView(conn) {
       const { left, top, right, bottom } = boxOf(conn);
-      const spare = (2 * view.canvas.clientWidth) / 640;
+      const spare = (2 * view.canvas.clientWidth) / view.canvas.width;
       return left >= -spare && top >= -spare && right <= page.width + spare && bottom <= page.height + spare;
     }
   };
@@ -211,7 +227,6 @@ test("a listener chosen in the inspector comes into view and into the light at e
     for (const conn of [conns[0], conns[39], conns[20]]) {
       const picture = await choose(conn);
       assert.ok(inView(conn), `${conn.port} at a zoom of ${zoom}`);
-      assert.match(picture, /fill\(evenodd\)/);
     }
     await zoomIn();
     draw();
@@ -221,14 +236,14 @@ test("a listener chosen in the inspector comes into view and into the light at e
 
 test("the picture stays where it is when the chosen vessel is in view already", async () => {
   const conns = town(40);
-  const { zoomIn, choose, inView, offset } = await watch(conns);
-  for (let i = 0; i < 4; i++) await zoomIn();
+  const { zoomIn, choose, inView, offset, boxOf } = await watch(conns);
+  await zoomIn();
   await choose(conns[39]);
   const place = offset();
-  // Its neighbour in the same row
-  assert.ok(inView(conns[31]));
+  const middle = (conn) => Math.abs((boxOf(conn).left + boxOf(conn).right) / 2 - 320);
+  const beside = conns.filter((conn) => conn !== conns[39] && boxOf(conn).top > 20 && boxOf(conn).bottom < 340).sort((a, b) => middle(a) - middle(b))[0];
   assert.ok(!inView(conns[0]));
-  await choose(conns[31]);
+  await choose(beside);
   assert.deepEqual(offset(), place);
   await choose(conns[0]);
   assert.notDeepEqual(offset(), place);
@@ -237,8 +252,8 @@ test("the picture stays where it is when the chosen vessel is in view already", 
 test("moving the picture by hand lets go of the chosen vessel", async () => {
   const conns = town(40);
   const { zoomIn, zoomOut, choose, inView, offset, drag, reset } = await watch(conns);
-  for (let i = 0; i < 4; i++) await zoomIn();
-  for (const letGo of [() => drag(100, 100, 900, 900), reset]) {
+  await zoomIn();
+  for (const letGo of [() => drag(100, 100, 9000, 9000), reset]) {
     await choose(conns[0]);
     await choose(conns[39]);
     assert.ok(inView(conns[39]));
@@ -247,18 +262,18 @@ test("moving the picture by hand lets go of the chosen vessel", async () => {
     await zoomOut();
     await zoomIn();
     await zoomIn();
-    assert.deepEqual(offset(), ["0px", "0px"]);
+    assert.deepEqual(offset(), ["-640px", "-720px"], "each step keeps to the middle of the lower edge again");
   }
 });
 
 test("choosing the same listener again brings its vessel back into view", async () => {
   const conns = town(40);
   const { zoomIn, choose, inView, drag } = await watch(conns);
-  for (let i = 0; i < 4; i++) await zoomIn();
+  await zoomIn();
   await choose(conns[39]);
   await drag(100, 100, 900, 900);
   assert.ok(!inView(conns[39]));
-  assert.match(await choose(conns[39]), /fill\(evenodd\)/);
+  await choose(conns[39]);
   assert.ok(inView(conns[39]));
 });
 
@@ -313,8 +328,9 @@ test("the picture lies still while a chosen vessel drifts, and when its clients 
 
 test("a mouse at rest points at whatever the picture brings under it", async () => {
   const conns = town(40);
-  const { resize, choose, move, draw, boxOf } = await watch(conns);
+  const { resize, choose, move, draw, boxOf, zoomIn } = await watch(conns);
   await resize(270, 720);
+  await zoomIn(); await zoomIn();
   await choose(conns[20]);
   const { left, right, bottom } = boxOf(conns[20]);
   await move((left + right) / 2, bottom - 8);
@@ -328,26 +344,28 @@ test("what a vessel says stays in view in a narrow harbour and in an enlarged on
   const conns = town(40);
   const talkative = { clients: 3, project: "p".repeat(60), service: "a-service", forward: { kind: "ssh", target_port: 80 } };
   for (const i of [0, 11, 20, 39]) conns[i] = { ...conns[i], ...talkative, framework: undefined, container_engine: undefined };
-  const { canvas, resize, zoomIn, reset, choose, move, draw, boxOf, inView } = await watch(conns);
+  const { scene, canvas, resize, zoomIn, reset, choose, move, draw, boxOf, inView } = await watch(conns);
   for (const [width, height, zoom] of [[270, 720, 1], [270, 720, 2], [640, 360, 3]]) {
     await resize(width, height);
     await reset();
-    for (let i = 1; i < zoom; i += 0.25) await zoomIn();
+    for (let i = 1; i < zoom; i++) await zoomIn();
     for (const chosen of [conns[0], conns[11], conns[20], conns[39]]) {
       await choose(chosen);
       for (const conn of new Set([chosen, ...conns.filter(inView)])) {
         const { left, right, bottom } = boxOf(conn);
-        const scale = canvas.clientWidth / 640;
+        const scale = canvas.clientWidth / canvas.width;
         await move((left + right) / 2, bottom - 4 * scale);
-        const said = draw().split("= rgba(36,26,16,0.85)\n")[1];
+        const said = draw().split(".scale(1,1)\n").at(-1);
         const [x, y, w, h] = said.match(/fillRect\((.*)\)/)[1].split(",").map(Number);
         const what = `${conn.port} on a page of ${width} by ${height}, enlarged ${zoom} times: ${[x, y, w, h]}`;
-        const [boxLeft, boxTop] = [parseFloat(canvas.style.left) + x * scale, parseFloat(canvas.style.top) + y * scale];
+        const [boxLeft, boxTop] = [parseFloat(canvas.style.left) + x * scale, parseFloat(canvas.style.top) + (y - scene.SKY_TOP) * scale];
         assert.ok(boxLeft >= 0 && boxLeft + w * scale <= width && boxTop >= 0 && boxTop + h * scale <= height, what);
         const lines = [...said.matchAll(/fillText\((.*),([\d.]+),[\d.]+\)/g)];
         assert.equal(lines[0][1].split(" ")[0], "port");
-        // A letter is three pixels wide here.
-        for (const [, text, start] of lines) assert.ok(Number(start) + text.length * 3 < x + w, `${what}, ${text}`);
+        for (const [, painted] of said.matchAll(/fillRect\((.*)\)/g)) {
+          const [from, top, wide] = painted.split(",").map(Number);
+          assert.ok(from >= x && from + wide <= x + w && top >= y && top < y + h, `${what}, ${painted}`);
+        }
       }
     }
   }
@@ -359,14 +377,14 @@ test("a ghost ship says that it was left over, and how old it is", async () => {
   const { move, draw, boxOf } = await watch([conn], 23.5 * hour);
   const { left, right, bottom } = boxOf(conn);
   await move((left + right) / 2, bottom - 8);
-  const said = [...draw().split("= rgba(36,26,16,0.85)\n")[1].matchAll(/fillText\((.*?),/g)].map(([, line]) => line);
+  const said = [...draw().split(".scale(1,1)\n").at(-1).matchAll(/fillText\((.*?),/g)].map(([, line]) => line);
   assert.deepEqual(said.slice(0, 3), ["port 5190  Vite", "Leftover", "13 h old · Idle"]);
 });
 
 test("choosing in the harbour itself does not move the picture", async () => {
   const conns = town(40);
   const { zoomIn, update, click, choose, chosen, draw, boxOf, offset } = await watch(conns);
-  for (let i = 0; i < 4; i++) await zoomIn();
+  await zoomIn();
   await choose(conns[39]);
   // Half of this one is beyond the left edge.
   const edge = conns.find((conn) => boxOf(conn).left < 0 && boxOf(conn).right > 10);
@@ -374,7 +392,6 @@ test("choosing in the harbour itself does not move the picture", async () => {
   const { right, top, bottom } = boxOf(edge);
   await click(right - 6, (top + bottom) / 2);
   await update({ selectedKey: chosen[0] });
-  assert.match(draw(), /fill\(evenodd\)/);
   assert.equal(chosen.length, 1);
   assert.deepEqual(offset(), place);
 });

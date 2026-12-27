@@ -1,7 +1,8 @@
 import type { WeatherKind } from "../types";
 import { mixColor, parseColor } from "./colors";
 import type { SkyPalette } from "./daylight";
-import { PIXEL_H, PIXEL_W, ZONE } from "./palette";
+import { PIXEL_H, PIXEL_W, SKY_TOP, ZONE } from "./palette";
+import { across, alongQuay, falling } from "./places";
 
 export function drawWeather(
   ctx: CanvasRenderingContext2D,
@@ -13,13 +14,8 @@ export function drawWeather(
   if (w === "clear") return;
   if (w === "rain" || w === "storm") {
     // Diagonal rain streaks (count tuned for perf)
-    const density = w === "storm" ? 120 : 60;
     ctx.fillStyle = "rgba(180,200,220,0.55)";
-    for (let i = 0; i < density; i++) {
-      const x = (i * 37 + frame * 6) % PIXEL_W;
-      const y = (i * 19 + frame * 14) % PIXEL_H;
-      ctx.fillRect(x, y, 1, 3);
-    }
+    for (const { x, y } of falling(w === "storm" ? 120 : 60, frame, [37, 19], [6, 14])) ctx.fillRect(x, y, 1, 3);
     // Ripple rings on water
     ctx.strokeStyle = "rgba(255,255,255,0.4)";
     ctx.lineWidth = 1;
@@ -36,17 +32,11 @@ export function drawWeather(
       // Random lightning flash
       if ((frame % 240) < 4) {
         ctx.fillStyle = "rgba(255,255,255,0.7)";
-        ctx.fillRect(0, 0, PIXEL_W, PIXEL_H);
-        // Bolt
+        ctx.fillRect(0, SKY_TOP, PIXEL_W, PIXEL_H - SKY_TOP);
+        // Bolt, down to the roofs
         ctx.fillStyle = "rgba(255,255,200,0.95)";
-        const bx = 100 + ((frame * 13) % 400);
-        let y = 0;
-        let x = bx;
-        for (let k = 0; k < 18; k++) {
-          ctx.fillRect(x, y, 2, 6);
-          y += 6;
-          x += ((k % 2) === 0 ? -3 : 3);
-        }
+        const x = across(100 + ((frame * 13) % 400));
+        for (let y = SKY_TOP, k = 0; y < 108; y += 6, k++) ctx.fillRect(x - 3 * (k % 2), y, 2, 6);
       }
     }
   }
@@ -78,8 +68,7 @@ export function drawWeather(
 export function drawRainPuddles(ctx: CanvasRenderingContext2D, weather: WeatherKind) {
   if (weather !== "rain" && weather !== "storm") return;
   // Puddles on seawall (dark wet patches with lamp reflections).
-  const puddles = [60, 200, 360, 480];
-  for (const x of puddles) {
+  for (const x of [60, 200, 360, 480].map(alongQuay)) {
     const y = ZONE.seawallTop + ZONE.seawallHeight - 2;
     ctx.fillStyle = "rgba(40,80,120,0.45)";
     ctx.fillRect(x, y, 12, 1);

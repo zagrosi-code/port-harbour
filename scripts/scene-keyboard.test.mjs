@@ -98,7 +98,7 @@ test("whatever is reached says what its tooltip says, and shows it", async () =>
   // The mouse finds the same words.
   await key("Escape");
   await move(...find("lighthouse"));
-  assert.deepEqual(tooltip(await draw()), ["beacon on rocky isle", "beam sweeps the harbour"]);
+  assert.deepEqual(tooltip(await draw()), ["lighthouse", "shines on what you choose", "or on who needs you"]);
 });
 
 test("Enter and Space do what a click does", async () => {
@@ -108,11 +108,15 @@ test("Enter and Space do what a click does", async () => {
   const { scene, click, find, goTo, key, update, draw, options } = harbour;
   scene.audio.prime = () => log.push("prime");
   scene.audio.playHorn = (volume) => log.push(`horn ${volume}`);
+  const middle = (key) => {
+    const { x, y, w, h } = scene.allScenicHits().find((hit) => hit.key === key);
+    return [x + w / 2, y + h / 2];
+  };
   for (const [words, place] of [
-    ["port 3000", [69, 260]], ["princess", find("princess")], ["click to play music", find("jukebox")],
-    ["postgres, 1 listening port", [400, 200]], ["whale", find("whale")],
+    ["port 3000", [105, 262]], ["princess", find("princess")], ["click to play music", find("jukebox")],
+    ["postgres, 1 listening port", [230, 200]], ["whale", find("whale")],
     // A house stands behind these two.
-    ["beacon on rocky isle", find("lighthouse")], ["feeds the pigeons", find("oldman")]
+    ["lighthouse", middle("lighthouse")], ["feeds the pigeons", middle("oldman")]
   ]) {
     log.length = 0;
     await click(...place);
@@ -292,7 +296,7 @@ test("words belong to the keyboard until the mouse finds others", async () => {
   await move(320, 30);
   assert.equal(portOf(tooltip(await draw())[0]), 3000, "there is nothing in the sky");
   await move(...find("lighthouse"));
-  assert.equal(tooltip(await draw())[0], "beacon on rocky isle");
+  assert.equal(tooltip(await draw())[0], "lighthouse");
   await key("ArrowRight");
   assert.equal(portOf(tooltip(await draw())[0]), portOf(here()));
 });
@@ -352,5 +356,5 @@ test("the help lists the keys", () => {
   const help = renderToStaticMarkup(createElement(HelpDialog, { onClose() {} }));
   const keys = [...help.matchAll(/<kbd>(.*?)<\/kbd>/g)].map(([, key]) => key);
   for (const key of ["Tab", "Home", "End", "Enter", "Space", "Esc", "+", "-", "0", "Shift"]) assert.ok(keys.includes(key), key);
-  assert.match(help, /arrow keys/);
+  assert.match(help, /arrow keys/i);
 });

@@ -1,4 +1,5 @@
-import { drawHull, drawMast, type DrawVessel, IVORY, IVORY_SHADE, windowColor } from "./vessel";
+import { inksOf, paint, sprite } from "./sprites";
+import { drawHull, drawLargeHull, drawMast, type DrawVessel, IVORY, IVORY_SHADE, windowColor } from "./vessel";
 
 const GREEN = "#2f6860";
 
@@ -30,4 +31,28 @@ export const drawFerry: DrawVessel = (pixel, vessel, night) => {
   for (let x = 6; x < 29; x += 3) pixel(x, -4, 2, 2, glass);
   drawMast(pixel, vessel, night, 11, -16, 5);
   drawHull(pixel, vessel.width, GREEN, IVORY);
+};
+
+const FERRY = sprite(3, `
+  ..........................KKKKKK.........
+  ..........................FFFFFF.........
+  ..........................WWWWWW.........
+  ....TTTTTTTTTTTTTTTTT.....FFFFFF.........
+  .....WWWWWWWWWWWWWWw......FFFFFF.........
+  .....WGGGWGGGWGGGWGw......FFFFFF.........
+  .....WGGGWGGGWGGGWGw......FFFFFF.........
+  .....WWWWWWWWWWWWWWw......FFFFFF.........
+  .TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT.
+  ..WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWw..
+  ..WGGWGGWGGWGGWGGWGGWGGWGGWGGWGGWGGWGGw..
+  ..WGGWGGWGGWGGWGGWGGWGGWGGWGGWGGWGGWGGw..
+  ..WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWw..
+  ..wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww..
+`);
+
+/** The same at its full size */
+export const drawLargeFerry: DrawVessel = (pixel, vessel, night) => {
+  drawMast(pixel, vessel, false, 11, -19, 6);
+  paint(pixel, FERRY, inksOf(night, { F: "#c86457", T: GREEN }));
+  drawLargeHull(pixel, vessel.width, GREEN);
 };

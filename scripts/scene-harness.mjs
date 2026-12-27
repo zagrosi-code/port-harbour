@@ -7,14 +7,13 @@ import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { compileFunction } from "node:vm";
 import { build } from "esbuild";
+import { PAGE_COLORS } from "./scene-colors.mjs";
 
 const source = new URL("../webview-ui/src/", import.meta.url);
 
 // What draws the vessels, and what is drawn around them. Its calls are kept apart from the scenery's.
 const vesselParts = {
   boats: ["drawBoats"],
-  hud: ["drawMiniMap"],
-  screen: ["drawSpotlight"],
   tooltips: ["drawTooltip"],
   traffic: ["drawNetworkGraph", "drawSparklines"]
 };
@@ -28,7 +27,25 @@ const keepVesselsApart = {
       contents: [
         `import * as part from "./harbor/${path}.ts";`,
         `export * from "./harbor/${path}.ts";`,
-        ...vesselParts[path].map((name) => `export const ${name} = (...given) => window.asVessels(() => part.${name}(...given));`)
+        ...vesselParts[path].map((name) => `export const ${name} = (...given) => window.asVessels(() => { ${name === "drawTooltip" ? "given[0].scale?.(1, 1);" : ""} return part.${name}(...given); });`),
+        ...(path === "tooltips" ? WRITERS.tooltips : []).map((name) => `export const ${name} = (...given) => { given[0].scale?.(1, 1); return part.${name}(...given); };`)
+      ].join("\n")
+    }));
+  }
+};
+
+// Words that are painted pixel by pixel are written down as well, and so is where a tooltip begins.
+const WRITERS = { pixelText: ["drawText", "drawPixelText"], tooltips: ["drawScenicTooltip", "drawSightTooltip"] };
+const keepWords = {
+  name: "keep words",
+  setup({ onResolve, onLoad }) {
+    onResolve({ filter: /\/pixelText(\.ts)?$/ }, ({ namespace }) => namespace === "words" ? undefined : { path: "pixelText", namespace: "words" });
+    onLoad({ filter: /./, namespace: "words" }, ({ path }) => ({
+      resolveDir: fileURLToPath(source),
+      contents: [
+        `import * as part from "./harbor/${path}.ts";`,
+        `export * from "./harbor/${path}.ts";`,
+        ...WRITERS[path].map((name) => `export const ${name} = (ctx, text, x, y, ...rest) => { ctx.fillText?.(text, Math.round(x), Math.round(y)); part.${name}(ctx, text, x, y, ...rest); };`)
       ].join("\n")
     }));
   }
@@ -47,7 +64,7 @@ const { outputFiles } = await build({
     ].join("\n"),
     resolveDir: fileURLToPath(source)
   },
-  bundle: true, write: false, format: "cjs", plugins: [keepVesselsApart],
+  bundle: true, write: false, format: "cjs", plugins: [keepWords, keepVesselsApart],
   define: { "process.env.NODE_ENV": '"production"' }
 });
 
@@ -178,6 +195,7 @@ export function openHarbour({ reducedMotion = false, random = () => 0.5 } = {}) 
       get: (_, key) => key in state ? state[key] : (...args) => {
         record(`${key}(${args.map(show)})`);
         if (key === "measureText") return { width: args[0].length * 3 };
+        if (key === "getImageData") return { data: new Uint8ClampedArray(args[2] * args[3] * 4) };
         if (key.endsWith("Gradient")) return { name: key, addColorStop: (...stop) => record(`addColorStop(${stop.map(show)})`) };
       }
     });
@@ -188,6 +206,7 @@ export function openHarbour({ reducedMotion = false, random = () => 0.5 } = {}) 
   const document = {
     nodeType: 9, hidden: false, addEventListener() {},
     createElement: (name) => name === "canvas" ? createCanvas() : new Element(name),
+    createElementNS: (_, name) => new Element(name),
     hasFocus: () => page.focused,
     /** Knows only selectors that name an attribute. */
     querySelector: (selector) => everything().find((element) => element.attributes.has(selector.slice(1, -1))) ?? null
@@ -221,7 +240,7 @@ export function openHarbour({ reducedMotion = false, random = () => 0.5 } = {}) 
       addEventListener: (_, handle) => motionHandlers.add(handle),
       removeEventListener: (_, handle) => motionHandlers.delete(handle)
     }),
-    getComputedStyle: () => ({ getPropertyValue: (name) => page.colors[name] ?? "" }),
+    getComputedStyle: () => ({ getPropertyValue: (name) => page.colors[name] ?? PAGE_COLORS[name] ?? "" }),
     MutationObserver: class {
       constructor(handle) { this.handle = handle; }
       observe() { themeHandlers.add(this.handle); }
@@ -236,7 +255,9 @@ export function openHarbour({ reducedMotion = false, random = () => 0.5 } = {}) 
     }
   };
   compileFunction(outputFiles[0].text, Object.keys(browser), { filename: "harbour.js" })(...Object.values(browser));
-  const { createElement, createRoot, Fragment, Harbor, useDiscoveries, ...scene } = module.exports;
+  // As it is, and not a copy, because the size of the harbour changes with the page.
+  const scene = module.exports;
+  const { createElement, createRoot, Fragment, Harbor, useDiscoveries } = scene;
 
   /** Puts the harbour on the page and returns what a person can do to it. */
   async function visit(given) {
@@ -308,8 +329,6 @@ export function openHarbour({ reducedMotion = false, random = () => 0.5 } = {}) 
         return calls.slice(before).map(({ text }) => text).join("\n");
       },
       leave: () => fire("mouseout", canvas),
-      /** Goes off the page from the space beside a narrow picture. */
-      leaveMargin: () => fire("mouseout", wrapper),
       zoomOut: () => fire("click", minus),
       reset: () => fire("click", reset),
       zoomIn: () => fire("click", plus),

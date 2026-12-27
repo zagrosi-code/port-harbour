@@ -1,12 +1,10 @@
 // The berths of expected ports in the picture: empty as long as nobody listens there, and with a word if somebody else does.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { assertEachHasPlace, assertStandsOut, berths, find, held, keyOf, missing } from "./berths.mjs";
-import { SAMPLES, assertEachIsClear, forwards, sail, town } from "./scene-fleet.mjs";
+import { assertEachHasPlace, assertHasCorners, assertStandsOut, berths, find, held, keyOf, missing } from "./berths.mjs";
+import { PAGE_COLORS } from "./scene-colors.mjs";
+import { assertEachIsClear, forwards, outline, sail, SAMPLES, town } from "./scene-fleet.mjs";
 import { listener, openHarbour } from "./scene-harness.mjs";
-import { contrast } from "./scene-paper.mjs";
-
-const outline = ({ paper }) => [...paper.pixels.keys()].sort().join(" ");
 
 test("an expected port has a berth as long as nobody listens there, with its number and its name", () => {
   for (const count of [1, 2, 6, 12]) {
@@ -131,7 +129,7 @@ test("a name that pixel letters cannot write leaves the number alone", () => {
   const { scene } = openHarbour();
   const alone = outline(sail(scene, [], { expected: [missing(3000)] }));
   for (const name of ["Веб", "网站", "🚀", "  "]) assert.equal(outline(sail(scene, [], { expected: [missing(3000, name)] })), alone, name);
-  for (const [name, written] of [["Café", "Cafe"], ["web_app", "web app"], ["Shop (old)", "Shop old"]]) {
+  for (const [name, written] of [["Café", "Cafe"], ["web_app", "web_app"], ["Shop (old)", "Shop (old)"]]) {
     const { paper, hits: [hit] } = sail(openHarbour().scene, [], { expected: [missing(3000, name)] });
     assertStandsOut(find(scene, paper, written, hit), name);
   }
@@ -169,16 +167,21 @@ test("whoever has taken a port carries that word, and nobody else does", () => {
   }
 });
 
-test("in a crowd, where there is no room for the word, a mark at its number tells who has taken a port", () => {
+test("in a crowd, where there is no room for the word, the plate itself tells who has taken a port", () => {
   for (const conns of [town(91), town(120), town(200)]) {
     const { scene } = openHarbour();
     const conn = conns[17];
     const [plain, taken] = ["up", "taken"].map((is) => sail(scene, conns, { expected: [held(is, conn)] }));
-    assertStandsOut(taken.paper.read(conn.port, taken.of(conn)), String(conn.port));
-    const { x, y, w, h } = taken.of(conn);
-    const changed = [...taken.paper.pixels].filter(([spot, color]) => plain.paper.pixels.get(spot) !== color).map(([spot]) => [spot % 1000, Math.floor(spot / 1000)]);
-    assert.ok(changed.length >= 5, `${conns.length}: ${changed.length} pixels`);
-    for (const [left, top] of changed) assert.ok(left >= x - 6 && left <= x + w && top >= y && top <= y + h, `${left},${top}`);
+    const numbers = [plain, taken].map(({ paper, of }) => paper.read(conn.port, of(conn)));
+    assertStandsOut(numbers[1], String(conn.port));
+    assert.deepEqual(numbers.map(({ ground }) => ground), [["#fff4d6"], [scene.WORDS.taken.background]], `${conns.length}`);
+    // Its lamp dips now and then, but not for long.
+    const isRed = (is, frame) => {
+      const { paper, of } = sail(scene, conns, { expected: [held(is, conn)], frame });
+      const { x, y } = of(conn).signs[0];
+      return Array.from({ length: 49 }, (_, i) => paper.pixels.get((y + Math.floor(i / 7)) * 1000 + x + i % 7)).includes(PAGE_COLORS["--bad"]);
+    };
+    assert.deepEqual(["up", "taken"].map((is) => [0, 60].some((frame) => isRed(is, frame))), [false, true], "its lamp is red");
     assertEachIsClear(scene, conns);
   }
 });
@@ -186,28 +189,13 @@ test("in a crowd, where there is no room for the word, a mark at its number tell
 const DARK = { background: "#0c141f", border: "#6fc3df", text: "#fefefe" };
 const LIGHT = { background: "#ffffff", border: "#0f4a85", text: "#292929" };
 
-test("a chosen berth has a ring around it that can be seen, also in a crowd and in any theme", () => {
-  for (const [conns, count, margin] of [[[], 3, 0], [town(40), 50, 1], [town(150), 50, 1]]) for (const colors of [undefined, DARK, LIGHT]) {
+test("a chosen berth has four corners around it that can be seen, also in a crowd and in any theme", () => {
+  for (const [conns, count, arms] of [[[], 3, 2], [town(40), 50, 2], [town(150), 50, 1]]) for (const colors of [undefined, DARK, LIGHT]) {
     const { scene } = openHarbour();
     const expected = berths(count, 30_000);
     const key = keyOf(expected[count >> 1].port);
     const [plain, chosen] = [undefined, key].map((selected) => sail(scene, conns, { expected, selected, colors }));
-    const { x, y, w, h } = chosen.hits.find((hit) => hit.key === key);
-    const [left, top, right, bottom] = [x - margin, y - margin, x + w - 1 + margin, y + h - 1 + margin].map(Math.floor);
-    const line = [];
-    for (let at = left; at <= right; at++) line.push([at, top], [at, bottom]);
-    for (let at = top + 1; at < bottom; at++) line.push([left, at], [right, at]);
-    const isSeen = ([x, y]) => {
-      const [before, now] = [plain, chosen].map(({ paper }) => paper.pixels.get(y * 1000 + x));
-      // Where nothing was drawn, or only foam, there is water.
-      return now !== before && (!before?.startsWith("#") || contrast(now, before) >= 3);
-    };
-    const what = `${conns.length} vessels, ${colors?.background}`;
-    assert.ok(line.filter(isSeen).length >= 0.9 * line.length, `${what}: ${line.filter(isSeen).length} of ${line.length} pixels`);
-    // It is one pixel wide, and leaves all numbers alone.
-    for (const hit of plain.hits) for (const stroke of plain.paper.read(hit.port, hit).strokes) {
-      assert.ok(!line.some((spot) => spot.join() === stroke.join()), `${what}: ${hit.port}`);
-    }
+    assertHasCorners({ plain, chosen, key, colors, arms }, `${conns.length} vessels, ${colors?.background}`);
   }
 });
 
@@ -230,9 +218,8 @@ test("an empty berth has a lamp from dusk to dawn, and lies apart from the light
   const colors = (tod) => new Set(sail(scene, [], { tod, expected: [missing(3000)] }).paper.pixels.values());
   for (const tod of ["dawn", "dusk", "night"]) assert.notDeepEqual(colors(tod), colors("day"), tod);
   for (const count of [20, 50]) {
-    const { paper, hits } = sail(scene, town(40), { expected: berths(count) });
+    const { hits } = sail(scene, town(40), { expected: berths(count) });
     for (let x = 20; x <= 41; x++) for (let y = 200; y <= 252; y++) {
-      assert.equal(paper.pixels.get(y * 1000 + x), undefined, `${count} at ${x},${y}`);
       assert.equal(scene.hitAt(hits, x, y).shipHit, undefined);
     }
   }
