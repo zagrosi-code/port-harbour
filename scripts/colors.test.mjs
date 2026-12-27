@@ -22,6 +22,8 @@ const PAIRS = [
   [TEXT, ["--placeholder"], ["--panel"]],
   [TEXT, ["--on-accent"], ["--accent"]],
   [TEXT, ["--in-on"], ["--on"]],
+  // The line that parts the ring of the keyboard from what is filled
+  [SIGN, ["--ground"], ["--accent", "--on", "--text"]],
   // The name ends before the light gets weaker than this.
   [TEXT, ["--on-beam"], ["--beam-a", "--beam-b", "--beam-c"]]
 ];
@@ -55,6 +57,17 @@ test("nothing on the page asks for a colour that has no name", () => {
   const asked = new Set(Array.from(all.matchAll(/var\((--(?!vscode-)[\w-]+)[,)]/g), ([, name]) => name));
   assert.ok(asked.size > 20);
   assert.deepEqual([...asked].filter((name) => !given.has(name)), []);
+});
+
+test("a filled control keeps its ground under the pointer, and parts it from the ring of the keyboard", () => {
+  const rules = Array.from(styles("controls.css").matchAll(/([^{}]+)\{([^{}]*)\}/g), ([, selectors, body]) => [selectors.trim(), body]);
+  const selectorsOf = (declaration) => rules.filter(([, body]) => body.includes(declaration)).map(([selectors]) => selectors).join();
+  assert.match(selectorsOf("background: var(--hover);"), /> button:not\(\[aria-disabled="true"\], \.primary\):hover/);
+  const parted = selectorsOf("box-shadow: inset 0 0 0 4px var(--ground)");
+  for (const filled of [
+    ".row-actions .primary:focus-visible", '.harbour-controls button[aria-pressed="true"]:focus-visible', ".choices label:has(:checked:focus-visible)",
+    '.vscode-high-contrast :is(.tabs, .scopes) button[aria-pressed="true"]:focus-visible'
+  ]) assert.ok(parted.includes(filled), filled);
 });
 
 test("the counts can be read over the brightest part of the picture", () => {

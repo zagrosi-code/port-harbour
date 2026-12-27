@@ -26,7 +26,7 @@ export function ContainerItem({ container, open, onToggle }: {
         <span className={isUp(container) ? undefined : "dim"}>{name}</span>
         {health && <span className={HEALTH_TONES[health]}>{health === "starting" ? "health: starting" : health}</span>}
         <span className="fold-line">
-          <span className={busy ? "warn" : undefined}>
+          <span className={busy ? "warn" : "dim"}>
             {busy ? progressLabel(busy) : health ? status.replace(/ \([^()]*\)$/, "") : status}
           </span>
           {published.slice(0, PORTS_IN_ROW).map((port) => <span key={port}>{port}</span>)}

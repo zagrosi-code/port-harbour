@@ -25,7 +25,7 @@ export function DockerTab({ docker, enabled, filterText, setFilterText, recentEv
     return (
       <Notice>
         Docker is not available.
-        {docker.error && <p>{docker.error}</p>}
+        {docker.error && <p><b>{docker.error}</b></p>}
         This list fills by itself as soon as Docker answers.
       </Notice>
     );

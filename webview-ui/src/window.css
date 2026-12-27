@@ -110,7 +110,9 @@ main { container-type: size; }
   .harbour > aside { border: 0; border-top: 2px solid var(--line); }
   .unfold { flex-direction: row; padding: 8px 12px; border: 0; border-top: 2px solid var(--line); }
   .unfold span { writing-mode: horizontal-tb; }
-  /* Above a list this narrow, VS Code has written the name itself. */
+}
+/* In a side bar VS Code has written the name itself, and in a low window the list needs its place. */
+@media (max-width: 620px), (max-height: 360px) {
   .masthead .brand { display: none; }
 }
 /* Lower still, the list needs all of the height. The picture comes back when it is closed. */

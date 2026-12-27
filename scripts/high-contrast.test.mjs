@@ -23,6 +23,12 @@ test("every colour around the picture has one name, which a high-contrast theme 
   }
 });
 
+test("neither what is chosen nor the pointer hides the ring of the keyboard in a row", () => {
+  const rules = styles("inspector/lists.css").split("}").filter((rule) => rule.includes(".vscode-high-contrast .row"));
+  assert.equal(rules.length, 2);
+  for (const rule of rules) if (rule.includes("outline")) assert.match(rule, /:hover:not\(:focus-visible\) \{/);
+});
+
 test("the mark of the keyboard stands out from every colour of the picture", () => {
   const [ring, edge] = mark.match(LITERAL) ?? [];
   const sides = [0, 51, 102, 153, 204, 255].map((side) => side.toString(16).padStart(2, "0"));
