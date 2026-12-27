@@ -87,7 +87,7 @@ button.fold:hover { background: var(--hover); }
 .fold-line { display: flex; flex-wrap: wrap; grid-column: 3 / -1; gap: 0 8px; }
 .fold-line > :first-child { margin-right: auto; }
 .fold-heading { margin: 8px 0 0; font: var(--body); }
-.fold-heading span:first-of-type { font-weight: 700; }
+.fold-heading .fold > span:first-of-type { font-weight: 700; }
 /* Where there is no room beside the name of a project, how many of it run stands below. */
 @media (max-width: 280px) {
   .fold-heading .fold > :last-child { grid-column: 2 / -1; }
@@ -116,7 +116,7 @@ button.fold:hover { background: var(--hover); }
 .note b { color: var(--text); font-weight: 400; }
 
 /* A frame around what is chosen, with a thick edge that the ring of the keyboard does not hide */
-.vscode-high-contrast .row[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--text), inset 6px 0 var(--text); }
+.vscode-high-contrast .row[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--text), inset 6px 0 var(--text); forced-color-adjust: none; }
 .vscode-high-contrast .row:hover:not(:focus-visible) { outline: 1px dashed var(--hover-edge); outline-offset: -1px; }
 /* In letters that are wider the load never fits beside the rest. */
 .vscode-high-contrast .row .load { flex-basis: 100%; text-align: left; }

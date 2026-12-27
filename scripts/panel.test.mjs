@@ -56,10 +56,15 @@ test("the heading counts the ports and has the orders beside it, and the load st
   assert.deepEqual(rows().map((row) => words(row, ".more").join()).filter((more) => /MB/.test(more)).map((more) => more.match(/480 MB.*core/)?.[0]), ["480 MB · 12% of one core"]);
 });
 
-test("the counts and the heading agree on how many ports there are, whatever these speak", async (t) => {
-  const { all, within } = await open(t, { conns: [WEB, FLASK, listenerAt(5353, { proto: "UDP", state: "", process: "dns", clients: undefined })] });
-  assert.ok(within(all(".tally")[0], "span").map(textOf).includes("3 ports"));
-  assert.ok(all("h2").map(textOf).includes("3 ports"));
+test("the counts and the heading agree on how many ports there are, whatever these speak, and call no connection a port", async (t) => {
+  const { all, within, say } = await open(t);
+  const conns = [WEB, FLASK, listenerAt(5353, { proto: "UDP", process: "dns", clients: undefined })];
+  const connection = listenerAt(3000, { ...WEB, state: "ESTABLISHED", remote: "127.0.0.1:50000", clients: undefined });
+  for (const [rows, heading] of [[conns, "3 ports"], [[...conns, connection], "4 sockets"]]) {
+    await say({ type: "snapshot", data: { ...frame(...rows), listening_only: rows === conns } });
+    assert.ok(within(all(".tally")[0], "span").map(textOf).includes("3 ports"), heading);
+    assert.ok(all("h2").map(textOf).includes(heading), heading);
+  }
 });
 
 test("what the harbour says over the picture is text, one below the other, and only while the list does not say it", async (t) => {
@@ -79,10 +84,10 @@ test("the settings begin with the ports that a project expects", async (t) => {
   const { all, press } = await open(t);
   await press("Settings");
   assert.equal(textOf(all("h2")[0]), "Expected ports");
-  // Its number is for the eye. A screen reader hears it as the value.
+  // The number beside it is for the eye, and a screen reader hears the same as the value.
   const [volume] = all("input").filter((input) => input.getAttribute("type") === "range");
-  assert.equal(volume.getAttribute("aria-label"), "Volume");
-  assert.deepEqual(all("output"), []);
+  assert.deepEqual(["aria-label", "aria-valuetext"].map((name) => volume.getAttribute(name)), ["Volume", "50%"]);
+  assert.equal(volume.parentNode.children.filter((part) => textOf(part) === "50")[0].getAttribute("aria-hidden"), "true");
 });
 
 test("a scan that finds nothing is not called a missing one", async (t) => {

@@ -118,7 +118,8 @@ export function SocketsTab({
         />
       )}
       <Section
-        title={counted(filtered.length, "port")}
+        // With `harbour.showAll`, the rows are also connections.
+        title={counted(filtered.length, snapshot?.listening_only === false ? "socket" : "port")}
         action={hasLoads && <ScopeButtons label="Sort ports" scopes={ORDERS} value={order} onChange={setOrder} />}
       >
         {groups.map(({ root, name, sockets }) => (

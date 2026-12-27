@@ -25,7 +25,7 @@ function countsOf(snapshot: Snapshot | null, docker: DockerSnapshot | null, expe
   return [
     ...calls,
     ...(isWell ? [{ state: "connected" as const, text: `${expected.length} of ${expected.length} expected are up` }] : []),
-    { text: counted(snapshot?.conns.length ?? 0, "port") },
+    { text: counted(snapshot?.conns.filter(({ state }) => state === "LISTEN").length ?? 0, "port") },
     ...(containers.length ? [{ text: `${running < containers.length ? `${running} of ` : ""}${counted(containers.length, "container")}` }] : [])
   ];
 }

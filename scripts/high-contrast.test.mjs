@@ -29,6 +29,13 @@ test("neither what is chosen nor the pointer hides the ring of the keyboard in a
   for (const rule of rules) if (rule.includes("outline")) assert.match(rule, /:hover:not\(:focus-visible\) \{/);
 });
 
+test("what is chosen keeps its ground and its frame when Windows has a contrast theme, too, which takes both from everything else", () => {
+  const rules = ["controls.css", "inspector/lists.css"].flatMap((file) => styles(file).split("}"))
+    .filter((rule) => rule.includes(".vscode-high-contrast") && /\[aria-pressed="true"\](?!:focus)|:checked\)/.test(rule.split("{")[0]));
+  assert.equal(rules.length, 2);
+  for (const rule of rules) assert.match(rule, /forced-color-adjust: none;/);
+});
+
 test("the mark of the keyboard stands out from every colour of the picture", () => {
   const [ring, edge] = mark.match(LITERAL) ?? [];
   const sides = [0, 51, 102, 153, 204, 255].map((side) => side.toString(16).padStart(2, "0"));

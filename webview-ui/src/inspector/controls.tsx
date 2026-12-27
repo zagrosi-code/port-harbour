@@ -3,7 +3,7 @@ import type { Tone } from "./tones";
 
 export function Section({ title, action, children }: {
   title: string;
-  /** What can be done with all of it */
+  /** What can be done with all of it, or what else there is to say about it */
   action?: React.ReactNode;
   children: React.ReactNode;
 }) {

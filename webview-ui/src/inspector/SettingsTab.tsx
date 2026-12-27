@@ -22,6 +22,7 @@ export function SettingsTab({
     onAudioChange({ ...audioSettings, [channel]: !audioSettings[channel] });
   };
   const toggleScene = (setting: "heatMap" | "networkGraph" | "paused") => onSceneChange({ ...sceneSettings, [setting]: !sceneSettings[setting] });
+  const volume = Math.round(audioSettings.master * 100);
   return (
     <>
       <Section title="Expected ports">
@@ -64,12 +65,13 @@ export function SettingsTab({
             max={1}
             step={0.05}
             value={audioSettings.master}
+            aria-valuetext={`${volume}%`}
             onChange={(e) => {
               audio.prime();
               onAudioChange({ ...audioSettings, master: Number(e.target.value) });
             }}
           />
-          <span aria-hidden="true">{Math.round(audioSettings.master * 100)}</span>
+          <span aria-hidden="true">{volume}</span>
         </label>
         <p className="fine-print">Sound begins with your first click here.</p>
       </Section>

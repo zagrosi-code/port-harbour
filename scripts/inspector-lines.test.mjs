@@ -25,7 +25,7 @@ test("no filter is left alone on a line in a sidebar of the usual width, whateve
     assert.notEqual(scopes.length % 3, 1, scopes.join());
     const labels = scopes.map((scope) => scope === "Leftover" || scopes === CONTAINER_SCOPES ? `${scope} 12` : scope);
     const buttons = labels.map((label) => [...label].reduce((sum, letter) => sum + width(letter), 14));
-    assert.ok(buttons.reduce((sum, button) => sum + button) <= 326, labels.join());
+    assert.ok(buttons.reduce((sum, button) => sum + button) <= 324, labels.join());
   }
 });
 

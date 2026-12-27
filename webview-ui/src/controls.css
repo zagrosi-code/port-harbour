@@ -32,7 +32,7 @@
 :is(.row-actions, .section > header) > [aria-disabled="true"] { color: var(--dim); border-style: dashed; cursor: default; }
 
 .filter { width: 100%; margin-bottom: 6px; padding: 4px 8px; font: inherit; color: var(--text); background: transparent; border: 1px solid var(--button-edge); }
-/* One line of words, of which one is chosen. Where it breaks, nobody is left alone on the second. */
+/* One line of words, of which one is chosen. Where it breaks, its lines are as even as they can be. */
 .scopes { margin: 0 -5px 14px; text-wrap: balance; }
 .section > header .scopes { margin-block: 0; }
 .scopes button { min-width: 0; min-height: 24px; margin-right: 2px; padding: 2px 5px; vertical-align: top; font: var(--small); color: var(--dim); border-color: transparent; }
@@ -82,6 +82,6 @@ input::placeholder { color: var(--placeholder); }
 .vscode-high-contrast .toggle:hover { border-color: var(--hover-edge); }
 .vscode-high-contrast input[type="range"] { appearance: none; height: 10px; background: var(--ground); border: 1px solid var(--button-edge); outline-offset: 5px; }
 .vscode-high-contrast input[type="range"]::-webkit-slider-thumb { appearance: none; width: 10px; height: 18px; background: var(--text); }
-/* Here the colour of the text does not tell what is chosen. */
+/* Here the colour of the text does not tell what is chosen. Its ground stays when Windows has a contrast theme, too. */
 .vscode-high-contrast :is(.tabs, .scopes, .harbour-controls) button[aria-pressed="true"],
-.vscode-high-contrast .choices label:has(:checked) { color: var(--ground); background: var(--text); border-color: var(--text); }
+.vscode-high-contrast .choices label:has(:checked) { color: var(--ground); background: var(--text); border-color: var(--text); forced-color-adjust: none; }

@@ -1,6 +1,7 @@
 import { answerTo, countPresent, isPresent, presenceLabel, type ExpectedPort } from "../../../src/expected";
 import { counted } from "../../../src/text";
-import { expectedShown, wordOf } from "../state";
+import { STATE_WORDS } from "../signs";
+import { expectedShown } from "../state";
 import { berthKey, connKey, keyAt, type Conn } from "../types";
 import { vscode } from "../vscode";
 import { ActionButton, DetailRow, Section } from "./controls";
@@ -8,8 +9,10 @@ import { StateRow } from "./StateRow";
 
 /** Those whose port, name, folder or state contains lower-case `query`. */
 function filterExpected(expected: readonly ExpectedPort[], query: string) {
-  return expected.filter((entry) =>
-    [String(entry.port), namesOf(entry), presenceLabel(entry), wordOf(expectedShown(entry))].some((field) => field?.toLowerCase().includes(query)));
+  return expected.filter((entry) => {
+    const { state, word } = expectedShown(entry);
+    return [String(entry.port), namesOf(entry), presenceLabel(entry), word, state && STATE_WORDS[state]].some((field) => field?.toLowerCase().includes(query));
+  });
 }
 
 /** What a project calls its port, and which project that is where the window has several. */

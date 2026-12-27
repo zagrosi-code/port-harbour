@@ -56,7 +56,11 @@ for (const font of FONTS) {
 
   test(`${name} has the hook of a "j" below the letter before it, and no hole between them`, () => {
     const { kern } = tablesOf(build(font)), glyphs = [...letters.keys()].sort((a, b) => a.codePointAt(0) - b.codePointAt(0));
-    const moves = new Map(Array.from({ length: kern.readUInt16BE(10) }, (_, i) => {
+    // A browser drops a table whose head is wrong, and says nothing: one of pairs, along the line, and how to search in it
+    const n = kern.readUInt16BE(10), power = 2 ** Math.floor(Math.log2(n));
+    assert.deepEqual(Array.from({ length: 9 }, (_, i) => kern.readUInt16BE(2 * i)),
+      [0, 1, 0, kern.length - 4, 1, n, power * 6, Math.log2(power), (n - power) * 6]);
+    const moves = new Map(Array.from({ length: n }, (_, i) => {
       const [before, letter] = [18, 20].map((at) => glyphs[kern.readUInt16BE(at + 6 * i) - 1]);
       return [before + letter, kern.readInt16BE(22 + 6 * i) / 64];
     }));

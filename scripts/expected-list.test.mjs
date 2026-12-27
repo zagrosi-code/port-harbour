@@ -91,7 +91,7 @@ test("a state is told by a word beside its sign, never by a colour alone", () =>
 
 test("the filter narrows the list, and every other scope leaves it out", async (t) => {
   for (const [filterText, ...ports] of [["", 4000, 6379], ["cache", 6379], ["next.js", 4000], ["blog", 4000], ["taken", 4000],
-    ["nothing", 6379], ["missing", 6379], ["54"], ["api", 4000], ["mail"]]) {
+    ["nothing", 6379], ["missing", 6379], ["63", 6379], ["54"], ["api", 4000], ["mail"]]) {
     const shown = /2 of 4 expected are up (.*?) \d+ ports?\b/.exec(tab({ filterText }))?.[1] ?? "";
     assert.deepEqual([...shown.matchAll(/ (\d{4}) (?!is free)/g)].map(([, port]) => Number(port)), ports, filterText);
   }
@@ -112,6 +112,7 @@ test("the filter narrows the list, and every other scope leaves it out", async (
   for (const [word, { port }] of starts) {
     assert.match(tab({ expected: starts.map(([, entry]) => entry), filterText: word }), new RegExp(`Start missing… ${port} Cache ${word} `, "i"));
   }
+  assert.match(tab({ expected: starts.map(([, entry]) => entry), filterText: "missing" }), /Start missing… 6380 Cache Late /, "it counts as one");
   // Nor does anybody who looks for a project called "client" want everybody who has some.
   assert.match(tab({ rows: conns.map((conn) => ({ ...conn, clients: 2 })), filterText: "client" }), /0 ports No matching ports$/);
 });
