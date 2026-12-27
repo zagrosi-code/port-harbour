@@ -100,7 +100,7 @@ fn the_system_is_understood() {
     assert_eq!(table.usage(nobody), Err(Missing::Ended));
 }
 
-/// Until its parent notices, whoever has ended keeps its number and its time.
+/// Until its parent notices, whoever has ended keeps its number, its time and that parent.
 #[cfg(unix)]
 #[test]
 fn an_ended_child_has_its_time_and_no_memory() {
@@ -114,6 +114,7 @@ fn an_ended_child_has_its_time_and_no_memory() {
     let usage = ask_until(ask, |usage| usage.memory.is_none());
     assert!(usage.time > SOME, "{usage:?}");
     assert!(table.all().contains(&pid));
+    assert_eq!(table.parent(pid), Some(process::id()));
     child.wait().unwrap();
     assert!(!table.all().contains(&pid));
     assert_eq!(table.usage(pid), Err(Missing::Ended));

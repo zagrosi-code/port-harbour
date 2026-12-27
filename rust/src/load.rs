@@ -156,7 +156,7 @@ impl<T: Table> Loads<T> {
             // Whoever lost its parent has another one now.
             process.parent = process.parent.filter(|parent| all.contains(parent));
             if is_due || process.parent.is_none() {
-                // A process that has ended can still be listed, but macOS tells its parent no more.
+                // One that is just ending is still listed, but macOS tells nothing about it.
                 process.parent = self.table.parent(pid).or(process.parent);
             }
         }

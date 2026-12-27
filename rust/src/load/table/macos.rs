@@ -63,8 +63,9 @@ impl Table for Calls {
         let mut short = MaybeUninit::<Short>::uninit();
         let size = size_of::<Short>() as c_int;
         let buffer = short.as_mut_ptr().cast();
-        // SAFETY: the system writes at most `size` bytes, and `short` has as many.
-        let written = unsafe { libc::proc_pidinfo(pid as c_int, SHORT, 0, buffer, size) };
+        // SAFETY: the system writes at most `size` bytes, and `short` has as many. With the 1 it
+        // also tells about those that have ended and whose parent has not noticed yet.
+        let written = unsafe { libc::proc_pidinfo(pid as c_int, SHORT, 1, buffer, size) };
         // SAFETY: the system has filled all of these plain numbers.
         (written == size).then(|| unsafe { short.assume_init() }.parent)
     }
