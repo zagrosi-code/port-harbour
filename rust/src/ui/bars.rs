@@ -54,13 +54,15 @@ pub(super) fn filter(f: &mut Frame, area: Rect, app: &App) {
     };
     let inner = block.inner(area);
     f.render_widget(block, area);
+    // Amber shows where the keyboard is. A filter that is only switched on is cream.
+    let color = if app.filter_mode { p::ACCENT } else { p::TEXT };
     // The end stays in view, because that is where the user types.
     let room = usize::from(inner.width).saturating_sub(3);
     let text = Line::from(vec![
-        Span::styled("▶ ", Style::default().fg(p::ACCENT).bold()),
+        Span::styled("▶ ", Style::default().fg(color).bold()),
         Span::styled(
             text::cut_start(&app.filter, room),
-            Style::default().fg(p::ACCENT).bold(),
+            Style::default().fg(color).bold(),
         ),
         Span::styled(
             if app.filter_mode { "▌" } else { "" },

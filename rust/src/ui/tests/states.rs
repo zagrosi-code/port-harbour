@@ -8,7 +8,10 @@ fn bar_and_filter_box_follow_the_state() {
     app.parts = [Show::Never; 3];
     (app.paused, app.listening_only, app.sort_reverse) = (true, false, true);
     (app.filter_mode, app.filter) = (true, "tea".into());
-    let drawn = text(&screen(&mut app, 90, 14));
+    let typed = screen(&mut app, 90, 14);
+    // Amber is where the keyboard is.
+    assert_eq!((typed[(1, 2)].fg, typed[(0, 1)].fg), (p::ACCENT, p::ACCENT));
+    let drawn = text(&typed);
     assert_eq!(
         drawn[0],
         " ◼ PAUSED       scope=ALL  sort=project ▼  rows=7  scan   42ms  filter='tea'"
@@ -17,7 +20,9 @@ fn bar_and_filter_box_follow_the_state() {
     assert!(drawn[2].starts_with("│▶ tea▌ "));
     app.filter_mode = false;
     app.network_only = true;
-    let drawn = text(&screen(&mut app, 90, 14));
+    let applied = screen(&mut app, 90, 14);
+    assert_eq!((applied[(1, 2)].fg, applied[(0, 1)].fg), (p::TEXT, p::LINE));
+    let drawn = text(&applied);
     assert!(drawn[0].starts_with(" ◼ PAUSED       scope=NETWORK  sort=project ▼"));
     assert!(drawn[1].starts_with("┌ Filter ─"));
     assert!(drawn[2].starts_with("│▶ tea "));
