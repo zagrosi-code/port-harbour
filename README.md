@@ -6,11 +6,11 @@ Port Harbour is a VS Code extension that shows what is running on your computer�
 
 ## What you can do
 
-- **Look.** Open the harbour from the lighthouse in the Activity Bar, or from **Port Harbour** in the status bar. A lamp on each boat says how it is, such as connected or idle. The list groups ports by project and searches them by port, project, framework or container.
+- **Look.** Open the harbour from the lighthouse in the Activity Bar, from **Port Harbour** in the status bar or with **Port Harbour: Open in Editor**. A lamp on each boat says how it is, such as connected or idle. **All ports**, beside the picture or below it, opens the list: ports grouped by project, a search, and the details of whatever you click.
 - **Check that your project is up.** Name the ports that it needs, or let Port Harbour suggest them. A missing server leaves an empty berth. A port that somebody else has taken says TAKEN, and you can copy the next free one.
 - **Start what is missing.** Click an empty berth, press **Start…** and pick a VS Code task or a Compose service. A pilot boat waits until the server is up, and says if it is late.
 - **Act on a port.** Open its page, copy its address, open its folder or a terminal, or stop it. Port Harbour asks before it stops anything, and never stops a forward or a tunnel that it recognises.
-- **Clear out what you forgot.** A dev server more than half a day old, with no visitor and with its project not open, becomes a ghost ship. **Tidy up…** stops the ones that you pick.
+- **Clear out what you forgot.** A dev server more than half a day old, with no visitor and a project that is not open in any window that Port Harbour knows of, becomes a ghost ship. **Tidy up…** stops the ones that you pick.
 - **Hear about changes.** Watch a port, and VS Code tells you when its server stops, comes back or gives way to another. A log keeps who came and went.
 - **See who can get in.** `Localhost` is this computer only, `Network` others too, unless a firewall keeps them out, and `Internet` everybody, through a tunnel. Port Harbour cannot see every tunnel.
 - **Watch the load and the containers.** See what memory and processor time your servers take. With Docker, start, stop and restart containers and follow their logs.
@@ -35,17 +35,17 @@ Port Harbour is a VS Code extension that shows what is running on your computer�
 | Trawler | Any other program |
 | Empty berth | Nobody, although your project expects somebody |
 
-A wake means that somebody is connected. A boat that lies deep holds much memory, and one that smokes keeps the processor busy. Each lit window of the red palazzo is a running container.
+A wake means that somebody is connected. A boat that lies deep holds much memory, and one that smokes a lot keeps the processor busy. Each lit window of the red palazzo is a running container.
 
-Port Harbour recognises the forwards of SSH, kubectl and [many other tools](docs/harbour.md#forwards), and you can mark the ones that it misses. Stop a forward with the tool that made it, such as VS Code’s **Ports** view. Port Harbour sinks no yachts. Look for a striped buoy beside an idle yacht. Connect a client and the crew casts off, the DJ starts and the deck lights come on. Thanks to [OrcaCl](https://github.com/zagrosi-code/port-harbour/discussions/1) for the yacht party idea.
+Port Harbour recognises the forwards of SSH, kubectl and [many other tools](docs/harbour.md#forwards), and you can mark the ones that it misses. Stop a forward with the tool that made it, such as VS Code’s **Ports** view. Port Harbour sinks no yachts. Look for a striped buoy beside an idle yacht. Connect a client and the party starts. Thanks to [OrcaCl](https://github.com/zagrosi-code/port-harbour/discussions/1) for the yacht party idea.
 
-Look closer for a whale, a sea serpent, three cats, someone in the bell tower, UFOs at 3 AM and, with the Konami code, an old television.
+Look closer for a whale, a sea serpent, cats on the roofs, someone in the bell tower, UFOs at 3 AM and, with the Konami code, an old television.
 
 ## Install
 
 Get it from the [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=zagrosi-code.port-harbour), or search for **Port Harbour** in the Extensions view. There are packages for macOS, for Windows on x64 and for Linux on x64 with glibc 2.34 or later, such as Ubuntu 22.04.
 
-No telemetry, no account, and it draws nothing while hidden. [What it stores](docs/harbour.md#what-is-stored) stays on the computer that it runs on. [Everything in the harbour](docs/harbour.md) has the details, with every command, setting and key.
+No telemetry, no account, and it draws nothing while hidden. [What it stores](docs/harbour.md#what-is-stored) stays in VS Code’s storage. [Everything in the harbour](docs/harbour.md) has the details, with every command, setting and key.
 
 ## In the terminal
 

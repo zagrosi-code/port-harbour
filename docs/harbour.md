@@ -21,7 +21,7 @@ The long version of the [README](../README.md), for the VS Code extension. The [
 
 ## Come in, go out
 
-Open the harbour from its icon in the Activity Bar, from the **Port Harbour** item in the status bar or with **Port Harbour: Open in Editor**. The arrow on the right opens the inspector. The **?** in the bottom left corner explains the picture.
+Open the harbour from its icon in the Activity Bar, from the **Port Harbour** item in the status bar or with **Port Harbour: Open in Editor**. **All ports**, at the right edge of the picture or below it in the side bar, opens the list with its details. The **?** in the bottom left corner explains the picture.
 
 **Mute** silences both harbour views in this VS Code window and remembers the preference. **Close** stops both views and their scanners, closes the editor tab and leaves an **Open Harbour** button in the Activity Bar view. Your services keep running.
 
@@ -29,7 +29,7 @@ A harbour that you have opened goes on scanning while it is out of sight, such a
 
 ## Read the picture
 
-![The harbour by day. Each listening port is a vessel with its number and a lamp on one plate, the server that the project expects at 5000 is TAKEN, the berth at 8025 is MISSING, and the lighthouse shines on it.](screenshots/harbour-day.png)
+![The harbour by day. Each listening port is a vessel with its number and a lamp on one plate, port 5000, which the project expects for its own server, is TAKEN, the berth at 8025 is MISSING, and the lighthouse shines on it.](screenshots/harbour-day.png)
 
 - Every listening port is a vessel, and its number is on a plate with a lamp for its state. The [README](../README.md#who-sails-what) says which vessel stands for what. That follows from the program and never from the port number.
 - A ghost ship is a [leftover server](#leftover-servers).
@@ -45,12 +45,12 @@ A harbour that you have opened goes on scanning while it is out of sight, such a
 | Amber ring | Missing | A project expects the port, and nothing listens there |
 | Amber half | Starting | A server for the port is on its way |
 | Bright green cone | Connected | It has clients |
-| Plain green cone | Idle | It listens, and nobody is there |
-| Blue and yellow diamond | Leftover | It has no clients, and its project is not open: see [leftover servers](#leftover-servers) |
+| Plain green cone | Idle | It listens, and no client was seen. Clients of UDP ports are not counted |
+| Blue and yellow diamond | Leftover | It has no clients, and its project is not open in any window that Port Harbour knows of: see [leftover servers](#leftover-servers) |
 
-A start that has brought nothing after a minute counts as missing, with the word **Late**. One that ended with an error says **FAILED** in the picture and **Missing** in the list.
+A start that has brought nothing after a minute counts as missing, with the word **Late**. One that ended with an error says **FAILED** in the picture and **Missing** in the list. Where nobody can tell whose server has an expected port, its lamp stays dark until somebody connects.
 
-Point at anything to see what it is, in pixel letters that leave out accents. Click a vessel or a berth, and its portrait and what you can do with it stand under **Ports**. **+** goes closer to what you have chosen.
+Point at anything to see what it is, in pixel letters that leave out accents. With the list open, a click on a vessel or a berth shows its portrait and what you can do with it. **+** goes closer to what you have chosen.
 
 ## Which project owns this port?
 
@@ -66,7 +66,7 @@ A **port hint** such as Postgres on 5432 only says what usually has that port. P
 
 Under **All**, the ports that your project expects and does not have come first. A row shows the name that a project gives its port. A UDP row says so, and TCP goes without saying.
 
-**Connected** shows how many established TCP connections the scanner could match to that listener. **Idle** means none were observed in the latest scan. An open connection can be quiet, and short connections can fall between scans. **Unknown** means the scanner could not attribute a count, as with UDP. The total of clients stands in **About**, where **?** means no count was available and **3+** that at least three were seen.
+**Connected** shows how many established TCP connections the scanner could match to that listener. **Idle** means none were observed in the latest scan. An open connection can be quiet, and short connections can fall between scans. **Unknown** means the scanner could not attribute a count, as where several processes share a port. A UDP row has no count. The total of clients stands in **About**, where **?** means no count was available and **3+** that at least three were seen.
 
 Each row and its details also show what the server takes: its memory and its processor time, together with everything that it started. 100% is one busy core, and memory that several processes share counts for each. Put the list **By project**, **By memory** or **By CPU**, the last two with the heaviest first. Where the system tells nothing, there is no number, such as for a server of another user, a container engine or a service manager. On Windows, processes that live shorter than a scan are not counted.
 
@@ -90,9 +90,9 @@ Some things cannot be stopped from here: a process with a forward or a tunnel th
 | --- | --- |
 | `Localhost` | Only programs on this computer, unless there is a tunnel that Port Harbour cannot see |
 | `Network` | Others on the network too, unless a firewall keeps them out |
-| `Internet` | Everybody, through a tunnel that lets anybody in |
+| `Internet` | Everybody, through a tunnel |
 
-This is known for TCP ports only. Port Harbour recognises tunnels of cloudflared, ngrok, localtunnel, bore, zrok, Dev Tunnels, Tailscale and `ssh -R`, and reads from the command that started one which port it opens and who may come in. A tunnel that asks for a password, a token or an account, or where nobody can tell, says **Network**, and the details say why. A `devtunnel host` counts as asking for an account. What a tool reads from its environment, from a file or from an earlier set-up is not seen, and neither is `tailscale funnel --bg`. A port behind such a tunnel says `Localhost` or `Network`, as it would without one.
+This is known for TCP ports only. Port Harbour recognises tunnels of cloudflared, ngrok, localtunnel, bore, zrok, Dev Tunnels, Tailscale and `ssh -R`, and reads from the command that started one which port it opens and who may come in. A tunnel that asks for a password, a token or an account, or where nobody can tell, says **Network**, and the details say why. A new `devtunnel host` counts as asking for an account unless it has `--allow-anonymous`, and of one made before nobody can tell. A `cloudflared` tunnel always says `Internet`, and of `ngrok` only `--oauth`, `--oidc` and `--basic-auth` count as asking. What a tool reads from its environment, from a file or from an earlier set-up is not seen, and neither is `tailscale funnel --bg`. A port behind such a tunnel says `Localhost` or `Network`, as it would without one.
 
 If the network can reach a database or a queue, the details usually say how to keep it local.
 
@@ -130,7 +130,7 @@ In `.vscode/settings.json` everybody who works on the project has them. **Port H
 
 Under **Ports**, a line says how many of them are up, such as `2 of 4 expected are up`. The ones that are not stand first:
 
-- **Taken** by somebody else: the next free port, and a button that copies it. Port Harbour tries that port again before it copies it.
+- **Taken** by somebody else: the next free port. The details have a button that copies it, and Port Harbour tries that port again first.
 - **Missing**: nothing listens, and you can start it.
 
 If nobody can tell whose a server is, the row only says who listens, and the line counts it as one that may be up.
@@ -202,11 +202,11 @@ In a remote window you see the ports of the computer that runs the extension. Th
 
 ## What is stored
 
-Port Harbour sends no telemetry and needs no account. What it keeps stays in VS Code's storage on the computer where the extension runs:
+Port Harbour sends no telemetry and needs no account. What it keeps stays in VS Code’s storage:
 
-- your choices: sound, the look of the harbour and whether the list is open
-- for each workspace, the ports that you watch, what you picked to start a port, the tasks that it started and still run, and whether you closed the harbour
-- the paths of the folders that each window has open, so that Tidy Up can spare a server whose project is open in another window. Only your user account can read them, and a window takes its record back when it closes.
+- your choices: sound, the look of the harbour, whether the list is open and whether you have seen the help
+- for each workspace, the ports that you watch, what you picked to start a port, whether you closed the harbour, what it has told you about a faulty setting, and of each task that runs in its window, whoever started it, its name, start time and process ID
+- the paths of the folders that each window has open, so that Tidy Up can spare a server whose project is open in another window. Only your user account can read them, they lie on the computer where the extension runs, and a window takes them back when it closes.
 
 The log is kept in memory only. Another editor or edition, an older or disabled copy of Port Harbour and another computer leave no record, so before Tidy Up stops anything it asks you to make sure that nothing else needs the server.
 

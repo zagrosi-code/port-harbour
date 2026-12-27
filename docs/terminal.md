@@ -11,7 +11,7 @@ portharbour
 
 If you have the repository already, `cargo install --locked --path rust` does the same from its top folder.
 
-![The terminal view: the expected ports that are taken or missing on top, then numbers, history and the busiest programs, the ports grouped by project with the taken one selected, its details and the keys](screenshots/terminal.png)
+![The terminal view: the expected ports that are taken or missing on top, then numbers, history and the programs with the most ports, the ports grouped by project with the taken one selected, its details and the keys](screenshots/terminal.png)
 
 - [Read the list](#read-the-list)
 - [Keys](#keys)
@@ -37,9 +37,9 @@ Listening ports are grouped by project, and the selected row has its details bel
 | `Network` | Others too, unless a firewall keeps them out |
 | `Internet` | Anyone, through a tunnel |
 
-Ports that the project expects and does not have stand above the list: who has a taken one, and **Nothing listens** for a missing one. In the bar, `expected=3/5` means that three of five are there, **1 may be** counts one whose server nobody can tell, and a **?** warns that the setting could not be read in full.
+Ports that the project expects and does not have stand above the list: who has a taken one, and **Nothing listens** for a missing one. In the bar, `expected=3/5` means that three of five surely have their server, **1 may be** counts one more whose server nobody can tell, such as a container’s, which has a line above the list too, and a **?** warns that the setting could not be read in full.
 
-**CPU** and **MEMORY** show what a server takes, together with everything that it started. In lists with connections they need a wider window, unless the list is sorted by them. In the orders `cpu` and `memory` the heaviest comes first, and the cursor stays on the first line, whoever is there, until you take a row. <kbd>Home</kbd> takes it back there.
+**CPU** and **MEMORY** show what a server takes, together with everything that it started, and the details say both on the line **Running**, after the age. In lists with connections they need a wider window, unless the list is sorted by them. In the orders `cpu` and `memory` the heaviest comes first, and the cursor stays on the first line, whoever is there, until you take a row. <kbd>Home</kbd> takes it back there.
 
 `NO_COLOR` turns the colours off.
 
@@ -68,7 +68,7 @@ Ports that the project expects and does not have stand above the list: who has a
 | <kbd>?</kbd> | Help |
 | <kbd>q</kbd> or <kbd>Ctrl</kbd>+<kbd>C</kbd> | Quit |
 
-A scan can move another server under the cursor, above all in the orders by load. <kbd>k</kbd> then waits a second and says why. After your <kbd>y</kbd> the view looks at the system again before it stops anything. It refuses if the process has left the port or now keeps a forward or a tunnel open, or if the system does not answer within 5 seconds. Stopping sends SIGTERM, so that the process can clean up. On Windows it ends at once. Container engines, and the forwards and tunnels that Port Harbour recognises, cannot be stopped here.
+A scan can move another server under the cursor, above all in the orders by load. <kbd>k</kbd> then only says why, and works again a second later. After your <kbd>y</kbd> the view looks at the system again before it stops anything. It refuses if the process has left the port or now keeps a forward or a tunnel open, or if the system does not answer within 5 seconds. Stopping sends SIGTERM, so that the process can clean up. On Windows it ends at once. Container engines, and the forwards and tunnels that Port Harbour recognises, cannot be stopped here.
 
 Over SSH a copy goes to the terminal in front of you, by OSC 52. A terminal may ignore it, and tmux does unless its `set-clipboard` is `on`.
 
@@ -119,7 +119,7 @@ portharbour wait 3000 --timeout 60 && npm test
 
 ## Tunnels
 
-The scanner recognises tunnels of cloudflared, ngrok, localtunnel, bore, zrok, Dev Tunnels, Tailscale and `ssh -R`, and reads from the arguments of the running command which port it opens and who may come in. **Internet** means that they let anybody in. Where they ask for a password, a token or an account, or nobody can tell, it says **Network**, and why. A `devtunnel host` counts as asking for an account. What a tool reads from its environment, from a file, such as the `RemoteForward` in SSH’s settings, or from an earlier set-up is not seen, and neither is `tailscale funnel --bg`. On Linux a tunnel in a container counts if the container shares the network of the computer.
+The scanner recognises tunnels of cloudflared, ngrok, localtunnel, bore, zrok, Dev Tunnels, Tailscale and `ssh -R`, and reads from the arguments of the running command which port it opens and who may come in. **Internet** means that they let anybody in. Where they ask for a password, a token or an account, or nobody can tell, it says **Network**, and why. A new `devtunnel host` counts as asking for an account unless it has `--allow-anonymous`, and of one made before nobody can tell. A `cloudflared` tunnel always says `Internet`, and of `ngrok` only `--oauth`, `--oidc` and `--basic-auth` count as asking. What a tool reads from its environment, from a file, such as the `RemoteForward` in SSH’s settings, or from an earlier set-up is not seen, and neither is `tailscale funnel --bg`. On Linux a tunnel in a container counts if the container shares the network of the computer.
 
 ## JSON
 
