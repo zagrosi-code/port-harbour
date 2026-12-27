@@ -2,8 +2,8 @@
 
 use ratatui::layout::{Constraint, Layout, Rect};
 
+use super::expected::told;
 use crate::app::{App, Part, Show};
-use crate::expected::absent;
 
 /// The parts with their lines, and how many rows the list keeps beside them.
 const PARTS: [(Part, u16, u16); 3] = [
@@ -53,8 +53,8 @@ pub fn areas(window: Rect, app: &App) -> Areas {
     }
     let [details, totals, banner] = heights;
     // This comes from the list alone. A server that stops must not make a part disappear.
-    let absent = absent(&app.expected.ports).len() as u16;
-    let expected = absent.min(rows / 3);
+    let told = told(&app.expected.ports).len() as u16;
+    let expected = told.min(rows / 3);
     let shared_edge = u16::from(details > 0);
     // What is not as it should be comes before all counts.
     let [banner, state, expected, totals, filter, list, details, keys] = Layout::vertical([
@@ -171,7 +171,10 @@ mod tests {
             assert_eq!(share(&app, 80, height), (rows, alone.1), "{height}");
         }
         app.expected.ports.truncate(2);
-        app.expected.ports.push(port(80, "", State::Unclear));
+        app.expected.ports.push(port(81, "", State::Up));
         assert_eq!(share(&app, 80, 60), (33, "dtb".into()));
+        // Of one that may be there, a line tells too.
+        app.expected.ports.push(port(80, "", State::Unclear));
+        assert_eq!(share(&app, 80, 60), (32, "dtb".into()));
     }
 }

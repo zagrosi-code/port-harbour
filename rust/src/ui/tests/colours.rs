@@ -12,6 +12,28 @@ fn channels(color: Color) -> [u8; 3] {
     }
 }
 
+/// The panel in VS Code is drawn with these.
+const THEME: &str = include_str!("../../../../webview-ui/src/theme.css");
+
+/// A color as the panel has it, in its own theme: the contrast themes come after that.
+fn panel(name: &str) -> &'static str {
+    let root = THEME
+        .split(":root {")
+        .nth(1)
+        .and_then(|rest| rest.split('}').next())
+        .expect("the theme of the panel");
+    let value = root
+        .lines()
+        .find_map(|line| line.trim().strip_prefix(name)?.strip_prefix(':'))
+        .expect(name);
+    value.trim().trim_end_matches(';')
+}
+
+fn written(color: Color) -> String {
+    let [red, green, blue] = channels(color);
+    format!("#{red:02x}{green:02x}{blue:02x}")
+}
+
 /// The ratio of two colors as WCAG measures it.
 fn contrast(a: Color, b: Color) -> f64 {
     let light = |color| {
@@ -29,29 +51,28 @@ fn contrast(a: Color, b: Color) -> f64 {
     (a.max(b) + 0.05) / (a.min(b) + 0.05)
 }
 
-/// The table of design.md. The panel in VS Code has the same colors.
 #[test]
 fn the_colors_are_those_of_the_panel() {
-    for (color, written) in [
-        (p::GROUND, "#060b14"),
-        (p::PANEL, "#0b1422"),
-        (p::LINE, "#24344c"),
-        (p::BAR, "#6f83a3"),
-        (p::TEXT, "#f7ecd0"),
-        (p::TEXT_DIM, "#a9b3c4"),
-        (p::ACCENT, "#ffb84d"),
-        (p::ON_ACCENT, "#1a1206"),
-        (p::OK, "#4fd98e"),
-        (p::CALM, "#2f9c6b"),
-        (p::WARN, "#ffdc6b"),
-        (p::BAD, "#ff7a6b"),
-        (p::OK_GLOW, "#12472f"),
-        (p::BAD_GLOW, "#5a1f1d"),
-        (p::ACCENT_GLOW, "#533710"),
+    for (color, name) in [
+        (p::GROUND, "--ground"),
+        (p::PANEL, "--panel"),
+        (p::LINE, "--line"),
+        (p::BAR, "--button-edge"),
+        (p::TEXT, "--text"),
+        (p::TEXT_DIM, "--dim"),
+        (p::ACCENT, "--accent"),
+        (p::ON_ACCENT, "--on-accent"),
+        (p::OK, "--ok"),
+        (p::WARN, "--warn"),
+        (p::BAD, "--bad"),
+        (p::OK_GLOW, "--ok-glow"),
+        (p::BAD_GLOW, "--bad-glow"),
+        (p::ACCENT_GLOW, "--accent-glow"),
     ] {
-        let [red, green, blue] = channels(color);
-        assert_eq!(format!("#{red:02x}{green:02x}{blue:02x}"), written);
+        assert_eq!(written(color), panel(name), "{name}");
     }
+    // Both cones are the same letter here, so idle is darker than in the panel.
+    assert_eq!(written(p::CALM), "#2f9c6b");
 }
 
 /// A port that somebody else has, one with nobody, and rows in every state that can close.
@@ -73,7 +94,8 @@ fn rough_harbour() -> App {
     app.apply_filter_and_sort();
     let mut taken = port(3000, "Web app", State::Taken);
     taken.by = Some(listener(3000, None, "blog", "Flask"));
-    app.expected.ports = vec![taken, port(8025, "Mail", State::Missing)];
+    let unclear = port(8000, "API", State::Unclear);
+    app.expected.ports = vec![taken, port(8025, "Mail", State::Missing), unclear];
     app.top_procs = vec![ProcAgg {
         name: "node".into(),
         count: 4,

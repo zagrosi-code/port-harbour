@@ -29,6 +29,27 @@ fn bar_and_filter_box_follow_the_state() {
 }
 
 #[test]
+fn the_states_have_the_words_of_the_panel() {
+    let signs = include_str!("../../../../webview-ui/src/signs.ts");
+    let named = signs
+        .split("STATE_WORDS")
+        .nth(1)
+        .and_then(|rest| rest.split('}').next())
+        .expect("the words of the states");
+    for (state, word) in [
+        ("missing", words::MISSING),
+        ("idle", words::IDLE),
+        ("connected", words::CONNECTED),
+        ("taken", words::TAKEN),
+    ] {
+        assert!(named.contains(&format!("{state}: \"{word}\"")), "{word}");
+    }
+    let nobody = include_str!("../../../../src/expected.ts");
+    let line = format!("NOBODY = \"{}\";", words::NOTHING_LISTENS);
+    assert!(nobody.contains(&line), "{line}");
+}
+
+#[test]
 fn without_colors_signs_words_and_a_reversed_line_remain() {
     let mut app = harbour();
     app.has_colors = false;

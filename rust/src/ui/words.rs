@@ -15,6 +15,11 @@ pub const CONNECTION: &str = "connection";
 pub const NO_PROJECT: &str = "Without a project";
 pub const NONE_FOUND: &str = "No listening port found that this user can see.";
 pub const NOTHING_LISTENS: &str = "Nothing listens";
+pub const LISTENS: &str = "listens";
+pub const MAY_BE: &str = "may be";
 pub const TAKEN_BY: &str = "Taken by";
-pub const CONNECTED_IDLE: &str = "connected, idle";
-pub const TAKEN_MISSING: &str = "taken, missing";
+// The states, in the words of the panel.
+pub const TAKEN: &str = "Taken";
+pub const MISSING: &str = "Missing";
+pub const CONNECTED: &str = "Connected";
+pub const IDLE: &str = "Idle";

@@ -38,26 +38,29 @@ fn expected_ports_without_their_server_stand_above_the_list() {
         "   ■ 5432  Database  Taken by PostgreSQL · blog",
         "   ○ 80    Page      Nothing listens",
         "   ○ 4000            Nothing listens",
+        "     8000  API       Vite · shop listens",
     ];
     for width in [80, 100, 111, 119, 160] {
         let drawn = text(&screen(&mut app, width, 24));
-        assert_eq!(
-            drawn[0],
-            " ◢ LIVE 1000ms  expected=2/5  scope=LISTEN  sort=project ▲  rows=7  scan   42ms"
-        );
+        let bar = " ◢ LIVE 1000ms  expected=1/5, 1 may be  scope=LISTEN  sort=project ▲  rows=7";
+        // The time of the last scan comes last, and gives way first.
+        let scan = if width == 80 { "" } else { "  scan   42ms" };
+        assert_eq!(drawn[0], format!("{bar}{scan}"));
         assert_eq!(band(&drawn, "┌ Ports ─"), expected, "{width}");
     }
     let high = text(&screen(&mut app, 80, 50));
     assert_eq!(band(&high, "┌ Now ─"), expected, "above the totals");
     app.filter = "node".into();
     let filtered = text(&screen(&mut app, 80, 24));
-    assert_eq!(filtered[1..4], expected);
+    // The list keeps most of the window. The one that claims nothing takes no room from
+    // those that call, and says so without a word.
+    assert_eq!(filtered[1..4], expected[..3]);
     assert!(filtered[4].starts_with("┌ Filter ─"), "{}", filtered[4]);
     app.filter.clear();
 
-    app.expected.ports.retain(Port::is_present);
+    app.expected.ports.retain(|port| port.state == State::Up);
     let drawn = text(&screen(&mut app, 80, 24));
-    assert!(drawn[0].contains("  expected=2/2  "), "{}", drawn[0]);
+    assert!(drawn[0].contains("  expected=1/1  "), "{}", drawn[0]);
     assert!(band(&drawn, "┌ Ports ─").is_empty());
 }
 
@@ -99,15 +102,21 @@ fn many_missing_expected_ports_leave_the_list_most_of_the_window() {
 fn the_bar_tells_how_many_expected_ports_are_there_in_whole_words() {
     let mut app = harbour();
     app.expected.ports = some_missing();
-    let words = [
-        "◢ LIVE 1000ms",
-        "expected=2/5",
-        "scope=LISTEN",
-        "sort=project ▲",
-        "rows=7",
-        "scan   42ms",
-    ];
     for width in 14..=130 {
+        // Where "may be" has no room, the number of those that are surely up stays.
+        let count = if width < 38 {
+            "expected=1/5"
+        } else {
+            "expected=1/5, 1 may be"
+        };
+        let words = [
+            "◢ LIVE 1000ms",
+            count,
+            "scope=LISTEN",
+            "sort=project ▲",
+            "rows=7",
+            "scan   42ms",
+        ];
         let drawn = text(&screen(&mut app, width, 24));
         let whole = (1..=words.len())
             .rev()
@@ -122,7 +131,7 @@ fn the_bar_tells_how_many_expected_ports_are_there_in_whole_words() {
     assert_eq!(drawn[0], " ◢ LIVE 1000ms  scan failed: the scanne…");
     let drawn = text(&screen(&mut app, 100, 24));
     assert!(
-        drawn[0].contains("open files  expected=2/5  "),
+        drawn[0].contains("open files  expected=1/5, 1 may be"),
         "{}",
         drawn[0]
     );
@@ -133,7 +142,7 @@ fn a_scan_that_hangs_comes_before_all_that_it_leaves_old() {
     let mut app = harbour();
     app.expected.ports = some_missing();
     app.running = Some(Running::since(Instant::now() - Duration::from_secs(10)));
-    let rest = "expected=2/5  scope=LISTEN  sort=project ▲  rows=7  scan   42ms";
+    let rest = "expected=1/5, 1 may be  scope=LISTEN  sort=project ▲  rows=7  scan   42ms";
     let drawn = text(&screen(&mut app, 120, 24));
     assert_eq!(drawn[0], format!(" ◢ scanning 10s {rest}"));
     let narrow = text(&screen(&mut app, 20, 24));
@@ -162,6 +171,27 @@ fn a_fault_of_the_setting_stays_visible_in_the_bar() {
     assert_eq!(bar(up(), fault), told("expected=1/1?", p::WARN));
     assert_eq!(bar(vec![], fault), told("expected=?", p::WARN));
     assert_eq!(bar(vec![], None).0, "scope=LISTEN");
+}
+
+/// Of a server of which nobody can tell whose it is, the view claims nothing, as the panel does.
+#[test]
+fn a_server_of_which_nobody_can_tell_may_be_the_expected_one() {
+    let mut app = harbour();
+    app.expected.ports = vec![
+        port(3000, "Web app", State::Unclear),
+        port(5432, "Database", State::Up),
+    ];
+    let drawn = screen(&mut app, 100, 24);
+    let lines = text(&drawn);
+    assert!(
+        lines[0].contains("  expected=1/2, 1 may be  "),
+        "{}",
+        lines[0]
+    );
+    // Neither all well nor a call: no lamp, and the color of any other fact.
+    assert_eq!(lines[1], "     3000  Web app  Vite · shop listens");
+    assert_eq!(drawn[(25, 0)].fg, p::TEXT);
+    assert!(lines[2].starts_with("┌ Ports ─"), "{}", lines[2]);
 }
 
 #[test]

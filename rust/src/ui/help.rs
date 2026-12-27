@@ -38,9 +38,11 @@ pub fn draw(f: &mut Frame, app: &mut App) {
     let mut signs = section("Signs", SIGNS.into());
     let mut expected = section("Expected ports", EXPECTED.into());
     let servers = [PortState::Connected, PortState::Idle];
-    signs.insert(1, lamps(servers, words::CONNECTED_IDLE));
-    let absent = [PortState::Taken, PortState::Missing];
-    expected.insert(1, lamps(absent, words::TAKEN_MISSING));
+    let named = format!("{}, {}", words::CONNECTED, words::IDLE);
+    signs.insert(1, lamps(servers, named));
+    let calls = [PortState::Taken, PortState::Missing];
+    let named = format!("{}, {}", words::TAKEN, words::MISSING);
+    expected.insert(1, lamps(calls, named));
     let left = [navigation, blank(), row, blank(), signs].concat();
     let right = [list, blank(), view, blank(), expected].concat();
 
@@ -84,7 +86,7 @@ fn section(title: &'static str, lines: Vec<(&'static str, &'static str)>) -> Vec
 }
 
 /// Two lamps and what they say, in the columns of the signs above.
-fn lamps([first, second]: [PortState; 2], meaning: &'static str) -> Line<'static> {
+fn lamps([first, second]: [PortState; 2], meaning: String) -> Line<'static> {
     Line::from(vec![
         Span::raw("  "),
         lamp(first),

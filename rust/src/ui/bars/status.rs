@@ -8,8 +8,8 @@ use ratatui::Frame;
 
 use super::{fitting, width};
 use crate::app::App;
-use crate::expected::count_present;
-use crate::ui::{fact, palette as p, text};
+use crate::expected::{count_present, State};
+use crate::ui::{fact, palette as p, text, words};
 use crate::units;
 
 const SCAN_GLYPHS: [&str; 4] = ["◢", "◣", "◤", "◥"];
@@ -27,20 +27,35 @@ pub(in crate::ui) fn state(f: &mut Frame, area: Rect, app: &App) {
     let has_fault = app.expected.fault.is_some();
     if has_fault || !ports.is_empty() {
         let present = count_present(ports);
+        let up = ports.iter().filter(|port| port.state == State::Up).count();
         let mut count = match ports.len() {
             0 => String::new(),
-            all => format!("{present}/{all}"),
+            all => format!("{up}/{all}"),
         };
         // What is wrong was told only once, and the next key took it away.
         if has_fault {
             count.push('?');
         }
+        // Of the others that are there, nobody can tell whose server it is. Where there is no
+        // room to say so, the number of those that are surely up stays.
+        let label = "expected=";
+        let unclear = present - up;
+        if unclear > 0 {
+            let may_be = format!(", {unclear} {}", words::MAY_BE);
+            let before: usize = facts.iter().map(|fact| width(fact) + 2).sum();
+            let used = 1 + width(&mode) + before + label.len() + count.len();
+            if used + may_be.len() <= area.width.into() {
+                count += &may_be;
+            }
+        }
         let color = if has_fault || present < ports.len() {
             p::WARN
+        } else if unclear > 0 {
+            p::TEXT
         } else {
             p::OK
         };
-        facts.push(fact("expected=", count, color));
+        facts.push(fact(label, count, color));
     }
     let scope = if app.network_only {
         "NETWORK"
