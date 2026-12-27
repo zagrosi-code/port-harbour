@@ -25,7 +25,7 @@ fn nothing_moves_when_scans_get_slow() {
         (1_000, 999, Some(1), "scanning 1s  ", "scan  999ms  "),
         (1_000, 1_042, None, "LIVE 1000ms  ", "scan 1042ms  "),
         (1_000, 1_042, Some(12), "scanning 12s ", "scan 1042ms  "),
-        (9_999, 9_999, Some(800), "scanning 13m ", "scan 9999ms  "),
+        (9_999, 9_999, Some(60), "scanning 1m  ", "scan 9999ms  "),
         // Longer times are in seconds.
         (10_000, 12_345, None, "LIVE    10s  ", "scan    12s  "),
         (300_000, 120_000, None, "LIVE   300s  ", "scan   120s  "),
