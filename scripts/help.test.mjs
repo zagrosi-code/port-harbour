@@ -40,6 +40,14 @@ test("the help shows a vessel of every kind", () => {
   }
 });
 
+test("a vessel has a port in the help that its kind usually has, and shares it with no other kind", () => {
+  const ports = Object.values(FLEET).map(([, , { port }]) => port);
+  assert.equal(new Set(ports).size, ports.length);
+  const [, meaning, { port, conn }] = FLEET.database;
+  assert.equal(port, 5432);
+  assert.ok(meaning.includes(conn.framework), "the first example is the one in the picture");
+});
+
 test("all that the help tells of has a picture that can be read, though nobody has to look at it", async (t) => {
   const page = await openPage(t, { hasSeenTutorial: true });
   const papers = onPaper(page.document);
@@ -69,5 +77,7 @@ test("the help says what depth, smoke and a late start mean", () => {
 
 test("the help calls every button by the name that stands on it", () => {
   const words = text(help);
-  for (const name of ["Start missing…", "Tidy up…", "Mark as forward", "Watch port", "Mute", "Close", "Pause world"]) assert.ok(words.includes(name), name);
+  for (const name of ["Start missing…", "Tidy up…", "Mark as forward", "Watch port", "Copy free port", "Stop process", "Mute", "Close", "Pause world"]) {
+    assert.ok(words.includes(name), name);
+  }
 });

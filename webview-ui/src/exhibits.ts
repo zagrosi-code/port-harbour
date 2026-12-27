@@ -35,8 +35,8 @@ const flask = server(5000, { framework: "Flask", clients: 1 });
 export const FLEET: Record<VesselKind, Exhibit> = {
   frontend: ["Sailing boat", "A front end, such as Vite or Next.js", server(3000, { framework: "Vite", clients: 2 })],
   api: ["Ferry", "An API or another web server, such as Express or Django", server(4000, { framework: "Express" })],
-  database: ["Tanker", "A database or a queue, such as PostgreSQL or Kafka", server(6379, { framework: "Redis" })],
-  container: ["Freighter", "The port of a container", server(5432, { container_engine: "docker" })],
+  database: ["Tanker", "A database or a queue, such as PostgreSQL or Kafka", server(5432, { framework: "PostgreSQL" })],
+  container: ["Freighter", "The port of a container, whatever runs in it", server(8081, { container_engine: "docker" })],
   forward: ["Yacht", "A forward, moored without clients and with a party aboard while it has some", server(9000, { forward: { kind: "ssh" }, clients: 3 })],
   plain: ["Trawler", "Any other program", server(8000)],
   ghost: ["Ghost ship", "A development server left over from earlier work", server(5173, { framework: "Vite", leftover: true })]

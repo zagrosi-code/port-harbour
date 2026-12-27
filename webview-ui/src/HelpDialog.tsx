@@ -9,10 +9,11 @@ import type { PortState } from "./state";
 import "./help.css";
 
 const HOW: [what: string, how: string][] = [
-  ["Look closer", "Click a vessel, a berth, a house or a window of the palazzo. Mikaela in the bell tower and the jukebox have surprises."],
+  ["Look closer", "Point at a vessel, a house or a window of the palazzo to learn what it is, and click a vessel, a berth or a house for its details. Mikaela in the bell tower and the jukebox have surprises."],
   ["Find a port", "The list has all of them, with their details. An arrow folds it away and brings it back."],
   ["Tell what you expect", "Run Suggest Expected Ports from the Command Palette, and pick the ports of this project."],
   ["Start a server", "Click its empty berth. You pick a VS Code task or a Compose service once, and the button names it from then on. Start missing… in Ports lists all that are not there."],
+  ["Settle a taken port", "Click it. Copy free port gives you another one for your own server, and Stop process ends the one that is there."],
   ["Keep order", "In Ports, Tidy up… below Leftover ends forgotten servers. Mark as forward in the details names a port that you know from VS Code’s Ports view."],
   ["Look after containers", "Docker starts, stops and restarts them, and follows their logs."],
   ["See what happened", "Log tells what started, stopped, restarted or took over a port."],
@@ -25,7 +26,7 @@ const KEYS: [keys: string[], what: string][] = [
   [["Arrow keys"], "go from vessel to vessel, then to the houses and the scenery"],
   [["Home", "End"], "go to the first and to the last"],
   [["Enter", "Space"], "do what a click does"],
-  [["Esc"], "leads on to what starts a chosen berth, or else to the list"],
+  [["Esc"], "goes to the buttons that start a chosen berth, or else to the list"],
   [["+", "-", "0"], "zoom in, out, and back to the usual size"],
   [["Shift"], "with an arrow key moves the view"]
 ];
@@ -60,8 +61,8 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
         <button onClick={() => dialog.current?.close()}>To the harbour</button>
       </header>
       <p>
-        Every listening port is a vessel, with its number and a lamp on one plate. The houses are the programs behind them, and
-        each window of the red palazzo is a Docker container, lit while it runs.
+        Every listening port is a vessel, with its number and a lamp on one plate. The houses are the programs behind them. In the
+        red palazzo every lit window is a Docker container that runs, and every crate at its door one that is stopped.
       </p>
       <h3>What the lamps say</h3>
       <ul className="lamps">
