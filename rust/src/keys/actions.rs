@@ -14,7 +14,7 @@ use crate::ui;
 enum Deed {
     Fold,
     Open(Sight),
-    /// What the user is told that was copied, and the text itself.
+    /// What the user is told that was copied, with the text itself in it, and that text.
     Copy(String, String),
     Stop(KillTarget),
 }
@@ -84,8 +84,11 @@ fn prepare(app: &App, action: LineAction) -> Result<Deed, String> {
             Deed::Copy(address.clone(), address)
         }
         LineAction::CopyPid => {
-            let pid = row()?.pid.ok_or(stop::UNKNOWN)?;
-            Deed::Copy(format!("PID {pid}"), pid.to_string())
+            let c = row()?;
+            let pid = c.pid.ok_or(stop::UNKNOWN)?;
+            // A scan can have put another row there just before the key.
+            let name = format!("PID {pid} of {} at port {}", c.process, c.port);
+            Deed::Copy(name, pid.to_string())
         }
         LineAction::Stop => Deed::Stop(stop::target(app, row()?)?),
     })

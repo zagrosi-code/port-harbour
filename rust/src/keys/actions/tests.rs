@@ -44,7 +44,7 @@ fn a_web_server_can_do_it_all() {
         ),
         (LineAction::OpenFolder, "open /work/shop"),
         (LineAction::Stop, "stop node (PID 7)"),
-        (LineAction::CopyPid, "copy 7 as PID 7"),
+        (LineAction::CopyPid, "copy 7 as PID 7 of node at port 3000"),
     ] {
         assert_eq!(outcome(vec![web()], action), expected);
     }

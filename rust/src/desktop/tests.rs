@@ -163,7 +163,7 @@ fn what_was_copied_is_told_and_what_was_not_too() {
         "The clipboard does not work (it is full). To copy by hand: tea:80"
     );
     desktop.copy("PID 8", "8".into());
-    let notice = "The clipboard broke down. To copy by hand: 8";
+    let notice = "The clipboard broke down. To copy by hand: PID 8";
     assert_eq!(news(&mut desktop), notice);
 }
 
@@ -244,7 +244,7 @@ fn without_a_clipboard_the_text_is_told() {
         if !has_clipboard {
             let notice = desktop.copy("PID 7", "7".into());
             assert!(notice.contains("no clipboard"), "{notice}");
-            assert!(notice.ends_with(". To copy by hand: 7"), "{notice}");
+            assert!(notice.ends_with(". To copy by hand: PID 7"), "{notice}");
         }
     }
 }
@@ -279,7 +279,7 @@ fn over_ssh_a_copy_is_sent_to_the_terminal_and_to_nobody_else() {
             *terminal = Box::new(paper.clone());
             assert_eq!(
                 desktop.copy("PID 4101", "4101".into()),
-                "Sent PID 4101 to your terminal, which may ignore it. To copy by hand: 4101"
+                "Sent PID 4101 to your terminal, which may ignore it. To copy by hand: PID 4101"
             );
             assert_eq!(*paper.0.borrow(), b"\x1b]52;c;NDEwMQ==\x07");
             assert!(desktop.clipboard.is_none() && desktop.news().is_none());
@@ -304,6 +304,6 @@ fn a_terminal_that_takes_nothing_is_told() {
     desktop.terminal = Some(Box::new(Closed));
     assert_eq!(
         desktop.copy("PID 7", "7".into()),
-        "The terminal took nothing (it is closed). To copy by hand: 7"
+        "The terminal took nothing (it is closed). To copy by hand: PID 7"
     );
 }
