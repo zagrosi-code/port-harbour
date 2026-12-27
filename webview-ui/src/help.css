@@ -1,5 +1,5 @@
 /* The help lies over the whole page. The lamps come first, then all that has a picture, then what one can do. */
-#harbour-help { width: min(800px, calc(100% - 24px)); max-height: calc(100% - 24px); padding: 0 20px 20px; font: var(--body); color: var(--text); background: var(--panel); border: 2px solid var(--line); }
+#harbour-help { width: min(800px, calc(100% - 24px)); max-width: none; max-height: calc(100% - 24px); padding: 0 20px 20px; font: var(--body); color: var(--text); background: var(--panel); border: 2px solid var(--line); }
 /* The beam goes on to the edge, behind the way out. */
 #harbour-help header { position: sticky; top: 0; z-index: 1; display: grid; align-items: center; margin: 0 -20px 14px; background: var(--bar); }
 #harbour-help header > * { grid-area: 1 / 1; min-width: 0; }
@@ -24,4 +24,8 @@
   #harbour-help h2 { padding-left: 12px; }
   #harbour-help header button { grid-area: 2 / 1; margin: 6px 12px; }
   #harbour-help dl > div { grid-template-columns: minmax(0, 1fr); }
+}
+/* Too narrow for the name at its usual size */
+@media (max-width: 290px) {
+  #harbour-help .brand svg { width: 300px; height: auto; }
 }
