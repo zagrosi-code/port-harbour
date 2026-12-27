@@ -16,8 +16,8 @@ Port Harbour is a VS Code extension that shows what is running on your computerâ
 - **Watch the load and the containers.** See what memory and processor time your servers take. With Docker, start, stop and restart containers and follow their logs.
 
 <p align="center">
-<img src="docs/screenshots/side-bar.png" width="340" alt="The harbour in the side bar in the evening, with the counts above, a boat for each port, one marked TAKEN and an empty berth marked MISSING">
-<img src="docs/screenshots/details.png" width="340" alt="The details of port 5000: a portrait of its ferry, marked TAKEN, buttons to act on it, the free port 5001 to copy and its reach, Network">
+<img src="docs/screenshots/side-bar.png" width="340" align="top" alt="The harbour in the side bar in the evening, with the counts above, a boat for each port, one marked TAKEN and an empty berth marked MISSING">
+<img src="docs/screenshots/details.png" width="340" align="top" alt="The details of port 5000: a portrait of its ferry, marked TAKEN, buttons to act on it, the free port 5001 to copy and its reach, Network">
 </p>
 
 ## Who sails what
