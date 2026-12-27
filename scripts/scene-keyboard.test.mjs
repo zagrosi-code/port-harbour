@@ -61,7 +61,7 @@ test("up and down go to the nearest in the next row", async () => {
 
 test("up from a walker leads to the vessel that is nearest to him now", async () => {
   const conns = town(40);
-  const { scene, goTo, key, here, draw, takeCalls } = await open(conns);
+  const { scene, goTo, key, here, draw } = await open(conns);
   const inFront = rows(scene, conns).at(-1);
   const nearest = () => {
     const { x, w } = scene.allScenicHits().find(({ key }) => key === "mailman");
@@ -69,10 +69,7 @@ test("up from a walker leads to the vessel that is nearest to him now", async ()
     return inFront.reduce((best, hit) => distance(hit) < distance(best) ? hit : best).conn.port;
   };
   const before = nearest();
-  for (let i = 0; i < 9; i++) {
-    await draw(100);
-    takeCalls("scenery");
-  }
+  for (let i = 0; i < 9; i++) await draw(100);
   assert.notEqual(nearest(), before, "he has walked on");
   await goTo("delivering mail");
   await key("ArrowUp");
@@ -145,12 +142,9 @@ test("a screen reader can press what it has found", async () => {
 
 test("a press by a screen reader finds a walker where he is now", async () => {
   const chosen = [];
-  const { click, named, draw, settle, find, takeCalls } = await open(town(12), { onSelect: (key) => chosen.push(key) });
+  const { click, named, draw, settle, find } = await open(town(12), { onSelect: (key) => chosen.push(key) });
   // The whale leaves early on. After that nothing comes or goes, while he passes several houses.
-  for (let i = 0; i < 15; i++) {
-    await draw(100);
-    takeCalls("scenery");
-  }
+  for (let i = 0; i < 15; i++) await draw(100);
   await click(...find("mailman"));
   named("delivering mail").click();
   await settle();

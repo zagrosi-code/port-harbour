@@ -93,9 +93,10 @@ export function fingerprint(name, lines) {
 
 /**
  * Loads the webview afresh. Nothing happens in it until a test makes it happen. `isSafari` stands for a browser that cannot tell
- * when a page moves to a screen with other pixels, and refuses to be asked.
+ * when a page moves to a screen with other pixels, and refuses to be asked. A picture is thousands of calls and some tests ask
+ * for hundreds of pictures, so only the calls of the last one are kept, unless `keepsCalls`.
  */
-export function openHarbour({ reducedMotion = false, random = () => 0.5, isSafari = false } = {}) {
+export function openHarbour({ reducedMotion = false, random = () => 0.5, isSafari = false, keepsCalls = false } = {}) {
   const clock = { date: new Date(2026, 5, 16, 12, 34), now: 1_000_000 };
   const page = { width: 640, height: 360, focused: true, colors: {} };
   const frames = new Map();
@@ -170,6 +171,15 @@ export function openHarbour({ reducedMotion = false, random = () => 0.5, isSafar
       }
     }
     return event;
+  }
+
+  /** The calls that something makes on every canvas */
+  function drawnBy(work) {
+    const before = calls.length;
+    work();
+    const drawn = calls.slice(before);
+    if (!keepsCalls) calls = drawn;
+    return drawn.map(({ text }) => text).join("\n");
   }
 
   /** Everything on the page, in its order. */
@@ -337,12 +347,11 @@ export function openHarbour({ reducedMotion = false, random = () => 0.5, isSafar
       /** Lets the display ask for its next picture, and returns the calls that drew it. */
       frame(ms = 40) {
         clock.now += ms;
-        const before = calls.length;
         const due = [...frames.values()];
         frames.clear();
-        for (const draw of due) draw(clock.now);
+        const picture = drawnBy(() => { for (const draw of due) draw(clock.now); });
         assert.ok(frames.size <= 1, "a view asks for one picture at a time");
-        return calls.slice(before).map(({ text }) => text).join("\n");
+        return picture;
       },
       leave: () => fire("mouseout", canvas),
       zoomOut: () => fire("click", minus),
@@ -359,9 +368,7 @@ export function openHarbour({ reducedMotion = false, random = () => 0.5, isSafar
       /** Gives the page another size, and returns the calls that drew it before the browser shows it. */
       resize(width, height) {
         Object.assign(page, { width, height });
-        const before = calls.length;
-        for (const observer of sizeObservers) observer.look();
-        return calls.slice(before).map(({ text }) => text).join("\n");
+        return drawnBy(() => { for (const observer of sizeObservers) observer.look(); });
       },
       /** Takes the harbour off the page and says how many callbacks it left behind. */
       async close() {
@@ -407,7 +414,7 @@ export function openHarbour({ reducedMotion = false, random = () => 0.5, isSafar
       page.focused = true;
       for (const handle of focusHandlers) handle({ type: "focus", target: window });
     },
-    /** The calls that a part of the scene has made on every canvas since this was last asked. */
+    /** The calls that a part of the scene has made on every canvas in the last picture and after it, or since this was last asked. */
     takeCalls(wanted) {
       const taken = [];
       let scenery = 0;

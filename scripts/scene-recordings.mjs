@@ -58,7 +58,7 @@ export function record(t, part, scenes, page) {
 
 /** Opens the whole view and records what is drawn between the moments of a story. */
 async function tell(t, part, props, story) {
-  const harbour = openHarbour();
+  const harbour = openHarbour({ keepsCalls: true });
   const view = await harbour.visit(props);
   const recording = {};
   await story({
