@@ -1,7 +1,7 @@
 import { presenceLabel, type ExpectedPort } from "../../../src/expected";
 import { vscode } from "../vscode";
 import { NEON } from "./colors";
-import { DetailRow, Section, btnStyle } from "./controls";
+import { DetailRow, Note, Section, btnStyle } from "./controls";
 import { ExpectedHere } from "./ExpectedList";
 import { StartControls } from "./StartControls";
 
@@ -20,10 +20,10 @@ export function SelectedBerth({ entry, expected, onClear }: {
       <ExpectedHere port={port} expected={expected} />
       {here.filter((one) => one === entry || one.now?.is === "missing").map((one) => (
         <div key={one.folder ?? ""}>
-          <p style={{ color: NEON.dim, margin: "4px 0 8px", overflowWrap: "anywhere" }}>
+          <Note>
             {here.length > 1 && one.folder && `${one.folder}: `}{presenceLabel(one)}.
             {one.now?.is === "missing" && !one.starter && " A VS Code task or a Compose service can start it."}
-          </p>
+          </Note>
           <StartControls entry={one} />
         </div>
       ))}
