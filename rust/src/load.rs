@@ -176,6 +176,9 @@ impl Known {
         let since = |pid| processes.get(&pid).map(|process| process.since);
         let has_come_after = |look: Option<_>, pid| look.is_some() && since(pid) > look;
         let last_look = self.looked_at.replace(now);
+        // Whoever came after this look has only new time. Until one has counted, the last one has to
+        // do, or a server that starts jobs all the time would never get a number.
+        let compared_with = self.work.last_look().or(last_look);
         let had_ended = mem::take(&mut self.ended);
         let mut usages = HashMap::new();
         let mut is_time_complete = true;
@@ -187,7 +190,7 @@ impl Known {
                 // Its parent was asked before it, and may not have had its time yet. Unless all of
                 // that is new, it would pass for new work at the next look.
                 Err(Missing::Ended) => {
-                    let is_new = has_come_after(self.work.last_look(), pid);
+                    let is_new = has_come_after(compared_with, pid);
                     is_time_complete &= is_new || had_ended.contains(&pid);
                     self.ended.insert(pid);
                     // It can stay on the list for long, and leaves its time only after that.

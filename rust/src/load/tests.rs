@@ -47,9 +47,11 @@ impl Table for Imagined {
         self.processes.borrow().keys().copied().collect()
     }
 
+    /// Like macOS, which tells nothing about one that is just ending.
     fn parent(&self, pid: u32) -> Option<u32> {
         self.asked.borrow_mut().push(pid);
-        self.processes.borrow().get(&pid).map(|(parent, _)| *parent)
+        let (parent, usage) = *self.processes.borrow().get(&pid)?;
+        (usage != Err(Missing::Ended)).then_some(parent)
     }
 
     fn usage(&self, pid: u32) -> Result<Usage, Missing> {
@@ -132,9 +134,10 @@ impl Trial {
         pid != 100 && (!parents_stay || self.children(pid).is_empty())
     }
 
-    /// Lets these end during the next look, right after the question about `asked`.
+    /// Lets these end too during the next look, right after the question about `asked`.
     fn end_after(&mut self, asked: u32, pids: &[u32]) {
-        self.loads.table.ends.get_mut().insert(asked, pids.to_vec());
+        let ends = self.loads.table.ends.get_mut();
+        ends.entry(asked).or_default().extend(pids);
     }
 
     /// Looks again after this many seconds.

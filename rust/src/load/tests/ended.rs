@@ -101,6 +101,30 @@ fn whoever_ends_during_a_look_hides_no_work_of_another_one() {
     assert_eq!(trial.cpu(3.0, 100), Some(50));
 }
 
+/// A build starts hundreds of programs that live for a moment. What they did shows one look later.
+#[test]
+fn jobs_that_come_and_go_hold_no_number_up() {
+    let mut trial = Trial::of(&[(1, 0, 1), (100, 1, 10)]);
+    trial.cpu(0.0, 100);
+    let shares = [101, 102, 103].map(|pid| {
+        trial.start(pid, 100, 5);
+        trial.work(pid, 1.5);
+        trial.end_after(100, &[pid]);
+        trial.cpu(3.0, 100)
+    });
+    assert_eq!(shares, [Some(0), Some(26), Some(50)]);
+
+    // The same if there was none without them before.
+    let mut trial = Trial::of(&[(1, 0, 1), (100, 1, 10)]);
+    let shares = [101, 102, 103, 104].map(|pid| {
+        trial.start(pid, 100, 5);
+        trial.work(pid, 0.5);
+        trial.end_after(100, &[pid]);
+        trial.cpu(1.0, 100)
+    });
+    assert_eq!(shares, [None, None, Some(50), Some(50)]);
+}
+
 /// Goes through random families and compares what is told with what they really did.
 #[test]
 fn no_work_is_made_up_and_none_is_lost() {
@@ -110,8 +134,10 @@ fn no_work_is_made_up_and_none_is_lost() {
         let parents_stay = round % 2 == 0;
         let mut trial = Trial::of(&[(1, 0, 1), (100, 1, 10)]);
         let mut last_pid = 100;
+        // What they did so far, and until the last look.
         let mut work = Duration::ZERO;
-        let mut work_at_first = None;
+        let mut work_before = None;
+        let mut starts = None;
         for look in 0..8 {
             let is_last = look == 7;
             for _ in 0..random(7) {
@@ -132,20 +158,29 @@ fn no_work_is_made_up_and_none_is_lost() {
                 }
             }
             let family = trial.family(100);
-            let [asked, ending] = [(); 2].map(|()| family[random(family.len())]);
-            // After a quiet look nothing is missing.
-            if !is_last && trial.can_end(ending, parents_stay) {
-                trial.end_after(asked, &[ending]);
+            for _ in 0..random(3) {
+                let [asked, ending] = [(); 2].map(|()| family[random(family.len())]);
+                let ends = trial.loads.table.ends.get_mut();
+                let is_ending = ends.values().flatten().any(|pid| *pid == ending);
+                // The last look is a quiet one, after which nothing is missing.
+                if !is_last && !is_ending && trial.can_end(ending, parents_stay) {
+                    trial.end_after(asked, &[ending]);
+                }
             }
             trial.cpu(3.0, 100);
             trial.loads.table.ends.get_mut().clear();
             let known = &trial.loads.known[&vec![100]].work;
             if known.last_look() == Some(trial.now) {
-                let told = *work_at_first.get_or_insert(work) + known.total;
-                assert!(told <= work, "{round}, {look}: {told:?} of {work:?}");
-                let is_all = !is_last || !parents_stay || told == work;
-                assert!(is_all, "{round}: {told:?} of {work:?}");
+                // What was new at the first look that counted can still count after it.
+                let [start, earliest] = *starts.get_or_insert([work, work_before.unwrap_or(work)]);
+                let told = known.total;
+                assert!(told <= work - earliest, "{round}, {look}: {told:?}");
+                let is_all = !is_last || !parents_stay || told >= work - start;
+                assert!(is_all, "{round}: {told:?}");
+            } else {
+                assert!(!is_last, "{round}");
             }
+            work_before = Some(work);
         }
     }
 }
@@ -158,21 +193,20 @@ fn one_that_cannot_end_holds_no_number_up() {
     trial.cpu(0.0, 100);
     assert_eq!(trial.cpu(3.0, 100), Some(0));
     trial.processes().insert(101, (100, Err(Missing::Ended)));
-    let shares = [3.0; 3].map(|seconds| {
-        trial.work(100, 3.0);
+    let shares = [3.0, 3.0, IDENTITY_TTL.as_secs_f64()].map(|seconds| {
+        trial.work(100, seconds);
         trial.cpu(seconds, 100)
     });
     assert_eq!(shares, [Some(0), Some(100), Some(100)]);
     // If it ends after all, its past is no new work.
     trial.end(101);
     trial.usage(100).left_by_children += Duration::from_secs(60);
-    assert_eq!(
-        [3.0; 2].map(|seconds| trial.cpu(seconds, 100)),
-        [Some(50), Some(0)]
-    );
+    let shares = [3.0; 2].map(|seconds| trial.cpu(seconds, 100));
+    assert_eq!(shares, [Some(85), Some(0)]);
 
-    // The same for one that cannot end from the first look on.
-    let mut trial = Trial::of(&[(1, 0, 1), (100, 1, 10), (101, 100, 10)]);
+    // The same if it has begun to end before the first look at its server.
+    let mut trial = Trial::of(&[(1, 0, 1), (100, 1, 10), (101, 100, 10), (200, 1, 10)]);
+    trial.cpu(0.0, 200);
     trial.processes().insert(101, (100, Err(Missing::Ended)));
     let shares = [0.0, 1.0, 1.0].map(|seconds| trial.cpu(seconds, 100));
     assert_eq!(shares, [None, None, Some(0)]);
