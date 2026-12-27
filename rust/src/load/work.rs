@@ -13,14 +13,18 @@ const APART: Duration = Duration::from_millis(900);
 /// in units of its own.
 const ROUNDING: Duration = Duration::from_millis(20);
 
+/// What each process took, or nothing for one that has ended and does not go. Nobody tells how much
+/// is old of what it will leave to its parent.
+type Usages = HashMap<u32, Option<Usage>>;
+
 #[derive(Default)]
 pub struct Work {
     /// The processor time that they had together from the first look on.
     pub total: Duration,
     /// How much that was at each look within the window.
     looks: VecDeque<(Instant, Duration)>,
-    /// What each process took at the last look.
-    last: HashMap<u32, Usage>,
+    /// As of the last look.
+    last: Usages,
 }
 
 impl Work {
@@ -28,22 +32,8 @@ impl Work {
         self.looks.back().map(|(at, _)| *at)
     }
 
-    /// The time that a process had at the last look.
-    pub fn last_time(&self, pid: u32) -> Option<Usage> {
-        let usage = *self.last.get(&pid)?;
-        Some(Usage {
-            memory: None,
-            ..usage
-        })
-    }
-
     /// `since` tells when a process was on the system's list for the first time, if it is still there.
-    pub fn add(
-        &mut self,
-        now: Instant,
-        usages: HashMap<u32, Usage>,
-        since: impl Fn(u32) -> Option<Instant>,
-    ) {
+    pub fn add(&mut self, now: Instant, usages: Usages, since: impl Fn(u32) -> Option<Instant>) {
         if let Some(last_look) = self.last_look() {
             self.total += spent(&self.last, &usages, since, last_look);
         }
@@ -64,8 +54,8 @@ impl Work {
 
 /// The time that they had between the last look and the one after it.
 fn spent(
-    before: &HashMap<u32, Usage>,
-    after: &HashMap<u32, Usage>,
+    before: &Usages,
+    after: &Usages,
     since: impl Fn(u32) -> Option<Instant>,
     last_look: Instant,
 ) -> Duration {
@@ -73,8 +63,9 @@ fn spent(
     let mut left = Duration::ZERO;
     let was_there = |pid| since(pid).is_some_and(|since| since <= last_look);
     for (pid, usage) in after {
-        let start = match before.get(pid) {
-            Some(before) if goes_on(before, usage) => *before,
+        let Some(usage) = usage else { continue };
+        let start = match before.get(pid).copied().flatten() {
+            Some(before) if goes_on(&before, usage) => before,
             // Until now, its work was not that of this server.
             None if was_there(*pid) => *usage,
             _ => Usage::default(),
@@ -82,16 +73,22 @@ fn spent(
         own += usage.time - start.time;
         left += usage.left_by_children - start.left_by_children;
     }
-    let has_ended = |pid: &u32, before: &Usage| match after.get(pid) {
-        Some(usage) => !goes_on(before, usage),
+    let has_ended = |(pid, before): &(&u32, &Option<Usage>)| match (before, after.get(pid)) {
+        (Some(before), Some(Some(after))) => !goes_on(before, after),
         // Whoever is still there, but not with this server, has left it nothing.
-        None => since(*pid).is_none(),
+        (_, None) => since(**pid).is_none(),
+        _ => false,
     };
-    let ended = before.iter().filter(|(pid, before)| has_ended(pid, before));
+    let ended = before.iter().filter(has_ended).map(|(_, before)| *before);
+    // Of what one left that was long in ending, nobody knows how much is new.
+    let Some(ended) = ended.collect::<Option<Vec<_>>>() else {
+        return own;
+    };
     // Whoever has ended has left its time to its parent, with the part that was known before. What
     // does not fit in is with nobody here, since its parent had ended before it.
     let known: Duration = ended
-        .map(|(_, before)| before.time + before.left_by_children)
+        .iter()
+        .map(|before| before.time + before.left_by_children)
         .filter(|known| *known <= left + ROUNDING)
         .sum();
     own + left.saturating_sub(known)

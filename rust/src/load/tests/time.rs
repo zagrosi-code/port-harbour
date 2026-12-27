@@ -76,7 +76,8 @@ fn a_child_that_goes_on_without_its_server_takes_its_time_along() {
 /// Its time goes to nobody here, so it must not hide what another child did.
 #[test]
 fn a_child_that_lost_its_parent_hides_no_work_of_another_one() {
-    for goes_on in [true, false] {
+    // Once it has ended too, nobody can tell unless its time is more than what was left here.
+    for (goes_on, past) in [(true, 2.0), (true, 60.0), (false, 60.0)] {
         let mut trial = Trial::of(&[
             (1, 0, 1),
             (100, 1, 10),
@@ -84,7 +85,7 @@ fn a_child_that_lost_its_parent_hides_no_work_of_another_one() {
             (102, 101, 10),
             (103, 100, 10),
         ]);
-        trial.work(102, 60.0);
+        trial.work(102, past);
         trial.cpu(0.0, 100);
         trial.work(103, 3.0);
         trial.end(103);
@@ -92,8 +93,8 @@ fn a_child_that_lost_its_parent_hides_no_work_of_another_one() {
         if !goes_on {
             trial.end(102);
         }
-        assert_eq!(trial.cpu(3.0, 100), Some(100), "{goes_on}");
-        assert_eq!(trial.cpu(6.0, 100), Some(0), "{goes_on}");
+        assert_eq!(trial.cpu(3.0, 100), Some(100), "{goes_on}, {past}");
+        assert_eq!(trial.cpu(6.0, 100), Some(0), "{goes_on}, {past}");
     }
 }
 

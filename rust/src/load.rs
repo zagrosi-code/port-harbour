@@ -185,16 +185,18 @@ impl Known {
         for &pid in family {
             match table.usage(pid) {
                 Ok(usage) => {
-                    usages.insert(pid, usage);
+                    usages.insert(pid, Some(usage));
                 }
-                // Its parent was asked before it, and may not have had its time yet. Unless all of
-                // that is new, it would pass for new work at the next look.
                 Err(Missing::Ended) => {
-                    let is_new = has_come_after(compared_with, pid);
-                    is_time_complete &= is_new || had_ended.contains(&pid);
                     self.ended.insert(pid);
-                    // It can stay on the list for long, and leaves its time only after that.
-                    usages.extend(self.work.last_time(pid).map(|time| (pid, time)));
+                    if had_ended.contains(&pid) {
+                        // It can stay on the list for long, and leaves its time only after that.
+                        usages.insert(pid, None);
+                    } else {
+                        // Its parent was asked before it, and may not have had its time yet. Unless
+                        // all of that is new, it would pass for new work at the next look.
+                        is_time_complete &= has_come_after(compared_with, pid);
+                    }
                 }
                 // macOS hides `ps`, which many programs start for a moment. Only one that stays
                 // matters.
@@ -207,7 +209,7 @@ impl Known {
             }
         }
         // Whoever has ended counts only with its time.
-        let sizes = || usages.values().filter_map(|usage| usage.memory);
+        let sizes = || usages.values().flatten().filter_map(|usage| usage.memory);
         let (memory, processes) = (sizes().sum::<u64>(), sizes().count());
         if is_time_complete {
             self.work.add(now, usages, since);

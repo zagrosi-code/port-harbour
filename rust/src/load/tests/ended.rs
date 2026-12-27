@@ -211,3 +211,30 @@ fn one_that_cannot_end_holds_no_number_up() {
     let shares = [0.0, 1.0, 1.0].map(|seconds| trial.cpu(seconds, 100));
     assert_eq!(shares, [None, None, Some(0)]);
 }
+
+/// The system does not tell the time of one that is long in ending, nor on macOS that of an ended
+/// one of another user. Its server gets it all the same when it waits for that one at last.
+#[test]
+fn whoever_stays_after_its_end_brings_no_past_along() {
+    // Nobody ever told its time, or it has got that of its own child since.
+    for is_hidden in [true, false] {
+        let mut trial = Trial::of(&[(1, 0, 1), (100, 1, 10), (101, 100, 10), (102, 101, 10)]);
+        trial.work(102, 60.0);
+        if is_hidden {
+            trial.processes().insert(101, (100, Err(Missing::Hidden)));
+        }
+        trial.cpu(0.0, 100);
+        trial.end(102);
+        trial.processes().insert(101, (100, Err(Missing::Ended)));
+        // The last of these asks for the parents again.
+        let shares = [3.0, 3.0, IDENTITY_TTL.as_secs_f64()].map(|seconds| trial.cpu(seconds, 100));
+        assert_eq!(shares[2], Some(0));
+        trial.end(101);
+        trial.usage(100).left_by_children += Duration::from_secs(60);
+        let shares = [3.0; 3].map(|seconds| trial.cpu(seconds, 100));
+        assert_eq!(shares, [Some(0); 3], "{is_hidden}");
+        // What comes after that counts.
+        trial.work(100, 3.0);
+        assert_eq!(trial.cpu(3.0, 100), Some(50));
+    }
+}
