@@ -1,9 +1,9 @@
 import type { ExpectedPort } from "../../../src/expected";
 import type { Conn, DockerContainer, DockerEvent, DockerImage, ThemeKind, WeatherKind } from "../types";
-import { drawBat, drawCrabs, drawDolly, drawOwl, drawSmudge, drawSpotty, drawTigger } from "./animals";
 import { drawBoats } from "./boats";
 import { drawBridge, drawBunting, drawLovers } from "./bridge";
 import { addBuildingHits } from "./buildings";
+import { drawSmudge, drawSpotty, drawTigger } from "./cats";
 import { drawConstructionCranes } from "./cranes";
 import type { SkyPalette, TimeOfDay } from "./daylight";
 import { type DockerNotice, drawDockerNotice, drawDockerShips, drawTicker } from "./dockerEvents";
@@ -11,13 +11,16 @@ import { clearScenicHits } from "./hits";
 import { drawImagesOnHorizon } from "./horizon";
 import { drawCounts, drawMiniMap, layOutCounts } from "./hud";
 import { drawLighthouse } from "./lighthouse";
+import { drawBat, drawOwl } from "./nightAnimals";
 import { drawFireworks, drawHolidayDecor, drawPirateFlag, drawUFO } from "./occasions";
 import { drawHeatShimmer, drawPalazzo } from "./palazzo";
 import { PIXEL_H, PIXEL_W } from "./palette";
 import { drawChildren, drawMailman, drawOldManAndPigeons, drawSailors, drawUmbrellas, drawWorkers } from "./people";
 import { signalOf } from "./pilot";
 import { drawPortMaster } from "./portMaster";
-import { drawFlags, drawJukebox, drawQuay } from "./quay";
+import { drawQuay } from "./quay";
+import { drawCrabs, drawDolly } from "./quayAnimals";
+import { drawFlags, drawJukebox } from "./quayLife";
 import { drawCrt, drawSpotlight, drawVignette } from "./screen";
 import { drawSeaLife } from "./seaLife";
 import {
