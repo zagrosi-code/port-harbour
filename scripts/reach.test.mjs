@@ -7,7 +7,7 @@ import { container, dockerWith, flush, listener, listenerAt, makeView, openHost,
 import { loadWebview } from "./webview.mjs";
 
 const {
-  createElement, text, SocketsTab, NOT_WEB, containersAt, emptyLabel, filterSockets, parseContainers, rowActions, rowUrl
+  createElement, renderToStaticMarkup, SocketsTab, NOT_WEB, containersAt, emptyLabel, filterSockets, parseContainers, rowActions, rowUrl
 } = loadWebview(`
   export { SocketsTab } from "./inspector/SocketsTab";
   export { emptyLabel, filterSockets } from "./inspector/sockets";
@@ -51,8 +51,11 @@ function sidebar(conns, containers = []) {
     snapshot: { conns }, containers: parseContainers(printed(containers.map(container))), expected: [], selected: conns[0],
     filterText: "", setFilterText() {}, onSelect() {}
   });
-  const [details, list] = text(page).split(/SOCKETS \(\d+\)/);
-  return { details, list };
+  const [before, after] = renderToStaticMarkup(page).split(/<h2>\d+ ports?<\/h2>/);
+  const start = before.indexOf('<div class="selected-socket chosen"');
+  assert.ok(start >= 0 && after !== undefined, "the details precede the port count");
+  const words = (html) => html.replace(/<[^>]*>/g, "");
+  return { controls: words(before.slice(0, start)), details: words(before.slice(start)), list: words(after) };
 }
 const wordIn = (shown, before = "") => new RegExp(before + WORD).exec(shown)?.[1] ?? null;
 
@@ -63,7 +66,7 @@ test("the list, the details and the palette say who can reach a listener", async
     const { details, list } = sidebar(host.shown());
     assert.equal(wordIn(list), reach, is);
     assert.equal(wordIn(details, "reach"), reach, is);
-    if (!reach || reach === "Localhost") assert.doesNotMatch(details.split("SELECTED")[1], /network|internet/i, is);
+    if (!reach || reach === "Localhost") assert.doesNotMatch(details, /network|internet/i, is);
     const described = await host.described();
     assert.deepEqual(described.map((line) => wordIn(line, `^${port} `)), reach ? [reach] : [], is);
   }
@@ -138,7 +141,7 @@ test("what the network can reach can be listed on its own", () => {
     // Whoever looks for a name does not mean every server here.
     ["All", "host", []]
   ]) assert.deepEqual(filterSockets(conns, published, scope, query), expected, `${scope} ${query}`);
-  assert.match(sidebar(conns).details, /AllNetworkForwards/, "the button");
+  assert.match(sidebar(conns).controls, /AllNetworkForwards/, "the button");
 });
 
 test("an empty list claims no more than a scan can tell", () => {
@@ -146,7 +149,7 @@ test("an empty list claims no more than a scan can tell", () => {
   const says = emptyLabel(scanned, "Network", "");
   assert.match(says, /^No TCP port is known to be open to the network\./);
   assert.match(says, /other users.*tunnel/);
-  assert.equal(emptyLabel(scanned, "Network", "shop"), "No matching sockets");
+  assert.equal(emptyLabel(scanned, "Network", "shop"), "No matching ports");
   for (const scope of ["All", "Network", "Forwards", "Leftover"]) {
     assert.equal(emptyLabel(null, scope, ""), "No scan to show.", scope);
   }

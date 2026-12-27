@@ -1,0 +1,120 @@
+/* The picture beside the list, or above it where the window is narrow */
+.harbour { display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) 340px; width: 100%; height: 100%; background: var(--ground); }
+.harbour.folded { grid-template-columns: minmax(0, 1fr) 28px; }
+.harbour > main { position: relative; overflow: hidden; }
+.harbour > aside { display: flex; flex-direction: column; min-height: 0; overflow: hidden; background: var(--panel); border-left: 2px solid var(--line); }
+.closed-harbour { display: grid; place-items: center; height: 100%; }
+/* For screen readers alone */
+.unseen { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* All that is left of the list while it is closed */
+.unfold {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+  font: var(--body);
+  color: var(--text);
+  background: var(--panel);
+  border: 0;
+  border-left: 2px solid var(--line);
+  cursor: pointer;
+}
+.unfold span { writing-mode: vertical-rl; }
+.unfold:hover { background: var(--hover); }
+
+.masthead { display: grid; grid-template-columns: minmax(0, 1fr) auto; background: var(--bar); }
+.masthead button { padding: 0 12px; color: var(--text); background: transparent; border: 0; cursor: pointer; }
+.masthead button:hover { background: var(--hover); }
+.masthead button svg { display: block; }
+/* The beam goes on to the edge of whatever it stands in, which cuts it off. */
+.brand { display: block; overflow: hidden; }
+.brand svg { display: block; }
+.masthead .brand { grid-column: 1 / -1; padding-left: 12px; }
+.tally { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; margin: 0; padding: 8px 12px; color: var(--dim); font: var(--small); }
+/* All of them stand on one line, whatever sign is before them. */
+.tally svg { margin-right: 4px; vertical-align: -1px; }
+.tally .answer { color: var(--text); font: var(--body); font-weight: 700; }
+
+/* Every word begins on a whole pixel: whatever stands in a row is as wide as its words and begins at the left. */
+.tabs { display: flex; flex-wrap: wrap; background: var(--tabs); border-bottom: 2px solid var(--line); }
+.tabs button { padding: 6px 14px 5px; font: var(--body); color: var(--dim); background: transparent; border: 0; cursor: pointer; }
+.tabs button:hover { color: var(--text); }
+.tabs button[aria-pressed="true"] { color: var(--text); background: var(--panel); box-shadow: inset 0 3px var(--on); }
+.tab-panel { flex: 1; min-height: 0; padding: 12px; overflow-y: auto; }
+
+.harbour-controls {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 3px 6px;
+  font: var(--small);
+  color: var(--bar-text);
+  background: var(--bar);
+  border-top: 2px solid var(--bar-line);
+}
+.scan-status { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.scan-status strong { color: var(--text); }
+.docker-status { margin-right: 8px; }
+
+/* In the corner of the sky, where nothing hides a vessel, one below the other: the counts while the list is closed, what
+   starts the chosen berth, and for a moment what Docker has just done. */
+main { container-type: size; }
+.over-sky { position: absolute; inset: 4px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; pointer-events: none; }
+/* They leave room for the zoom buttons. */
+.over-sky > * { max-width: calc(100% - 100px); }
+.over-sky .tally, .docker-news { margin: 0; padding: 4px 8px; background: var(--glass); }
+.docker-news { overflow-wrap: anywhere; }
+.berth-bar {
+  min-height: 0;
+  padding: 6px 8px;
+  overflow-y: auto;
+  background: var(--panel);
+  border: 1px solid var(--button-edge);
+  pointer-events: auto;
+}
+.berth-bar > div { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; }
+.berth-bar > div + div { margin-top: 6px; }
+.berth-bar p { margin: 0; overflow-wrap: anywhere; }
+.berth-bar svg { margin-right: 6px; vertical-align: -1px; }
+.berth-bar .row-actions { margin: 0; }
+/* Too narrow for anything beside the zoom buttons */
+@container (max-width: 240px) {
+  .over-sky { top: 36px; }
+  .over-sky > * { max-width: none; }
+}
+/* In a picture this low, what starts a server goes before all that only tells something. */
+@container (max-height: 120px) {
+  .docker-news, .tally:has(+ .berth-bar) { display: none; }
+}
+/* And in this one no control has room. */
+@container (max-height: 48px) {
+  .berth-bar, .zoom-controls { display: none; }
+}
+
+@media (max-width: 680px) {
+  .docker-status { display: none; }
+  .harbour-controls { gap: 4px; padding-inline: 4px; }
+}
+@media (max-width: 620px) {
+  /* In a low window the picture gives way to the first rows of the list. */
+  .harbour { grid-template: clamp(150px, 100vh - 340px, 260px) minmax(0, 1fr) auto / minmax(0, 1fr); }
+  .harbour.folded { grid-template: minmax(0, 1fr) 28px auto / minmax(0, 1fr); }
+  .harbour > aside { border: 0; border-top: 2px solid var(--line); }
+  .unfold { flex-direction: row; padding: 8px 12px; border: 0; border-top: 2px solid var(--line); }
+  .unfold span { writing-mode: horizontal-tb; }
+  /* Above a list this narrow, VS Code has written the name itself. */
+  .masthead .brand { display: none; }
+}
+/* Lower still, the list needs all of the height. The picture comes back when it is closed. */
+@media (max-width: 620px) and (max-height: 430px) {
+  .harbour { grid-template-rows: 0 minmax(0, 1fr) auto; }
+}
+@media (max-width: 245px) {
+  .scan-status { display: none; }
+  .harbour-controls { flex-wrap: wrap; }
+  .harbour-controls button:first-child { margin-right: auto; }
+}

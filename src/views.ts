@@ -180,7 +180,7 @@ export class Bulletin {
 }
 
 const FALLBACK_HTML = `<!doctype html>
-<html><body style="background:#080418;color:#0ff;font-family:monospace;padding:24px">
-<h1 style="color:#ff00aa">Port Harbour</h1>
+<html><body style="background:#0b1422;color:#f7ecd0;font:13px/20px var(--vscode-font-family,sans-serif);padding:24px">
+<h1 style="color:#ffb84d;font-size:20px">Port Harbour</h1>
 <p>The webview bundle is missing. Run <code>npm install</code> and <code>npm run build</code> in the project root.</p>
 </body></html>`;

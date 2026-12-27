@@ -21,6 +21,7 @@ export function StartControls({ entry }: { entry: ExpectedPort }) {
       {isMissing && (
         <ActionButton
           label={starter ? `Start ${starter}` : "Start…"}
+          primary
           disabled={start?.is === "coming"}
           onClick={() => vscode().postMessage({ type: "start", ...place, ...(starter && { starter }) })}
         />

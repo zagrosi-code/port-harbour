@@ -1,4 +1,4 @@
-// What a server takes of the computer: on the wire, in the list of sockets and in the details.
+// What a server takes of the computer: on the wire, in the list of ports and in the details.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { frame, listener, listenerAt } from "./extension-host.mjs";
@@ -37,7 +37,7 @@ async function openList(t, ...rows) {
     ports: () => buttons().map((button) => parseInt(textOf(button))),
     headings: () => page.all("h3").map(textOf),
     /** The groups of buttons that choose something for the list. */
-    choices: () => page.all("[role]").map((group) => group.getAttribute("aria-label")).filter((name) => /^(Show|Sort) sockets$/.test(name))
+    choices: () => page.all("[role]").map((group) => group.getAttribute("aria-label")).filter((name) => /^(Show|Sort) ports$/.test(name))
   });
 }
 
@@ -87,7 +87,7 @@ test("the heaviest server is on top, equal ones go by port, and those without a 
     listenerAt(3003, { load: load(90, 40) }), listenerAt(3004, { ...inShop, load: load(480) })
   ];
   const page = await openList(t, ...rows);
-  assert.deepEqual(page.headings(), ["shop", "Other sockets"]);
+  assert.deepEqual(page.headings(), ["shop", "Without a project"]);
   assert.deepEqual(page.ports(), [3000, 3004, 3001, 3002, 3003]);
   for (const [order, ports] of [
     ["By memory", [3002, 3004, 3000, 3003, 3001]], ["By CPU", [3002, 3003, 3000, 3001, 3004]]
@@ -100,19 +100,19 @@ test("the heaviest server is on top, equal ones go by port, and those without a 
   await page.scan(...rows.map((row) => row.port === 3000 ? { ...row, load: load(90, 95) } : row));
   assert.deepEqual(page.ports(), [3000, 3002, 3003, 3001, 3004], "the order stays chosen");
   await page.press("By project");
-  assert.deepEqual(page.headings(), ["shop", "Other sockets"]);
+  assert.deepEqual(page.headings(), ["shop", "Without a project"]);
 });
 
 test("while no load is known there is nothing to sort by, and the list is by project", async (t) => {
   const inShop = listenerAt(3000, { project: "shop", project_root: "/srv/shop" });
   const page = await openList(t, inShop, listenerAt(3001));
-  assert.deepEqual(page.choices(), ["Show sockets"]);
+  assert.deepEqual(page.choices(), ["Show ports"]);
   await page.scan(inShop, listenerAt(3001, { load: load(90) }));
-  assert.deepEqual(page.choices(), ["Show sockets", "Sort sockets"]);
+  assert.deepEqual(page.choices(), ["Show ports", "Sort ports"]);
   await page.press("By memory");
   assert.deepEqual([page.ports(), page.headings()], [[3001, 3000], []]);
   await page.scan(inShop, listenerAt(3001));
-  assert.deepEqual([page.choices(), page.headings()], [["Show sockets"], ["shop", "Other sockets"]]);
+  assert.deepEqual([page.choices(), page.headings()], [["Show ports"], ["shop", "Without a project"]]);
 });
 
 test("the keyboard of a server that ends goes to what stands before it now", async (t) => {
@@ -124,7 +124,7 @@ test("the keyboard of a server that ends goes to what stands before it now", asy
   assert.deepEqual(page.ports(), [3001, 3002, 3000]);
   assert.match(textOf(page.document.activeElement), /^3001/);
   await page.scan(...calmer);
-  assert.equal(page.document.activeElement.getAttribute("aria-label"), "Filter sockets");
+  assert.equal(page.document.activeElement.getAttribute("aria-label"), "Filter ports");
 });
 
 const details = (conn, ...others) => text(SelectedSocket({ conn, conns: [conn, ...others], expected: [], onClear() {} }));

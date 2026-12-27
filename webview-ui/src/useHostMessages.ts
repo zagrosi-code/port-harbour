@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import type { ExpectedPort } from "../../src/expected";
-import { counted } from "../../src/text";
 import { audio } from "./audio";
 import type { DockerEvent, DockerSnapshot, HostMessage, LogMessage, Snapshot } from "./types";
 import { vscode } from "./vscode";
@@ -11,7 +10,7 @@ export function useHostMessages() {
   const [docker, setDocker] = useState<DockerSnapshot | null>(null);
   const [expected, setExpected] = useState<ExpectedPort[]>([]);
   const [recentEvents, setRecentEvents] = useState<DockerEvent[]>([]);
-  const [status, setStatus] = useState<string>("waiting for scanner...");
+  const [status, setStatus] = useState<string>("Waiting for the scanner…");
 
   useEffect(() => {
     const onMessage = (e: MessageEvent<HostMessage | LogMessage>) => {
@@ -19,7 +18,7 @@ export function useHostMessages() {
       switch (msg?.type) {
         case "snapshot":
           setSnapshot(msg.data);
-          setStatus(`live · ${counted(msg.data.conns.length, "socket")}`);
+          setStatus("Live");
           break;
         case "chimes":
           for (const { port, opening } of msg.chimes) audio.playPortChime(port, opening);

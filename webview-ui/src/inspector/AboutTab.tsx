@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { truncate } from "../../../src/text";
 import { useDiscoveries } from "../harbor/discoveries";
 import type { DockerSnapshot, Snapshot } from "../types";
-import { NEON, rotatingNeon } from "./colors";
 import { Section, StatRow } from "./controls";
 import type { SocketStats } from "./sockets";
 
@@ -17,103 +16,74 @@ export function AboutTab({
 }) {
   return (
     <>
-      <Section title="STATS" color={NEON.cyan}>
-        <StatRow label="total" value={stats.total} color={NEON.cyan} />
-        <StatRow label="TCP" value={stats.tcp} color={NEON.green} />
-        <StatRow label="UDP" value={stats.udp} color={NEON.orange} />
-        <StatRow label="LISTEN" value={stats.listen} color={NEON.green} />
-        <StatRow label="LISTENER CLIENTS" value={stats.clients} color={NEON.cyan} />
-        {snapshot && !snapshot.listening_only && <StatRow label="ESTAB" value={stats.estab} color={NEON.cyan} />}
-        <StatRow label="IPv6" value={stats.ipv6} color={NEON.yellow} />
-        <StatRow label="procs" value={stats.procs} color={NEON.purple} />
+      <Section title="In numbers">
+        <StatRow label="sockets" value={stats.total} />
+        <StatRow label="TCP" value={stats.tcp} />
+        <StatRow label="UDP" value={stats.udp} />
+        <StatRow label="listening" value={stats.listen} />
+        <StatRow label="clients of listeners" value={stats.clients} />
+        {snapshot && !snapshot.listening_only && <StatRow label="established" value={stats.estab} />}
+        <StatRow label="IPv6" value={stats.ipv6} />
+        <StatRow label="programs" value={stats.procs} />
       </Section>
-      <Section title="TOP PROCESSES" color={NEON.pink}>
-        {stats.topProcs.length === 0 && (
-          <div style={{ color: NEON.dim }}>no data</div>
-        )}
-        {stats.topProcs.map((p, i) => {
-          const max = stats.topProcs[0]?.count || 1;
-          const frac = p.count / max;
-          return (
-            <div key={p.name} style={{ marginBottom: 4 }}>
-              <div style={{ display: "flex", justifyContent: "space-between" }}>
-                <span style={{ color: NEON.text }}>{truncate(p.name, 18)}</span>
-                <span style={{ color: rotatingNeon(i) }}>{p.count}</span>
-              </div>
-              <div
-                style={{
-                  height: 4,
-                  background: "var(--tabs)",
-                  borderRadius: 2,
-                  overflow: "hidden"
-                }}
-              >
-                <div
-                  style={{
-                    height: "100%",
-                    width: `${Math.round(frac * 100)}%`,
-                    background: rotatingNeon(i)
-                  }}
-                />
-              </div>
-            </div>
-          );
-        })}
+      <Section title="Programs with most sockets">
+        {stats.topProcs.length === 0 && <p className="fine-print">No scan to show.</p>}
+        {stats.topProcs.map(({ name, count }) => (
+          <div key={name} className="share">
+            <StatRow label={truncate(name, 24)} value={count} />
+            <div style={{ width: `${Math.round(count / stats.topProcs[0].count * 100)}%` }} />
+          </div>
+        ))}
       </Section>
-      <Section title="ACHIEVEMENTS" color={NEON.green}>
+      <Section title="Achievements">
         <AchievementList snapshot={snapshot} docker={docker} />
       </Section>
-      <Section title="EASTER EGGS" color={NEON.purple}>
+      <Section title="Seen in the harbour">
         <EasterEggList />
       </Section>
-      <Section title="DEBUG" color={NEON.dim}>
+      <Section title="Debug">
         <FPSCounter />
-        <div style={{ color: NEON.dim, fontSize: 10, marginTop: 4 }}>
-          konami code: ↑↑↓↓←→←→ b a → CRT mode
-        </div>
+        <p className="fine-print">Konami code: ↑↑↓↓←→←→ b a → CRT mode</p>
       </Section>
     </>
   );
 }
 
 const EGG_LIST: { key: string; label: string }[] = [
-  { key: "princess", label: "👑 Princess Mikaela" },
-  { key: "spotty", label: "🐱 Spotty (cat)" },
-  { key: "tigger", label: "🐈 Tigger (cat)" },
-  { key: "owl", label: "🦉 Belfry owl" },
-  { key: "dolly", label: "🐕 Dolly (Pomeranian)" },
-  { key: "mailman", label: "📮 Mailman" },
-  { key: "oldman", label: "👴 Old man + pigeons" },
-  { key: "treasure", label: "💰 Sunken treasure" },
-  { key: "mermaid", label: "🧜 Mermaid" },
-  { key: "whale", label: "🐳 Whale" },
-  { key: "serpent", label: "🐉 Sea serpent" },
-  { key: "ufo", label: "🛸 UFO (3 AM)" },
-  { key: "lighthouse", label: "🗼 Lighthouse" },
-  { key: "keeper", label: "🧑‍✈️ Lighthouse keeper" },
-  { key: "jukebox", label: "🎵 Jukebox" },
-  { key: "bottle", label: "🍾 Bottle (obicham te muti)" },
-  { key: "fisherman_0", label: "🎣 Fisherman" }
+  { key: "princess", label: "Princess Mikaela" },
+  { key: "spotty", label: "Spotty (cat)" },
+  { key: "tigger", label: "Tigger (cat)" },
+  { key: "owl", label: "Belfry owl" },
+  { key: "dolly", label: "Dolly (Pomeranian)" },
+  { key: "mailman", label: "Mailman" },
+  { key: "oldman", label: "Old man + pigeons" },
+  { key: "treasure", label: "Sunken treasure" },
+  { key: "mermaid", label: "Mermaid" },
+  { key: "whale", label: "Whale" },
+  { key: "serpent", label: "Sea serpent" },
+  { key: "ufo", label: "UFO (3 AM)" },
+  { key: "lighthouse", label: "Lighthouse" },
+  { key: "keeper", label: "Lighthouse keeper" },
+  { key: "jukebox", label: "Jukebox" },
+  { key: "bottle", label: "Bottle (obicham te muti)" },
+  { key: "fisherman_0", label: "Fisherman" }
 ];
 
 function EasterEggList() {
   const eggs = useDiscoveries();
   const found = EGG_LIST.filter((e) => eggs.has(e.key)).length;
   return (
-    <div style={{ fontSize: 10 }}>
-      <div style={{ color: NEON.dim, marginBottom: 4 }}>
-        {found}/{EGG_LIST.length} found
-      </div>
-      {EGG_LIST.map((e) => {
-        const ok = eggs.has(e.key);
-        return (
-          <div key={e.key} style={{ color: ok ? NEON.green : NEON.dim }}>
-            {ok ? "✓" : "○"} {ok ? e.label : "???"}
-          </div>
-        );
-      })}
-    </div>
+    <>
+      <p className="fine-print">{found} of {EGG_LIST.length} found</p>
+      <ul className="found">
+        {EGG_LIST.map((e) => <Found key={e.key} name={eggs.has(e.key) ? e.label : "???"} isFound={eggs.has(e.key)} />)}
+      </ul>
+    </>
   );
+}
+
+function Found({ name, isFound, hint }: { name: string; isFound: boolean; hint?: string }) {
+  return <li data-found={isFound}><span>{isFound ? "✓" : "○"}</span>{name}{hint && <small>{hint}</small>}</li>;
 }
 
 function FPSCounter() {
@@ -135,7 +105,7 @@ function FPSCounter() {
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
   }, []);
-  return <div style={{ color: NEON.green, fontWeight: 700 }}>fps {fps}</div>;
+  return <StatRow label="frames per second" value={fps} />;
 }
 
 function AchievementList({
@@ -153,28 +123,14 @@ function AchievementList({
     { name: "Harbour Master", unlocked: sockets >= 100, hint: "100+ sockets" },
     { name: "Fleet Captain", unlocked: containers >= 5, hint: "5+ containers" },
     { name: "Bustling Port", unlocked: sockets >= 25, hint: "25+ sockets" },
-    { name: "Ghost Town", unlocked: sockets <= 1, hint: "≤1 socket" },
+    { name: "Ghost Town", unlocked: sockets <= 1, hint: "0 or 1 socket" },
     { name: "Cat Hunter", unlocked: eggCount >= 2, hint: `${eggCount} eggs` },
     { name: "Treasure Found", unlocked: eggs.has("treasure"), hint: "spot sunken chest" },
     { name: "Cartographer", unlocked: eggCount >= 10, hint: `${eggCount}/10 eggs` }
   ];
   return (
-    <div style={{ fontSize: 10 }}>
-      {items.map((a) => (
-        <div
-          key={a.name}
-          style={{
-            display: "flex",
-            justifyContent: "space-between",
-            color: a.unlocked ? NEON.green : NEON.dim
-          }}
-        >
-          <span>
-            {a.unlocked ? "✓" : "○"} {a.name}
-          </span>
-          <span style={{ color: NEON.dim }}>{a.hint}</span>
-        </div>
-      ))}
-    </div>
+    <ul className="found">
+      {items.map(({ name, unlocked, hint }) => <Found key={name} name={name} isFound={unlocked} hint={hint} />)}
+    </ul>
   );
 }

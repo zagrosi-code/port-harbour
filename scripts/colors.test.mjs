@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { contrast } from "./scene-paper.mjs";
-import { THEMES, usual } from "./theme.mjs";
+import { files, styles, THEMES, usual } from "./theme.mjs";
 
 const [TEXT, SIGN] = [4.5, 3];
 /** Where rows and details stand, from the darkest to the brightest */
@@ -39,14 +39,22 @@ for (const [theme, colorOf] of Object.entries(THEMES)) {
 }
 
 /** What tells nothing by itself: the parts of a lamp, a window and the beam, and sizes */
-const DECORATION = /^--(core|unlit|frame|pane|beam-(edge-[a-f]|[d-f])|[a-z]+-glow|title-line|body|small)$/;
-/** What parts of the page still call their colours */
-const OLD_NAMES = /^--(pink|cyan|green|yellow|purple|red|orange)$/;
+const DECORATION = /^--(core|unlit|frame|pane|beam-(edge-[a-f]|[d-f])|[a-z]+-glow|body|small)$/;
+/** What the help and the zoom buttons still call their colours */
+const OLD_NAMES = /^--(pink|yellow)$/;
 
 test("every colour of the page is measured, unless it only decorates", () => {
   const measured = new Set([...PAIRS.flatMap(([, inks, grounds]) => [...inks, ...grounds]), "--glass"]);
   assert.deepEqual(Object.keys(usual).filter((name) => !measured.has(name) && !DECORATION.test(name) && !OLD_NAMES.test(name)), []);
   assert.deepEqual([...measured].filter((name) => !(name in usual)), []);
+});
+
+test("nothing on the page asks for a colour that has no name", () => {
+  const all = files.map(styles).join("\n");
+  const given = new Set(Array.from(all.matchAll(/(--[\w-]+):/g), ([, name]) => name));
+  const asked = new Set(Array.from(all.matchAll(/var\((--(?!vscode-)[\w-]+)[,)]/g), ([, name]) => name));
+  assert.ok(asked.size > 20);
+  assert.deepEqual([...asked].filter((name) => !given.has(name)), []);
 });
 
 test("the counts can be read over the brightest part of the picture", () => {

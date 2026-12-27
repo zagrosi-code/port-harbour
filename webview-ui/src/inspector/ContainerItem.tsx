@@ -1,9 +1,11 @@
 import { CONTAINER_LABELS, containerActions, isUp, webPages, type ContainerAction } from "../../../src/docker";
 import type { DockerContainer } from "../types";
+import { Pixels } from "../pixels";
+import { WINDOWS } from "../signs";
 import { vscode } from "../vscode";
-import { HEALTH_COLORS, NEON } from "./colors";
 import { portLabels, progressLabel } from "./containers";
 import { ActionButton, Chevron, DetailRow } from "./controls";
+import { HEALTH_TONES } from "./tones";
 
 /** More would push the other containers out of a narrow view. The details list them all. */
 const PORTS_IN_ROW = 3;
@@ -20,14 +22,15 @@ export function ContainerItem({ container, open, onToggle }: {
     <>
       <button className="fold" data-anchor aria-expanded={open} onClick={onToggle}>
         <Chevron />
-        <span style={{ color: isUp(container) ? NEON.cyan : NEON.dim }}>{name}</span>
-        {health && <span style={{ color: HEALTH_COLORS[health] }}>{health === "starting" ? "health: starting" : health}</span>}
+        <Pixels picture={WINDOWS[isUp(container) ? "lit" : "dark"]} />
+        <span className={isUp(container) ? undefined : "dim"}>{name}</span>
+        {health && <span className={HEALTH_TONES[health]}>{health === "starting" ? "health: starting" : health}</span>}
         <span className="fold-line">
-          <span style={{ color: busy ? NEON.yellow : NEON.dim }}>
+          <span className={busy ? "warn" : undefined}>
             {busy ? progressLabel(busy) : health ? status.replace(/ \([^()]*\)$/, "") : status}
           </span>
-          {published.slice(0, PORTS_IN_ROW).map((port) => <span key={port} style={{ color: NEON.yellow }}>{port}</span>)}
-          {published.length > PORTS_IN_ROW && <span style={{ color: NEON.dim }}>{published.length - PORTS_IN_ROW} more</span>}
+          {published.slice(0, PORTS_IN_ROW).map((port) => <span key={port}>{port}</span>)}
+          {published.length > PORTS_IN_ROW && <span>{published.length - PORTS_IN_ROW} more</span>}
         </span>
       </button>
       {open && <ContainerDetails container={container} />}
@@ -63,7 +66,7 @@ function ContainerDetails({ container }: { container: DockerContainer }) {
             key={action}
             label={action === busy ? progressLabel(busy) : CONTAINER_LABELS[action]}
             disabled={Boolean(busy) && action !== "logs"}
-            style={action === "stop" ? { color: NEON.red, border: `1px solid ${NEON.red}` } : undefined}
+            danger={action === "stop"}
             onClick={() => send(action)}
           />
         ))}

@@ -44,17 +44,25 @@ export function readPort(text: string): number | undefined {
 
 export const NOBODY = "Nothing listens";
 
+type Presence = Pick<ExpectedPort, "now" | "free" | "starter" | "start">;
+
 /** Who is there or on the way, for a line that has the port already. */
-export function presenceLabel({ now, free, starter, start }: Pick<ExpectedPort, "now" | "free" | "starter" | "start">) {
-  if (!now) return "Not known right now";
+export function presenceLabel(entry: Presence) {
+  const answer = answerTo(entry).join(". ");
+  return entry.now?.is === "taken" ? `Taken by ${answer}` : answer;
+}
+
+/** The same in pieces, beside the word for the state: who has the port, and which one is free instead. */
+export function answerTo({ now, free, starter, start }: Presence): string[] {
+  if (!now) return ["Not known right now"];
   if (now.is === "missing") {
-    if (!start) return NOBODY;
-    if (start.is === "ended") return endLabel(start);
-    return `${starter} ${start.is === "coming" ? "is on its way" : "was started, but nothing listens yet"}`;
+    if (!start) return [NOBODY];
+    if (start.is === "ended") return [endLabel(start)];
+    return [`${starter} ${start.is === "coming" ? "is on its way" : "was started, but nothing listens yet"}`];
   }
-  if (now.is === "up") return "Listening";
-  if (now.is === "unclear") return `${serverLabel(now.by)} listens`;
-  return `Taken by ${serverLabel(now.by)}${free === undefined ? "" : `. ${free} is free`}`;
+  if (now.is === "up") return ["Listening"];
+  if (now.is === "unclear") return [`${serverLabel(now.by)} listens`];
+  return [serverLabel(now.by), ...(free === undefined ? [] : [`${free} is free`])];
 }
 
 export function endLabel({ by, code, isUnlaunched }: TaskEnd) {

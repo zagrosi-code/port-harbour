@@ -1,5 +1,3 @@
-import { useMemo } from "react";
-
 /** A picture in letters. Each stands for a colour, and dots stay empty. */
 export interface Bitmap {
   rows: readonly string[];
@@ -29,8 +27,13 @@ export const SWITCH: Record<"off" | "on", Bitmap> = {
   }
 };
 
-/** The unbroken stretches of each colour in a picture, as one path for each */
-function pathsOf({ rows, inks }: Bitmap) {
+const drawn = new WeakMap<Bitmap, [ink: string, d: string][]>();
+
+/** The unbroken stretches of each colour in a picture, as one path for each. A list shows the same few pictures in all of its rows. */
+function pathsOf(picture: Bitmap) {
+  const known = drawn.get(picture);
+  if (known) return known;
+  const { rows, inks } = picture;
   const paths = new Map<string, string>();
   for (const [y, row] of rows.entries()) {
     for (const run of row.matchAll(/([^.])\1*/g)) {
@@ -38,19 +41,20 @@ function pathsOf({ rows, inks }: Bitmap) {
       if (ink) paths.set(ink, `${paths.get(ink) ?? ""}M${run.index} ${y}h${run[0].length}v1h-${run[0].length}z`);
     }
   }
-  return [...paths];
+  const all = [...paths];
+  drawn.set(picture, all);
+  return all;
 }
 
 /** A picture on the grid of the page, at a whole multiple. Without a title it is decoration. */
 export function Pixels({ picture, scale = 1, title, className }: { picture: Bitmap; scale?: number; title?: string; className?: string }) {
-  const paths = useMemo(() => pathsOf(picture), [picture]);
   const [w, h] = [picture.rows[0].length, picture.rows.length];
   return (
     <svg
       className={className} width={w * scale} height={h * scale} viewBox={`0 0 ${w} ${h}`} shapeRendering="crispEdges"
       {...(title ? { role: "img", "aria-label": title } : { "aria-hidden": true })}
     >
-      {paths.map(([ink, d]) => <path key={ink} fill={ink} d={d} />)}
+      {pathsOf(picture).map(([ink, d]) => <path key={ink} fill={ink} d={d} />)}
     </svg>
   );
 }
