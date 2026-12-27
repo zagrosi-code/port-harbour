@@ -1,20 +1,20 @@
 // Writes the web fonts of the harbour from its drawn letters: node webview-ui/fonts/build.mjs
 // Every pixel of a letter becomes a square of the outline, so a whole multiple of the size below is sharp on every screen.
 import fs from "node:fs";
+import { pathToFileURL } from "node:url";
 import { deflateSync } from "node:zlib";
 import { readGlyphs } from "../src/harbor/glyphs.ts";
 
-const here = import.meta.dirname;
 /** Units for each pixel of the drawing. */
 const UNIT = 64;
 
-const FONTS = [
+export const FONTS = [
   // At 16px a pixel of the drawing is a pixel of the page.
   { file: "quay", name: "Quay", line: 10, ascent: 12, descent: 4, capital: 9, small: 7 },
   { file: "quay", name: "Quay", bold: true, line: 10, ascent: 12, descent: 4, capital: 9, small: 7 },
   // And this one at 12px
-  { file: "quay-small", name: "Quay Small", line: 7, ascent: 9, descent: 3, capital: 7, small: 5 },
-  { file: "quay-small", name: "Quay Small", bold: true, line: 7, ascent: 9, descent: 3, capital: 7, small: 5 }
+  { file: "quay-print", name: "Quay Print", line: 8, ascent: 9, descent: 3, capital: 8, small: 6 },
+  { file: "quay-print", name: "Quay Print", bold: true, line: 8, ascent: 9, descent: 3, capital: 8, small: 6 }
 ];
 
 /** The outlines around the filled pixels, clockwise, and the other way round about a hole. */
@@ -88,10 +88,62 @@ function characterMap(codes) {
   return Buffer.concat([u16(0, 1, 3, 1), u32(12), u16(4, body.length + 6, 0), body]);
 }
 
-function build({ file, name, bold, line, ascent, descent, capital, small }) {
-  const drawn = [...readGlyphs(fs.readFileSync(`${here}/${file}.txt`, "utf8"), bold)].map(([letter, glyph]) => ({ code: letter.codePointAt(0), ...glyph }));
-  const space = { code: 32, top: 0, rows: [".".repeat((file === "quay" ? 3 : 2) + (bold ? 1 : 0))] };
-  const letters = [space, { ...space, code: 160 }, ...drawn].sort((a, b) => a.code - b.code);
+/** The drawing of each mark that Unicode takes off a letter */
+const MARKS = {
+  "\u0300": "grave", "\u0301": "acute", "\u0302": "circumflex", "\u0303": "tilde", "\u0304": "macron", "\u0306": "breve", "\u0307": "dot",
+  "\u0308": "diaeresis", "\u030a": "ring", "\u030b": "double-acute", "\u030c": "caron", "\u0326": "comma", "\u0327": "cedilla", "\u0328": "ogonek"
+};
+const BELOW = ["comma", "cedilla", "ogonek"];
+/** Two letters that lose their dot to a mark */
+const DOTLESS = { i: "ı", j: "ȷ" };
+
+function withMark(letter, mark, name, isCapital) {
+  // Every other mark keeps one row apart. Above a capital, the ring has no room for that.
+  const gap = name === "cedilla" || name === "ogonek" || (name === "ring" && isCapital) ? 0 : 1;
+  const room = letter.rows[0].length - mark.rows[0].length;
+  // An ogonek hangs on the right end. All others stand in the middle, and an acute goes to the right if that lies between two pixels.
+  const x = name === "ogonek" ? Math.max(0, room) : name === "acute" ? Math.ceil(room / 2) : Math.floor(room / 2);
+  const shift = Math.max(0, -x), width = shift + Math.max(letter.rows[0].length, x + mark.rows[0].length);
+  const placed = (rows, left) => rows.map((row) => (".".repeat(left) + row).padEnd(width, "."));
+  const [body, air, accent] = [placed(letter.rows, shift), placed(Array(gap).fill(""), 0), placed(mark.rows, shift + x)];
+  return BELOW.includes(name) ? { top: letter.top, rows: [...body, ...air, ...accent] }
+    : { top: letter.top - gap - accent.length, rows: [...accent, ...air, ...body] };
+}
+
+/** A tall letter has a stroke beside it in place of a caron. */
+function withStroke(letter, stroke) {
+  const x = 2 + Math.max(...letter.rows.slice(0, stroke.rows.length).map((row) => row.lastIndexOf("#")));
+  const width = Math.max(letter.rows[0].length, x + stroke.rows[0].length);
+  const rows = letter.rows.map((row, y) => (stroke.rows[y] ? row.slice(0, x).padEnd(x, ".") + stroke.rows[y] : row).padEnd(width, "."));
+  return { top: letter.top, rows };
+}
+
+/** A letter that Unicode puts together from another one and a mark */
+function compose(letter, drawings) {
+  const [base, mark] = letter.normalize("NFD");
+  // Latvian has commas where Unicode says cedilla.
+  const name = letter === "ģ" ? "turned-comma" : "ĢĶķĻļŅņŖŗ".includes(letter) ? "comma" : MARKS[mark];
+  const [body, accent] = [drawings.get((!BELOW.includes(name) && DOTLESS[base]) || base), drawings.get(name)];
+  if (!body || !accent) throw new Error(`${letter} needs a drawing.`);
+  return "ďťľĽ".includes(letter) ? withStroke(body, drawings.get("comma")) : withMark(body, accent, name, base !== base.toLowerCase());
+}
+
+/** The letters with marks of most European languages: Latin-1, Latin Extended-A and those of Romanian */
+export const COMPOSED = [[0xc0, 0xd6], [0xd8, 0xf6], [0xf8, 0x17f], [0x218, 0x21b]].flatMap(([first, last]) =>
+  Array.from({ length: last - first + 1 }, (_, i) => String.fromCodePoint(first + i)));
+
+/** Every letter of a font: those with a line of their own, and those that are put together */
+export function readLetters({ file, bold }) {
+  const drawings = readGlyphs(fs.readFileSync(new URL(`${file}.txt`, import.meta.url), "utf8"), bold);
+  const space = { top: 0, rows: [".".repeat((file === "quay" ? 3 : 2) + (bold ? 1 : 0))] };
+  const letters = new Map([[" ", space], ["\u00a0", space], ...[...drawings].filter(([name]) => name.length === 1)]);
+  for (const letter of COMPOSED) if (!letters.has(letter)) letters.set(letter, compose(letter, drawings));
+  return letters;
+}
+
+export function build(font) {
+  const { name, bold, line, ascent, descent, capital, small } = font;
+  const letters = [...readLetters(font)].map(([letter, glyph]) => ({ code: letter.codePointAt(0), ...glyph })).sort((a, b) => a.code - b.code);
   const missing = { top: line - capital, rows: Array.from({ length: capital }, (_, y) => (y % (capital - 1) ? "#...#" : "#####")) };
   const glyphs = [missing, ...letters].map((glyph) => ({ ...outlineOf(glyph.rows, glyph.top, line), advance: (glyph.rows[0].length + 1) * UNIT }));
   const boxes = glyphs.filter(({ points }) => points).map(({ box }) => box);
@@ -108,7 +160,7 @@ function build({ file, name, bold, line, ascent, descent, capital, small }) {
   const tables = {
     "OS/2": Buffer.concat([
       u16(4, Math.round(glyphs.reduce((sum, { advance }) => sum + advance, 0) / glyphs.length), bold ? 700 : 400, 5, 0),
-      u16(em / 2, em / 2, 0, em / 8, em / 2, em / 2, 0, em / 3, UNIT, 4 * UNIT, 0), Buffer.from([2, 11, bold ? 8 : 6, 9, 0, 0, 0, 0, 0, 0]), u32(3, 0, 0, 0),
+      u16(em / 2, em / 2, 0, em / 8, em / 2, em / 2, 0, em / 3, UNIT, 4 * UNIT, 0), Buffer.from([2, 11, bold ? 8 : 6, 9, 0, 0, 0, 0, 0, 0]), u32(15, 0, 0, 0),
       Buffer.from("PHRB"), u16(bold ? 0x20 : 0x40, 32, 0x25cf, up, -down, 0, up, down), u32(1, 0), u16(small * UNIT, capital * UNIT, 0, 32, 1)
     ]),
     cmap: characterMap(letters.map(({ code }) => code)),
@@ -143,9 +195,13 @@ function build({ file, name, bold, line, ascent, descent, capital, small }) {
   ]);
 }
 
-fs.mkdirSync(`${here}/../src/fonts`, { recursive: true });
-for (const font of FONTS) {
-  const name = `${font.file}${font.bold ? "-bold" : ""}.woff`, data = build(font);
-  fs.writeFileSync(`${here}/../src/fonts/${name}`, data);
-  console.log(name, data.length);
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const directory = new URL("../src/fonts/", import.meta.url);
+  fs.mkdirSync(directory, { recursive: true });
+  for (const font of FONTS) {
+    const name = font.file + (font.bold ? "-bold" : "") + ".woff";
+    const data = build(font);
+    fs.writeFileSync(new URL(name, directory), data);
+    console.log(name, data.length);
+  }
 }

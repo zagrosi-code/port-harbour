@@ -3,6 +3,7 @@
 //! two scans, Windows tells nothing.
 
 use std::collections::HashMap;
+use std::iter::successors;
 use std::mem;
 use std::time::{Duration, Instant};
 
@@ -34,19 +35,7 @@ impl Table for Taken {
             };
             self.processes.insert(pid, known);
         }
-        // On the other systems, whoever ends leaves its time to its parent.
-        for ended in before.into_values() {
-            let parent = ended.parent.and_then(|pid| self.processes.get_mut(&pid));
-            if let (
-                Ok(ended),
-                Some(Known {
-                    usage: Ok(parent), ..
-                }),
-            ) = (ended.usage, parent)
-            {
-                parent.left_by_children += ended.time + ended.left_by_children;
-            }
-        }
+        hand_over(&before, &mut self.processes);
     }
 
     fn all(&self) -> Vec<u32> {
@@ -60,6 +49,21 @@ impl Table for Taken {
     fn usage(&self, pid: u32) -> Result<Usage, Missing> {
         let known = self.processes.get(&pid);
         known.map_or(Err(Missing::Ended), |known| known.usage)
+    }
+}
+
+/// On the other systems, whoever ends leaves its time to its parent. If that has ended too, the time
+/// goes to the nearest one above it that is still there.
+fn hand_over(ended: &HashMap<u32, Known>, processes: &mut HashMap<u32, Known>) {
+    for gone in ended.values() {
+        let Ok(usage) = gone.usage else { continue };
+        // Numbers that were given out again can make a circle.
+        let mut above = successors(gone.parent, |pid| ended.get(pid)?.parent).take(ended.len());
+        let heir = above.find(|pid| processes.contains_key(pid));
+        let heir = heir.and_then(|pid| processes.get_mut(&pid));
+        if let Some(Ok(heir)) = heir.map(|heir| &mut heir.usage) {
+            heir.left_by_children += usage.time + usage.left_by_children;
+        }
     }
 }
 
@@ -83,7 +87,7 @@ fn usage(process: &Process, before: Option<Known>, between: Duration) -> Result<
         return Err(Missing::Hidden);
     }
     let mut usage = Usage {
-        memory: process.memory(),
+        memory: Some(process.memory()),
         time: Duration::ZERO,
         left_by_children: Duration::ZERO,
     };
@@ -97,6 +101,39 @@ fn usage(process: &Process, before: Option<Known>, between: Duration) -> Result<
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn known(parent: u32, usage: Result<Usage, Missing>) -> Known {
+        Known {
+            parent: Some(parent),
+            usage,
+        }
+    }
+
+    fn worked(seconds: u64) -> Result<Usage, Missing> {
+        Ok(Usage {
+            time: Duration::from_secs(seconds),
+            ..Usage::default()
+        })
+    }
+
+    /// npm starts its jobs below a shell, and both end together.
+    #[test]
+    fn time_goes_to_the_nearest_one_above_that_is_still_there() {
+        let mut now = HashMap::from([(1, known(0, worked(0))), (100, known(1, worked(7)))]);
+        let ended = HashMap::from([
+            (101, known(100, worked(1))),
+            (102, known(101, worked(2))),
+            (103, known(102, worked(4))),
+            (201, known(100, Err(Missing::Hidden))),
+            (202, known(201, worked(8))),
+            // Numbers that were given out again can make a circle.
+            (301, known(302, worked(16))),
+            (302, known(301, worked(16))),
+        ]);
+        hand_over(&ended, &mut now);
+        let left = [1, 100].map(|pid| now[&pid].usage.unwrap().left_by_children.as_secs());
+        assert_eq!(left, [0, 15]);
+    }
 
     #[test]
     fn a_hidden_child_keeps_its_parent() {

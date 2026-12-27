@@ -1,6 +1,7 @@
 use std::cell::{Cell, RefCell};
 use std::time::Duration;
 
+use super::table::Usage;
 use super::*;
 
 /// The processes of a computer that is only thought of, each with its parent. One without a usage
@@ -11,8 +12,8 @@ struct Imagined {
     /// Whose parent somebody asked for, and whose usage.
     asked: RefCell<Vec<u32>>,
     used: RefCell<Vec<u32>>,
-    /// Right after a question about the first one, the second one ends. The last of them comes first.
-    ends: RefCell<Vec<(u32, u32)>>,
+    /// One of these ends right after each question about somebody.
+    ends: RefCell<HashMap<u32, Vec<u32>>>,
     /// Whether the system does not tell who is there.
     is_silent: Cell<bool>,
 }
@@ -49,8 +50,8 @@ impl Table for Imagined {
     fn usage(&self, pid: u32) -> Result<Usage, Missing> {
         self.used.borrow_mut().push(pid);
         let process = self.processes.borrow().get(&pid).copied();
-        let end = self.ends.borrow_mut().pop_if(|(asked, _)| *asked == pid);
-        if let Some((_, ending)) = end {
+        let ending = self.ends.borrow_mut().get_mut(&pid).and_then(Vec::pop);
+        if let Some(ending) = ending {
             self.end(ending);
         }
         process.ok_or(Missing::Ended)?.1.ok_or(Missing::Hidden)
@@ -78,7 +79,7 @@ impl Trial {
 
     fn start(&mut self, pid: u32, parent: u32, megabytes: u64) {
         let usage = Usage {
-            memory: megabytes * 1_000_000,
+            memory: Some(megabytes * 1_000_000),
             time: Duration::ZERO,
             left_by_children: Duration::ZERO,
         };
@@ -178,6 +179,25 @@ fn a_server_stays_the_same_while_helpers_that_hold_its_socket_come_and_go() {
     assert_eq!(seen[2], (Some((50, 3)), Some(50)));
 }
 
+/// The sockets are read first, so a helper can have ended when its server is looked at.
+#[test]
+fn a_server_stays_the_same_when_a_helper_ends_between_its_socket_and_the_look() {
+    for ends_during_the_look in [false, true] {
+        let mut trial = Trial::of(&[(1, 0, 1), (100, 1, 10), (101, 100, 20), (102, 101, 5)]);
+        let owners: &[u32] = &[100, 101, 102];
+        trial.look(0.0, &[owners]);
+        trial.work(100, 1.5);
+        if ends_during_the_look {
+            trial.loads.table.ends = HashMap::from([(100, vec![102])]).into();
+        } else {
+            trial.end(102);
+        }
+        let load = trial.look(3.0, &[owners])[0];
+        assert_eq!(size(&load), Some((30, 2)), "{ends_during_the_look}");
+        assert_eq!(load.unwrap().cpu_percent, Some(50));
+    }
+}
+
 #[test]
 fn processor_time_is_the_mean_of_the_last_seconds() {
     let mut trial = Trial::of(&[(100, 1, 10)]);
@@ -275,20 +295,37 @@ fn a_child_that_goes_on_without_its_server_takes_its_time_along() {
 
 /// Its time goes to nobody here, so it must not hide what another child did.
 #[test]
-fn a_child_that_goes_on_hides_no_work_of_one_that_ended() {
-    let mut trial = Trial::of(&[
-        (1, 0, 1),
-        (100, 1, 10),
-        (101, 100, 10),
-        (102, 101, 10),
-        (103, 100, 10),
-    ]);
-    trial.work(102, 60.0);
+fn a_child_that_lost_its_parent_hides_no_work_of_another_one() {
+    for goes_on in [true, false] {
+        let mut trial = Trial::of(&[
+            (1, 0, 1),
+            (100, 1, 10),
+            (101, 100, 10),
+            (102, 101, 10),
+            (103, 100, 10),
+        ]);
+        trial.work(102, 60.0);
+        trial.cpu(0.0, 100);
+        trial.work(103, 3.0);
+        trial.end(103);
+        trial.end(101);
+        if !goes_on {
+            trial.end(102);
+        }
+        assert_eq!(trial.cpu(3.0, 100), Some(100), "{goes_on}");
+        assert_eq!(trial.cpu(6.0, 100), Some(0), "{goes_on}");
+    }
+}
+
+/// Linux tells whole hundredths of a second, for each of the two parts of a time.
+#[test]
+fn time_that_is_lost_by_rounding_is_no_sign_of_another_child() {
+    let mut trial = Trial::of(&[(1, 0, 1), (100, 1, 10), (101, 100, 10)]);
+    trial.work(101, 60.0);
     trial.cpu(0.0, 100);
-    trial.work(103, 3.0);
-    trial.end(103);
     trial.end(101);
-    assert_eq!(trial.cpu(3.0, 100), Some(100));
+    trial.usage(100).left_by_children -= Duration::from_millis(19);
+    assert_eq!(trial.cpu(3.0, 100), Some(0));
 }
 
 /// A debugger on macOS is the parent of what it looks into, for as long as it does.
@@ -310,32 +347,36 @@ fn whoever_joins_a_server_does_not_bring_its_past_along() {
 /// By itself and by what it left to its parent, it would count twice or not at all.
 #[test]
 fn whoever_ends_during_a_look_counts_once() {
-    // The questions come in any order.
-    for asked in [100, 101].repeat(20) {
+    // What its parent did not have yet shows at the next look.
+    for (asked, expected) in [(101, [50, 26, 0, 0]), (100, [0, 26, 26, 0])] {
         let mut trial = Trial::of(&[(1, 0, 1), (100, 1, 10), (101, 100, 10), (102, 100, 10)]);
         trial.work(101, 60.0);
         trial.cpu(0.0, 100);
         trial.work(101, 1.5);
-        trial.loads.table.ends = vec![(asked, 101)].into();
-        let shares = [3.0, 3.0, 3.0].map(|seconds| trial.cpu(seconds, 100).unwrap());
-        assert_eq!(shares, [50, 26, 0]);
+        trial.loads.table.ends = HashMap::from([(asked, vec![101])]).into();
+        let shares = [3.0; 4].map(|seconds| trial.cpu(seconds, 100).unwrap());
+        assert_eq!(shares, expected, "{asked}");
     }
 }
 
+/// All workers of a server can end together, as when it starts again.
 #[test]
-fn a_look_has_an_end_though_somebody_ends_each_time() {
+fn many_can_end_during_one_look() {
     for _ in 0..20 {
-        let mut trial = Trial::of(&[(1, 0, 1), (100, 1, 10)]);
-        trial.cpu(0.0, 100);
-        for pid in 201..=TRIES as u32 + 200 {
-            trial.start(pid, 100, 10);
-            trial.work(pid, 0.6);
-            trial.loads.table.ends.get_mut().push((100, pid));
+        let mut trial = Trial::of(&[
+            (1, 0, 1),
+            (100, 1, 10),
+            (101, 100, 10),
+            (102, 100, 10),
+            (103, 100, 10),
+        ]);
+        for pid in 101..=103 {
+            trial.work(pid, 60.0);
         }
-        let shares = [6.0, 6.0].map(|seconds| trial.cpu(seconds, 100).unwrap());
-        assert!(trial.loads.table.ends.get_mut().is_empty());
-        // The time of the last one is known at once, or as soon as its parent has it.
-        assert_eq!(shares.iter().sum::<u64>(), 30, "{shares:?}");
+        trial.cpu(0.0, 100);
+        trial.loads.table.ends = HashMap::from([(100, vec![101, 102, 103])]).into();
+        let shares = [3.0; 4].map(|seconds| trial.cpu(seconds, 100));
+        assert_eq!(shares, [Some(0); 4]);
     }
 }
 
@@ -402,21 +443,44 @@ fn nothing_is_said_about_a_sum_that_lacks_a_part() {
     assert_eq!(trial.cpu(3.0, 100), Some(0));
 }
 
+/// On macOS `ps` belongs to root, and many programs start it for a moment.
+#[test]
+fn a_hidden_child_that_has_just_come_takes_no_number_away() {
+    let mut trial = Trial::of(&[(1, 0, 20), (100, 1, 10)]);
+    trial.cpu(0.0, 100);
+    trial.work(100, 1.5);
+    trial.processes().insert(101, (100, None));
+    assert_eq!(trial.cpu(3.0, 100), Some(50));
+    // This one stays, and nobody knows what it takes.
+    assert_eq!(trial.look(3.0, &[&[100]]), [None]);
+    // The first look at a server cannot tell who has just come.
+    assert_eq!(trial.look(0.0, &[&[100], &[101]]), [None; 2]);
+}
+
 #[test]
 fn whoever_has_ended_is_no_process_any_more() {
     let mut trial = Trial::of(&[(100, 1, 10), (101, 100, 20)]);
     trial.work(101, 60.0);
     trial.cpu(0.0, 100);
     // Its parent has not noticed yet, so the system still knows its time.
-    trial.usage(101).memory = 0;
+    trial.usage(101).memory = None;
     assert_eq!(trial.size(3.0, 100), Some((10, 1)));
     trial.end(101);
     assert_eq!(trial.cpu(3.0, 100), Some(0));
-    // It ended between two questions.
-    let ended = HashMap::from([(100, Err(Missing::Ended))]);
+    // It was on the list, and has ended before the question.
     let mut known = Known::default();
-    known.look(trial.now, &[100].into(), &ended, &HashMap::new());
+    known.look(trial.now, &[100], &Imagined::default(), &HashMap::new());
     assert_eq!(known.load, None);
+}
+
+/// Linux counts what is in the working memory, and swaps out whoever sleeps for long.
+#[test]
+fn one_without_memory_can_be_there_all_the_same() {
+    let mut trial = Trial::of(&[(1, 0, 1), (100, 1, 0), (101, 100, 20)]);
+    assert_eq!(trial.size(0.0, 100), Some((20, 2)));
+    // A server that takes nothing says nothing.
+    trial.end(101);
+    assert_eq!(trial.look(3.0, &[&[100]]), [None]);
 }
 
 #[test]
@@ -429,7 +493,7 @@ fn a_circle_of_parents_has_an_end() {
 fn numbers_stay_while_they_change_little() {
     let mut trial = Trial::of(&[(100, 1, 120)]);
     let mut memory = |megabytes: u64| {
-        trial.usage(100).memory = megabytes * 1_000_000;
+        trial.usage(100).memory = Some(megabytes * 1_000_000);
         trial.size(3.0, 100).unwrap().0
     };
     assert_eq!([120, 126, 113, 127].map(&mut memory), [120; 4]);

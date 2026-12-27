@@ -88,7 +88,7 @@ impl Table for Calls {
         Ok(Usage {
             // Unlike the resident size, this has what was compressed or swapped out, and little of
             // what others have too.
-            memory: usage.ri_phys_footprint,
+            memory: Some(usage.ri_phys_footprint).filter(|&size| size > 0),
             time: time(usage.ri_user_time + usage.ri_system_time),
             left_by_children: time(usage.ri_child_user_time + usage.ri_child_system_time),
         })

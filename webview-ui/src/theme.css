@@ -1,7 +1,7 @@
 @font-face { font-family: "Quay"; src: url("./fonts/quay.woff") format("woff"); font-weight: 400; }
 @font-face { font-family: "Quay"; src: url("./fonts/quay-bold.woff") format("woff"); font-weight: 700; }
-@font-face { font-family: "Quay Small"; src: url("./fonts/quay-small.woff") format("woff"); font-weight: 400; }
-@font-face { font-family: "Quay Small"; src: url("./fonts/quay-small-bold.woff") format("woff"); font-weight: 700; }
+@font-face { font-family: "Quay Print"; src: url("./fonts/quay-print.woff") format("woff"); font-weight: 400; }
+@font-face { font-family: "Quay Print"; src: url("./fonts/quay-print-bold.woff") format("woff"); font-weight: 700; }
 
 /* Every colour around the picture. A high-contrast theme of VS Code gives each of them another value, further down. */
 :root {
@@ -64,18 +64,12 @@
   --lit: #4a3312;
   --half-lit: #30240f;
   --dusk: #1d1a16;
-  /* What parts of the page still call their colours */
+  /* What the help and the zoom buttons still call their colours */
   --pink: #ffb84d;
-  --cyan: #f7ecd0;
-  --green: #4fd98e;
   --yellow: #ffdc6b;
-  --purple: #a9b3c4;
-  --red: #ff7a6b;
-  --orange: #ffdc6b;
-  --title-line: 33.333%;
   /* One pixel of the lettering is one of the page at these sizes, and only at their multiples. */
   --body: 16px/20px "Quay", "Segoe UI", system-ui, sans-serif;
-  --small: 12px/16px "Quay Small", "Segoe UI", system-ui, sans-serif;
+  --small: 12px/16px "Quay Print", "Segoe UI", system-ui, sans-serif;
 }
 
 .vscode-high-contrast {
@@ -132,14 +126,11 @@
   --half-lit: var(--vscode-editor-background);
   --dusk: var(--vscode-editor-background);
   --pink: var(--vscode-foreground);
-  --cyan: var(--vscode-foreground);
-  --green: var(--vscode-foreground);
   --yellow: var(--vscode-foreground);
-  --purple: var(--vscode-foreground);
-  --red: var(--vscode-errorForeground);
-  --orange: var(--vscode-foreground);
-  --title-line: 100%;
   /* Letters that every eye is used to */
   --body: 13px/20px var(--vscode-font-family);
   --small: 12px/16px var(--vscode-font-family);
 }
+
+body { font: var(--body); font-synthesis: none; -webkit-font-smoothing: antialiased; }
+.vscode-high-contrast, .vscode-high-contrast #root { color: var(--text); background: var(--ground); }

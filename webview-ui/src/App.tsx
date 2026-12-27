@@ -1,12 +1,16 @@
 import "./theme.css";
+import "./window.css";
 import "./controls.css";
+import "./inspector/lists.css";
 import "./harbor/scene.css";
 import { useEffect, useState } from "react";
 import { BerthBar } from "./BerthBar";
+import { DockerNews } from "./DockerNews";
 import { Harbor } from "./Harbor";
 import { HarbourControls } from "./HarbourControls";
 import { HelpDialog } from "./HelpDialog";
-import { Sidebar } from "./Sidebar";
+import { Sidebar, type TabKey } from "./Sidebar";
+import { Tally } from "./Tally";
 import { useStill } from "./appearance";
 import { audio } from "./audio";
 import { readAudioSettings, readSceneSettings } from "./settings";
@@ -83,6 +87,7 @@ function Harbour({ muted, remote, dockerEnabled, toggleMute }: {
   const [sidebarOpen, setSidebarOpen] = useState(() =>
     loadPersistedState("sidebarOpen", false)
   );
+  const [tab, setTab] = useState<TabKey>("sockets");
   const [showTutorial, setShowTutorial] = useState(() =>
     !loadPersistedState("hasSeenTutorial", false)
   );
@@ -105,19 +110,8 @@ function Harbour({ muted, remote, dockerEnabled, toggleMute }: {
   };
 
   return (
-    <div
-      style={{
-        display: "grid",
-        gridTemplateColumns: sidebarOpen ? "minmax(0, 1fr) min(340px, 100%)" : "minmax(0, 1fr) 28px",
-        gridTemplateRows: "minmax(0, 1fr) auto",
-        gap: 0,
-        height: "100%",
-        width: "100%",
-        background: "var(--ground)",
-        transition: still ? undefined : "grid-template-columns 0.2s ease-out"
-      }}
-    >
-      <main style={{ position: "relative", overflow: "hidden" }}>
+    <div className={sidebarOpen ? "harbour" : "harbour folded"}>
+      <main>
         {TITLE}
         <Harbor
           snapshot={snapshot}
@@ -131,7 +125,12 @@ function Harbour({ muted, remote, dockerEnabled, toggleMute }: {
           jukeboxSeen={jukeboxSeen}
           onToggleJukebox={toggleJukebox}
         />
-        <BerthBar snapshot={snapshot} expected={expected} selection={selection} />
+        <div className="over-sky">
+          {/* Only what the list does not say already: its head has the counts, and the details of a port have what starts it. */}
+          {!sidebarOpen && <Tally snapshot={snapshot} docker={docker} expected={expected} />}
+          {!(sidebarOpen && tab === "sockets") && <BerthBar snapshot={snapshot} expected={expected} selection={selection} />}
+          <DockerNews events={recentEvents} />
+        </div>
         <p className="unseen" role="status">{news}</p>
       </main>
       <Sidebar
@@ -145,6 +144,8 @@ function Harbour({ muted, remote, dockerEnabled, toggleMute }: {
         sceneSettings={sceneSettings}
         open={sidebarOpen}
         onToggleOpen={() => setSidebarOpen((v) => !v)}
+        tab={tab}
+        onTab={setTab}
         onShow={() => {
           setSidebarOpen(true);
           // The help lies above everything. The first one comes again, since nobody has read it.

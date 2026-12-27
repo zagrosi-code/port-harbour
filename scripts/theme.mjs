@@ -1,9 +1,13 @@
 // The colours of the page as its styles set them, and what the high-contrast themes of VS Code make of them.
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 
-/** A file of webview-ui/src */
+/** Every file of webview-ui/src that has code or styles in it */
+export const files = readdirSync(new URL("../webview-ui/src/", import.meta.url), { recursive: true })
+  .map((file) => file.replaceAll("\\", "/")).filter((file) => /\.(css|tsx?)$/.test(file));
+
+/** One of them */
 export const source = (file) => readFileSync(new URL(`../webview-ui/src/${file}`, import.meta.url), "utf8");
-/** A style sheet without its remarks */
+/** The same without its remarks */
 export const styles = (file) => source(file).replace(/\/\*.*?\*\//gs, "");
 
 /** The custom properties that the rule of this selector sets. */

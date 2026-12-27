@@ -54,7 +54,7 @@ test("a fresh native release wins over an older target-triple build", (t) => {
 const NEEDED = [
   "LICENSE.txt", "assets/harbour-activity.svg", "assets/icon.png", "changelog.md", "out/NOTICES-rust.html", "out/NOTICES.txt",
   "out/extension.js", "out/webview/assets/index.css", "out/webview/assets/index.js", "out/webview/assets/quay-bold.woff",
-  "out/webview/assets/quay-small-bold.woff", "out/webview/assets/quay-small.woff", "out/webview/assets/quay.woff",
+  "out/webview/assets/quay-print-bold.woff", "out/webview/assets/quay-print.woff", "out/webview/assets/quay.woff",
   "out/webview/index.html", "package.json", "readme.md"
 ];
 

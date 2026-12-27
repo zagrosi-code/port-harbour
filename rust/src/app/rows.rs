@@ -50,8 +50,8 @@ impl SortKey {
         let i = Self::ALL.iter().position(|s| *s == self).unwrap_or(0);
         Self::ALL[(i + 1) % Self::ALL.len()]
     }
-    /// Whoever looks for the cause of a slow computer wants the heaviest on top.
-    pub fn starts_with_largest(self) -> bool {
+    /// These start with the heaviest, which may be why the computer is slow.
+    pub fn is_by_load(self) -> bool {
         matches!(self, SortKey::Cpu | SortKey::Memory)
     }
 }
@@ -63,13 +63,12 @@ impl App {
         let mut entries = pair(&self.conns);
         entries.retain(|e| f.is_empty() || self.sockets(*e).any(|c| match_filter(c, &f)));
         entries.retain(|e| !self.network_only || self.reach(*e) > Some(Reach::Localhost));
-        let cpu = |c: &Conn| c.load.and_then(|load| load.cpu_percent);
         let memory = |c: &Conn| c.load.map(|load| load.memory_bytes);
         entries.sort_by(|a, b| {
             let (a, b) = (&self.conns[a.first], &self.conns[b.first]);
             let ord = match self.sort_key {
                 SortKey::Project | SortKey::Port => Ordering::Equal,
-                SortKey::Cpu => cpu(b).cmp(&cpu(a)),
+                SortKey::Cpu => b.cpu_percent().cmp(&a.cpu_percent()),
                 SortKey::Memory => memory(b).cmp(&memory(a)),
                 SortKey::Proto => a.proto.cmp(b.proto),
                 SortKey::State => a.state.cmp(&b.state),

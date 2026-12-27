@@ -7,7 +7,7 @@ use ratatui::symbols::border;
 use ratatui::text::{Line, Span};
 use ratatui::Frame;
 
-use super::{neon_block, palette as p, text};
+use super::{neon_block, palette as p, table, text};
 use crate::app::{plain_path, App, Entry, Group, Line as Shown, Project};
 use crate::conn::Conn;
 use crate::services::well_known;
@@ -29,15 +29,13 @@ pub fn draw(f: &mut Frame, area: Rect, app: &App) {
         top_right: "╣",
         ..border::DOUBLE
     };
-    let selected = app.lines.get(app.cursor);
     let mut block = neon_block("DETAILS", p::NEON_PINK).border_set(edges);
-    if matches!(selected, Some(Shown::Entry(entry)) if others(&app.conns[entry.first]) > 0) {
-        let note = " shared memory counts for each process ";
+    let inner = block.inner(area);
+    if let Some(note) = note(app, inner.width) {
         block = block.title(Line::styled(note, p::TEXT_DIM).right_aligned());
     }
-    let inner = block.inner(area);
     f.render_widget(block, area);
-    let lines = match selected {
+    let lines = match app.lines.get(app.cursor) {
         Some(Shown::Entry(entry)) => listener(app, *entry),
         Some(Shown::Header(group)) => project(app, group),
         None => return,
@@ -68,6 +66,17 @@ pub fn draw(f: &mut Frame, area: Rect, app: &App) {
     }
 }
 
+/// What to know about the numbers of the selected line, or about those of the list above it.
+fn note(app: &App, width: u16) -> Option<&'static str> {
+    let selected = app.selected_conn();
+    if selected.is_some_and(|c| others(c) > 0) {
+        return Some(" shared memory counts for each process ");
+    }
+    // Its own percentage has its meaning beside it.
+    let has_percent = selected.and_then(Conn::cpu_percent).is_some();
+    table::cpu_note(width, app).filter(|_| !has_percent)
+}
+
 fn listener(app: &App, entry: Entry) -> [Fields; LINES as usize] {
     let c = &app.conns[entry.first];
     // The scanner writes a question mark for what it does not know.
@@ -83,11 +92,11 @@ fn listener(app: &App, entry: Entry) -> [Fields; LINES as usize] {
         },
     ];
     let age = |at| units::age(app.scanned_at.saturating_sub(at));
-    let percent = c.load.and_then(|load| load.cpu_percent);
     let running = [
         c.started_at.map(age),
         c.load.map(|load| units::size(load.memory_bytes)),
-        percent.map(|percent| format!("{percent}% of one core")),
+        c.cpu_percent()
+            .map(|percent| format!("{percent}% of one core")),
     ];
     // It may lead to one of the sockets only.
     let (asking, open) = match app.sockets(entry).filter_map(|c| c.opening).min() {
@@ -135,7 +144,7 @@ fn all_of<const N: usize>(parts: [Option<String>; N]) -> Option<String> {
     (!parts.is_empty()).then(|| parts.join(", "))
 }
 
-/// How many processes the load is of, beside the one that listens.
+/// How many processes the load is of, beside the one that is named.
 fn others(c: &Conn) -> usize {
     c.load.map_or(0, |load| load.processes.saturating_sub(1))
 }

@@ -17,7 +17,7 @@ export function HarbourControls({ status, scanMs, still, remote, docker, dockerE
 }) {
   const missing = dockerEnabled ? "not detected" : "off";
   // The time is another one after every scan, and that is motion too.
-  const line = still || scanMs === undefined ? status : `${status} · scan ${scanMs}ms`;
+  const line = still || scanMs === undefined ? status : `${status} · last scan ${scanMs} ms`;
   return (
     <footer className="harbour-controls">
       <button aria-label="Show help" title="Help" onClick={onHelp}>?</button>

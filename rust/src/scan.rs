@@ -183,10 +183,16 @@ impl Scanner {
     }
 }
 
+/// The first of these starts all services of a Linux system, and the others those of Windows. They
+/// hold ports of their own too.
+const START_ALL: [&str; 3] = ["systemd", "services.exe", "wininit.exe"];
+
 /// Whether what the process of a row takes is that of one server. A container engine holds the
-/// ports of all containers, and systemd those of services that it starts when somebody calls.
+/// ports of all containers.
 fn is_server(row: &Conn) -> bool {
-    row.state == "LISTEN" && row.container_engine.is_none() && row.process != "systemd"
+    row.state == "LISTEN"
+        && row.container_engine.is_none()
+        && !START_ALL.contains(&row.process.as_str())
 }
 
 fn fmt_addr(ip: IpAddr, port: u16) -> String {
@@ -225,6 +231,8 @@ mod tests {
         assert!(server("LISTEN", "node", None));
         assert!(!server("ESTABLISHED", "node", None));
         assert!(!server("LISTEN", "docker-proxy", Some("docker")));
-        assert!(!server("LISTEN", "systemd", None));
+        for starts_all in ["systemd", "services.exe", "wininit.exe"] {
+            assert!(!server("LISTEN", starts_all, None), "{starts_all}");
+        }
     }
 }

@@ -6,6 +6,7 @@ use std::{env, process, thread};
 use sysinfo::{ProcessRefreshKind, ProcessesToUpdate};
 
 use super::*;
+use crate::server::turn;
 
 /// Set for a child that shall work.
 const WORKS: &str = "PORTHARBOUR_TEST_WORKS";
@@ -66,6 +67,7 @@ fn time_of(who: libc::c_int) -> Duration {
 #[cfg(unix)]
 #[test]
 fn the_system_is_understood() {
+    let _turn = turn();
     let own = process::id();
     let table = SystemTable::default();
     let mut child = child();
@@ -102,13 +104,14 @@ fn the_system_is_understood() {
 #[cfg(unix)]
 #[test]
 fn an_ended_child_has_its_time_and_no_memory() {
+    let _turn = turn();
     let table = SystemTable::default();
     let mut child = child();
     let pid = child.id();
     let ask = || table.usage(pid).unwrap();
     ask_until(ask, |usage| usage.time > SOME);
     drop(child.stdin.take());
-    let usage = ask_until(ask, |usage| usage.memory == 0);
+    let usage = ask_until(ask, |usage| usage.memory.is_none());
     assert!(usage.time > SOME, "{usage:?}");
     assert!(table.all().contains(&pid));
     child.wait().unwrap();
@@ -130,6 +133,7 @@ fn macos_says_little_about_the_processes_of_others() {
 
 #[test]
 fn the_shares_that_sysinfo_tells_add_up_to_a_time() {
+    let _turn = turn();
     let own = process::id();
     let mut system = System::new();
     let mut table = windows::Taken::default();
@@ -153,7 +157,7 @@ fn the_shares_that_sysinfo_tells_add_up_to_a_time() {
     assert!(seen < start.elapsed() * 2, "{seen:?}");
 
     let before = look(own).0;
-    let memory = before.memory;
+    let memory = before.memory.unwrap();
     assert!((100_000..1 << 40).contains(&memory), "{memory}");
     child.wait().unwrap();
     let after = look(own).0.left_by_children;

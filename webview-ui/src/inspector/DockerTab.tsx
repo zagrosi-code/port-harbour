@@ -1,10 +1,10 @@
 import { useState } from "react";
-import { truncate } from "../../../src/text";
+import { counted, truncate } from "../../../src/text";
 import type { DockerEvent, DockerSnapshot } from "../types";
 import { ContainerItem } from "./ContainerItem";
-import { NEON, actionColor } from "./colors";
 import { SCOPES, createLayout, groupContainers, inScope, matches, type ContainerGroup, type Scope } from "./containers";
 import { Chevron, FilterInput, ScopeButtons, Section, StatRow } from "./controls";
+import { actionTone } from "./tones";
 
 export function DockerTab({ docker, enabled, filterText, setFilterText, recentEvents }: {
   docker: DockerSnapshot | null;
@@ -25,7 +25,7 @@ export function DockerTab({ docker, enabled, filterText, setFilterText, recentEv
     return (
       <Notice>
         Docker is not available.
-        {docker.error && <p style={{ color: NEON.text, overflowWrap: "anywhere" }}>{docker.error}</p>}
+        {docker.error && <p>{docker.error}</p>}
         This list fills by itself as soon as Docker answers.
       </Notice>
     );
@@ -52,7 +52,7 @@ export function DockerTab({ docker, enabled, filterText, setFilterText, recentEv
         onChange={setFilterText}
       />
       <ScopeButtons label="Show containers" scopes={SCOPES} counts={counts} value={scope} onChange={setScope} />
-      <Section title={`CONTAINERS (${shown.length})`} color={NEON.cyan}>
+      <Section title={counted(shown.length, "container")}>
         {groupContainers(all, shown, layout).map((group) => {
           const { project, containers, startsFolded } = group;
           const name = project || "No project";
@@ -85,24 +85,22 @@ export function DockerTab({ docker, enabled, filterText, setFilterText, recentEv
           </Notice>
         )}
       </Section>
-      <Section title="RECENT EVENTS" color={NEON.yellow}>
-        {recentEvents.length === 0 && (
-          <div style={{ color: NEON.dim }}>no events</div>
-        )}
+      <Section title="Recent events">
+        {recentEvents.length === 0 && <p className="fine-print">None yet</p>}
         {recentEvents.slice(0, 8).map((e, i) => (
-          <div key={i} style={{ fontSize: 10, color: NEON.text }}>
-            <span style={{ color: actionColor(e.action) }}>{e.action}</span>{" "}
-            <span style={{ color: NEON.dim }}>{truncate(e.name || e.image || e.id, 24)}</span>
+          <div key={i}>
+            <span className={actionTone(e.action)}>{e.action}</span>{" "}
+            <span className="dim">{truncate(e.name || e.image || e.id, 24)}</span>
           </div>
         ))}
       </Section>
-      <StatRow label="images" value={docker.images.length} color={NEON.cyan} />
+      <StatRow label="images" value={docker.images.length} />
     </>
   );
 }
 
 function Notice({ children }: { children: React.ReactNode }) {
-  return <div role="status" style={{ color: NEON.dim }}>{children}</div>;
+  return <div role="status" className="note">{children}</div>;
 }
 
 function ProjectHeading({ name, group: { running, total }, folded, onFold }: {
@@ -112,7 +110,7 @@ function ProjectHeading({ name, group: { running, total }, folded, onFold }: {
   onFold?: () => void;
 }) {
   const title = <span>{name}</span>;
-  const count = <span style={{ color: running ? NEON.green : NEON.dim, fontWeight: 400 }}>{running} of {total} running</span>;
+  const count = <span className={running ? "ok" : "dim"}>{running} of {total} running</span>;
   return (
     <h3 className="fold-heading">
       {onFold

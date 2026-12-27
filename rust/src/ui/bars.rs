@@ -73,7 +73,7 @@ pub fn state(f: &mut Frame, area: Rect, app: &App) {
     } else {
         "ALL"
     };
-    let is_falling = app.sort_reverse != app.sort_key.starts_with_largest();
+    let is_falling = app.sort_reverse != app.sort_key.is_by_load();
     let arrow = if is_falling { "▼" } else { "▲" };
     let sort = format!("{} {arrow}", app.sort_key.label());
     facts.extend([

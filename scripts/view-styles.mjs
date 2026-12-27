@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { source } from "./theme.mjs";
 
-const css = ["controls.css", "harbor/scene.css"].map(source).join("\n");
+const css = ["window.css", "harbor/scene.css"].map(source).join("\n");
 
 /** Three buttons and their frame, eight pixels from the right edge. */
 const BUTTONS = { width: 84, height: 32, edge: 8 };
@@ -35,13 +35,9 @@ export function zoomButtons(size) {
   return { left: right - BUTTONS.width, right, top, bottom: top + BUTTONS.height };
 }
 
-/** Where the bar of a berth begins and ends if it has more to say than there is room for. */
-export function berthBar(size) {
-  if (isLow(size)) {
-    const [top, most] = sums(/@container \(max-height: 300px\) \{\s+\.berth-bar \{ inset: (\d+px) 8px auto; max-height: calc\((.*)\); \}/);
-    return { top: lengthOf(top, size), bottom: lengthOf(top, size) + lengthOf(most, size) };
-  }
-  const [foot, most] = sums(/\n\.berth-bar \{[^}]*inset: auto 8px (\d+px);[^}]*max-height: calc\((.*)\);/);
-  const bottom = size[1] - lengthOf(foot, size);
-  return { top: bottom - lengthOf(most, size), bottom };
+/** How far across the sky its counts, berth bar and Docker news can reach. */
+export function skyRightEdge(width) {
+  const [inset] = sums(/\.over-sky \{ position: absolute; inset: (\d+)px; display: flex; flex-direction: column; align-items: flex-start;/);
+  const [room] = sums(/\.over-sky > \* \{ max-width: calc\(100% - (\d+)px\); \}/);
+  return width - Number(inset) - Number(room);
 }

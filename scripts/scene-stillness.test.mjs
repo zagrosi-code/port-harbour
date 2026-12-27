@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { listener, openHarbour } from "./scene-harness.mjs";
+import { files, source } from "./theme.mjs";
 import { loadWebview } from "./webview.mjs";
 
 const MINUTE = 60_000;
@@ -189,7 +190,7 @@ test("a harbour that opens with less motion has every sight that can be discover
   }
 });
 
-test("the inspector does not slide when less motion is asked for, and the settings say who asks", (t) => {
+test("the inspector does not slide, and the settings say who asks", (t) => {
   t.after(() => { delete globalThis.matchMedia; });
   const { mock } = t.mock.method(console, "error", () => {});
   const draw = (matches) => {
@@ -200,14 +201,19 @@ test("the inspector does not slide when less motion is asked for, and the settin
       export { defaultSceneSettings } from "./types";
     `);
     return {
-      slides: /transition:grid-template-columns/.test(renderToStaticMarkup(createElement(App))),
+      page: renderToStaticMarkup(createElement(App)),
       settings: renderToStaticMarkup(createElement(SettingsTab, { sceneSettings: defaultSceneSettings(), audioSettings: { master: 0.5 } }))
     };
   };
   const [usual, still] = [draw(false), draw(true)];
-  assert.deepEqual([usual.slides, still.slides], [true, false]);
+  const motion = /\b(?:transition|animation)(?:-[\w-]+)?\s*:/i;
+  for (const file of files.filter((file) => file.endsWith(".css"))) assert.doesNotMatch(source(file), motion, file);
+  for (const { page, settings } of [usual, still]) {
+    assert.doesNotMatch(page, motion);
+    assert.doesNotMatch(settings, motion);
+  }
   assert.doesNotMatch(usual.settings, /asks for less motion/);
   assert.match(still.settings, /your system or VS Code asks for less motion/);
-  assert.match(still.settings, /<button aria-pressed="false"[^>]*><span[^>]*>pause world/, "which is another wish than the setting");
+  assert.match(still.settings, /<button class="toggle" aria-pressed="false"><span>Pause world</, "which is another wish than the setting");
   assert.ok(mock.calls.every(({ arguments: [words] }) => words.includes("useLayoutEffect")), "markup has no layout, and React has no other complaint");
 });

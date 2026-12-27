@@ -108,13 +108,51 @@ fn the_heaviest_server_is_in_view_until_the_user_takes_a_row() {
     assert_eq!(ports(&mut app), (3017, 3000));
     scan(&mut app, 3025);
     assert_eq!(ports(&mut app), (3025, 3000));
+    for (key, order) in [('S', "cpu ▲"), ('S', "cpu ▼"), ('s', "memory ▼")] {
+        press(&mut app, KeyCode::Char(key));
+        assert_eq!(ports(&mut app).1, 3000, "{order}");
+        let drawn = text(&screen(&mut app, 80, 24)).concat();
+        assert!(drawn.contains(order), "{order} in {drawn}");
+    }
+    app.order_by(SortKey::Cpu, false);
     press(&mut app, KeyCode::Home);
     scan(&mut app, 3009);
     assert_eq!(ports(&mut app), (3009, 3009));
     // So is one that the user did something with.
-    press(&mut app, KeyCode::Char('o'));
+    press(&mut app, KeyCode::Char('y'));
     scan(&mut app, 3039);
     assert_eq!(app.selected_conn().unwrap().port, 3009);
+}
+
+/// Whoever looks for the last port first may look for the heaviest server next.
+#[test]
+fn an_order_by_load_starts_with_the_heaviest_whatever_was_reversed_before() {
+    let server = |(port, percent)| {
+        let mut c = listener(port, None, "", "");
+        c.load = load(50, percent, 1);
+        c
+    };
+    let mut app = list(
+        [(3000, Some(0)), (3001, None), (3002, Some(120))]
+            .map(server)
+            .into(),
+    );
+    let mut first = |key: char| {
+        handle_key(&mut app, KeyCode::Char(key).into());
+        let drawn = text(&screen(&mut app, 80, 14));
+        (
+            app.sort_key.label(),
+            drawn[3]
+                .split_whitespace()
+                .find_map(|word| word.parse().ok()),
+        )
+    };
+    first('S');
+    assert_eq!(first('s'), ("port", Some(3002)));
+    assert_eq!(first('s'), ("cpu", Some(3002)));
+    // From there it is the user's word again.
+    assert_eq!(first('S'), ("cpu", Some(3001)));
+    assert_eq!(first('s'), ("memory", Some(3000)));
 }
 
 #[test]
@@ -233,6 +271,22 @@ fn connections_show_their_ends_before_a_load_that_they_do_not_have() {
     // Whoever sorts by the load wants to see it.
     let drawn = lines(SortKey::Cpu, 80);
     assert!(drawn[2].contains("CPU  MEMORY"), "{drawn:#?}");
+}
+
+/// It looks like a tenth of itself without one of its digits.
+#[test]
+fn a_percentage_loses_its_sign_before_a_digit() {
+    let mut app = list(vec![listener(3000, None, "", "")]);
+    let mut cpu = |percent| {
+        app.conns[0].load = load(50, Some(percent), 1);
+        let drawn = text(&screen(&mut app, 80, 14));
+        let start = text::width(drawn[2].split("  CPU").next().unwrap());
+        drawn[4].chars().skip(start).take(5).collect::<String>()
+    };
+    assert_eq!(
+        [5, 1_200, 12_800].map(&mut cpu),
+        ["   5%", "1200%", "12800"]
+    );
 }
 
 #[test]

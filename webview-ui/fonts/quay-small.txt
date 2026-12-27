@@ -1,4 +1,4 @@
-# Quay for small print and for what is painted into the scene. Capitals and figures are seven rows high, small letters five.
+# Quay for what is painted into the scene, where room is scarce. Capitals and figures are seven rows high, small letters five.
 # Row 0 is the top of capitals, small letters begin in row 2, and the line stands below row 6.
 A 0 .###. #...# #...# ##### #...# #...# #...#
 B 0 ####. #...# #...# ####. #...# #...# ####.

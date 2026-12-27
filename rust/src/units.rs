@@ -14,7 +14,7 @@ pub fn age(millis: u64) -> String {
     format!("{}{name}", millis / unit)
 }
 
-/// For the bytes of a load. It comes in steps, so it never has more than two digits.
+/// For the bytes of a load. It comes in steps, so no more than two of its digits say something.
 pub fn size(bytes: u64) -> String {
     let (unit, name) = if bytes < 1_000_000_000 {
         (1e6, "MB")
