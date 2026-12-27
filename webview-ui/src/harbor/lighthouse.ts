@@ -9,7 +9,7 @@ import { fillDisc } from "./round";
 const BAND_H = 10;
 
 /** The lighthouse on its rock, which is the sign of the harbour. Its lamp shines through the glass at `LANTERN`. */
-export function drawLighthouse(ctx: CanvasRenderingContext2D, frame: number, tod: TimeOfDay) {
+export function drawLighthouse(ctx: CanvasRenderingContext2D, frame: number, tod: TimeOfDay, today = new Date()) {
   const { x: cx, y: lamp } = LANTERN;
   const dark = isDark(tod);
   const box = (x: number, y: number, w: number, h: number, color: string) => {
@@ -91,7 +91,7 @@ export function drawLighthouse(ctx: CanvasRenderingContext2D, frame: number, tod
     ctx.fillRect(kx + 2, ky - 3, 1, 1);
   }
   // Pirate parrot on shoulder (sometimes)
-  if (new Date().getDate() % 5 === 0) {
+  if (today.getDate() % 5 === 0) {
     ctx.fillStyle = "#39ff14";
     ctx.fillRect(kx - 1, ky - 7, 1, 2);
     ctx.fillStyle = "#ff4060";

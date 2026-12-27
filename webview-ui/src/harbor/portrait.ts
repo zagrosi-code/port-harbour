@@ -27,19 +27,19 @@ const { skyLow, waterShallow, waterMid } = skyForTime("night");
 /** What lies behind it, and from which row on */
 export const NIGHT = [[0, skyLow], [30, waterShallow], [46, waterMid]] as const;
 
-/** Moors it in the middle, where nothing moves it. It has the flag and the freight that it has in the harbour. */
-function pose({ port, expected = [], conn, isPublished }: Sitter): Berth {
+/** Moors it in the middle, or at another place, where nothing moves it. It has the flag and the freight that it has in the harbour. */
+export function pose({ port, expected = [], conn, isPublished }: Sitter, { middle = PORTRAIT.w / 2, deck = DECK } = {}): Berth {
   const key = conn ? connKey(conn) : berthKey(port);
   const own = berthOf(key);
   const moored = { berth: own?.berth ?? 1, size: LARGE, tick: 0, selected: false, packed: false, cramped: false, tight: false };
-  const hit = { key, port, expected, home: { x: PORTRAIT.w / 2, y: DECK } };
-  if (!conn) return emptyBerth({ ...moored, width: LARGE.boat }, hit, DECK, ROOM);
+  const hit = { key, port, expected, home: { x: middle, y: deck } };
+  if (!conn) return emptyBerth({ ...moored, width: LARGE.boat }, hit, deck, ROOM);
   const { word, ...vessel } = vesselOf(conn, expected, isPublished, own?.load);
   const width = vessel.kind === "forward" ? LARGE.yacht : LARGE.boat;
   const x = hit.home.x - width / 2;
   return {
-    ...moored, ...vessel, width, x, y: DECK, mirrored: false,
-    hit: { ...hit, conn, word, x, y: DECK - LARGE.mast, w: width, h: LARGE.mast + LARGE.hull, deck: DECK, history: 0 }
+    ...moored, ...vessel, width, x, y: deck, mirrored: false,
+    hit: { ...hit, conn, word, x, y: deck - LARGE.mast, w: width, h: LARGE.mast + LARGE.hull, deck, history: 0 }
   };
 }
 
