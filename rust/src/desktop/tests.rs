@@ -6,6 +6,11 @@ use std::rc::Rc;
 
 use super::*;
 
+/// Stands in for the program of the system.
+pub fn no_program(_: &Sight) -> Command {
+    Command::new("portharbour-has-no-such-program")
+}
+
 /// A desktop on which `opener` stands in for the program of the system.
 pub fn with_opener(opener: fn(&Sight) -> Command) -> Desktop {
     Desktop::with(true, |_| false, opener)
@@ -13,6 +18,13 @@ pub fn with_opener(opener: fn(&Sight) -> Command) -> Desktop {
 
 fn page() -> Sight {
     Sight::Page("http://localhost:3000".into())
+}
+
+/// Whoever runs the tests has a browser too.
+#[test]
+fn no_test_starts_the_program_of_the_system() {
+    let command = (Desktop::new().opener)(&page());
+    assert_eq!(command.get_program(), "portharbour-has-no-such-program");
 }
 
 /// The program and what it gets.
@@ -82,7 +94,7 @@ fn news(desktop: &mut Desktop) -> String {
 
 #[test]
 fn a_missing_program_or_folder_is_told() {
-    let mut desktop = with_opener(|_| Command::new("portharbour-has-no-such-program"));
+    let mut desktop = with_opener(no_program);
     assert_eq!(desktop.wait(), Duration::MAX);
     assert_eq!(desktop.open(page()), "Opening http://localhost:3000");
     assert!(desktop.wait() < Duration::from_secs(1));

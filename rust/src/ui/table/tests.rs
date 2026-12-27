@@ -112,7 +112,7 @@ fn the_heaviest_server_is_in_view_until_the_user_takes_a_row() {
     scan(&mut app, 3009);
     assert_eq!(ports(&mut app), (3009, 3009));
     // So is one that the user did something with.
-    press(&mut app, KeyCode::Char('o'));
+    press(&mut app, KeyCode::Char('y'));
     scan(&mut app, 3039);
     assert_eq!(app.selected_conn().unwrap().port, 3009);
 }

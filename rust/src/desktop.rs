@@ -62,6 +62,9 @@ struct Copying {
 impl Desktop {
     pub fn new() -> Self {
         let is_set = |name: &str| std::env::var_os(name).is_some_and(|value| !value.is_empty());
+        // Whatever the tests do, it must not open on the desktop of whoever runs them.
+        #[cfg(test)]
+        let opener = tests::no_program;
         Self::with(cfg!(any(target_os = "macos", windows)), is_set, opener)
     }
 

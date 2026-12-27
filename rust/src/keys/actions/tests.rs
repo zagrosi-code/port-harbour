@@ -1,11 +1,9 @@
 //! What each key gets to work with, or why it does nothing.
 
-use std::process::Command;
-
 use super::*;
 use crate::conn::sample::listener;
 use crate::conn::Conn;
-use crate::desktop::tests::with_opener;
+use crate::desktop::tests::{no_program, with_opener};
 use crate::forward::Forward;
 use crate::keys::handle_key;
 use crossterm::event::KeyCode;
@@ -168,7 +166,7 @@ fn keys_open_the_page_and_the_folder() {
     c.identity.project_root = Some(std::env::temp_dir());
     app.conns = vec![c];
     app.apply_filter_and_sort();
-    app.desktop = with_opener(|_| Command::new("portharbour-has-no-such-program"));
+    app.desktop = with_opener(no_program);
     let folder = crate::app::plain_path(&std::env::temp_dir());
     for (key, sight) in [('o', "http://localhost:3000"), ('f', &folder)] {
         handle_key(&mut app, KeyCode::Char(key).into());
