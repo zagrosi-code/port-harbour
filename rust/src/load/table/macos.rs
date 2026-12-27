@@ -12,6 +12,8 @@ use super::{Missing, Table, Usage};
 
 /// The question for `Short`, by its number in the system's `proc_info.h`. libc does not have it.
 const SHORT: c_int = 13;
+/// Goes with it to hear also about whoever has ended without its parent noticing yet.
+const ENDED_TOO: u64 = 1;
 
 /// The start of what the system tells anybody about any process, and the size of the rest.
 #[repr(C)]
@@ -63,9 +65,8 @@ impl Table for Calls {
         let mut short = MaybeUninit::<Short>::uninit();
         let size = size_of::<Short>() as c_int;
         let buffer = short.as_mut_ptr().cast();
-        // SAFETY: the system writes at most `size` bytes, and `short` has as many. With the 1 it
-        // also tells about those that have ended and whose parent has not noticed yet.
-        let written = unsafe { libc::proc_pidinfo(pid as c_int, SHORT, 1, buffer, size) };
+        // SAFETY: the system writes at most `size` bytes, and `short` has as many.
+        let written = unsafe { libc::proc_pidinfo(pid as c_int, SHORT, ENDED_TOO, buffer, size) };
         // SAFETY: the system has filled all of these plain numbers.
         (written == size).then(|| unsafe { short.assume_init() }.parent)
     }
