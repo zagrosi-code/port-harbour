@@ -28,7 +28,7 @@ fn help_names_the_commands_and_their_exit_codes() {
             assert!(help.contains(part), "{part} in {help}");
         }
         // Where there is a column for the memory, it needs some words.
-        let memory = "MEMORY is that of the process with all that it started.";
+        let memory = "MEMORY is that of the processes at the port with all that they started.";
         assert_eq!(help.contains(memory), ["list", "find"].contains(&command));
     }
 }
