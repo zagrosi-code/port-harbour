@@ -75,7 +75,7 @@ function EasterEggList() {
   return (
     <>
       <p className="fine-print">{found} of {EGG_LIST.length} found</p>
-      <ul className="found">
+      <ul className="found eggs">
         {EGG_LIST.map((e) => <Found key={e.key} name={eggs.has(e.key) ? e.label : "???"} isFound={eggs.has(e.key)} />)}
       </ul>
     </>

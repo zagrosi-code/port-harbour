@@ -227,6 +227,9 @@ test("a chosen berth has its bar on another tab and its details on Ports, and Es
     assert.ok(page.buttons(visible).some((button) => textOf(button) === "Start…"), tab);
     assert.equal(offers(), name, tab);
   }
+  // What is wrong stands out in it, and whose the port is does not.
+  await page.see(BAR);
+  assert.deepEqual(page.all(".dim").filter((part) => page.one(BAR).contains(part)).map(textOf), ["Web app"]);
   await page.tell([up()], [server]);
   assert.equal(offers(), undefined, "there is nothing to press for a server that is up");
 });

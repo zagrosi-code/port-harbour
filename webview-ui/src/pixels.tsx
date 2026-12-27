@@ -4,13 +4,7 @@ export interface Bitmap {
   inks: Record<string, string>;
 }
 
-/** Points to where a click moves the edge of the list. */
-export const ARROW: Record<"left" | "right", Bitmap> = {
-  left: { rows: ["...#", "..##", ".###", "####", ".###", "..##", "...#"], inks: { "#": "currentColor" } },
-  right: { rows: ["#...", "##..", "###.", "####", "###.", "##..", "#..."], inks: { "#": "currentColor" } }
-};
-
-/** Stands before what can be unfolded. In a square, it can be turned and stays on the grid. */
+/** Stands at whatever can be unfolded. In a square, it can be turned and stays on the grid. */
 export const CHEVRON: Bitmap = {
   rows: ["..#....", "..##...", "...##..", "....##.", "...##..", "..##...", "..#...."], inks: { "#": "currentColor" }
 };

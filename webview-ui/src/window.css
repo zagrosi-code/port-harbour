@@ -22,10 +22,12 @@
   cursor: pointer;
 }
 .unfold span { writing-mode: vertical-rl; }
+/* It points to where the edge of the list will go. */
+.unfold svg { transform: scaleX(-1); }
 .unfold:hover { background: var(--hover); }
 
 .masthead { display: grid; grid-template-columns: minmax(0, 1fr) auto; background: var(--bar); }
-.masthead button { padding: 0 12px; color: var(--text); background: transparent; border: 0; cursor: pointer; }
+.masthead button { padding: 0 9px; color: var(--text); background: transparent; border: 0; cursor: pointer; }
 .masthead button:hover { background: var(--hover); }
 .masthead button svg { display: block; }
 /* The beam goes on to the edge of whatever it stands in, which cuts it off. */
@@ -110,6 +112,8 @@ main { container-type: size; }
   .harbour > aside { border: 0; border-top: 2px solid var(--line); }
   .unfold { flex-direction: row; padding: 8px 12px; border: 0; border-top: 2px solid var(--line); }
   .unfold span { writing-mode: horizontal-tb; }
+  .unfold svg { transform: rotate(-90deg); }
+  .masthead button svg { transform: rotate(90deg); }
 }
 /* In a side bar VS Code has written the name itself, and in a low window the list needs its place. */
 @media (max-width: 620px), (max-height: 360px) {
@@ -121,6 +125,6 @@ main { container-type: size; }
 }
 @media (max-width: 245px) {
   .scan-status { display: none; }
-  .harbour-controls { flex-wrap: wrap; }
+  .harbour-controls { flex-wrap: wrap; justify-content: flex-end; }
   .harbour-controls button:first-child { margin-right: auto; }
 }

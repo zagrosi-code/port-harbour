@@ -117,7 +117,7 @@ export function SelectedSocket({ conn, label, conns, expected, now, published, o
             onClick={() => act("stopContainer")}
           />
         )}
-        <button onClick={onClear}>Clear</button>
+        <button onClick={onClear}>Back to list</button>
       </div>
     </>
   );

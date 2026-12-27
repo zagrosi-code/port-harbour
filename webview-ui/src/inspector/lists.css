@@ -1,5 +1,5 @@
 .section { margin-bottom: 18px; }
-.section > header { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0 0 6px; }
+.section > header { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-height: 24px; margin: 0 0 6px; }
 .section h2 { flex: auto; margin: 0; font: var(--body); font-weight: 700; }
 
 /* A sign for the state, the port, whose it is and what is to be said of it */
@@ -73,7 +73,9 @@
   overflow-wrap: anywhere;
   background: transparent;
   border: 1px solid transparent;
+  border-top-color: var(--line);
 }
+.fold-heading .fold { border-color: transparent; }
 button.fold { cursor: pointer; }
 button.fold:hover { background: var(--hover); }
 .fold > .chevron { color: var(--dim); }
@@ -102,6 +104,7 @@ button.fold:hover { background: var(--hover); }
 .found li { display: flex; gap: 6px; color: var(--dim); }
 .found li[data-found="true"] { color: var(--text); }
 .found span { width: 12px; }
+.eggs { display: flex; flex-wrap: wrap; gap: 0 14px; }
 .found small { margin-left: auto; font: var(--small); line-height: 20px; }
 
 /* Words that tell a state */
@@ -115,5 +118,7 @@ button.fold:hover { background: var(--hover); }
 /* A frame around what is chosen, with a thick edge that the ring of the keyboard does not hide */
 .vscode-high-contrast .row[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--text), inset 6px 0 var(--text); }
 .vscode-high-contrast .row:hover:not(:focus-visible) { outline: 1px dashed var(--hover-edge); outline-offset: -1px; }
+/* In letters that are wider the load never fits beside the rest. */
+.vscode-high-contrast .row .load { flex-basis: 100%; text-align: left; }
 .vscode-high-contrast .chosen { border-block: 1px solid var(--line); }
 .vscode-high-contrast button.fold:hover { border-color: var(--hover-edge); }

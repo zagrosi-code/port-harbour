@@ -67,7 +67,7 @@ test("a server that one scan has missed is not called idle, and where else it co
   const { SelectedBerth, labels, text } = inspector();
   const gone = SelectedBerth({ entry: EXPECTED[1], expected: EXPECTED, onClear() {} });
   assert.match(text(gone), /^4000APITakenTaken by Next\.js · blog\./);
-  assert.deepEqual(labels(gone), ["Copy free port 4001", "Open setting", "Clear"]);
+  assert.deepEqual(labels(gone), ["Copy free port 4001", "Open setting", "Back to list"]);
 });
 
 test("before anybody knows who listens, the list says that and counts nothing", () => {
@@ -170,7 +170,7 @@ test("the details of an empty berth say what is expected, offer to start it, and
   assert.equal(find(state, "svg").length, 1);
   assert.match(text(shop), /^Cache · shop: Nothing listens\./);
   assert.match(text(blog), /^Sessions · blog: Nothing listens\./);
-  assert.deepEqual(labels(details), ["Start…", "Start…", "Open setting", "Clear"]);
+  assert.deepEqual(labels(details), ["Start…", "Start…", "Open setting", "Back to list"]);
   posted.length = 0;
   buttons(details)[2].props.onClick();
   assert.deepEqual(posted, [{ type: "openExpected" }]);
@@ -189,7 +189,7 @@ test("the details of whoever has taken a port offer what may be done with that s
   const details = (conn, expected = EXPECTED) => SelectedSocket({ conn, conns: [conn], expected, onClear() {} });
   assert.match(text(details(other)), /Taken: API is expected here\. 4001 is free\./);
   assert.deepEqual(labels(details(other)), ["Open in browser", "Copy address", "Open project folder", "Open terminal", "Watch port",
-    "Copy free port 4001", "Mark as forward", "Stop process", "Clear"]);
+    "Copy free port 4001", "Mark as forward", "Stop process", "Back to list"]);
   posted.length = 0;
   buttons(details(other)).find((button) => text(button) === "Copy free port 4001").props.onClick();
   assert.deepEqual(posted, [{ type: "copyFree", port: 4000 }]);
@@ -297,12 +297,12 @@ test("the keyboard goes back to the entry that it came from, unless something el
   for (const folder of ["blog", "shop"]) {
     await press(`3000Web · ${folder}MissingNothing listens`);
     assert.equal(keyboard(), "details");
-    await press("Clear");
+    await press("Back to list");
     assert.equal(keyboard(), `3000Web · ${folder}MissingNothing listens`);
   }
   await press("3000Web · blogMissingNothing listens");
   await say({ type: "show", row: database });
-  await press("Clear");
+  await press("Back to list");
   assert.equal(keyboard(), textOf(entry("5432PostgreSQL")));
 });
 
@@ -324,7 +324,7 @@ test("the keyboard stays with the details when what it was on has gone from them
     ["another server has taken its place", "Stop process", 4000, [next], [{ ...taken, now: { ...taken.now, row: refOf(next) } }]],
     ["its server has ended", "Stop process", 4000, [], [{ port: 4000, label: "API", now: { is: "missing" } }]],
     ["somebody has come to the free port", "Copy free port 4001", 4000, [other], [unfound]],
-    ["a server has come", "Clear", 6379, [other, redis], [{ ...cache, now: { is: "unclear", by: { program: "redis" }, row: refOf(redis) } }]]
+    ["a server has come", "Back to list", 6379, [other, redis], [{ ...cache, now: { is: "unclear", by: { program: "redis" }, row: refOf(redis) } }]]
   ]) {
     for (const way of ["tell", "tellAtOnce"]) {
       const { entry, press, all, [way]: tell, keyboard, document } = await openInspector(t, [other], [taken, cache]);

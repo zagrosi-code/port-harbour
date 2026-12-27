@@ -14,6 +14,9 @@
   border: 1px solid var(--button-edge);
   cursor: pointer;
 }
+@media (max-width: 245px) {
+  .harbour-controls button { padding-inline: 6px; }
+}
 .harbour-controls button:hover, .closed-harbour button:hover, .scopes button:hover,
 :is(.row-actions, .section > header) > button:not([aria-disabled="true"], .primary):hover, .choices label:hover {
   background: var(--hover);

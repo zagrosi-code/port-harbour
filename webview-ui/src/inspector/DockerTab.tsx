@@ -3,7 +3,7 @@ import { counted, truncate } from "../../../src/text";
 import type { DockerEvent, DockerSnapshot } from "../types";
 import { ContainerItem } from "./ContainerItem";
 import { SCOPES, createLayout, groupContainers, inScope, matches, type ContainerGroup, type Scope } from "./containers";
-import { Chevron, FilterInput, ScopeButtons, Section, StatRow } from "./controls";
+import { Chevron, FilterInput, ScopeButtons, Section } from "./controls";
 import { actionTone } from "./tones";
 
 export function DockerTab({ docker, enabled, filterText, setFilterText, recentEvents }: {
@@ -52,7 +52,7 @@ export function DockerTab({ docker, enabled, filterText, setFilterText, recentEv
         onChange={setFilterText}
       />
       <ScopeButtons label="Show containers" scopes={SCOPES} counts={counts} value={scope} onChange={setScope} />
-      <Section title={counted(shown.length, "container")}>
+      <Section title={counted(shown.length, "container")} action={<span className="dim">{counted(docker.images.length, "image")}</span>}>
         {groupContainers(all, shown, layout).map((group) => {
           const { project, containers, startsFolded } = group;
           const name = project || "No project";
@@ -94,7 +94,6 @@ export function DockerTab({ docker, enabled, filterText, setFilterText, recentEv
           </div>
         ))}
       </Section>
-      <StatRow label="images" value={docker.images.length} />
     </>
   );
 }

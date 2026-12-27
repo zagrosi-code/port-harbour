@@ -27,7 +27,7 @@ export function BerthBar({ snapshot, expected, selection }: {
           <div key={entry.folder ?? ""}>
             <p>
               {state && <Pixels picture={SIGNS[state]} />}
-              <strong>{port}</strong> {namesOf(entry)} <span className="dim">{presenceLabel(entry)}</span>
+              <strong>{port}</strong> <span className="dim">{namesOf(entry)}</span> {presenceLabel(entry)}
             </p>
             <StartControls entry={entry} />
           </div>

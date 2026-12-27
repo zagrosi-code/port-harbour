@@ -58,7 +58,7 @@ test("containers are listed by Compose project, the stopped ones too, and what r
   assert.match(html, /<h2>7 containers<\/h2>/);
   assert.match(html, /<input [^>]*aria-label="Filter containers"/);
   assert.match(html, /role="group" aria-label="Show containers"/);
-  assert.match(text, /images 3/);
+  assert.match(text, /7 containers 3 images/);
   assert.deepEqual(draw(answer(read({ project: "", service: "" }))).headings, [], "without any project there is nothing to group");
 });
 

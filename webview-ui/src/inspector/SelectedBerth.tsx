@@ -29,7 +29,7 @@ export function SelectedBerth({ entry, expected, onClear }: {
       ))}
       <div className="row-actions">
         <button onClick={() => vscode().postMessage({ type: "openExpected" })}>Open setting</button>
-        <button onClick={onClear}>Clear</button>
+        <button onClick={onClear}>Back to list</button>
       </div>
     </>
   );
