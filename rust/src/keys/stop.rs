@@ -71,13 +71,16 @@ pub fn confirms(k: KeyEvent) -> bool {
     !is_combined && matches!(k.code, KeyCode::Char('y' | 'Y'))
 }
 
-/// Takes the answer to the question. Whatever else is typed is a no, as it may not even be
-/// meant for this window.
-pub fn answer(app: &mut App, k: KeyEvent) {
+/// Whether `k` says no to the question. Whatever else is typed does, as it may not even be meant
+/// for this window. The key that asks does not, for it comes again while it is held.
+pub fn denies(k: KeyEvent) -> bool {
     let is_typed = matches!(k.code, KeyCode::Char(_) | KeyCode::Enter | KeyCode::Esc);
-    // The key that asks comes again while it is held.
-    let asks_again = action(k) == Some(Action::Line(LineAction::Stop));
-    if !is_typed || asks_again {
+    is_typed && !confirms(k) && action(k) != Some(Action::Line(LineAction::Stop))
+}
+
+/// Takes the answer to the question.
+pub fn answer(app: &mut App, k: KeyEvent) {
+    if !confirms(k) && !denies(k) {
         return;
     }
     let Some(target) = app.confirm_kill.take().filter(|_| confirms(k)) else {

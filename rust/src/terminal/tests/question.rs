@@ -65,6 +65,21 @@ fn a_no_counts_at_once() {
     assert!(pictures.contains("To copy by hand"), "{pictures}");
 }
 
+/// Else a later `y`, meant to copy, would say yes to a question that has been answered.
+#[test]
+fn a_no_counts_also_right_after_the_question() {
+    for keys in ["kn..y..q", "knq..y..q", "k.yn..y..q"] {
+        let (pictures, _) = ask(keys);
+        assert!(!pictures.contains("kill failed"), "{keys:?}");
+        assert!(pictures.contains("To copy by hand"), "{keys:?}");
+    }
+    // The key that asks is held, the yes comes too fast to count, or a wheel is turned.
+    for keys in ["kkk..y q", "ky..y q", "k.yy..y q", "k↑..y q"] {
+        let (pictures, _) = ask(keys);
+        assert!(pictures.contains("kill failed"), "{keys:?}");
+    }
+}
+
 #[test]
 fn ctrl_c_quits_also_among_other_keys() {
     for keys in ["k\u{3}", "k.y\u{3}", "k.yes\u{3}"] {

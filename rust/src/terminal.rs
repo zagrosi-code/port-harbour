@@ -15,7 +15,7 @@ use ratatui::Terminal;
 use crate::app::{App, Part, Show};
 use crate::cli::Cli;
 use crate::expected::Watch;
-use crate::keys::{confirms, handle_key, is_ctrl_c, paste};
+use crate::keys::{confirms, denies, handle_key, is_ctrl_c, paste};
 use crate::scan::Scanner;
 use crate::scans::{Scan, Scans};
 use crate::ui;
@@ -105,6 +105,8 @@ fn event_loop<B: Backend>(
     // question. It has to stand alone for that, or it could be a letter of a pasted text.
     let mut quiet = Duration::ZERO;
     let mut yes = None;
+    // Whether the keys that come are the rest of a text that has said no.
+    let mut is_text = false;
     while !app.should_quit {
         scans.step(app);
         if let Some(news) = app.desktop.news() {
@@ -125,16 +127,20 @@ fn event_loop<B: Backend>(
             .min(longest);
         let (waited, event) = next(terminal.backend(), wait)?;
         quiet += waited;
+        is_text &= quiet < PAUSE;
         match event {
             Some(Event::Key(k)) if k.kind == KeyEventKind::Press => {
                 let is_first = mem::take(&mut quiet) >= PAUSE;
                 yes = None;
-                if app.confirm_kill.is_none() || is_ctrl_c(k) {
+                if is_ctrl_c(k) || (app.confirm_kill.is_none() && !is_text) {
                     handle_key(app, k);
                 } else if is_first && confirms(k) {
                     yes = Some(k);
                 } else if is_first {
                     handle_key(app, k);
+                } else if denies(k) {
+                    app.confirm_kill = None;
+                    is_text = true;
                 }
             }
             Some(Event::Paste(text)) => {
