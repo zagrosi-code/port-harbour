@@ -1,7 +1,6 @@
 //! macOS, asked by the calls that its own `ps` and `top` use. sysinfo reads the names and arguments
 //! of a process each time, which takes ten times as long.
 
-use std::io::Error;
 use std::mem::MaybeUninit;
 use std::ptr;
 use std::time::Duration;
@@ -10,7 +9,8 @@ use libc::{c_int, pid_t, rusage_info_v1};
 
 use super::{Missing, Table, Usage};
 
-/// The question for `Short`, by its number in the system's `proc_info.h`. libc does not have it.
+/// The question for `Short`, by its number in the system's `proc_info.h`. libc has the two only from
+/// 0.2.191 on.
 const SHORT: c_int = 13;
 /// Goes with it to hear also about whoever has ended without its parent noticing yet.
 const ENDED_TOO: u64 = 1;
@@ -20,7 +20,21 @@ const ENDED_TOO: u64 = 1;
 struct Short {
     pid: u32,
     parent: u32,
-    rest: [u32; 14],
+    group: u32,
+    state: u32,
+    rest: [u32; 12],
+}
+
+impl Short {
+    fn of(pid: u32) -> Option<Self> {
+        let mut short = MaybeUninit::<Self>::uninit();
+        let size = size_of::<Self>() as c_int;
+        let buffer = short.as_mut_ptr().cast();
+        // SAFETY: the system writes at most `size` bytes, and `short` has as many.
+        let written = unsafe { libc::proc_pidinfo(pid as c_int, SHORT, ENDED_TOO, buffer, size) };
+        // SAFETY: the system has filled all of these plain numbers.
+        (written == size).then(|| unsafe { short.assume_init() })
+    }
 }
 
 pub struct Calls {
@@ -62,13 +76,7 @@ impl Table for Calls {
     }
 
     fn parent(&self, pid: u32) -> Option<u32> {
-        let mut short = MaybeUninit::<Short>::uninit();
-        let size = size_of::<Short>() as c_int;
-        let buffer = short.as_mut_ptr().cast();
-        // SAFETY: the system writes at most `size` bytes, and `short` has as many.
-        let written = unsafe { libc::proc_pidinfo(pid as c_int, SHORT, ENDED_TOO, buffer, size) };
-        // SAFETY: the system has filled all of these plain numbers.
-        (written == size).then(|| unsafe { short.assume_init() }.parent)
+        Short::of(pid).map(|short| short.parent)
     }
 
     fn usage(&self, pid: u32) -> Result<Usage, Missing> {
@@ -77,10 +85,12 @@ impl Table for Calls {
         // SAFETY: this version of the question fills this version of the struct.
         let failed = unsafe { libc::proc_pid_rusage(pid as c_int, libc::RUSAGE_INFO_V1, buffer) };
         if failed != 0 {
-            return Err(match Error::last_os_error().raw_os_error() {
-                Some(libc::ESRCH) => Missing::Ended,
-                // It tells about the processes of other users to root only.
-                _ => Missing::Hidden,
+            // It tells about the processes of other users to root only, even once they have ended.
+            let is_there = |short: Short| short.state != libc::SZOMB;
+            return Err(if Short::of(pid).is_some_and(is_there) {
+                Missing::Hidden
+            } else {
+                Missing::Ended
             });
         }
         // SAFETY: the system has filled all of these plain numbers.

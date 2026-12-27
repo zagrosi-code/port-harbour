@@ -124,12 +124,26 @@ fn an_ended_child_has_its_time_and_no_memory() {
 #[cfg(target_os = "macos")]
 #[test]
 fn macos_says_little_about_the_processes_of_others() {
+    let _turn = turn();
     let table = SystemTable::default();
     assert_eq!(table.parent(1), Some(0));
     // SAFETY: this asks for a number and touches nothing.
-    if unsafe { libc::geteuid() } != 0 {
-        assert_eq!(table.usage(1), Err(Missing::Hidden));
+    if unsafe { libc::geteuid() } == 0 {
+        return;
     }
+    assert_eq!(table.usage(1), Err(Missing::Hidden));
+    // `ps` belongs to root. Nobody has noticed yet that this one has ended.
+    let mut child = Command::new("/bin/ps")
+        .stdout(Stdio::null())
+        .spawn()
+        .unwrap();
+    let end = Instant::now() + Duration::from_secs(30);
+    while table.usage(child.id()) != Err(Missing::Ended) {
+        assert!(Instant::now() < end, "{:?}", table.usage(child.id()));
+        thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(table.parent(child.id()), Some(process::id()));
+    child.wait().unwrap();
 }
 
 #[test]
