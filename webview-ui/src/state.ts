@@ -1,6 +1,6 @@
 import type { ExpectedPort } from "../../src/expected";
 import { counted } from "../../src/text";
-import { LATE } from "./signs";
+import { LATE, STATE_WORDS } from "./signs";
 import { activityLabel, type Conn } from "./types";
 
 /** What there is to know about a port at a glance. Every sign in the picture, in the lists and in the help shows one of these. */
@@ -42,13 +42,17 @@ export interface Shown {
   word?: string;
 }
 
+/** What stands beside the sign, or in its place */
+export const wordOf = ({ state, word }: Shown) => word ?? (state && STATE_WORDS[state]);
+
 export function shownOf(conn: Conn, expected?: readonly ExpectedPort[]): Shown {
   const state = stateOf(conn, expected);
   return { state: isUncounted(conn, state) ? undefined : state, word: activityOf(conn, state) };
 }
 
-/** The same of a port that a project expects. `there` is the server at it, if the scan has found one. */
+/** The same of a port that a project expects. `there` is the server at it. If a scan has missed that, nobody can tell what it does. */
 export function expectedShown(entry: ExpectedPort, there?: Conn): Shown {
   const state = expectedState(entry);
-  return there && state === "idle" ? shownOf(there) : { state, word: isLate(entry) ? LATE : undefined };
+  if (state === "idle") return there ? shownOf(there) : {};
+  return { state, word: isLate(entry) ? LATE : undefined };
 }

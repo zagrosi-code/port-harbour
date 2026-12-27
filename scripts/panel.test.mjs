@@ -56,6 +56,12 @@ test("the heading counts the ports and has the orders beside it, and the load st
   assert.deepEqual(rows().map((row) => words(row, ".more").join()).filter((more) => /MB/.test(more)).map((more) => more.match(/480 MB.*core/)?.[0]), ["480 MB · 12% of one core"]);
 });
 
+test("the counts and the heading agree on how many ports there are, whatever these speak", async (t) => {
+  const { all, within } = await open(t, { conns: [WEB, FLASK, listenerAt(5353, { proto: "UDP", state: "", process: "dns", clients: undefined })] });
+  assert.ok(within(all(".tally")[0], "span").map(textOf).includes("3 ports"));
+  assert.ok(all("h2").map(textOf).includes("3 ports"));
+});
+
 test("what the harbour says over the picture is text, one below the other, and only while the list does not say it", async (t) => {
   const { all, within, press, say } = await open(t);
   const docker = { type: "docker_event", data: { action: "start", name: "shop-db-1", image: "postgres:17", id: "c0de" } };
@@ -73,6 +79,19 @@ test("the settings begin with the ports that a project expects", async (t) => {
   const { all, press } = await open(t);
   await press("Settings");
   assert.equal(textOf(all("h2")[0]), "Expected ports");
+  // Its number is for the eye. A screen reader hears it as the value.
+  const [volume] = all("input").filter((input) => input.getAttribute("type") === "range");
+  assert.equal(volume.getAttribute("aria-label"), "Volume");
+  assert.deepEqual(all("output"), []);
+});
+
+test("a scan that finds nothing is not called a missing one", async (t) => {
+  const { all, press, say } = await open(t, { conns: [], expected: [] });
+  await press("About");
+  const says = () => all(".fine-print").map(textOf).join();
+  assert.match(says(), /No program has a socket open\./);
+  await say({ type: "error", message: "no scanner" });
+  assert.match(says(), /No scan to show\./);
 });
 
 // The old help and the old zoom buttons still call colours by what they were once.

@@ -1,6 +1,6 @@
-import { answerTo, countPresent, presenceLabel, type ExpectedPort } from "../../../src/expected";
+import { answerTo, countPresent, isPresent, presenceLabel, type ExpectedPort } from "../../../src/expected";
 import { counted } from "../../../src/text";
-import { expectedShown } from "../state";
+import { expectedShown, wordOf } from "../state";
 import { berthKey, connKey, keyAt, type Conn } from "../types";
 import { vscode } from "../vscode";
 import { ActionButton, DetailRow, Section } from "./controls";
@@ -9,7 +9,7 @@ import { StateRow } from "./StateRow";
 /** Those whose port, name, folder or state contains lower-case `query`. */
 function filterExpected(expected: readonly ExpectedPort[], query: string) {
   return expected.filter((entry) =>
-    [String(entry.port), namesOf(entry), presenceLabel(entry)].some((field) => field.toLowerCase().includes(query)));
+    [String(entry.port), namesOf(entry), presenceLabel(entry), wordOf(expectedShown(entry))].some((field) => field?.toLowerCase().includes(query)));
 }
 
 /** What a project calls its port, and which project that is where the window has several. */
@@ -25,7 +25,7 @@ export function ExpectedSection({ expected, query, listed, ...list }: ListProps 
 }) {
   const below = new Set(listed.map(connKey));
   // Whoever is there stands in the list below, unless a scan has missed it.
-  const shown = filterExpected(expected, query).filter((entry) => entry.now?.is !== "up" || !below.has(keyAt(entry, list.conns)));
+  const shown = filterExpected(expected, query).filter((entry) => !isPresent(entry) || !below.has(keyAt(entry, list.conns)));
   const present = countPresent(expected);
   return shown.length > 0 && (
     <Section
@@ -75,12 +75,17 @@ export function ExpectedHere({ port, expected }: { port: number; expected: reado
           {free !== undefined && i === taken.length - 1 && ` ${free} is free.`}
         </p>
       ))}
-      {free !== undefined && (
-        <div className="row-actions">
-          <ActionButton label={`Copy free port ${free}`} onClick={() => vscode().postMessage({ type: "copyFree", port })} />
-        </div>
-      )}
+      <FreePort port={port} free={free} />
     </>
+  );
+}
+
+/** Where else the server of a port that is taken could go */
+export function FreePort({ port, free }: Pick<ExpectedPort, "port" | "free">) {
+  return free !== undefined && (
+    <div className="row-actions">
+      <ActionButton label={`Copy free port ${free}`} onClick={() => vscode().postMessage({ type: "copyFree", port })} />
+    </div>
   );
 }
 

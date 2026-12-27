@@ -59,6 +59,7 @@ export function SettingsTab({
           <span>Volume</span>
           <input
             type="range"
+            aria-label="Volume"
             min={0}
             max={1}
             step={0.05}
@@ -68,7 +69,7 @@ export function SettingsTab({
               onAudioChange({ ...audioSettings, master: Number(e.target.value) });
             }}
           />
-          <output>{Math.round(audioSettings.master * 100)}</output>
+          <span aria-hidden="true">{Math.round(audioSettings.master * 100)}</span>
         </label>
         <p className="fine-print">Sound begins with your first click here.</p>
       </Section>

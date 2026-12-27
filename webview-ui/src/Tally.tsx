@@ -1,6 +1,5 @@
 import { isUp } from "../../src/docker";
 import { countPresent, type ExpectedPort } from "../../src/expected";
-import { isListener } from "../../src/listeners";
 import { counted } from "../../src/text";
 import { Pixels } from "./pixels";
 import { SIGNS, STATE_WORDS } from "./signs";
@@ -26,7 +25,7 @@ function countsOf(snapshot: Snapshot | null, docker: DockerSnapshot | null, expe
   return [
     ...calls,
     ...(isWell ? [{ state: "connected" as const, text: `${expected.length} of ${expected.length} expected are up` }] : []),
-    { text: counted(snapshot?.conns.filter(isListener).length ?? 0, "port") },
+    { text: counted(snapshot?.conns.length ?? 0, "port") },
     ...(containers.length ? [{ text: `${running < containers.length ? `${running} of ` : ""}${counted(containers.length, "container")}` }] : [])
   ];
 }

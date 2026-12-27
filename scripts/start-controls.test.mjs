@@ -216,15 +216,19 @@ test("the bar over the picture takes the keyboard from none but its own controls
   assert.equal(where(), "Expand sidebar");
 });
 
-test("a chosen berth has its bar on another tab and its details on Ports", async (t) => {
+test("a chosen berth has its bar on another tab and its details on Ports, and Escape leads from the picture to either", async (t) => {
   const page = await open(t, [web()]);
   await page.choose("3000");
+  const offers = () => page.document.querySelector("[data-own-anchor]")?.getAttribute("aria-label");
   for (const tab of ["Docker", "Log", "Settings", "About", "Ports"]) {
     await page.press(tab);
-    const [visible, hidden] = tab === "Ports" ? [DETAILS, BAR] : [BAR, DETAILS];
+    const [visible, name] = tab === "Ports" ? [DETAILS, "Port 3000"] : [BAR, "Berth of port 3000"];
+    assert.deepEqual([DETAILS, BAR].filter((place) => page.one(place)), [visible], tab);
     assert.ok(page.buttons(visible).some((button) => textOf(button) === "Start…"), tab);
-    assert.equal(page.one(hidden), undefined, tab);
+    assert.equal(offers(), name, tab);
   }
+  await page.tell([up()], [server]);
+  assert.equal(offers(), undefined, "there is nothing to press for a server that is up");
 });
 
 test("what becomes of a start is read out once, wherever the keyboard is", async (t) => {
@@ -307,6 +311,8 @@ test("however low or narrow the picture is, the bar and the zoom buttons do not 
       }
     }
   }
+  // From four pixels inside the picture down to four above its lower edge
+  assert.match(css, /\.over-sky \{ position: absolute; inset: 4px; display: flex; flex-direction: column;/);
   assert.match(css, /\.berth-bar \{[^}]*min-height: 0;[^}]*overflow-y: auto;/, "what is too long for the picture scrolls in it");
 });
 
