@@ -1,28 +1,18 @@
-import { countPresent, presenceLabel, type ExpectedPort } from "../../../src/expected";
-import { berthKey, keyAt, type Conn } from "../types";
+import { answerTo, presenceLabel, upLabel, type ExpectedPort } from "../../../src/expected";
+import { counted } from "../../../src/text";
+import { STATE_WORDS } from "../signs";
+import { expectedShown } from "../state";
+import { berthKey, connKey, keyAt, type Conn } from "../types";
 import { vscode } from "../vscode";
-import { NEON, portColor } from "./colors";
-import { ActionButton, DetailRow, Note, Section } from "./controls";
-import { RowButton } from "./RowButton";
-
-// No red: in the morning nothing is up yet, and that is no fault.
-const STATE_COLORS: Record<NonNullable<ExpectedPort["now"]>["is"], string> = {
-  up: NEON.green, unclear: NEON.text, taken: NEON.orange, missing: NEON.dim
-};
-const START_COLORS: Record<NonNullable<ExpectedPort["start"]>["is"], string> = {
-  coming: NEON.yellow, silent: NEON.yellow, ended: NEON.orange
-};
-
-/** How the words on whoever is there or on the way are coloured. */
-export function presenceColor({ now, start }: ExpectedPort) {
-  if (!now) return NEON.dim;
-  return start ? START_COLORS[start.is] : STATE_COLORS[now.is];
-}
+import { ActionButton, DetailRow, Section } from "./controls";
+import { StateRow } from "./StateRow";
 
 /** Those whose port, name, folder or state contains lower-case `query`. */
 function filterExpected(expected: readonly ExpectedPort[], query: string) {
-  return expected.filter((entry) =>
-    [String(entry.port), namesOf(entry), presenceLabel(entry)].some((field) => field.toLowerCase().includes(query)));
+  return expected.filter((entry) => {
+    const { state, word } = expectedShown(entry);
+    return [String(entry.port), namesOf(entry), presenceLabel(entry), word, state && STATE_WORDS[state]].some((field) => field?.toLowerCase().includes(query));
+  });
 }
 
 /** What a project calls its port, and which project that is where the window has several. */
@@ -30,13 +20,17 @@ export function namesOf({ label, folder }: ExpectedPort) {
   return [label, folder].filter(Boolean).join(" · ");
 }
 
-/** How many of all are there, above those that the filter leaves. */
-export function ExpectedSection({ expected, query, ...list }: ListProps & { query: string }) {
-  const shown = filterExpected(expected, query);
-  const present = countPresent(expected);
+/** How many of all are up, above those that need somebody, are on their way or may be somebody else's. */
+export function ExpectedSection({ expected, query, listed, ...list }: ListProps & {
+  query: string;
+  /** What the list below shows */
+  listed: readonly Conn[];
+}) {
+  const below = new Set(listed.map(connKey));
+  // Whoever is up stands in the list below, unless a scan has missed it.
+  const shown = filterExpected(expected, query).filter((entry) => entry.now?.is !== "up" || !below.has(keyAt(entry, list.conns)));
   return shown.length > 0 && (
-    <Section title={`EXPECTED (${present === undefined ? "" : `${present} of `}${expected.length})`} color={NEON.cyan}>
-      <StartMissing expected={expected} />
+    <Section title={upLabel(expected) ?? counted(expected.length, "expected port")} action={<StartMissing expected={expected} />}>
       <div role="group" aria-label="Expected ports"><ExpectedList expected={shown} {...list} /></div>
     </Section>
   );
@@ -46,13 +40,11 @@ export function ExpectedSection({ expected, query, ...list }: ListProps & { quer
 function StartMissing({ expected }: { expected: readonly ExpectedPort[] }) {
   const missing = expected.filter(({ now }) => now?.is === "missing");
   return missing.length > 0 && (
-    <div className="row-actions">
-      <ActionButton
-        label="Start missing…"
-        disabled={missing.every(({ start }) => start?.is === "coming")}
-        onClick={() => vscode().postMessage({ type: "startMissing" })}
-      />
-    </div>
+    <ActionButton
+      label="Start missing…"
+      disabled={missing.every(({ start }) => start?.is === "coming")}
+      onClick={() => vscode().postMessage({ type: "startMissing" })}
+    />
   );
 }
 
@@ -74,20 +66,25 @@ export function ExpectedHere({ port, expected }: { port: number; expected: reado
   return (
     <>
       {here.filter((entry) => !taken.includes(entry)).map((entry, i) => (
-        <DetailRow key={i} label="expected" value={namesOf(entry) || "Yes"} color={NEON.cyan} />
+        <DetailRow key={i} label="expected" value={namesOf(entry) || "Yes"} />
       ))}
       {taken.map(({ label, folder }, i) => (
-        <Note key={i} color={NEON.orange}>
+        <p key={i}>
           Taken: {label || "another server"} is expected here{folder && ` by ${folder}`}.
           {free !== undefined && i === taken.length - 1 && ` ${free} is free.`}
-        </Note>
+        </p>
       ))}
-      {free !== undefined && (
-        <div className="row-actions">
-          <ActionButton label={`Copy free port ${free}`} onClick={() => vscode().postMessage({ type: "copyFree", port })} />
-        </div>
-      )}
+      <FreePort port={port} free={free} />
     </>
+  );
+}
+
+/** Where else the server of a port that is taken could go */
+export function FreePort({ port, free }: Pick<ExpectedPort, "port" | "free">) {
+  return free !== undefined && (
+    <div className="row-actions">
+      <ActionButton label={`Copy free port ${free}`} onClick={() => vscode().postMessage({ type: "copyFree", port })} />
+    </div>
   );
 }
 
@@ -96,29 +93,22 @@ export function ExpectedList({ expected, conns, selectedKey, chosenRef, onSelect
   return (
     <>
       {expected.map((entry) => {
-        const { port, label, folder, now } = entry;
+        const { port, label, folder } = entry;
         const key = berthKey(port, folder);
         const chosen = keyAt(entry, conns) === selectedKey;
-        const isEmpty = !now || now.is === "missing";
         return (
-          <RowButton
+          <StateRow
             key={key}
-            columns="5ch minmax(0, 1fr)"
+            berth={key}
+            port={port}
+            {...expectedShown(entry, conns)}
+            name={label}
+            whose={folder}
+            answer={entry.now?.is === "taken" ? answerTo(entry).map((part, i) => i ? part : `By ${part}`) : answerTo(entry)}
             chosen={chosen}
             buttonRef={chosen ? chosenRef : undefined}
             onClick={() => onSelect(key)}
-          >
-            <span style={{ color: isEmpty ? NEON.dim : portColor(port) }}>{port}</span>
-            {/* What does not fit beside the name goes below it. */}
-            <span style={{ display: "flex", flexWrap: "wrap", columnGap: 10, overflowWrap: "anywhere" }}>
-              {(label || folder) && (
-                <span style={{ flex: "1 1 12ch", color: NEON.cyan }}>
-                  {label}{folder && <span style={{ color: NEON.dim }}>{label && " · "}{folder}</span>}
-                </span>
-              )}
-              <span style={{ color: presenceColor(entry) }}>{presenceLabel(entry)}</span>
-            </span>
-          </RowButton>
+          />
         );
       })}
     </>

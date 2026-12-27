@@ -1,4 +1,5 @@
 import { useMemo, useSyncExternalStore } from "react";
+import { forgetPageColors } from "./harbor/bitmaps";
 import type { TooltipColors } from "./harbor/tooltips";
 
 // How the harbour is asked to look: by the system, and by VS Code, which says so on the body of the page.
@@ -36,7 +37,10 @@ function bodyIs(kind: string) {
 
 /** Tells of every change, so that nothing has to be loaded again. */
 function subscribe(notify: () => void) {
-  const theme = new MutationObserver(notify);
+  const theme = new MutationObserver(() => {
+    forgetPageColors();
+    notify();
+  });
   theme.observe(document.body, { attributes: true });
   reducedMotion?.addEventListener("change", notify);
   return () => {

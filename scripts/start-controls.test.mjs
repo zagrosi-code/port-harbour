@@ -1,11 +1,11 @@
 // What the page offers for a port without a server: over the picture, in the details of its berth and above the list.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import test from "node:test";
 import { held, missing } from "./berths.mjs";
 import { listenerAt } from "./extension-host.mjs";
 import { openPage, textOf } from "./page.mjs";
-import { berthBar, zoomButtons } from "./view-styles.mjs";
+import { styles } from "./theme.mjs";
+import { skyRightEdge, zoomButtons } from "./view-styles.mjs";
 import { loadWebview } from "./webview.mjs";
 
 const DEV = "npm: dev";
@@ -29,6 +29,11 @@ async function open(t, expected, rows = []) {
   const buttons = (selector) => all("button").filter((button) => one(selector)?.contains(button));
   return {
     ...page, tell, one, words, buttons,
+    /** Opens the list for its details, or closes it for the bar over the picture. */
+    async see(place) {
+      const label = place === DETAILS ? "Expand sidebar" : "Collapse sidebar";
+      if (all("button").some((button) => button.getAttribute("aria-label") === label)) await page.press(label);
+    },
     /** Chooses an entry of the list, by the start of what it says. */
     async choose(start) {
       all("button").find((button) => button.getAttribute("aria-pressed") && textOf(button).startsWith(start)).click();
@@ -65,14 +70,17 @@ test("a chosen berth offers its start over the picture and in its details, by th
     [web({ starter: DEV, start: { is: "ended", by: "npm: api" } }), "npm: api ended", START, CHOOSE]
   ]) {
     const page = await open(t, [web(), missing(4000, "API")]);
+    await page.see(BAR);
     assert.equal(page.one(BAR), undefined, "nothing is chosen");
+    await page.see(DETAILS);
     await page.choose("3000");
     await page.tell([entry, missing(4000, "API")]);
-    for (const place of [BAR, DETAILS]) {
+    for (const place of [DETAILS, BAR]) {
+      await page.see(place);
       assert.ok(page.words(place).includes(words), `${place}: ${page.words(place)}`);
       assert.deepEqual(await page.offers(place), offered, `${place}: ${words}`);
     }
-    assert.match(page.words(BAR), /^3000 ?Web app/);
+    assert.match(page.words(BAR), /^3000 Web app/);
     const [start] = page.buttons(BAR);
     assert.equal(start.getAttribute("aria-disabled"), String(entry.start?.is === "coming"));
   }
@@ -91,22 +99,29 @@ test("no start is offered while somebody listens or nobody knows, and a terminal
     [{ port: 3000, label: "Web app" }, [], "Not known right now"],
     [{ port: 3000, label: "Web app", starter: DEV }, [], "Not known right now"],
     [up({ starter: DEV }), [server], "Listening"], [up({ starter: DEV }, "taken"), [server], "Taken by node"], [up({ starter: DEV }), [], "Listening"],
-    [up({ starter: DEV, hasTerminal: true }), [server], "Listening", TERMINAL],
+    [up({ starter: DEV, hasTerminal: true }), [server], "Listening · Idle", TERMINAL],
+    [up({ starter: DEV, hasTerminal: true }), [{ ...server, clients: 2 }], "Listening · 2 clients", TERMINAL],
     [up({ starter: DEV, hasTerminal: true }, "taken"), [server], "Taken by node", TERMINAL],
     [up({ starter: DEV, hasTerminal: true }, "unclear"), [server], "node listens", TERMINAL]
   ]) {
     const page = await open(t, [entry], rows);
     await page.choose("3000");
     assert.deepEqual(await page.offers(DETAILS), offered, words);
+    await page.see(BAR);
     assert.deepEqual(await page.offers(BAR), offered, words);
     assert.equal(page.one(BAR) !== undefined, offered.length > 0, `${words}: there is no bar without a control`);
-    if (offered.length) assert.ok(page.words(BAR).includes(words), page.words(BAR));
+    if (!offered.length) continue;
+    assert.ok(page.words(BAR).endsWith(`Web app ${words}${TERMINAL[0]}`), page.words(BAR));
+    assert.equal(page.all("svg").some((sign) => page.one(BAR).contains(sign)), entry.now.is !== "unclear", "a sign says no more than the words");
   }
   // Another protocol at the same port has nothing to do with it.
   const datagrams = listenerAt(3000, { proto: "UDP", process: "dns" });
   const page = await open(t, [web({ starter: DEV, hasTerminal: true })], [datagrams]);
-  await page.choose("3000UDP");
-  assert.deepEqual([page.one(BAR), await page.offers(DETAILS)], [undefined, []]);
+  await page.choose("3000dns");
+  assert.deepEqual(await page.offers(DETAILS), []);
+  await page.see(BAR);
+  assert.equal(page.one(BAR), undefined);
+  await page.see(DETAILS);
   await page.say({ type: "error", message: "no scanner" }, { type: "expected", ports: [{ port: 3000, label: "Web app", starter: DEV }] });
   assert.doesNotMatch(page.all("button").map(textOf).join(), /Start/);
 });
@@ -119,22 +134,33 @@ test("two folders that expect one port each have their own start, and it says wh
     ["Start…", { type: "start", port: 3000, folder: "shop" }]
   ];
   for (const start of ["3000Web app · blog", "3000shop"]) {
+    await page.see(DETAILS);
     await page.choose(start);
+    await page.see(BAR);
     assert.match(page.words(BAR), /Web app · blog.*Nothing listens.*Start npm: dev.*shop.*Nothing listens.*Start…/);
-    assert.match(page.words(DETAILS), /blog: Nothing listens\..*Start npm: dev.*shop: Nothing listens\..*Start…/);
-    for (const place of [BAR, DETAILS]) assert.deepEqual(await page.offers(place), offered, place);
+    await page.see(DETAILS);
+    assert.match(page.words(DETAILS), /Web app · blog: Nothing listens\..*Start npm: dev.*shop: Nothing listens\..*Start…/);
+    for (const place of [BAR, DETAILS]) {
+      await page.see(place);
+      assert.deepEqual(await page.offers(place), offered, place);
+    }
   }
   // One of them can stand for the whole window.
   await page.tell([both[0], missing(3000)]);
   await page.choose("3000Web app · blog");
-  assert.match(page.words(DETAILS), /blog: Nothing listens\..*Start npm: dev.*Start with…Nothing listens\..*Start…/);
+  assert.match(page.words(DETAILS), /Web app · blog: Nothing listens\..*Start npm: dev.*Start with…Nothing listens\..*Start…/);
   await page.tell(both);
   // Whoever goes through the controls without seeing them hears whose each is.
-  const owners = page.all("[aria-label]").filter((group) => group.getAttribute("role") === "group" && ["blog", "shop"].includes(group.getAttribute("aria-label")));
-  assert.equal(owners.length, 4);
+  for (const place of [BAR, DETAILS]) {
+    await page.see(place);
+    const owners = page.all("[role]").filter((group) => page.one(place).contains(group) && group.getAttribute("role") === "group");
+    const names = owners.filter((group) => group !== page.one(place)).map((group) => group.getAttribute("aria-label"));
+    assert.deepEqual(names, ["blog", "shop"]);
+  }
   // The server of one of them has come, and what the other one has started has ended.
   await page.tell([up({ folder: "blog", starter: DEV, hasTerminal: true }), up({ folder: "shop", starter: DEV, hasTerminal: true }, "taken")], [server]);
-  for (const place of [BAR, DETAILS]) {
+  for (const place of [DETAILS, BAR]) {
+    await page.see(place);
     assert.deepEqual(await page.offers(place), ["blog", "shop"].map((folder) => ["Show task terminal", { type: "showTerminal", port: 3000, folder }]), place);
   }
 });
@@ -160,6 +186,7 @@ test("the keyboard stays with a start until its server has come, and then with t
   for (const [place, name] of [[BAR, "bar"], [DETAILS, "details"]]) {
     const page = await open(t, [web()]);
     await page.choose("3000");
+    await page.see(place);
     page.buttons(place).find((button) => textOf(button) === "Start…").focus();
     for (const [starter, start] of [[undefined], [DEV, "coming"], [DEV, "silent"], [DEV], [DEV, "coming"]]) {
       await page.tell([web({ starter, ...(start && { start: { is: start }, hasTerminal: true }) })]);
@@ -181,14 +208,33 @@ test("the bar over the picture takes the keyboard from none but its own controls
   await page.press("Collapse sidebar");
   assert.equal(where(), "Expand sidebar");
   await page.press("Expand sidebar");
-  assert.equal(where(), "sockets");
+  assert.equal(where(), "Ports");
+  await page.see(BAR);
   // Once the bar is gone, the first of all others follows.
   page.buttons(BAR).at(-1).focus();
   await page.tell([web({ starter: DEV })]);
   assert.equal(where(), "Berth of port 3000");
   page.buttons(BAR)[0].focus();
   await page.tell([up({ starter: DEV })], [server]);
-  assert.equal(where(), "sockets");
+  assert.equal(where(), "Expand sidebar");
+});
+
+test("a chosen berth has its bar on another tab and its details on Ports, and Escape leads from the picture to either", async (t) => {
+  const page = await open(t, [web()]);
+  await page.choose("3000");
+  const offers = () => page.document.querySelector("[data-own-anchor]")?.getAttribute("aria-label");
+  for (const tab of ["Docker", "Log", "Settings", "About", "Ports"]) {
+    await page.press(tab);
+    const [visible, name] = tab === "Ports" ? [DETAILS, "Port 3000"] : [BAR, "Berth of port 3000"];
+    assert.deepEqual([DETAILS, BAR].filter((place) => page.one(place)), [visible], tab);
+    assert.ok(page.buttons(visible).some((button) => textOf(button) === "Start…"), tab);
+    assert.equal(offers(), name, tab);
+  }
+  // What is wrong stands out in it, and whose the port is does not.
+  await page.see(BAR);
+  assert.deepEqual(page.all(".dim").filter((part) => page.one(BAR).contains(part)).map(textOf), ["Web app"]);
+  await page.tell([up()], [server]);
+  assert.equal(offers(), undefined, "there is nothing to press for a server that is up");
 });
 
 test("what becomes of a start is read out once, wherever the keyboard is", async (t) => {
@@ -236,15 +282,18 @@ test("what has been read out is not repeated when the ports are known again", as
   assert.equal(page.news(), "Port 4000: npm: dev was started, but nothing listens yet");
 });
 
-test("the list tells what becomes of a start in words, and none of them is an alarm", () => {
-  const { ExpectedList, NEON, buttons, text } = loadWebview(`
-    export { NEON } from "./inspector/colors";
-    export { ExpectedList } from "./inspector/ExpectedList";
-  `);
+test("the list tells what becomes of a start by a word beside its sign, never by a colour alone", () => {
+  const { ExpectedList, buttons, find, text } = loadWebview('export { ExpectedList } from "./inspector/ExpectedList";');
   const starts = [{ is: "coming" }, { is: "silent" }, { is: "ended", by: DEV, code: 1 }];
-  const rows = buttons(ExpectedList({ expected: starts.map((start) => web({ starter: DEV, start })), conns: [], selectedKey: null, onSelect() {} }));
-  assert.deepEqual(rows.map(text), ["is on its way", "was started, but nothing listens yet", "ended with exit code 1"].map((words) => `3000Web app${DEV} ${words}`));
-  for (const row of rows) assert.ok(!JSON.stringify(row).includes(NEON.red), text(row));
+  const expected = starts.map((start) => web({ starter: DEV, start }));
+  const rows = buttons(ExpectedList({ expected, conns: [], selectedKey: null, onSelect() {} }));
+  const words = ["Starting", "Late", "Missing"];
+  const messages = ["is on its way", "was started, but nothing listens yet", "ended with exit code 1"];
+  assert.deepEqual(rows.map(text), messages.map((message, i) => `3000Web app${words[i]}${DEV} ${message}`));
+  for (const [i, row] of rows.entries()) {
+    assert.equal(find(row, "svg").length, 1);
+    assert.deepEqual(find(row, "span").filter(({ props }) => props.className === "state").map(text), [words[i]]);
+  }
 });
 
 test("the help says how to start a server, and what the boat in its berth means", () => {
@@ -256,19 +305,26 @@ test("the help says how to start a server, and what the boat in its berth means"
   assert.match(help, /Start missing…/);
 });
 
-const css = readFileSync(new URL("../webview-ui/src/controls.css", import.meta.url), "utf8");
+const css = styles("window.css");
 
 test("however low or narrow the picture is, the bar and the zoom buttons do not lie on one another", () => {
-  for (const width of [142, 172, 240, 300, 422, 423, 700, 1280]) {
+  for (const width of [142, 172, 240, 241, 300, 422, 423, 700, 1280]) {
     for (const height of [80, 150, 300, 301, 400, 600, 900, 1300]) {
-      const [buttons, bar] = [zoomButtons([width, height]), berthBar([width, height])];
-      assert.ok(bar.top >= buttons.bottom, `it begins at ${bar.top} px, and the buttons end at ${buttons.bottom} px of ${width} × ${height}`);
-      assert.ok(bar.bottom <= height && bar.bottom > bar.top, "its end is in the picture");
+      if (width <= 240) {
+        assert.match(css, /@container \(max-width: 240px\) \{\s*\.over-sky \{ top: 36px; \}/);
+      } else {
+        assert.ok(skyRightEdge(width) <= zoomButtons([width, height]).left, `${width} × ${height}`);
+      }
     }
   }
+  // From four pixels inside the picture down to four above its lower edge
+  assert.match(css, /\.over-sky \{ position: absolute; inset: 4px; display: flex; flex-direction: column;/);
+  assert.match(css, /\.berth-bar \{[^}]*min-height: 0;[^}]*overflow-y: auto;/, "what is too long for the picture scrolls in it");
 });
 
 test("where the sidebar leaves no room for the picture, no control is hidden below it", () => {
   assert.match(css, /main \{ container-type: size; \}/);
-  assert.match(css, /@container \(max-width: \d+px\) \{\s*\.berth-bar \{ display: none; \}/);
+  // Not "display", which the zoom buttons set for themselves
+  assert.match(css, /@container \(max-height: 48px\) \{\s*\.berth-bar, \.zoom-controls \{ visibility: hidden; \}/);
+  assert.match(css, /@container \(max-height: 0\) \{\s*\.sights \{ visibility: hidden; \}/, "no key stops in a picture that has given way to the list");
 });

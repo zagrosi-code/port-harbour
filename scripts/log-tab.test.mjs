@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import test from "node:test";
+import { followed, styles, usual } from "./theme.mjs";
 import { loadWebview } from "./webview.mjs";
 
 process.env.TZ = "Asia/Kolkata";
@@ -43,13 +43,13 @@ test("an entry has the port, whose server it was, the time and what happened", (
     started(1, { server: {}, port: 80 })
   ]);
   assert.deepEqual(entries, [
-    "8080 shop-web-1 · shop 17:30 Took over from nginx , which had been up 3 h",
-    "3000 Next.js · shop 16:30–17:30 Restarted 12 times , had been up 3 h before",
-    "3000 Next.js · shop 16:30–17:30 Stopped while nobody was looking , had been up at least 3 h",
+    "8080 shop-web-1 · shop 17:30 Took over from nginx, which had been up 3 h",
+    "3000 Next.js · shop 16:30–17:30 Restarted 12 times, had been up 3 h before",
+    "3000 Next.js · shop 16:30–17:30 Stopped while nobody was looking, had been up at least 3 h",
     "80 Unknown program 17:30 Started"
   ]);
   assert.deepEqual(days, ["Tuesday 16 June"]);
-  assert.match(text, /LOG \(4\)/);
+  assert.match(text, /\b4 entries\b/);
   assert.deepEqual(buttons, ["All", "Started", "Stopped", "Restarted", "Replaced", "Export…", "Clear log"]);
 });
 
@@ -97,13 +97,15 @@ test("names are shown as text", () => {
   const { html } = draw([started(0, { server: { project: "<img src=x>", program: "<b>" } })], {
     watches: [{ port: 1, name: { program: "<script>" }, now: { is: "taken", by: { program: "<i>" } } }]
   });
-  assert.doesNotMatch(html, /<img|<b>|<script|<i>/);
+  const names = html.replaceAll("<b>1</b>", "").replaceAll("<b>3000</b>", "");
+  assert.doesNotMatch(names, /<img|<b>|<script|<i>/);
+  for (const name of ["img src=x", "b", "script", "i"]) assert.ok(html.includes(`&lt;${name}&gt;`), name);
 });
 
 test("a filter narrows the list, and an empty one says why", () => {
   const log = [started(1, { port: 5173, server: { project: "blog", program: "Vite" } }), started(0)];
   assert.deepEqual(draw(log, { query: "blog" }).entries.length, 1);
-  assert.match(draw(log, { query: "blog" }).text, /LOG \(1\)/);
+  assert.match(draw(log, { query: "blog" }).text, /\b1 entry\b/);
   const none = draw(log, { query: "nowhere" });
   assert.deepEqual(none.entries, []);
   assert.match(none.text, /No matching entries/);
@@ -243,15 +245,17 @@ test("the watched ports are listed with their state, and each can be ended", () 
     { port: 6000, name: SHOP, now: { is: "taken", by: SHOP } }, { port: 7000, name: SHOP }
   ];
   const { entries, text: all } = draw([], { watches });
-  assert.match(all, /WATCHED \(5\)/);
+  assert.match(all, /\b5 watched ports\b/);
   assert.deepEqual(entries, [
     "3000 Next.js · shop End watch Listening", "4000 blog End watch Nothing listens", "5432 shop-db-1 · shop End watch Now postgres",
     "6000 Next.js · shop End watch Now another Next.js · shop", "7000 Next.js · shop End watch Not known right now"
   ]);
   const list = WatchList({ watches });
   assert.deepEqual(find(list, "button").map(({ props }) => props.title), [3000, 4000, 5432, 6000, 7000].map((port) => `Stop watching port ${port}`));
+  // Whether a server that is up has clients is not known here, so the first one has no sign, like the last.
+  assert.deepEqual(find(list, "li").map((entry) => find(entry, "svg").length), [0, 1, 1, 1, 0]);
   assert.deepEqual(press(list, "End watch"), [{ type: "endWatch", port: 3000 }]);
-  assert.doesNotMatch(draw([started(0)]).text, /WATCHED/);
+  assert.doesNotMatch(draw([started(0)]).text, /watched port/);
 });
 
 test("the inspector has a tab for the log, and counts one thing as one", () => {
@@ -259,11 +263,12 @@ test("the inspector has a tab for the log, and counts one thing as one", () => {
   const docker = { available: true, containers: [{ id: "1", name: "a", state: "running", ports: [] }], images: [{}], scan_ms: 1 };
   const sidebar = plain(renderToStaticMarkup(createElement(Sidebar, {
     snapshot: { ts: NOON, scan_ms: 1, listening_only: true, conns }, docker, dockerEnabled: true, expected: [], selection: { key: null }, recentEvents: [],
-    audioSettings: readAudioSettings(null), sceneSettings: defaultSceneSettings(), open: true,
+    audioSettings: readAudioSettings(null), sceneSettings: defaultSceneSettings(), tab: "sockets", open: true,
     onToggleOpen() {}, onAudioChange() {}, onSceneChange() {}, onSelect() {}
   })));
-  assert.match(sidebar, /1 socket · 1 container · 1 client /);
-  assert.match(sidebar, /sockets docker log settings about/);
+  assert.match(sidebar, /1 port 1 container Ports/);
+  assert.match(sidebar, /3000 node 1 client Network/);
+  assert.match(sidebar, /Ports Docker Log Settings About/);
 
   const footer = (extra) => text(createElement(HarbourControls, {
     status: "live", docker: { ...docker, ...extra }, muted: false, dockerEnabled: true, onToggleMute() {}, onHelp() {}
@@ -273,8 +278,9 @@ test("the inspector has a tab for the log, and counts one thing as one", () => {
 });
 
 test("the colours of the log have names, which a high-contrast theme can give other values", () => {
-  const css = readFileSync(new URL("../webview-ui/src/inspector/log.css", import.meta.url), "utf8");
-  const named = css.match(/var\(--[a-z]+, #[\da-f]{6}\)/g);
-  assert.deepEqual(named, ["var(--dim, #ada1ca)", "var(--focus, #ffde3c)", "var(--text, #e6e6f0)", "var(--cyan, #00f5ff)"]);
-  assert.equal(css.match(/#[\da-f]{3,8}\b|\b(?:rgba?|hsla?)\(/gi).length, named.length);
+  const css = styles("inspector/log.css");
+  const named = [...css.matchAll(/var\((--[\w-]+)\)/g)].map(([, name]) => name);
+  assert.ok(named.length > 0);
+  for (const name of named) assert.ok(usual[name] && followed[name], name);
+  assert.equal(css.match(/#[\da-f]{3,8}\b|\b(?:rgba?|hsla?)\(/gi), null);
 });

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { container, printed } from "./extension-host.mjs";
+import { styles } from "./theme.mjs";
 import { loadWebview } from "./webview.mjs";
 
 const {
@@ -46,7 +47,7 @@ const shop = [
 ];
 
 test("containers are listed by Compose project, the stopped ones too, and what runs comes first", () => {
-  const { headings, rows, scopes, text } = draw(answer(read(...shop)));
+  const { headings, rows, scopes, html, text } = draw(answer(read(...shop)));
   assert.deepEqual(headings, ["api 2 of 2 running", "shop 1 of 2 running", "No project 1 of 2 running", "blog 0 of 1 running"]);
   assert.deepEqual(rows, [
     "api-2 Up 3 hours", "api-10 Up 3 hours",
@@ -55,9 +56,19 @@ test("containers are listed by Compose project, the stopped ones too, and what r
     "blog-web-1 Exited (0) 3 weeks ago"
   ]);
   assert.deepEqual(scopes, ["All 7", "Running 4", "Stopped 3"]);
-  assert.match(text, /CONTAINERS \(7\)/);
-  assert.match(text, /images 3/);
+  assert.match(html, /<h2>7 containers<\/h2>/);
+  assert.match(html, /<input [^>]*aria-label="Filter containers"/);
+  assert.match(html, /role="group" aria-label="Show containers"/);
+  assert.match(text, /7 containers 3 images/);
   assert.deepEqual(draw(answer(read({ project: "", service: "" }))).headings, [], "without any project there is nothing to group");
+});
+
+test("the name of a project stands out from how many of it run, also while somebody searches", () => {
+  const css = styles("inspector/lists.css");
+  assert.match(css, /^\.fold-heading \.fold > span:first-of-type \{ font-weight: 700; \}/m);
+  for (const filterText of ["", "shop"]) {
+    assert.match(draw(answer(read(...shop)), { filterText }).html, /<(button|span) class="fold"[^>]*>(<svg.*?<\/svg>)?<span>shop<\/span><span class="ok">1 of 2 running<\/span><\/\1>/);
+  }
 });
 
 test("a row says in words how its container is and where it answers", () => {

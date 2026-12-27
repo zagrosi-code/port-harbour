@@ -1,237 +1,93 @@
-/* Every colour around the picture. A high-contrast theme of VS Code gives each of them another value, further down. */
-:root {
-  --ground: #080418;
-  --panel: #0e0620;
-  --bar: #100828;
-  --tabs: #1a0d3a;
-  --hover: #2a1850;
-  --glass: rgba(20, 12, 40, 0.7);
-  --line: #2a1452;
-  --bar-line: #38235f;
-  --button-edge: #645483;
-  --close-edge: #8c82aa;
-  --hover-edge: #00f5ff;
-  --focus: #ffde3c;
-  --thumb: #675191;
-  --text: #e6e6f0;
-  --bar-text: #b1a6d1;
-  --dim: #ada1ca;
-  --placeholder: #afa2cd;
-  --pink: #ff00aa;
-  --cyan: #00f5ff;
-  --green: #39ff14;
-  --yellow: #ffde3c;
-  --purple: #b464ff;
-  --red: #ff4060;
-  --orange: #ff8c28;
-  --title-line: 33.333%;
-}
-
-.harbour-controls {
-  display: flex;
-  grid-column: 1 / -1;
-  min-width: 0;
-  align-items: center;
-  gap: 8px;
-  padding: 3px 6px;
-  background: var(--bar);
-  border-top: 1px solid var(--bar-line);
-  color: var(--bar-text);
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-}
-
-.scan-status {
-  flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.scan-status strong { color: var(--cyan); }
-.docker-status { margin-right: 8px; }
-.closed-harbour { display: grid; place-items: center; height: 100%; }
-/* For screen readers alone */
-.unseen { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-
-.harbour-controls button, .closed-harbour button, .scopes button, .row-actions button, .choices label {
+.harbour-controls button, .closed-harbour button, .scopes button, .row-actions button, .section > header > button, .choices label {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 5px;
-  min-width: 26px;
-  min-height: 26px;
-  padding: 3px 6px;
-  font: inherit;
-  background: transparent;
+  min-width: 28px;
+  min-height: 28px;
+  padding: 3px 8px;
+  font: var(--body);
+  /* Two lines of a label that are centred would begin between two pixels. */
+  text-align: left;
   color: var(--text);
+  background: transparent;
   border: 1px solid var(--button-edge);
   cursor: pointer;
 }
-
-/* Over the foot of the picture. Where the sidebar leaves no room for it, the details have the same controls. */
-main { container-type: size; }
-.berth-bar {
-  position: absolute;
-  inset: auto 8px 8px;
-  width: fit-content;
-  /* It ends below the zoom buttons, even where these are below the small map. */
-  max-height: calc(83% - 52px);
-  margin-inline: auto;
-  padding: 6px 8px;
-  overflow-y: auto;
-  background: var(--panel);
-  border: 1px solid var(--button-edge);
-  font-size: 11px;
+@media (max-width: 245px) {
+  .harbour-controls button { padding-inline: 6px; }
 }
-.berth-bar > div { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; }
-.berth-bar > div + div { margin-top: 6px; }
-.berth-bar p { margin: 0; overflow-wrap: anywhere; }
-.berth-bar .row-actions { display: flex; flex-wrap: wrap; margin: 0; }
-.berth-bar .row-actions button { flex: 1 0 auto; max-width: 100%; padding-inline: 8px; }
-/* The berths of a low picture lie at its foot, and its sky is free. */
-@container (max-height: 300px) {
-  .berth-bar { inset: 44px 8px auto; max-height: calc(100% - 52px); }
-}
-@container (max-width: 140px) {
-  .berth-bar { display: none; }
-}
-
-.harbour-controls button:hover, .closed-harbour button:hover, .scopes button:hover, .row-actions button:not([aria-disabled="true"]):hover,
-.choices label:hover {
+.harbour-controls button:hover, .closed-harbour button:hover, .scopes button:hover,
+:is(.row-actions, .section > header) > button:not([aria-disabled="true"], .primary):hover, .choices label:hover {
   background: var(--hover);
   border-color: var(--hover-edge);
 }
+.harbour-controls button[aria-pressed="true"], .choices label:has(:checked) { color: var(--in-on); background: var(--on); border-color: var(--on); }
 
-.harbour-controls button[aria-pressed="true"] { color: var(--yellow); border-color: currentColor; }
-.tabs { display: flex; flex-wrap: wrap; border-bottom: 1px solid var(--line); background: var(--tabs); }
-.tabs button {
-  flex: 1;
-  padding: 8px 4px;
-  font-family: inherit;
-  font-size: 10px;
-  letter-spacing: 1px;
-  text-transform: uppercase;
-  color: var(--dim);
-  background: transparent;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  cursor: pointer;
+.row-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.row-actions button { max-width: 100%; overflow-wrap: anywhere; }
+.row-actions .danger { color: var(--bad); border-color: var(--bad); }
+.row-actions .primary { color: var(--on-accent); background: var(--accent); border-color: var(--accent); }
+.row-actions .primary:hover { border-color: var(--hover-edge); }
+:is(.row-actions, .section > header) > [aria-disabled="true"] { color: var(--dim); border-style: dashed; cursor: default; }
+
+.filter { width: 100%; margin-bottom: 6px; padding: 4px 8px; font: inherit; color: var(--text); background: transparent; border: 1px solid var(--button-edge); }
+/* One line of words, of which one is chosen. Where it breaks, its lines are as even as they can be. */
+.scopes { margin: 0 -5px 14px; text-wrap: balance; }
+.section > header .scopes { margin-block: 0; }
+.scopes button { min-width: 0; min-height: 24px; margin-right: 2px; padding: 2px 5px; vertical-align: top; font: var(--small); color: var(--dim); border-color: transparent; }
+.scopes button[aria-pressed="true"] { color: var(--text); box-shadow: inset 0 -2px var(--on); }
+/* A contrast theme of Windows takes ground and shadow from everything but what is chosen. */
+@media (forced-colors: active) {
+  .tabs button[aria-pressed="true"], .scopes button[aria-pressed="true"], .harbour-controls button[aria-pressed="true"],
+  .choices label:has(:checked), .row[aria-pressed="true"] { forced-color-adjust: none; }
+  .scopes button[aria-pressed="true"] { background: var(--panel); }
 }
-.tabs button[aria-pressed="true"] { color: var(--cyan); background: var(--panel); border-color: currentColor; }
-.tab-panel { flex: 1; min-height: 0; padding: 12px; overflow-y: auto; }
-/* As many beside one another as leave none alone below them */
-.scopes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; margin-bottom: 12px; font-size: 11px; }
-.scopes button { padding-inline: 2px; }
-.scopes button[aria-pressed="true"], .choices label:has(:checked) { color: var(--cyan); border-color: currentColor; }
-.row-actions {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr));
-  gap: 4px;
-  margin: 8px 0;
-  font-size: 11px;
-}
-.row-actions button { padding-inline: 2px; overflow-wrap: anywhere; }
-.fold {
-  display: grid;
-  grid-template-columns: 8px minmax(0, 1fr) auto;
-  align-items: baseline;
-  gap: 2px 8px;
+
+.toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   width: 100%;
-  min-height: 26px;
-  padding: 4px 6px;
-  font: inherit;
-  color: inherit;
+  min-height: 32px;
+  padding: 0 6px;
+  font: var(--body);
+  color: var(--text);
   text-align: left;
-  overflow-wrap: anywhere;
   background: transparent;
   border: 1px solid transparent;
+  border-top-color: var(--line);
+  cursor: pointer;
 }
-button.fold { cursor: pointer; }
-button.fold:hover { background: var(--hover); }
-.fold svg { color: var(--dim); }
-.fold[aria-expanded="true"] svg { transform: rotate(90deg); }
-.fold > :not(svg):first-child { grid-column: 1 / 3; }
-.fold-line { display: flex; flex-wrap: wrap; grid-column: 2 / -1; gap: 0 8px; }
-.fold-line > :first-child { margin-right: auto; }
-.fold-heading { margin: 8px 0 0; font-size: 12px; }
-.fold-details { margin: 2px 6px 10px 22px; font-size: 11px; }
-.fold-details .row-actions { grid-template-columns: repeat(auto-fit, minmax(min(100%, 110px), 1fr)); }
-.choices { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; margin: 0 0 8px; padding: 0; border: 0; font-size: 11px; }
-.choices legend { margin-bottom: 4px; padding: 0; }
-.choices label { position: relative; flex: 1 0 40%; min-width: min-content; text-transform: capitalize; }
+.toggle span { flex: 1; }
+.toggle small { color: var(--dim); font: var(--small); }
+.toggle:hover { background: var(--hover); }
+.volume { display: flex; align-items: center; gap: 12px; min-height: 33px; padding: 0 6px; border-top: 1px solid var(--line); }
+.volume input { flex: 1; min-width: 0; }
+.volume > :last-child { width: 24px; text-align: right; }
+input[type="range"] { appearance: none; height: 14px; margin: 0; background: linear-gradient(var(--button-edge), var(--button-edge)) center / 100% 2px no-repeat; cursor: pointer; }
+input[type="range"]::-webkit-slider-thumb { appearance: none; width: 8px; height: 14px; background: var(--on); }
+.choices { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; margin: 0 0 8px; padding: 0; border: 0; }
+.choices legend { margin-bottom: 4px; padding: 0; color: var(--dim); }
+.choices label { position: relative; text-transform: capitalize; }
 .choices input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
 
-button:focus-visible, input:focus-visible, .choices label:has(:focus-visible), .tab-panel:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
-.selected-socket:focus-visible { outline: 2px solid var(--focus); outline-offset: 4px; }
+button:focus-visible, input:focus-visible, .choices label:has(:focus-visible), .tab-panel:focus-visible, .selected-socket:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .berth-bar:focus-visible { outline: 2px solid var(--focus); }
-::selection { color: var(--ground); background: var(--cyan); }
-input { caret-color: var(--cyan); }
+/* On what is filled, the ring needs a dark line inside it to be seen. */
+.row-actions .primary:focus-visible, .harbour-controls button[aria-pressed="true"]:focus-visible, .choices label:has(:checked:focus-visible),
+.vscode-high-contrast :is(.tabs, .scopes) button[aria-pressed="true"]:focus-visible { box-shadow: inset 0 0 0 4px var(--ground); }
+::selection { color: var(--in-on); background: var(--on); }
+input { caret-color: var(--text); }
 input::placeholder { color: var(--placeholder); }
 * { scrollbar-color: var(--thumb) var(--bar); scrollbar-width: thin; }
 
-@media (max-width: 680px) {
-  .docker-status { display: none; }
-  .harbour-controls { gap: 4px; padding-inline: 4px; }
-}
-@media (max-width: 245px) {
-  .scan-status { display: none; }
-  .harbour-controls { justify-content: space-between; flex-wrap: wrap; }
-  .scopes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .tabs button { flex-basis: 40%; }
-}
-
-/* Over the picture, for the keyboard and for screen readers. The mouse reaches the picture through it. */
-.sights { position: absolute; pointer-events: none; }
-.sights [role="option"] { position: absolute; }
-/* The picture has every colour. Against each of them, one of these two stands out. */
-.sights [role="option"]:focus { outline: 2px solid #ffde3c; outline-offset: 1px; box-shadow: 0 0 0 5px #000000; }
-
-/* The counts and the small map grow with the height of the picture. Where they leave no room beside them, the buttons go below. */
-.zoom-controls { --least: 8px; top: clamp(var(--least), (17.8cqh + 100px - 100cqw) * 999, 17cqh + 4px); }
-@media (max-width: 450px) {
-  .zoom-controls { --least: 54px; }
-}
-@container (max-height: 300px) {
-  .zoom-controls { top: 8px; }
-}
-
-.vscode-high-contrast, .vscode-high-contrast #root { color: var(--text); background: var(--ground); }
-.vscode-high-contrast {
-  --ground: var(--vscode-editor-background);
-  --panel: var(--vscode-editor-background);
-  --bar: var(--vscode-editor-background);
-  --tabs: var(--vscode-editor-background);
-  --hover: var(--vscode-editor-background);
-  --glass: var(--vscode-editor-background);
-  --line: var(--vscode-contrastBorder);
-  --bar-line: var(--vscode-contrastBorder);
-  --button-edge: var(--vscode-contrastBorder);
-  --close-edge: var(--vscode-contrastBorder);
-  --hover-edge: var(--vscode-contrastActiveBorder);
-  --focus: var(--vscode-focusBorder);
-  --thumb: var(--vscode-contrastBorder);
-  --text: var(--vscode-foreground);
-  --bar-text: var(--vscode-foreground);
-  --dim: var(--vscode-descriptionForeground);
-  --placeholder: var(--vscode-descriptionForeground);
-  --pink: var(--vscode-foreground);
-  --cyan: var(--vscode-foreground);
-  --green: var(--vscode-foreground);
-  --yellow: var(--vscode-foreground);
-  --purple: var(--vscode-foreground);
-  --red: var(--vscode-errorForeground);
-  --orange: var(--vscode-foreground);
-  --title-line: 100%;
-}
-/* Covers what a tab colours by hand. */
-.vscode-high-contrast aside [style*="rgb("] { color: var(--text) !important; background-color: var(--ground) !important; }
+/* The filters need more room in its letters, and none of them is left alone on a line. */
+.vscode-high-contrast .scopes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .vscode-high-contrast aside :focus-visible { outline-color: var(--focus); }
-.vscode-high-contrast button.fold:hover { border-color: var(--hover-edge); }
+.vscode-high-contrast .toggle:hover { border-color: var(--hover-edge); }
 .vscode-high-contrast input[type="range"] { appearance: none; height: 10px; background: var(--ground); border: 1px solid var(--button-edge); outline-offset: 5px; }
 .vscode-high-contrast input[type="range"]::-webkit-slider-thumb { appearance: none; width: 10px; height: 18px; background: var(--text); }
 /* Here the colour of the text does not tell what is chosen. */
 .vscode-high-contrast :is(.tabs, .scopes, .harbour-controls) button[aria-pressed="true"],
 .vscode-high-contrast .choices label:has(:checked) { color: var(--ground); background: var(--text); border-color: var(--text); }
-.vscode-high-contrast :is(.tabs, .scopes, .harbour-controls) button[aria-pressed="true"]:focus-visible,
-.vscode-high-contrast .choices label:has(:checked:focus-visible) { box-shadow: inset 0 0 0 4px var(--ground); }

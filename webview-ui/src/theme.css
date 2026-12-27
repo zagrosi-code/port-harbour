@@ -1,0 +1,136 @@
+@font-face { font-family: "Quay"; src: url("./fonts/quay.woff") format("woff"); font-weight: 400; }
+@font-face { font-family: "Quay"; src: url("./fonts/quay-bold.woff") format("woff"); font-weight: 700; }
+@font-face { font-family: "Quay Print"; src: url("./fonts/quay-print.woff") format("woff"); font-weight: 400; }
+@font-face { font-family: "Quay Print"; src: url("./fonts/quay-print-bold.woff") format("woff"); font-weight: 700; }
+
+/* Every colour around the picture. A high-contrast theme of VS Code gives each of them another value, further down. */
+:root {
+  --ground: #060b14;
+  --panel: #0b1422;
+  --bar: #060b14;
+  --tabs: #060b14;
+  --hover: #182436;
+  --chosen: #141c29;
+  --glass: rgba(6, 11, 20, 0.86);
+  --line: #24344c;
+  --bar-line: #24344c;
+  --button-edge: #6f83a3;
+  --close-edge: #6f83a3;
+  --hover-edge: #f7ecd0;
+  --focus: #ffb84d;
+  --thumb: #566a8b;
+  --text: #f7ecd0;
+  --bar-text: #c6cddb;
+  --dim: #a9b3c4;
+  --placeholder: #98a4b8;
+  /* Amber is light. It falls on what needs somebody, on what is chosen and on the one button to press, and nowhere else. */
+  --accent: #ffb84d;
+  --on-accent: #1a1206;
+  /* What is switched on or open, and what is written on it */
+  --on: #f7ecd0;
+  --in-on: #0b1422;
+  /* For states alone. A sign and a word say the same. */
+  --ok: #4fd98e;
+  --calm: #45b583;
+  --calm-body: #2a8a60;
+  --warn: #ffdc6b;
+  --bad: #ff7a6b;
+  --wreck: #6db7ff;
+  /* What a lamp is made of: its brightest part, its glass when it is out, and what its light does to the dark around it */
+  --core: #ffffff;
+  --unlit: #0d1626;
+  --ok-glow: #12472f;
+  --bad-glow: #5a1f1d;
+  --accent-glow: #533710;
+  --wreck-glow: #22334f;
+  /* A window of the palazzo with somebody at home */
+  --frame: #7a4a2a;
+  --pane: #ffe08a;
+  /* The light of the lighthouse behind the name, weaker from arc to arc, and its edge in each of them */
+  --beam-a: #ffc566;
+  --beam-b: #ffb84d;
+  --beam-c: #d9953c;
+  --beam-d: #8a5c24;
+  --beam-e: #553a1a;
+  --beam-f: #2f2314;
+  --beam-edge-a: #d6953a;
+  --beam-edge-b: #b27a2e;
+  --beam-edge-c: #7d5522;
+  --beam-edge-d: #4e3717;
+  --beam-edge-e: #30230f;
+  --beam-edge-f: #1b1712;
+  --on-beam: #1a1206;
+  /* The same light on what is chosen, in steps */
+  --lit: #4a3312;
+  --half-lit: #30240f;
+  --dusk: #1d1a16;
+  /* What the help and the zoom buttons still call their colours */
+  --pink: #ffb84d;
+  --yellow: #ffdc6b;
+  /* One pixel of the lettering is one of the page at these sizes, and only at their multiples. */
+  --body: 16px/20px "Quay", "Segoe UI", system-ui, sans-serif;
+  --small: 12px/16px "Quay Print", "Segoe UI", system-ui, sans-serif;
+}
+
+.vscode-high-contrast {
+  --ground: var(--vscode-editor-background);
+  --panel: var(--vscode-editor-background);
+  --bar: var(--vscode-editor-background);
+  --tabs: var(--vscode-editor-background);
+  --hover: var(--vscode-editor-background);
+  --glass: var(--vscode-editor-background);
+  --line: var(--vscode-contrastBorder);
+  --bar-line: var(--vscode-contrastBorder);
+  --button-edge: var(--vscode-contrastBorder);
+  --close-edge: var(--vscode-contrastBorder);
+  --hover-edge: var(--vscode-contrastActiveBorder);
+  --focus: var(--vscode-focusBorder);
+  --thumb: var(--vscode-contrastBorder);
+  --text: var(--vscode-foreground);
+  --bar-text: var(--vscode-foreground);
+  --dim: var(--vscode-descriptionForeground);
+  --placeholder: var(--vscode-descriptionForeground);
+  --chosen: var(--vscode-editor-background);
+  --accent: var(--vscode-foreground);
+  --on-accent: var(--vscode-editor-background);
+  --on: var(--vscode-foreground);
+  --in-on: var(--vscode-editor-background);
+  --ok: var(--vscode-foreground);
+  --calm: var(--vscode-foreground);
+  --calm-body: var(--vscode-editor-background);
+  --warn: var(--vscode-foreground);
+  --bad: var(--vscode-errorForeground);
+  --wreck: var(--vscode-foreground);
+  --core: var(--vscode-foreground);
+  --unlit: var(--vscode-editor-background);
+  --ok-glow: transparent;
+  --bad-glow: transparent;
+  --accent-glow: transparent;
+  --wreck-glow: transparent;
+  --frame: var(--vscode-editor-background);
+  --pane: var(--vscode-foreground);
+  --beam-a: var(--vscode-foreground);
+  --beam-b: var(--vscode-foreground);
+  --beam-c: var(--vscode-foreground);
+  --beam-d: var(--vscode-foreground);
+  --beam-e: var(--vscode-foreground);
+  --beam-f: var(--vscode-foreground);
+  --beam-edge-a: var(--vscode-foreground);
+  --beam-edge-b: var(--vscode-foreground);
+  --beam-edge-c: var(--vscode-foreground);
+  --beam-edge-d: var(--vscode-foreground);
+  --beam-edge-e: var(--vscode-foreground);
+  --beam-edge-f: var(--vscode-foreground);
+  --on-beam: var(--vscode-editor-background);
+  --lit: var(--vscode-editor-background);
+  --half-lit: var(--vscode-editor-background);
+  --dusk: var(--vscode-editor-background);
+  --pink: var(--vscode-foreground);
+  --yellow: var(--vscode-foreground);
+  /* Letters that every eye is used to */
+  --body: 13px/20px var(--vscode-font-family);
+  --small: 12px/16px var(--vscode-font-family);
+}
+
+body { font: var(--body); font-synthesis: none; -webkit-font-smoothing: antialiased; }
+.vscode-high-contrast, .vscode-high-contrast #root { color: var(--text); background: var(--ground); }
