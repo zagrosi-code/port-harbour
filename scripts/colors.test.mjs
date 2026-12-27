@@ -40,12 +40,10 @@ for (const [theme, colorOf] of Object.entries(THEMES)) {
 
 /** What tells nothing by itself: the parts of a lamp, a window and the beam, and sizes */
 const DECORATION = /^--(core|unlit|frame|pane|beam-(edge-[a-f]|[d-f])|[a-z]+-glow|body|small)$/;
-/** What the help and the zoom buttons still call their colours */
-const OLD_NAMES = /^--(pink|yellow)$/;
 
 test("every colour of the page is measured, unless it only decorates", () => {
   const measured = new Set([...PAIRS.flatMap(([, inks, grounds]) => [...inks, ...grounds]), "--glass"]);
-  assert.deepEqual(Object.keys(usual).filter((name) => !measured.has(name) && !DECORATION.test(name) && !OLD_NAMES.test(name)), []);
+  assert.deepEqual(Object.keys(usual).filter((name) => !measured.has(name) && !DECORATION.test(name)), []);
   assert.deepEqual([...measured].filter((name) => !(name in usual)), []);
 });
 
