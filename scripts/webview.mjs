@@ -4,8 +4,11 @@ import { fileURLToPath } from "node:url";
 import { compileFunction } from "node:vm";
 import { buildSync } from "esbuild";
 
-/** Loads what `exports` names, written as a module of webview-ui/src. `posted` holds what goes to the host. */
-export function loadWebview(exports) {
+/**
+ * Loads what `exports` names, written as a module of webview-ui/src. `posted` holds what goes to the host.
+ * `page` stands in for what only a browser has, by name.
+ */
+export function loadWebview(exports, page = {}) {
   const { outputFiles } = buildSync({
     stdin: {
       contents: `
@@ -19,7 +22,8 @@ export function loadWebview(exports) {
     bundle: true, write: false, platform: "node", format: "cjs", loader: { ".css": "empty" }
   });
   const module = { exports: {} };
-  compileFunction(outputFiles[0].text, ["module", "exports", "require"])(module, module.exports, createRequire(import.meta.url));
+  const run = compileFunction(outputFiles[0].text, ["module", "exports", "require", ...Object.keys(page)]);
+  run(module, module.exports, createRequire(import.meta.url), ...Object.values(page));
   const posted = [];
   globalThis.window = {
     acquireVsCodeApi: () => ({ postMessage: (message) => posted.push(message), getState: () => undefined, setState() {} })

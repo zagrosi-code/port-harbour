@@ -36,6 +36,11 @@ export function beamRows(width: number, height: number, lamp: number, { slope = 
   }).join(""));
 }
 
+/** The colours of the letters in `beamRows`, each as `colorOf` gives that of its token in the theme */
+export const beamInks = (colorOf: (token: string) => string) => Object.fromEntries(
+  [..."ABCDEFabcdef"].map((step) => [step, colorOf(`--beam-${step === step.toUpperCase() ? "" : "edge-"}${step.toLowerCase()}`)])
+);
+
 /** Lays one picture on another. Dots let through what is below. */
 export function laid(rows: string[], over: readonly string[], x: number, y: number): string[] {
   return rows.map((row, dy) => [...row].map((letter, dx) => {

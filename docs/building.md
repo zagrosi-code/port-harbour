@@ -10,6 +10,8 @@ Needs Node 24 and Rust 1.88 or later.
 
 ## Build and test
 
+`npm test` needs Cargo and a build, so run these in order:
+
 ```sh
 cargo build --locked --release --manifest-path rust/Cargo.toml
 npm ci
@@ -21,6 +23,8 @@ npm test
 ## Package
 
 `npm run package` puts a VSIX for this computer into `dist/`. It takes the scanner from the release build above, so build that first. To package a cross-compiled scanner, run `npm run package:target -- <target>` after building its Rust target. The targets are `darwin-arm64`, `darwin-x64`, `linux-x64` and `win32-x64`.
+
+Every package holds the notices and licence texts of the crates and npm packages in it, in `out/NOTICES.txt`, and those of Rust’s standard library, in `out/NOTICES-rust.html`. Packaging writes both, so it needs Cargo.
 
 `.vscodeignore` names what goes into a package, and `npm test` fails if anything else would.
 

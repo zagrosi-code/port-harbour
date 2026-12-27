@@ -1,5 +1,5 @@
 import { lettering } from "./lettering";
-import { beamRows, laid, LETTERS, LIGHTHOUSE } from "./mark";
+import { beamInks, beamRows, laid, LETTERS, LIGHTHOUSE } from "./mark";
 import { type Bitmap, Pixels } from "./pixels";
 
 /** As far as the light reaches. In the panel its edge cuts the beam off before that. */
@@ -19,7 +19,7 @@ const BRAND: Bitmap = {
   ),
   inks: {
     ...LIGHTHOUSE.inks, "#": "var(--on-beam)",
-    ...Object.fromEntries([..."ABCDEFabcdef"].map((step) => [step, `var(--beam-${step === step.toUpperCase() ? "" : "edge-"}${step.toLowerCase()})`]))
+    ...beamInks((token) => `var(${token})`)
   }
 };
 

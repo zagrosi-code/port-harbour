@@ -1,46 +1,28 @@
-<div align="center">
+![Port Harbour: a lighthouse lights the name above boats that carry port numbers](docs/banner.png)
 
-```
-█▀█ █▀█ █▀█ ▀█▀   █ █ ▄▀▄ █▀█ █▀▄ █▀█ █ █ █▀█
-█▀▀ █▄█ █▀▄  █    █▀█ █▀█ █▀▄ █▄█ █▄█ █▄█ █▀▄
-```
+Port Harbour is a VS Code extension that shows what is running on your computer’s ports. Each port that a program listens on is a boat in a pixel-art harbour, with its number on it, and a list beside it groups them by project. You see at a glance whether your project is up, who has port 3000 and which server you forgot to stop, and you can open it, copy its address or stop it right there.
 
-**Computer *ports* on a pixel-art *harbour*. Pun + pleonasm (*port* = *harbour*). Both intended. 🚢**
+![At night in VS Code, a harbour with a boat for each port, a berth marked MISSING in the light of the lighthouse and, beside them, a list that puts the taken and the missing port first](docs/screenshots/harbour-night.png)
 
-⭐ Now on the VS Code Marketplace: [Port Harbour](https://marketplace.visualstudio.com/items?itemName=zagrosi-code.port-harbour).
+## What you can do
 
-</div>
+- **Look.** Open the harbour from the lighthouse in the Activity Bar, from **Port Harbour** in the status bar or with **Port Harbour: Open in Editor**. A lamp on each boat says how it is, such as connected or idle. **All ports**, beside the picture or below it, opens the list: ports grouped by project, a search, and the details of whatever you click.
+- **Check that your project is up.** Name the ports that it needs, or let Port Harbour suggest them. A missing server leaves an empty berth. A port that somebody else has taken says TAKEN, and you can copy the next free one.
+- **Start what is missing.** Click an empty berth, press **Start…** and pick a VS Code task or a Compose service. A pilot boat waits until the server is up, and says if it is late.
+- **Act on a port.** Open its page, copy its address, open its folder or a terminal, or stop it. Port Harbour asks before it stops anything, and never stops a forward or a tunnel that it recognises.
+- **Clear out what you forgot.** A dev server more than half a day old, with no visitor and a project that is not open in any window that Port Harbour knows of, becomes a ghost ship. **Tidy up…** stops the ones that you pick.
+- **Hear about changes.** Watch a port, and VS Code tells you when its server stops, comes back or gives way to another. A log keeps who came and went.
+- **See who can get in.** `Localhost` is this computer only, `Network` others too, unless a firewall keeps them out, and `Internet` everybody, through a tunnel. Port Harbour cannot see every tunnel.
+- **Watch the load and the containers.** See what memory and processor time your servers take. With Docker, start, stop and restart containers and follow their logs.
 
-A VS Code extension that draws whatever listens on your computer’s ports as a living harbour.
-
-Your dev servers get boats. Forwarded ports get long, double-deck yachts. Your Docker containers light up windows in the red palazzo on the right. The cathedral strikes the hour. The lighthouse rotates. The sun rises and sets with your system clock.
-
-<div align="center">
-
-![The harbour at golden hour: a vessel for each listening port in front of the old town, and beside it the inspector with the expected ports and the sockets of each project](docs/screenshots/sidebar-sockets.png)
-
-<sub><i>Click a boat or select a socket to inspect its owner.</i></sub>
-
-</div>
-
-## Ask the harbour master
-
-- **Who has port 3000?** Open the inspector with the arrow on the right and click the boat. You see its project, framework and process, and how long it has been there. Open its page, copy its address, go to its project folder. Or stop it: Port Harbour asks first and names what it would end.
-- **Is everybody here?** List the ports that your project expects. An empty berth waits for each server that is missing. If somebody else has taken the place, the vessel there says TAKEN and you can copy the next free port.
-- **Who forgot that one?** A dev server half a day old, with no visitor in sight and its project not open in this window, turns into a ghost ship. You pick which ones to stop.
-- **Did something just stop?** Watch a port, and VS Code tells you when its server stops, comes back or gives way to another. A log notes who came and went.
-- **Who else can get in?** `Localhost` means this computer only. `Network` means others too, unless a firewall keeps them out. `Internet` means everybody, through a tunnel, but Port Harbour cannot see every tunnel.
-- **What about the containers?** Start, stop and restart them, and follow their logs. This one needs Docker. The rest works without it.
-
-<div align="center">
-
-![At night a ferry with port 5000 is selected and wears a TAKEN board. Beside it the inspector offers what you can do with the port, says that Search is expected here and that 5001 is free, and warns that the network can reach it.](docs/screenshots/selected-port.png)
-
-</div>
-
-No telemetry, no account, no drawing while hidden. [Everything in the harbour](docs/harbour.md) has the details, with all commands, settings and keys.
+<p align="center">
+<img src="docs/screenshots/side-bar.png" width="340" align="top" alt="The harbour in the side bar in the evening, with the counts above, a boat for each port, one marked TAKEN and an empty berth marked MISSING">
+<img src="docs/screenshots/details.png" width="340" align="top" alt="The details of port 5000: a portrait of its ferry, marked TAKEN, buttons to act on it, the free port 5001 to copy and its reach, Network">
+</p>
 
 ## Who sails what
+
+![The harbour by day with a sailing boat, a ferry, a freighter, a tanker, a ghost ship, yachts, a trawler and an empty berth](docs/screenshots/harbour-day.png)
 
 | Vessel | What listens there |
 | --- | --- |
@@ -53,48 +35,36 @@ No telemetry, no account, no drawing while hidden. [Everything in the harbour](d
 | Trawler | Any other program |
 | Empty berth | Nobody, although your project expects somebody |
 
-The number on the hull is the port. A wake means that somebody is connected. On Linux, a Docker that runs as root sends trawlers instead of freighters.
+A wake means that somebody is connected. A boat that lies deep holds much memory, and one that smokes a lot keeps the processor busy. Each lit window of the red palazzo is a running container.
 
-## Yacht Club
+Port Harbour recognises the forwards of SSH, kubectl and [many other tools](docs/harbour.md#forwards), and you can mark the ones that it misses. Stop a forward with the tool that made it, such as VS Code’s **Ports** view. Port Harbour sinks no yachts. Look for a striped buoy beside an idle yacht. Connect a client and the party starts. Thanks to [OrcaCl](https://github.com/zagrosi-code/port-harbour/discussions/1) for the yacht party idea.
 
-Look for a striped buoy beside an idle yacht. Connect a client and the crew casts off, the DJ starts and the deck lights come on.
-
-Port Harbour recognises the forwards of SSH, kubectl and [many other tools](docs/harbour.md#forwards). You can mark the ones that it misses. To stop a forward, use the tool that created it, such as VS Code’s **Ports** view. Port Harbour sinks no yachts.
-
-Thanks to [OrcaCl](https://github.com/zagrosi-code/port-harbour/discussions/1) for the yacht party idea.
+Look closer for a whale, a sea serpent, cats on the roofs, someone in the bell tower, UFOs at 3 AM and, with the Konami code, an old television.
 
 ## Install
 
-Install from the [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=zagrosi-code.port-harbour), or search for **Port Harbour** in the VS Code Extensions view. There are packages for macOS, for Windows on x64 and for Linux on x64 with glibc 2.34 or later, such as Ubuntu 22.04.
+Get it from the [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=zagrosi-code.port-harbour), or search for **Port Harbour** in the Extensions view. There are packages for macOS, for Windows on x64 and for Linux on x64 with glibc 2.34 or later, such as Ubuntu 22.04.
 
-After installing, open it from the Port Harbour Activity Bar icon, the **Port Harbour** status bar item, or the command palette command **Port Harbour: Open in Editor**. The arrow on the right opens the inspector.
+No telemetry, no account, and the harbour stands still while it is hidden. [What it stores](docs/harbour.md#what-is-stored) stays in VS Code’s storage. [Everything in the harbour](docs/harbour.md) has the details, with every command, setting and key.
 
-## Things to look for
+## In the terminal
 
-- 🌅 Day/night cycle (golden hour is the prettiest)
-- ⛪ Someone waving from the cathedral window
-- 🐱 Three cats. One has spots.
-- 🐋 A whale. Dolphins. Glowing jellyfish at night. A sea serpent, too deep to see, but your mouse can find it.
-- 🛸 UFOs at 3 AM (rare)
-- 🍾 A bottle drifting past with a love note
-- 🌈 Konami code → CRT mode
-
-## No VS Code? There’s a TUI
-
-With Rust 1.88 or later:
+The scanner behind the harbour also runs on its own. With Rust 1.88 or later:
 
 ```sh
 cargo install --locked --git https://github.com/zagrosi-code/port-harbour
 portharbour
 ```
 
-<kbd>q</kbd> quit · <kbd>/</kbd> filter · <kbd>s</kbd> sort · <kbd>k</kbd> kill PID · <kbd>?</kbd> help.
+![The terminal view: the expected ports that are taken or missing on top, then numbers and history, the ports grouped by project and the details of the selected one](docs/screenshots/terminal.png)
 
-For scripts there are `portharbour list`, `find`, `wait` and `kill`. [In the terminal](docs/terminal.md) has every key, every command and the JSON. [Build it yourself](docs/building.md) has the rest.
+For scripts there are `portharbour check`, which says whether the ports that your project expects are up, and `list`, `find`, `wait` and `kill`. [In the terminal](docs/terminal.md) has every key, every command and the JSON. [Build it yourself](docs/building.md) has the rest.
 
 ## Credits
 
-Art inspired by [Igor Grincu](https://www.artstation.com/grigoreen) ([LinkedIn](https://www.linkedin.com/in/igor-g-3a152966/)). His harbours are hand-painted. Mine are drawn by code in a `<canvas>` at 30 FPS.
+Art inspired by [Igor Grincu](https://www.artstation.com/grigoreen) ([LinkedIn](https://www.linkedin.com/in/igor-g-3a152966/)). His harbours are hand-painted. Mine are drawn by code in a `<canvas>`.
+
+Computer *ports* in a *harbour*. Pun and pleonasm (*port* = *harbour*), both intended. 🚢
 
 ## License
 
