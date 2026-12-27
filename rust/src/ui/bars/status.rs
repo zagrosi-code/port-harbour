@@ -21,7 +21,7 @@ pub(in crate::ui) fn state(f: &mut Frame, area: Rect, app: &App) {
     if let Some(reason) = &app.failure {
         let room = usize::from(area.width).saturating_sub(width(&mode) + 1);
         let failure = text::cut(&format!("scan failed: {reason}"), room);
-        facts.push(fact("", failure, p::NEON_RED));
+        facts.push(fact("", failure, p::BAD));
     }
     let ports = &app.expected.ports;
     let has_fault = app.expected.fault.is_some();
@@ -36,9 +36,9 @@ pub(in crate::ui) fn state(f: &mut Frame, area: Rect, app: &App) {
             count.push('?');
         }
         let color = if has_fault || present < ports.len() {
-            p::NEON_YELLOW
+            p::WARN
         } else {
-            p::NEON_GREEN
+            p::OK
         };
         facts.push(fact("expected=", count, color));
     }
@@ -53,21 +53,21 @@ pub(in crate::ui) fn state(f: &mut Frame, area: Rect, app: &App) {
     let arrow = if is_falling { "▼" } else { "▲" };
     let sort = format!("{} {arrow}", app.sort_key.label());
     facts.extend([
-        fact("scope=", scope.into(), p::NEON_CYAN),
-        fact("sort=", sort, p::NEON_YELLOW),
-        fact("rows=", app.matches.to_string(), p::NEON_PINK),
+        fact("scope=", scope.into(), p::ACCENT),
+        fact("sort=", sort, p::TEXT),
+        fact("rows=", app.matches.to_string(), p::TEXT),
     ]);
     facts.push(scan(app));
     if !app.filter.is_empty() {
         let filter = format!("filter='{}'", text::clean(&app.filter));
-        let style = Style::default().fg(p::NEON_PURPLE).italic();
+        let style = Style::default().fg(p::TEXT).italic();
         facts.push(vec![Span::styled(filter, style)]);
     }
     for fact in &mut facts {
         fact.push(Span::raw("  "));
     }
     facts.insert(0, mode);
-    let para = Paragraph::new(fitting(facts, area)).style(Style::default().bg(p::BG_ALT));
+    let para = Paragraph::new(fitting(facts, area)).style(Style::default().bg(p::GROUND));
     f.render_widget(para, area);
 }
 
@@ -79,11 +79,11 @@ fn mode(app: &App) -> Vec<Span<'static>> {
     let awaited = app.running.as_ref().filter(|r| r.asked || !app.paused);
     let millis = awaited.map_or(0, |r| r.since.elapsed().as_millis() as u64);
     let (text, color) = if millis >= 1_000 {
-        (format!("scanning {}", units::age(millis)), p::NEON_YELLOW)
+        (format!("scanning {}", units::age(millis)), p::WARN)
     } else if app.paused {
-        ("PAUSED".into(), p::NEON_RED)
+        ("PAUSED".into(), p::BAD)
     } else {
-        (format!("LIVE {}", time(app.interval_ms)), p::NEON_GREEN)
+        (format!("LIVE {}", time(app.interval_ms)), p::OK)
     };
     let sign = if app.paused {
         "◼"
@@ -97,7 +97,7 @@ fn mode(app: &App) -> Vec<Span<'static>> {
 fn scan(app: &App) -> Vec<Span<'static>> {
     let is_awaited = app.scan_at.is_some() || app.running.as_ref().is_some_and(|r| r.asked);
     let (text, color) = if is_awaited {
-        ("scanning".into(), p::NEON_YELLOW)
+        ("scanning".into(), p::WARN)
     } else {
         let last = app.last_scan_ms.try_into().unwrap_or(u64::MAX);
         (format!("scan {}", time(last)), p::TEXT_DIM)

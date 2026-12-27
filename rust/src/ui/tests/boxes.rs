@@ -26,9 +26,9 @@ fn prompts_and_notices_cover_the_table() {
     } else {
         "SIGTERM → PID 4101 (node)"
     };
-    let question = ["╔ ⚠  KILL PROCESS ═", signal, "holding port 3000"];
+    let question = ["┌ ⚠  Kill process ─", signal, "holding port 3000"];
     let answer = "[Y] confirm   [N/Esc] cancel";
-    let notice = ["╭────────────────────╮", "│ copied → clipboard │"];
+    let notice = ["┌────────────────────┐", "│ copied → clipboard │"];
     let bar = " y confirm  n cancel  Ctrl+C quit";
     let all = [&question[..], &[answer, bar], &notice].concat();
     assert_shown(&mut app, (90, 34), &all);
@@ -69,15 +69,17 @@ fn help_shows_every_key_at_80_by_24_and_scrolls_in_less() {
         .collect();
     let mut all: Vec<_> = lines.iter().map(String::as_str).collect();
     all.extend([
-        "╔ ░▒▓ HELP ▓▒░ ═",
+        "┌ Help ─",
         " Navigation ",
         " Signs ",
+        "  ▲ ▲       connected, idle",
         "  TCP46     on IPv4 and IPv6",
         "  Localhost this computer only",
         "  Network   others, unless firewalled",
         "  Internet  anyone, by a tunnel",
         " Expected ports ",
-        "  2/5       two of five are there",
+        "  ■ ○       taken, missing",
+        "  2/5       two of five are up",
         "  2/5?      fault in the setting",
     ]);
     assert_shown(&mut app, (80, 24), &all);
@@ -130,7 +132,7 @@ fn the_bar_offers_only_keys_that_work() {
     assert!(bar(&mut app).starts_with(expected));
     app.filter_mode = true;
     let expected = " Enter apply  Esc clear  Ctrl+C quit";
-    let signs = "  ◆ sys<1024  ● reg<49152  ○ dyn≥49152";
-    assert_eq!(wide_bar(&mut app, 74), format!("{expected}{signs}"));
-    assert_eq!(wide_bar(&mut app, 73), expected);
+    // Each key comes whole or not at all.
+    assert_eq!(wide_bar(&mut app, 36), expected);
+    assert_eq!(wide_bar(&mut app, 35), " Enter apply  Esc clear");
 }

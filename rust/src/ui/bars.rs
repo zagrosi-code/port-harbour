@@ -4,37 +4,27 @@ mod hints;
 mod status;
 
 use ratatui::layout::{Alignment, Rect};
-use ratatui::style::{Modifier, Style, Stylize};
+use ratatui::style::{Style, Stylize};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 use ratatui::Frame;
 
-use super::{neon_block, palette as p, text};
+use super::{palette as p, pane, text, words};
 use crate::app::App;
 pub(super) use hints::keys;
 pub(super) use status::state;
 
-const BANNER: [&str; 5] = [
-    "█▀█ █▀█ █▀█ ▀█▀   █ █ ▄▀▄ █▀█ █▀▄ █▀█ █ █ █▀█",
-    "█▀▀ █▄█ █▀▄  █    █▀█ █▀█ █▀▄ █▄█ █▄█ █▄█ █▀▄",
-    "",
-    "░▒▓ live port radar ▓▒░",
-    "",
-];
-
-pub(super) fn banner(f: &mut Frame, area: Rect, app: &App) {
-    let phase = (app.tick / 2) as usize;
-    let cols = [p::NEON_PINK, p::NEON_CYAN, p::NEON_PURPLE, p::NEON_GREEN];
-    let mut lines: Vec<Line> = Vec::new();
-    for (i, raw) in BANNER.iter().enumerate() {
-        let style = Style::default()
-            .fg(cols[(i + phase) % cols.len()])
-            .add_modifier(Modifier::BOLD);
-        lines.push(Line::from(Span::styled((*raw).to_string(), style)));
-    }
+pub(super) fn banner(f: &mut Frame, area: Rect) {
+    let letters = Style::default().fg(p::ACCENT).bold();
+    let lines = vec![
+        Line::styled("█▀█ █▀█ █▀█ ▀█▀   █ █ ▄▀▄ █▀█ █▀▄ █▀█ █ █ █▀█", letters),
+        Line::styled("█▀▀ █▄█ █▀▄  █    █▀█ █▀█ █▀▄ █▄█ █▄█ █▄█ █▀▄", letters),
+        Line::default(),
+        Line::styled(words::MOTTO, Style::default().fg(p::TEXT_DIM).bold()),
+    ];
     let para = Paragraph::new(lines)
         .alignment(Alignment::Center)
-        .style(Style::default().bg(p::BG));
+        .style(Style::default().bg(p::GROUND));
     f.render_widget(para, area);
 }
 
@@ -57,30 +47,24 @@ fn fitting(groups: Vec<Vec<Span<'static>>>, area: Rect) -> Line<'static> {
 }
 
 pub(super) fn filter(f: &mut Frame, area: Rect, app: &App) {
-    let title = if app.filter_mode {
-        " FILTER (Esc to clear, Enter to apply) "
+    let block = if app.filter_mode {
+        pane(words::TYPING).border_style(p::ACCENT)
     } else {
-        " FILTER "
+        pane(words::FILTER)
     };
-    let color = if app.filter_mode {
-        p::NEON_YELLOW
-    } else {
-        p::FRAME_DIM
-    };
-    let block = neon_block(title, color);
     let inner = block.inner(area);
     f.render_widget(block, area);
     // The end stays in view, because that is where the user types.
     let room = usize::from(inner.width).saturating_sub(3);
     let text = Line::from(vec![
-        Span::styled("▶ ", Style::default().fg(p::NEON_PINK).bold()),
+        Span::styled("▶ ", Style::default().fg(p::ACCENT).bold()),
         Span::styled(
             text::cut_start(&app.filter, room),
-            Style::default().fg(p::NEON_CYAN).bold(),
+            Style::default().fg(p::ACCENT).bold(),
         ),
         Span::styled(
             if app.filter_mode { "▌" } else { "" },
-            Style::default().fg(p::NEON_PINK),
+            Style::default().fg(p::ACCENT),
         ),
     ]);
     f.render_widget(Paragraph::new(text), inner);

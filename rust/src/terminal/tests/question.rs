@@ -33,7 +33,7 @@ fn ask(keys: &str) -> (String, App) {
             keys.next().filter(|&key| key != ' ')
         },
     );
-    assert!(pictures.contains("KILL PROCESS"), "{pictures}");
+    assert!(pictures.contains("Kill process"), "{pictures}");
     (pictures, app)
 }
 

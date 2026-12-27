@@ -11,7 +11,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::Borders;
 use ratatui::Frame;
 
-use super::{neon_block, palette as p, text};
+use super::{palette as p, pane, text, words};
 use crate::app::{plain_path, App, Line as Shown, Project};
 use cells::{cells, header};
 pub(super) use columns::cpu_note;
@@ -20,7 +20,7 @@ use columns::{columns, COLUMNS};
 /// Without the details below it, the list itself says on its edge what they would say about the
 /// selected line and its numbers.
 pub(super) fn draw(f: &mut Frame, area: Rect, app: &mut App, is_alone: bool) {
-    let mut block = neon_block("PORTS", p::NEON_PINK);
+    let mut block = pane(words::PORTS);
     if !is_alone {
         block = block.borders(Borders::ALL - Borders::BOTTOM);
     }
@@ -56,7 +56,7 @@ pub(super) fn draw(f: &mut Frame, area: Rect, app: &mut App, is_alone: bool) {
         if title.len() > column.width.into() {
             title = title.split(" / ").next().unwrap_or_default();
         }
-        let title = Span::styled(title, Style::default().fg(p::NEON_PINK).bold());
+        let title = Span::styled(title, p::TEXT_DIM);
         f.render_widget(title, cell_of(head, column));
     }
 
@@ -71,6 +71,9 @@ pub(super) fn draw(f: &mut Frame, area: Rect, app: &mut App, is_alone: bool) {
                 .rposition(|l| matches!(l, Shown::Header(_)))
                 .unwrap_or(line);
         }
+        // A lamp keeps its colors on the chosen line. Without colors all of that line is
+        // reversed, so there it is like the rest.
+        let mut lamp = None;
         match &app.lines[line] {
             Shown::Header(group) => f.render_widget(header(app, group, area.width), area),
             Shown::Entry(entry) => {
@@ -80,11 +83,20 @@ pub(super) fn draw(f: &mut Frame, area: Rect, app: &mut App, is_alone: bool) {
                 for (cell, column) in cells(app, *entry, &columns).into_iter().zip(&columns) {
                     f.render_widget(cell, cell_of(area, column));
                 }
+                // In a window of a few columns there is no room for it.
+                if is_selected && app.has_colors && columns[0].width > 0 {
+                    let at = (columns[0].x, area.y);
+                    let cell = f.buffer_mut()[at].clone();
+                    lamp = (cell.symbol() != " ").then_some((at, cell));
+                }
             }
         }
         if is_selected {
-            let style = Style::default().bg(p::FRAME).fg(p::BG).bold();
+            let style = Style::default().bg(p::ACCENT).fg(p::ON_ACCENT).bold();
             f.buffer_mut().set_style(area, style);
+        }
+        if let Some((at, cell)) = lamp {
+            f.buffer_mut()[at] = cell;
         }
     }
 }
@@ -100,7 +112,7 @@ fn nothing(app: &App) -> &'static str {
     } else if app.network_only {
         "No TCP port is known to be open to the network. e shows the rest."
     } else {
-        "Nothing that this user can see listens here."
+        words::NONE_FOUND
     }
 }
 

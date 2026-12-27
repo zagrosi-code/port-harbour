@@ -23,10 +23,10 @@ fn some_missing() -> Vec<Port> {
     ]
 }
 
-/// The lines between the one that starts with `above` and the list.
-fn band<'a>(drawn: &'a [String], above: &str) -> &'a [String] {
+/// The lines between the one that starts with the live state and the one that starts with `below`.
+fn band<'a>(drawn: &'a [String], below: &str) -> &'a [String] {
     let find = |start| drawn.iter().position(|line| line.starts_with(start));
-    &drawn[find(above).unwrap() + 1..find("╔ PORTS ═").unwrap()]
+    &drawn[find(" ◢ LIVE").unwrap() + 1..find(below).unwrap()]
 }
 
 #[test]
@@ -35,9 +35,9 @@ fn expected_ports_without_their_server_stand_above_the_list() {
     app.expected.ports = some_missing();
     // Who has a port comes before what nobody has.
     let expected = [
-        "   ● 5432  Database  Taken by PostgreSQL · blog",
-        "   ◆ 80    Page      Nothing listens",
-        "   ● 4000            Nothing listens",
+        "   ■ 5432  Database  Taken by PostgreSQL · blog",
+        "   ○ 80    Page      Nothing listens",
+        "   ○ 4000            Nothing listens",
     ];
     for width in [80, 100, 111, 119, 160] {
         let drawn = text(&screen(&mut app, width, 24));
@@ -45,20 +45,20 @@ fn expected_ports_without_their_server_stand_above_the_list() {
             drawn[0],
             " ◢ LIVE 1000ms  expected=2/5  scope=LISTEN  sort=project ▲  rows=7  scan   42ms"
         );
-        assert_eq!(band(&drawn, " ◢ LIVE"), expected, "{width}");
+        assert_eq!(band(&drawn, "┌ Ports ─"), expected, "{width}");
     }
     let high = text(&screen(&mut app, 80, 50));
-    assert_eq!(band(&high, "╚═"), expected, "below the totals");
+    assert_eq!(band(&high, "┌ Now ─"), expected, "above the totals");
     app.filter = "node".into();
     let filtered = text(&screen(&mut app, 80, 24));
     assert_eq!(filtered[1..4], expected);
-    assert!(filtered[4].starts_with("╔  FILTER  ═"), "{}", filtered[4]);
+    assert!(filtered[4].starts_with("┌ Filter ─"), "{}", filtered[4]);
     app.filter.clear();
 
     app.expected.ports.retain(Port::is_present);
     let drawn = text(&screen(&mut app, 80, 24));
     assert!(drawn[0].contains("  expected=2/2  "), "{}", drawn[0]);
-    assert!(band(&drawn, " ◢ LIVE").is_empty());
+    assert!(band(&drawn, "┌ Ports ─").is_empty());
 }
 
 #[test]
@@ -80,11 +80,11 @@ fn many_missing_expected_ports_leave_the_list_most_of_the_window() {
         let size = format!("{width}x{height}");
         assert!(state.is_some(), "{size}");
         assert_eq!(lines.is_empty(), height < 8, "{size}");
-        assert!(drawn.iter().any(|line| line.starts_with("║▶ ")), "{size}");
+        assert!(drawn.iter().any(|line| line.starts_with("│▶ ")), "{size}");
         let list = layout::areas(Rect::new(0, 0, width, height), &app).list;
         assert!(usize::from(list.height) >= 2 * lines.len(), "{size}");
         for (i, line) in lines.iter().enumerate() {
-            let start = format!("   ● {}  Web app  Nothing listens", 3000 + i);
+            let start = format!("   ○ {}  Web app  Nothing listens", 3000 + i);
             let rest = line
                 .strip_prefix(&start)
                 .unwrap_or_else(|| panic!("{line}"));
@@ -158,9 +158,9 @@ fn a_fault_of_the_setting_stays_visible_in_the_bar() {
     let up = || vec![port(3000, "Web app", State::Up)];
     let fault = Some("\"web\" is not a port");
     let told = |fact: &str, color| (fact.to_owned(), color);
-    assert_eq!(bar(up(), None), told("expected=1/1", p::NEON_GREEN));
-    assert_eq!(bar(up(), fault), told("expected=1/1?", p::NEON_YELLOW));
-    assert_eq!(bar(vec![], fault), told("expected=?", p::NEON_YELLOW));
+    assert_eq!(bar(up(), None), told("expected=1/1", p::OK));
+    assert_eq!(bar(up(), fault), told("expected=1/1?", p::WARN));
+    assert_eq!(bar(vec![], fault), told("expected=?", p::WARN));
     assert_eq!(bar(vec![], None).0, "scope=LISTEN");
 }
 

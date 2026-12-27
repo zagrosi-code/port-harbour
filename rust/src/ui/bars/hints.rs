@@ -31,8 +31,7 @@ const BAR: [Action; 16] = [
     Action::Toggle(Part::Details),
 ];
 
-/// The keys that work now, as many as there is room for, and what the signs of the ports
-/// mean.
+/// The keys that work now, as many as there is room for.
 pub(in crate::ui) fn keys(f: &mut Frame, area: Rect, app: &App) {
     let keys = if app.confirm_kill.is_some() {
         vec![("y", "confirm"), ("n", "cancel"), ("Ctrl+C", "quit")]
@@ -49,17 +48,13 @@ pub(in crate::ui) fn keys(f: &mut Frame, area: Rect, app: &App) {
             .map(|(_, key, _, word)| (*key, *word))
             .collect()
     };
-    let keys = keys
-        .into_iter()
-        .map(|(key, word)| vec![(key, p::NEON_PINK, word)]);
-    let groups = keys.chain([p::PORT_KINDS.to_vec()]).map(|group| {
-        let spans = group.into_iter().flat_map(|(sign, color, word)| {
-            let sign = Span::styled(sign, Style::default().fg(color).bold());
-            [sign, Span::raw(format!(" {word}  "))]
-        });
-        spans.collect()
+    let groups = keys.into_iter().map(|(key, word)| {
+        vec![
+            Span::styled(key, Style::default().fg(p::ACCENT).bold()),
+            Span::raw(format!(" {word}  ")),
+        ]
     });
     let para = Paragraph::new(fitting(groups.collect(), area))
-        .style(Style::default().bg(p::BG_ALT).fg(p::TEXT_DIM));
+        .style(Style::default().bg(p::GROUND).fg(p::TEXT_DIM));
     f.render_widget(para, area);
 }

@@ -36,20 +36,17 @@ fn the_selected_row_and_its_project_are_always_in_view() {
                 let drawn = text(&screen(&mut app, 80, height));
                 let row = drawn
                     .iter()
-                    .position(|l| l.contains(&format!("▶ ● {port}")));
+                    .position(|l| l.contains(&format!("▶ ▲ {port}")));
                 let headers = drawn.iter().take(row.expect("the row is in view"));
                 let last = headers.rev().find(|l| l.contains('▾')).expect("a header");
-                assert!(
-                    last.contains(&format!("▾ {name}  12 listeners")),
-                    "{drawn:#?}"
-                );
+                assert!(last.contains(&format!("▾ {name}  12 ports")), "{drawn:#?}");
             }
         }
         // The end of the list leaves no room below it.
         app.move_cursor(isize::MAX);
         let drawn = text(&screen(&mut app, 80, height));
         assert!(
-            drawn[usize::from(height) - 3].contains("▶ ● 3035"),
+            drawn[usize::from(height) - 3].contains("▶ ▲ 3035"),
             "{drawn:#?}"
         );
     }
@@ -164,11 +161,11 @@ fn a_list_of_one_line_shows_the_selected_row() {
     ]);
     app.move_cursor(1);
     let drawn = text(&screen(&mut app, 80, 5));
-    assert!(drawn[2].starts_with("║▶ ● 3001 "), "{drawn:#?}");
+    assert!(drawn[2].starts_with("│▶ ▲ 3001 "), "{drawn:#?}");
     app.filter = "300".into();
     app.apply_filter_and_sort();
     let drawn = text(&screen(&mut app, 80, 8));
-    assert!(drawn[5].starts_with("║▶ ● 3001 "), "{drawn:#?}");
+    assert!(drawn[5].starts_with("│▶ ▲ 3001 "), "{drawn:#?}");
 }
 
 #[test]
@@ -178,7 +175,7 @@ fn an_empty_list_says_why() {
         let drawn = text(&screen(app, 80, 12)).join("\n");
         assert!(drawn.contains(words), "{words} in\n{drawn}");
     };
-    says(&mut app, "Nothing that this user can see listens here.");
+    says(&mut app, "No listening port found that this user can see.");
     app.failure = Some("no more files".into());
     says(&mut app, "Nothing is known yet. r scans again.");
     app.tick = 0;
@@ -201,17 +198,17 @@ fn a_header_counts_and_a_folded_one_says_so() {
     let shop = listener(3000, Some("/work/shop"), "Shop", "");
     let mut app = list(vec![shop, open.clone(), listener(80, None, "", "")]);
     let drawn = text(&screen(&mut app, 80, 12));
-    assert!(drawn[3].starts_with("║▾ shop  1 listener, 1 connection  "));
+    assert!(drawn[3].starts_with("│▾ shop  1 port, 1 connection  "));
     // The package has the name of the folder.
     assert!(
-        drawn[4].starts_with("║▶ ● 3000  ~Node/Dev      node  "),
+        drawn[4].starts_with("│▶ ▲ 3000  ~Node/Dev      node  "),
         "{drawn:#?}"
     );
-    assert!(drawn[6].starts_with("║▾ No project  1 listener  "));
+    assert!(drawn[6].starts_with("│▾ Without a project  1 port  "));
     app.toggle_fold();
     let folded = screen(&mut app, 80, 12);
-    assert!(text(&folded)[3].starts_with("║▸ shop  1 listener, 1 connection  "));
-    assert_eq!(folded[(5, 3)].bg, p::FRAME);
+    assert!(text(&folded)[3].starts_with("│▸ shop  1 port, 1 connection  "));
+    assert_eq!(folded[(5, 3)].bg, p::ACCENT);
 }
 
 #[test]
@@ -232,7 +229,7 @@ fn columns_come_one_by_one_and_stay_in_every_wider_window() {
         let mut before = vec!["PORT", "SERVICE", "PROJECT"];
         for width in 40..=200 {
             let drawn = text(&screen(&mut app, width, 14));
-            let head: Vec<_> = drawn[2].split([' ', '║']).collect();
+            let head: Vec<_> = drawn[2].split([' ', '│']).collect();
             let now: Vec<_> = titles.into_iter().filter(|t| head.contains(t)).collect();
             assert!(before.iter().all(|title| now.contains(title)), "{width}");
             assert!(now.len() <= before.len() + 1, "{width}: {head:?}");
@@ -295,16 +292,16 @@ fn without_the_details_the_edge_says_what_a_percentage_means() {
     let root = "/work/a/deep/folder/for/the/shop";
     let mut app = list(vec![listener(3000, Some(root), "", "")]);
     let mut edge = |width| text(&screen(&mut app, width, 14)).remove(12);
-    let words = "╚ 100% is one core ═";
+    let words = "└ 100% is one core ─";
     let line = edge(80);
     assert!(line.starts_with(words), "{line}");
-    assert!(line.ends_with(&format!("═ {root} ╝")), "{line}");
+    assert!(line.ends_with(&format!("─ {root} ┘")), "{line}");
     // In a narrow window the folder gives way.
     let line = edge(56);
     assert!(line.starts_with(words), "{line}");
-    assert!(line.ends_with("═ …/deep/folder/for/the/shop ╝"), "{line}");
+    assert!(line.ends_with("─ …/deep/folder/for/the/shop ┘"), "{line}");
     // Without the column there is nothing to explain.
     let line = edge(55);
-    assert!(line.starts_with("╚═"), "{line}");
-    assert!(line.ends_with(&format!("═ {root} ╝")), "{line}");
+    assert!(line.starts_with("└─"), "{line}");
+    assert!(line.ends_with(&format!("─ {root} ┘")), "{line}");
 }

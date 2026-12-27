@@ -5,13 +5,16 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 use ratatui::Frame;
 
-use super::{modal, palette as p};
+use super::{
+    modal, palette as p,
+    signs::{lamp, PortState},
+    words,
+};
 use crate::app::App;
 use crate::keys::KEYS;
 
 /// What the list says in few characters.
-const SIGNS: [(&str, &str); 7] = [
-    ("◆ ● ○", "port <1024, <49152, above"),
+const SIGNS: [(&str, &str); 6] = [
     ("~Vite", "a guess by the port"),
     ("idle, 2", "no client, 2 clients"),
     ("TCP46", "on IPv4 and IPv6"),
@@ -22,7 +25,7 @@ const SIGNS: [(&str, &str); 7] = [
 
 /// What the bar says about the ports that the project expects.
 const EXPECTED: [(&str, &str); 2] = [
-    ("2/5", "two of five are there"),
+    ("2/5", "two of five are up"),
     ("2/5?", "fault in the setting"),
 ];
 
@@ -32,8 +35,12 @@ pub fn draw(f: &mut Frame, app: &mut App) {
         section(title, lines.collect())
     });
     let blank = || vec![Line::default()];
-    let signs = section("Signs", SIGNS.into());
-    let expected = section("Expected ports", EXPECTED.into());
+    let mut signs = section("Signs", SIGNS.into());
+    let mut expected = section("Expected ports", EXPECTED.into());
+    let servers = [PortState::Connected, PortState::Idle];
+    signs.insert(1, lamps(servers, words::CONNECTED_IDLE));
+    let absent = [PortState::Taken, PortState::Missing];
+    expected.insert(1, lamps(absent, words::TAKEN_MISSING));
     let left = [navigation, blank(), row, blank(), signs].concat();
     let right = [list, blank(), view, blank(), expected].concat();
 
@@ -52,8 +59,8 @@ pub fn draw(f: &mut Frame, app: &mut App) {
     };
     let inner = modal::open(
         f,
-        " ░▒▓ HELP ▓▒░ ",
-        p::NEON_CYAN,
+        &format!(" {} ", words::HELP),
+        p::ACCENT,
         width(&lines),
         lines.len(),
     );
@@ -65,13 +72,25 @@ pub fn draw(f: &mut Frame, app: &mut App) {
 }
 
 fn section(title: &'static str, lines: Vec<(&'static str, &'static str)>) -> Vec<Line<'static>> {
-    let title = Span::styled(title, Style::default().fg(p::NEON_YELLOW).bold());
+    let title = Span::styled(title, Style::default().fg(p::ACCENT).bold());
     let lines = lines.into_iter().map(|(sign, meaning)| {
         let sign = format!("  {sign:<10}");
         Line::from(vec![
-            Span::styled(sign, Style::default().fg(p::NEON_PINK).bold()),
+            Span::styled(sign, Style::default().fg(p::ACCENT).bold()),
             Span::styled(meaning, Style::default().fg(p::TEXT)),
         ])
     });
     std::iter::once(title.into()).chain(lines).collect()
+}
+
+/// Two lamps and what they say, in the columns of the signs above.
+fn lamps([first, second]: [PortState; 2], meaning: &'static str) -> Line<'static> {
+    Line::from(vec![
+        Span::raw("  "),
+        lamp(first),
+        Span::raw(" "),
+        lamp(second),
+        Span::raw("       "),
+        Span::styled(meaning, p::TEXT),
+    ])
 }

@@ -5,7 +5,11 @@ use ratatui::style::{Style, Stylize};
 use ratatui::text::{Line, Span};
 use ratatui::Frame;
 
-use super::{palette as p, text};
+use super::{
+    palette as p,
+    signs::{lamp, PortState},
+    text, words,
+};
 use crate::app::App;
 use crate::expected::absent;
 
@@ -26,18 +30,23 @@ pub fn draw(f: &mut Frame, area: Rect, app: &App) {
         } else {
             String::new()
         };
-        let (says, color) = match port.who() {
-            Some(who) => (format!("Taken by {who}"), p::NEON_ORANGE),
-            None => ("Nothing listens".into(), p::NEON_YELLOW),
+        let (state, says, color) = match port.who() {
+            Some(who) => (
+                PortState::Taken,
+                format!("{} {who}", words::TAKEN_BY),
+                p::BAD,
+            ),
+            None => (PortState::Missing, words::NOTHING_LISTENS.into(), p::TEXT),
         };
         let rest = room.saturating_sub(longest + 2 + more.len());
-        let (sign, kind) = p::port_kind(port.port);
         let line = Line::from(vec![
-            Span::styled(format!("   {sign} {:<5} ", port.port), kind).bold(),
-            Span::styled(text::cell(&port.name, longest) + "  ", p::NEON_CYAN),
+            Span::raw("   "),
+            lamp(state),
+            Span::styled(format!(" {:<5} ", port.port), p::TEXT).bold(),
+            Span::styled(text::cell(&port.name, longest) + "  ", p::TEXT),
             Span::styled(text::cell(&says, rest), color),
             Span::styled(more, p::TEXT_DIM),
         ]);
-        f.render_widget(line.style(Style::default().bg(p::BG_ALT)), row);
+        f.render_widget(line.style(Style::default().bg(p::GROUND)), row);
     }
 }

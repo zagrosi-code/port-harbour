@@ -2,6 +2,7 @@
 
 mod bar;
 mod boxes;
+mod colours;
 mod expected;
 mod history;
 mod names;

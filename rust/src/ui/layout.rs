@@ -56,11 +56,12 @@ pub fn areas(window: Rect, app: &App) -> Areas {
     let absent = absent(&app.expected.ports).len() as u16;
     let expected = absent.min(rows / 3);
     let shared_edge = u16::from(details > 0);
-    let [banner, state, totals, expected, filter, list, details, keys] = Layout::vertical([
+    // What is not as it should be comes before all counts.
+    let [banner, state, expected, totals, filter, list, details, keys] = Layout::vertical([
         Constraint::Length(banner),
         Constraint::Length(1),
-        Constraint::Length(totals),
         Constraint::Length(expected),
+        Constraint::Length(totals),
         Constraint::Length(filter),
         Constraint::Fill(1),
         Constraint::Length(details + shared_edge),

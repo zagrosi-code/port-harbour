@@ -13,14 +13,14 @@ fn bar_and_filter_box_follow_the_state() {
         drawn[0],
         " ◼ PAUSED       scope=ALL  sort=project ▼  rows=7  scan   42ms  filter='tea'"
     );
-    assert!(drawn[1].starts_with("╔  FILTER (Esc to clear, Enter to apply)  ═"));
-    assert!(drawn[2].starts_with("║▶ tea▌ "));
+    assert!(drawn[1].starts_with("┌ Filter (Esc to clear, Enter to apply) ─"));
+    assert!(drawn[2].starts_with("│▶ tea▌ "));
     app.filter_mode = false;
     app.network_only = true;
     let drawn = text(&screen(&mut app, 90, 14));
     assert!(drawn[0].starts_with(" ◼ PAUSED       scope=NETWORK  sort=project ▼"));
-    assert!(drawn[1].starts_with("╔  FILTER  ═"));
-    assert!(drawn[2].starts_with("║▶ tea "));
+    assert!(drawn[1].starts_with("┌ Filter ─"));
+    assert!(drawn[2].starts_with("│▶ tea "));
 }
 
 #[test]
@@ -38,10 +38,10 @@ fn without_colors_signs_words_and_a_reversed_line_remain() {
     assert_eq!(reversed, [4]);
     let lines = text(&drawn);
     for (y, sign, state) in [
-        (4, "▶ ● 3000", "LISTEN 2"),
-        (5, "● 8000", "LISTEN idle"),
-        (7, "◆ 443", "LISTEN "),
-        (11, "○ 52011", "ESTABLISHED"),
+        (4, "▶ ▲ 3000", "LISTEN 2"),
+        (5, "▲ 8000", "LISTEN idle"),
+        (7, "▲ 443", "LISTEN "),
+        (11, "  52011", "ESTABLISHED"),
     ] {
         assert!(
             lines[y].contains(sign) && lines[y].contains(state),
@@ -52,16 +52,16 @@ fn without_colors_signs_words_and_a_reversed_line_remain() {
 }
 
 #[test]
-fn colours_mark_the_port_range_state_and_selection() {
+fn lamps_and_colours_mark_activity_reach_state_and_selection() {
     let mut app = harbour();
     app.parts = [Show::Never; 3];
     let drawn = screen(&mut app, 124, 14);
     // Below the bar, the border, the titles and the header of the project.
     for (y, sign, port, reach, state) in [
-        (4, "●", p::BG, p::BG, p::BG),
-        (5, "●", p::NEON_YELLOW, p::TEXT_DIM, p::NEON_GREEN),
-        (7, "◆", p::NEON_RED, p::NEON_YELLOW, p::NEON_GREEN),
-        (11, "○", p::NEON_GREEN, p::TEXT_DIM, p::NEON_CYAN),
+        (4, "▲", p::OK, p::ON_ACCENT, p::ON_ACCENT),
+        (5, "▲", p::CALM, p::TEXT_DIM, p::TEXT),
+        (7, "▲", p::CALM, p::WARN, p::TEXT),
+        (11, " ", p::TEXT, p::TEXT_DIM, p::TEXT),
     ] {
         let [first, second, third] = [3, 48, 72].map(|x| &drawn[(x, y)]);
         assert_eq!(
@@ -70,7 +70,9 @@ fn colours_mark_the_port_range_state_and_selection() {
             "{y}"
         );
     }
-    assert_eq!((drawn[(3, 4)].bg, drawn[(3, 5)].bg), (p::FRAME, p::PANEL));
+    // The chosen row is amber, its lamp is not.
+    let grounds = [(6, 4), (6, 5), (3, 4), (3, 5)].map(|at| drawn[at].bg);
+    assert_eq!(grounds, [p::ACCENT, p::PANEL, p::OK_GLOW, p::PANEL]);
     app.move_cursor(1);
-    assert_eq!(screen(&mut app, 124, 14)[(48, 4)].fg, p::NEON_RED);
+    assert_eq!(screen(&mut app, 124, 14)[(48, 4)].fg, p::BAD);
 }
