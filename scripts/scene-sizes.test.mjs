@@ -1,6 +1,7 @@
 // The harbour in windows of every size, on displays of every kind: whole, sharp, and with every vessel in view.
 import assert from "node:assert/strict";
 import test from "node:test";
+import { missing } from "./berths.mjs";
 import { sail, town } from "./scene-fleet.mjs";
 import { openHarbour } from "./scene-harness.mjs";
 
@@ -32,9 +33,9 @@ for (const ratio of [1, 1.25, 1.5, 2]) test(`every berth is in view in a window 
         const { x, y, w, h, scale, columns, rows } = geometry(view.canvas, ratio, what);
         assert.deepEqual([columns, rows], [scene.PIXEL_W, scene.PIXEL_H - scene.SKY_TOP], what);
         assert.ok(x <= 0 && y <= 0 && x + w >= width - 1e-7 && y + h >= height - 1e-7, what);
-        const { hits } = sail(scene, conns);
         const isRoomy = Math.floor(width * ratio / scene.NARROWEST) >= Math.ceil(ratio);
         assert.ok(scale >= 1 || !isRoomy, `${what}, a pixel of the scene is ${scale} of the page`);
+        const { hits } = sail(scene, conns);
         assert.equal(hits.length, count, what);
         for (const hit of hits) {
           const left = x + hit.x * scale;
@@ -96,6 +97,71 @@ for (const ratio of [1, 1.25, 1.5, 2]) {
     }
   });
 }
+
+test("nothing is painted between two pixels, in a window of any size, at any hour and in any weather", async () => {
+  const { scene, clock, visit } = openHarbour();
+  const conns = town(24);
+  const containers = ["app", "db"].map((id) => ({ id, name: id, image: id, status: "Up", state: "running", ports: [] }));
+  const view = await visit({ docker: { containers, images: [{ id: "i", size_bytes: 1 }] }, expected: [missing(4000, "API", { start: { is: "coming" } })] });
+  const between = new Map();
+  try {
+    let turn = 0;
+    for (const [width, height] of [[170, 500], [300, 720], [643, 391], [1280, 720]]) {
+      view.resize(width, height);
+      for (const weather of ["clear", "rain", "storm", "fog"]) for (const hour of [3, 6, 12, 18, 20, 23]) {
+        const [month, day] = [[6, 16], [10, 31], [12, 24], [12, 31], [2, 13]][turn++ % 5];
+        clock.date = new Date(2026, month - 1, day, hour, 34);
+        await view.update({
+          snapshot: { conns: turn % 2 ? conns : conns.slice(0, 7) }, sceneSettings: { ...scene.defaultSceneSettings(), weather, networkGraph: true, heatMap: true },
+          recentEvents: [{ action: turn % 2 ? "start" : "die", name: "web", id: `c${turn}` }]
+        });
+        for (let i = 0; i < 3; i++) for (const [, name, list] of view.frame(730).matchAll(/\.(fillRect|fillText|strokeRect|arc|ellipse|lineTo|stroke)\((.*)\)$/gm)) {
+          const numbers = name === "fillText" ? list.split(",").slice(-2) : list.split(",");
+          const isWhole = name.startsWith("fill") && numbers.every((side) => Number.isInteger(Number(side)));
+          if (!isWhole && !between.has(name + numbers.length)) between.set(name + numbers.length, `${name}(${list}) at ${hour} in ${weather}, ${month}-${day}, ${width}`);
+        }
+      }
+    }
+  } finally {
+    await view.close();
+    scene.setHarbourSize(640, 360);
+  }
+  assert.deepEqual([...between.values()], []);
+});
+
+test("rain falls everywhere in a window of any size, and not in clumps", () => {
+  const { scene } = openHarbour();
+  const sky = scene.skyForTime("day");
+  /** How far two drops are apart, also across an edge, where a drop comes in again */
+  const apart = (a, b, size) => Math.min(Math.abs(a - b), size - Math.abs(a - b));
+  try {
+    for (const width of [170, 300, 440, 640, 780, 960]) for (const height of [360, 400, 540, 720, 1000]) {
+      scene.setHarbourSize(width, height);
+      for (const frame of [0, 1234]) {
+        const drops = [];
+        scene.drawWeather({ fillRect(x, y, w, h) { if (w === 1 && h === 3) drops.push([x, y]); } }, frame, "rain", sky, true);
+        assert.equal(drops.length, Math.round(60 * width * height / (640 * 360)), `${width} by ${height}`);
+        const nearest = Math.min(...drops.flatMap(([x, y], i) => drops.slice(i + 1).map(([u, v]) => Math.hypot(apart(x, u, width), apart(y, v, height)))));
+        assert.ok(nearest > 20, `${nearest} between two drops in ${width} by ${height}`);
+      }
+    }
+  } finally {
+    scene.setHarbourSize(640, 360);
+  }
+});
+
+test("the look of an old television covers the whole picture", async () => {
+  const { scene, visit } = openHarbour();
+  const { resize, type, frame } = await visit();
+  type("ArrowUp", "ArrowUp", "ArrowDown", "ArrowDown", "ArrowLeft", "ArrowRight", "ArrowLeft", "ArrowRight", "b", "a");
+  for (const [width, height] of [[640, 360], [300, 720], [940, 280]]) {
+    resize(width, height);
+    const [, lines] = /= rgba\(0,0,0,0\.18\)\n([^]*?)canvas1\.fillStyle = rgba\(0,255,150/.exec(frame());
+    const rows = [...lines.matchAll(/fillRect\(0,([-\d]+),/g)].map(([, y]) => Number(y));
+    assert.deepEqual([rows[0], rows.length], [scene.SKY_TOP, Math.ceil(height / 2)], `${width} by ${height}`);
+  }
+  scene.setHarbourSize(640, 360);
+});
 
 test("a picture that somebody drags rests on whole pixels of the screen", async () => {
   for (const ratio of [1, 1.25, 1.5, 2]) {

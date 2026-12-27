@@ -3,9 +3,9 @@ import { mixColor } from "./colors";
 import { isDark, type TimeOfDay } from "./daylight";
 import { addScenicHit } from "./hits";
 import { PALETTE, ZONE } from "./palette";
+import { fillDisc } from "./round";
 
-/** The tower, from the gallery down: a white and red band in turn, each a little wider than the one above */
-const BANDS = 5;
+/** The tower is white and red in turn, from the gallery down: so high is each band. */
 const BAND_H = 10;
 
 /** The lighthouse on its rock, which is the sign of the harbour. Its lamp shines through the glass at `LANTERN`. */
@@ -48,7 +48,7 @@ export function drawLighthouse(ctx: CanvasRenderingContext2D, frame: number, tod
   box(-7, gallery + 1, 14, 1, "#5b4a40");
   for (let x = -9; x <= 8; x += 4) box(x, gallery - 4, 1, 3, "#2b211c");
   box(-9, gallery - 5, 18, 1, "#2b211c");
-  // The lantern room, whose lamp is lit whenever it has something to shine on, and all night
+  // The lantern room. Its lamp always burns, since by day too somebody may need it.
   box(-5, lamp - 5, 10, 10, "#2b211c");
   ctx.fillStyle = "#ffd98a";
   ctx.fillRect(cx - 4, lamp - 4, 8, 8);
@@ -61,10 +61,7 @@ export function drawLighthouse(ctx: CanvasRenderingContext2D, frame: number, tod
   if (dark) {
     for (const [r, alpha] of [[17, 0.1], [11, 0.18]]) {
       ctx.fillStyle = `rgba(255,214,130,${alpha})`;
-      for (let dy = -r; dy <= r; dy++) {
-        const half = Math.round(Math.sqrt((r + 0.4) ** 2 - dy * dy));
-        ctx.fillRect(cx - half, lamp + dy, 2 * half, 1);
-      }
+      fillDisc(ctx, cx, lamp, r);
     }
   }
   // Lighthouse keeper at base on rocks, waving slowly

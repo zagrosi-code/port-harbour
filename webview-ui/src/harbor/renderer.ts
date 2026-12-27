@@ -9,6 +9,7 @@ import type { SkyPalette, TimeOfDay } from "./daylight";
 import { drawDockerShips, drawTicker } from "./dockerEvents";
 import { clearScenicHits } from "./hits";
 import { drawImagesOnHorizon } from "./horizon";
+import { inLight } from "./light";
 import { drawLighthouse } from "./lighthouse";
 import { drawBat, drawOwl } from "./nightAnimals";
 import { drawFireworks, drawHolidayDecor, drawPirateFlag, drawUFO } from "./occasions";
@@ -70,6 +71,7 @@ export function drawScene(
   const { frame, still, sky, tod, weather } = s;
   const front = s.buildings.filter((b) => !b.back);
   const back = s.buildings.filter((b) => b.back);
+  const lit = inLight(sky);
 
   clearScenicHits();
   ctx.imageSmoothingEnabled = false;
@@ -82,16 +84,16 @@ export function drawScene(
   drawClouds(ctx, frame, sky);
   ctx.drawImage(s.townLayer, 0, SKY_TOP);
   drawBackChimneySmoke(ctx, back, frame);
-  drawBridge(ctx, front, still);
+  drawBridge(ctx, front, still, lit);
   drawChimneySmoke(ctx, front, frame);
   addBuildingHits(front);
   drawConstructionCranes(ctx, front, still);
   drawPortMaster(ctx, front, frame, still, isAwaited(wordForEmpty(s.expected)));
-  drawFlags(ctx, frame);
+  drawFlags(ctx, frame, lit);
   drawMailman(ctx, frame);
   drawPalazzoLife(ctx, s.runningContainers, frame);
   ctx.drawImage(s.quayLayer, 0, SKY_TOP);
-  drawQuayside(ctx, frame, tod, s.theme);
+  drawQuayside(ctx, frame, tod, s.theme, lit);
 
   // The water
   ctx.drawImage(s.waterLayer, 0, SKY_TOP);
@@ -116,7 +118,7 @@ export function drawScene(
   drawBat(ctx, frame, tod);
   drawJukebox(ctx, frame, s.musicOn, s.jukeboxSeen);
   drawSubmarine(ctx, frame);
-  drawBunting(ctx, front);
+  drawBunting(ctx, front, lit);
   drawOldManAndPigeons(ctx, frame);
   drawLovers(ctx, front, frame, tod);
   drawChildren(ctx, frame);
@@ -129,7 +131,7 @@ export function drawScene(
   const ships = drawBoats(ctx, front, s.clients, s.selectedKey, frame, tod, s);
 
   // The sky and the weather
-  drawNightSky(ctx, frame, tod);
+  drawNightSky(ctx, frame, tod, sky);
   drawUFO(ctx, frame);
   drawHolidayDecor(ctx, frame);
   drawWeather(ctx, frame, weather, sky, still);

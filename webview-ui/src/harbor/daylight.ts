@@ -56,8 +56,9 @@ function blendSky(a: SkyPalette, b: SkyPalette, t: number): SkyPalette {
     hillFar: mixColor(a.hillFar, b.hillFar, t),
     hillMid: mixColor(a.hillMid, b.hillMid, t),
     cloudTint: a.cloudTint * (1 - t) + b.cloudTint * t,
-    sunX: a.sunX * (1 - t) + b.sunX * t,
-    sunY: a.sunY * (1 - t) + b.sunY * t,
+    // On whole pixels, like all that is painted
+    sunX: Math.round(a.sunX * (1 - t) + b.sunX * t),
+    sunY: Math.round(a.sunY * (1 - t) + b.sunY * t),
     sunColor: mixColor(a.sunColor, b.sunColor, t),
     sunGlow: mixColor(a.sunGlow, b.sunGlow, t),
     waterShallow: mixColor(a.waterShallow, b.waterShallow, t),

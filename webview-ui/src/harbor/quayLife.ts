@@ -9,16 +9,16 @@ export const flagPoles = () => {
   return [Math.min(Math.round(PIXEL_W * 0.31), second - FLAG_W - 3), second];
 };
 
-export function drawFlags(ctx: CanvasRenderingContext2D, frame: number) {
+export function drawFlags(ctx: CanvasRenderingContext2D, frame: number, lit: (color: string) => string) {
   const [kurdish, bulgarian] = flagPoles();
   // Kurdish flag pole behind buildings
-  drawPoleFlag(ctx, frame, kurdish, [
+  drawPoleFlag(ctx, frame, lit, kurdish, [
     { color: "#e25c66", h: 2 },
     { color: "#f0f0f0", h: 3 },
     { color: "#5fa371", h: 2 }
   ], "kurd");
   // Bulgarian flag pole, also behind buildings, different position
-  drawPoleFlag(ctx, frame + 47, bulgarian, [
+  drawPoleFlag(ctx, frame + 47, lit, bulgarian, [
     { color: "#f0f0f0", h: 2 },
     { color: "#5fa371", h: 3 },
     { color: "#e25c66", h: 2 }
@@ -28,6 +28,7 @@ export function drawFlags(ctx: CanvasRenderingContext2D, frame: number) {
 function drawPoleFlag(
   ctx: CanvasRenderingContext2D,
   frame: number,
+  lit: (color: string) => string,
   px: number,
   stripes: { color: string; h: number }[],
   kind: "kurd" | "bg"
@@ -35,9 +36,9 @@ function drawPoleFlag(
   const baseY = ZONE.seawallTop - 2;
   const topY = baseY - 60;
   // Pole
-  ctx.fillStyle = "#3a2516";
+  ctx.fillStyle = lit("#3a2516");
   ctx.fillRect(px, topY, 1, baseY - topY);
-  ctx.fillStyle = "#ffde3c";
+  ctx.fillStyle = lit("#ffde3c");
   ctx.fillRect(px, topY - 1, 1, 1);
   // Flag
   const flap = Math.sin(frame * 0.1) * 0.5 + 0.5;
@@ -45,7 +46,7 @@ function drawPoleFlag(
   const fx = px + 1;
   let fy = topY;
   for (const stripe of stripes) {
-    ctx.fillStyle = stripe.color;
+    ctx.fillStyle = lit(stripe.color);
     ctx.fillRect(fx, fy, fw, stripe.h);
     fy += stripe.h;
   }
@@ -53,7 +54,7 @@ function drawPoleFlag(
   if (kind === "kurd") {
     const sx = fx + Math.floor(fw / 2) - 1;
     const sy = topY + 3;
-    ctx.fillStyle = "#ffde3c";
+    ctx.fillStyle = lit("#ffde3c");
     ctx.fillRect(sx, sy - 1, 2, 1);
     ctx.fillRect(sx - 1, sy, 4, 1);
     ctx.fillRect(sx, sy + 1, 2, 1);

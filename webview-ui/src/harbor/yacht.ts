@@ -75,6 +75,16 @@ export function drawWash(pixel: Pixel, { clients, tick }: Vessel) {
   }
 }
 
+/** The same mooring at its full size. The line goes up to the stern. */
+export function drawMooring(pixel: Pixel) {
+  pixel(-10, 8, 4, 4, PALETTE.hullRed);
+  pixel(-10, 9, 4, 1, "#f2e8cf");
+  pixel(-6, 10, 4, 1, PALETTE.ropeColor);
+  pixel(-2, 9, 3, 1, PALETTE.ropeColor);
+  pixel(1, 8, 2, 1, PALETTE.ropeColor);
+  pixel(3, 7, 1, 1, PALETTE.ropeColor);
+}
+
 /** A forward, with a party aboard while it is in use. */
 export const drawClubYacht: DrawVessel = (pixel, { conn, clients, tick }, night) => {
   const glass = windowColor(night);

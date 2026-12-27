@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { sail, town } from "./scene-fleet.mjs";
+import { isLit, sail, town } from "./scene-fleet.mjs";
 import { listener, openHarbour } from "./scene-harness.mjs";
 
 const offset = (canvas) => [canvas.style.left, canvas.style.top];
@@ -225,9 +225,10 @@ test("a click goes to the vessel, the princess, the jukebox, then the building",
   const log = [];
   scene.audio.prime = () => log.push("prime");
   scene.audio.playHorn = (volume) => log.push(`horn ${volume}`);
-  const node = [listener(3000, "node"), listener(3001, "node")];
+  const conns = [listener(3000, "node"), listener(3001, "node"), listener(5432, "postgres")];
+  const { of } = sail(openHarbour().scene, conns);
   const { update, frame, click } = await visit({
-    snapshot: { conns: [...node, listener(5432, "postgres")] },
+    snapshot: { conns },
     onSelect: (key) => log.push(key),
     onToggleJukebox: () => log.push("jukebox")
   });
@@ -236,21 +237,27 @@ test("a click goes to the vessel, the princess, the jukebox, then the building",
     await click(x, y);
     return log.slice();
   };
-  const spotlit = () => (() => { for (let i = 0; i < 120; i++) frame(); return /rgba\(5,9,22,0\.[1-9]/.test(frame()); })();
+  /** Whether the light gets to its vessel, and whether it puts all else in the shade */
+  const lightOn = (conn) => {
+    for (let i = 0; i < 120; i++) frame();
+    const picture = frame();
+    return [isLit(picture, of(conn).home), /rgba\(5,9,22,0\.[1-9]/.test(picture)];
+  };
   frame();
 
   // Three vessels, the first beside the lighthouse.
-  assert.deepEqual(await clicked(105, 262), ["prime", connKey(node[0]), "horn 0.5"]);
-  await update({ selectedKey: connKey(node[0]) });
-  assert.equal(spotlit(), true, "a chosen vessel stands in the light");
+  assert.deepEqual(await clicked(105, 262), ["prime", connKey(conns[0]), "horn 0.5"]);
+  await update({ selectedKey: connKey(conns[0]) });
+  assert.deepEqual(lightOn(conns[0]), [true, true], "a chosen vessel stands in the light");
 
   assert.deepEqual(await clicked(...find("princess")), ["prime"]);
   assert.deepEqual(await clicked(...find("jukebox")), ["prime", "jukebox"]);
-  assert.equal(spotlit(), true, "neither of them changes the selection");
+  assert.deepEqual(lightOn(conns[0]), [true, true], "neither of them changes the selection");
 
   // Past the harbour master, who has the princess's flowers to buy.
   assert.deepEqual(await clicked(230, 200), ["prime", "TCP:127.0.0.1:5432->*:*#5432"]);
-  assert.equal(spotlit(), false, "a building does not light up its vessel");
+  await update({ selectedKey: connKey(conns[2]) });
+  assert.deepEqual(lightOn(conns[2]), [true, false], "a building leaves the town beside its vessel as it is");
   assert.deepEqual(await clicked(20, 20), ["prime", null]);
 });
 

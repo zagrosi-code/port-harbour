@@ -3,6 +3,7 @@ import { mixColor, parseColor } from "./colors";
 import type { SkyPalette } from "./daylight";
 import { PIXEL_H, PIXEL_W, SKY_TOP, ZONE } from "./palette";
 import { across, alongQuay, falling } from "./places";
+import { drawRing } from "./round";
 
 export function drawWeather(
   ctx: CanvasRenderingContext2D,
@@ -15,18 +16,14 @@ export function drawWeather(
   if (w === "rain" || w === "storm") {
     // Diagonal rain streaks (count tuned for perf)
     ctx.fillStyle = "rgba(180,200,220,0.55)";
-    for (const { x, y } of falling(w === "storm" ? 120 : 60, frame, [37, 19], [6, 14])) ctx.fillRect(x, y, 1, 3);
+    for (const { x, y } of falling(w === "storm" ? 120 : 60, frame, { x: 6, y: 14 })) ctx.fillRect(x, y, 1, 3);
     // Ripple rings on water
-    ctx.strokeStyle = "rgba(255,255,255,0.4)";
-    ctx.lineWidth = 1;
+    ctx.fillStyle = "rgba(255,255,255,0.4)";
     for (let i = 0; i < 6; i++) {
       const rx = (i * 73 + frame * 11) % PIXEL_W;
       const ry = ZONE.waterTop + 12 + (i * 17) % 60;
-      const r = ((frame + i * 9) % 32) / 4;
-      if (r < 1) continue;
-      ctx.beginPath();
-      ctx.ellipse(rx, ry, r, r * 0.4, 0, 0, Math.PI * 2);
-      ctx.stroke();
+      const r = Math.floor(((frame + i * 9) % 32) / 4);
+      if (r) drawRing(ctx, rx, ry, r, Math.round(r * 0.4));
     }
     if (w === "storm" && !still) {
       // Random lightning flash
@@ -50,7 +47,7 @@ export function drawWeather(
       for (let i = 0; i < 60; i++) {
         const baseY = 70 + ((i * 13 + layer * 37) % (PIXEL_H - 80));
         const len = 40 + ((i * 11 + layer * 7) % 140);
-        const x = ((i * 53 + frame * speed) % (PIXEL_W + 160)) - 80;
+        const x = Math.floor((i * 53 + frame * speed) % (PIXEL_W + 160)) - 80;
         const alphaCore = 0.04 + ((i * 3 + layer * 5) % 6) * 0.012;
         // Soft falloff: thicker middle, thin ends
         ctx.fillStyle = `rgba(${fr},${fg},${fb},${alphaCore.toFixed(2)})`;

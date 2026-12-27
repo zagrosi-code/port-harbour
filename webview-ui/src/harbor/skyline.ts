@@ -145,7 +145,7 @@ export function buildSkyline(listen: Conn[], theme: ThemeKind): Building[] {
     const stories = 3 + (hash % 3);
     const totalH = stories * 12 + 4;
     const wall = palette.wallPalette[(hash + 3) % palette.wallPalette.length];
-    const x = (i * (PIXEL_W - 100) / backCount) + ((hash % 8) - 4);
+    const x = Math.round(i * (PIXEL_W - 100) / backCount) + (hash % 8) - 4;
     backRow.push({
       x,
       width,

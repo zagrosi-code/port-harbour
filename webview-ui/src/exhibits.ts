@@ -1,11 +1,11 @@
 import type { ExpectedPort } from "../../src/expected";
 import type { VesselKind } from "./harbor/fleet";
 import type { Sitter } from "./harbor/portrait";
-import { LATE, STATE_WORDS } from "./signs";
+import { type Word, WORDS } from "./harbor/words";
 import type { PortState } from "./state";
 import type { Conn } from "./types";
 
-// What the help shows: every lamp, every vessel, and what a berth can say. The types leave none of them out.
+// What the help shows: every lamp, every vessel, and every word that a berth can have. The types leave none of them out.
 
 /** What each lamp says */
 export const STATES: Record<PortState, string> = {
@@ -49,12 +49,13 @@ export const AT_WORK: Exhibit = [
 ];
 
 /** What the berth of a port says that the project expects */
-export const BERTHS: Exhibit[] = [
-  ["Empty berth", "A port that this project expects, as long as nothing listens there", berth(8025, "Mail")],
-  ["Pilot boat", "A server is on its way to an empty berth", berth(4000, "API", { is: "coming" })],
-  [LATE.toUpperCase(), "Its server was started more than a minute ago, and still nothing listens", berth(4000, "API", { is: "silent" })],
-  [
-    STATE_WORDS.taken.toUpperCase(), "Another project or program lies where this project expects its own server",
+export const BERTHS: Record<Word, Exhibit> = {
+  missing: ["Empty berth", "A port that this project expects, as long as nothing listens there", berth(8025, "Mail")],
+  starting: ["Pilot boat", "A server is on its way to an empty berth", berth(4000, "API", { is: "coming" })],
+  late: [WORDS.late.word, "Its server was started more than a minute ago, and still nothing listens", berth(4000, "API", { is: "silent" })],
+  failed: [WORDS.failed.word, "Its start ended with an error, and nothing listens", berth(4000, "API", { is: "ended", by: "", code: 1 })],
+  taken: [
+    WORDS.taken.word, "Another project or program lies where this project expects its own server",
     { ...flask, expected: [{ port: flask.port, label: "", now: { is: "taken", by: flask.conn, row: flask.conn } }] }
   ]
-];
+};

@@ -18,7 +18,7 @@ import { drawNetworkGraph } from "./traffic";
 import { drawLargeTrawler, drawTrawler } from "./trawler";
 import { brush, type DrawVessel, LARGE, type Pixel, type ShipHit, SMALL, type Vessel } from "./vessel";
 import type { Area } from "./view";
-import { drawClubYacht, drawLargeYacht, drawWash } from "./yacht";
+import { drawClubYacht, drawLargeYacht, drawMooring, drawWash } from "./yacht";
 
 /** Each kind at its full size, and as small as in a crowd */
 const DRAWINGS: Record<VesselKind, [large: DrawVessel, small: DrawVessel]> = {
@@ -39,7 +39,7 @@ export interface Look {
   /** Whether nothing may move by itself. Then `frame` does not count up. */
   still?: boolean;
   /** Whether a choice puts all that the lighthouse does not shine on in the shade */
-  boatSpotlight?: boolean;
+  dimsOthers?: boolean;
   networkGraph?: boolean;
   /** What a high-contrast theme asks for. */
   colors?: TooltipColors;
@@ -48,11 +48,11 @@ export interface Look {
 /** Draws a vessel for every listener and an empty berth for every expected port without one, and returns where each of them can be pointed at. */
 export function drawBoats(
   ctx: CanvasRenderingContext2D, buildings: Building[], clients: ReadonlyMap<Conn, number>, selectedKey: string | null, frame: number,
-  tod: TimeOfDay, { still = false, boatSpotlight = false, networkGraph, colors, ...fleet }: Fleet & Look = {}
+  tod: TimeOfDay, { still = false, dimsOthers = false, networkGraph, colors, ...fleet }: Fleet & Look = {}
 ): ShipHit[] {
   const berths = placeVessels(buildings, clients, selectedKey, frame, fleet);
   const hits = berths.map((berth): ShipHit => ({ ...berth.hit, signs: [plateAt(berth), plankAt(berth)].filter((sign) => sign !== undefined) }));
-  const pool = turnBeam(hits, selectedKey, frame, still, tod, boatSpotlight);
+  const pool = turnBeam(hits, selectedKey, frame, still, tod, dimsOthers);
   if (pool) drawBeam(ctx, pool, tod);
   drawBerths(ctx, berths, {
     night: isDark(tod), still, colors, pool, between: networkGraph ? () => drawNetworkGraph(ctx, hits, clients, frame) : undefined
@@ -69,7 +69,9 @@ export function drawBerths(ctx: CanvasRenderingContext2D, berths: Berth[], { nig
   /** Draws what lies over the hulls and under the plates. */
   between?: () => void;
 }) {
-  if (night) for (const berth of berths) if (berth.size === LARGE) drawGleam(ctx, berth, still);
+  // Nothing glows in the colours of a high-contrast theme.
+  const glows = night && !colors;
+  if (glows) for (const berth of berths) if (berth.size === LARGE) drawGleam(ctx, berth, still);
   for (const berth of berths) if (berth.kind !== "empty") drawWater(ctx, berth);
   for (const berth of berths) {
     if (berth.kind === "empty") drawEmptyBerth(ctx, berth, night, colors);
@@ -77,8 +79,8 @@ export function drawBerths(ctx: CanvasRenderingContext2D, berths: Berth[], { nig
   }
   between?.();
   if (pool) drawShade(ctx, pool);
-  if (night) for (const berth of berths) drawGlow(ctx, berth, still);
-  // In a crowd a board takes up all of its berth. The ring lies around it, on the water, where no theme paints the ground,
+  if (glows) for (const berth of berths) drawGlow(ctx, berth, still);
+  // In a crowd a board takes up all of its berth. The corners lie around it, on the water, where no theme paints the ground,
   // and below the numbers of all others.
   for (const { selected, cramped, hit } of berths) if (selected) drawSelection(ctx, hit, cramped && !hit.conn ? 1 : 0, colors);
   for (const berth of berths) if (berth.kind === "empty") drawBoard(ctx, berth, colors);
@@ -120,11 +122,12 @@ function drawSelection(ctx: CanvasRenderingContext2D, { x, y, w, h }: Area, marg
   }
 }
 
-/** Unbroken foam along the hull of whoever has clients, and a wake that is longer the more there are. Everybody else lies still. */
+/** Unbroken foam along the hull of whoever has clients, and a wake that is longer the more there are. Everybody else lies still, and a yacht at its buoy. */
 function drawLargeWake(pixel: Pixel, { clients, width, tick, kind }: Vessel) {
   pixel(5, 12, width - 8, 1, "rgba(8,18,34,0.35)");
-  if (!clients) return;
   const yacht = kind === "forward";
+  if (yacht && clients === 0) drawMooring(pixel);
+  if (!clients) return;
   const long = Math.min(26, 9 + clients * 3);
   // A yacht sails with its bow to the right.
   const from = yacht ? (x: number, w: number) => width - x - w : (x: number) => x;

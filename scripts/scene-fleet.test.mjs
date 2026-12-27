@@ -122,6 +122,20 @@ test("vessels lie still with reduced motion", () => {
   assert.notEqual(outline(sail(moving, conns, { frame: 1000 })), outline(sail(moving, conns)));
 });
 
+test("a yacht without clients lies at its buoy, and leaves it when somebody comes", () => {
+  const { scene } = openHarbour();
+  for (const count of [1, 90]) {
+    const buoys = (clients) => {
+      const conns = forwards(count).map((conn) => ({ ...conn, clients }));
+      const { paper, hits } = sail(scene, conns);
+      const { x, y, deck } = hits.find(({ conn }) => conn.forward);
+      return [...paper.pixels].filter(([spot, color]) => color === scene.PALETTE.hullRed && spot % 1000 < x + 1 && Math.floor(spot / 1000) >= y && Math.floor(spot / 1000) < deck + 14).length;
+    };
+    assert.ok(buoys(0) > 0, `one of ${count}`);
+    assert.equal(buoys(2), 0, `one of ${count} under way`);
+  }
+});
+
 test("lamps are lit from dusk to dawn", () => {
   const { scene } = openHarbour();
   for (const [kind, extra] of Object.entries(SAMPLES)) {
@@ -143,6 +157,7 @@ test("no history crosses a number or the Docker events", () => {
       const events = 360 - scene.TICKER.height;
       const histories = openPaper();
       scene.drawSparklines(histories.ctx, null, hits, true);
+      assert.ok(histories.pixels.size, `${conns.length} vessels have histories`);
       const lowest = Math.max(...[...histories.pixels.keys()].map((place) => Math.floor(place / 1000)));
       assert.ok(lowest < events, `row ${lowest} is under the Docker events`);
       // The one of the chosen vessel is larger, and has a ground of its own there.
@@ -210,6 +225,12 @@ async function watch(conns, ts) {
       view.resize(width, height);
       await view.update({});
     },
+    /** Whether the lighthouse shines on it, once the light has got there */
+    inLight(conn) {
+      const { home } = sail(scene, present).of(conn);
+      for (let i = 0; i < 40; i++) draw();
+      return isLit(draw(), home);
+    },
     /** Vessels are never quite still, so a pixel or two may be missing. */
     inView(conn) {
       const { left, top, right, bottom } = boxOf(conn);
@@ -221,22 +242,17 @@ async function watch(conns, ts) {
 
 test("a listener chosen in the inspector comes into view and into the light at every zoom", async () => {
   const conns = town(40);
-  const { scene, zoomIn, zoomOut, choose, inView, draw } = await watch(conns);
-  const { of } = sail(scene, conns);
-  for (const conn of [conns[0], conns[39], conns[20]]) {
-    await choose(conn);
-    for (let i = 0; i < 40; i++) draw();
-    assert.ok(isLit(draw(), of(conn).home), `${conn.port} lies in the light`);
-  }
+  const { zoomIn, zoomOut, choose, inView, inLight, draw } = await watch(conns);
   for (let i = 0; i < 2; i++) await zoomOut();
-  for (let zoom = 0.5; zoom <= 3; zoom += 0.25) {
+  for (let step = 0; step <= 4; step++) {
     for (const conn of [conns[0], conns[39], conns[20]]) {
       await choose(conn);
-      assert.ok(inView(conn), `${conn.port} at a zoom of ${zoom}`);
+      assert.ok(inView(conn), `${conn.port} after ${step} steps closer`);
+      assert.ok(inLight(conn), `${conn.port} lies in the light after ${step} steps closer`);
     }
     await zoomIn();
     draw();
-    assert.ok(inView(conns[20]), `still in view after zooming in from ${zoom}`);
+    assert.ok(inView(conns[20]), `still in view after ${step + 1} steps closer`);
   }
 });
 
@@ -278,13 +294,15 @@ test("moving the picture by hand lets go of the chosen vessel", async () => {
 
 test("choosing the same listener again brings its vessel back into view", async () => {
   const conns = town(40);
-  const { zoomIn, choose, inView, drag } = await watch(conns);
+  const { zoomIn, choose, inView, inLight, drag } = await watch(conns);
   await zoomIn();
   await choose(conns[39]);
   await drag(100, 100, 900, 900);
   assert.ok(!inView(conns[39]));
+  assert.ok(inLight(conns[39]), "the light stays with it");
   await choose(conns[39]);
   assert.ok(inView(conns[39]));
+  assert.ok(inLight(conns[39]));
 });
 
 test("a vessel chosen while the inspector covers the harbour is in view once it closes", async () => {
@@ -355,7 +373,7 @@ test("what a vessel says stays in view in a narrow harbour and in an enlarged on
   const talkative = { clients: 3, project: "p".repeat(60), service: "a-service", forward: { kind: "ssh", target_port: 80 } };
   for (const i of [0, 11, 20, 39]) conns[i] = { ...conns[i], ...talkative, framework: undefined, container_engine: undefined };
   const { scene, canvas, resize, zoomIn, reset, choose, move, draw, boxOf, inView } = await watch(conns);
-  for (const [width, height, zoom] of [[270, 720, 1], [270, 720, 2], [640, 360, 3]]) {
+  for (const [width, height, zoom] of [[270, 720, 1], [270, 720, 2], [640, 360, 3], [640, 360, 5], [300, 260, 3]]) {
     await resize(width, height);
     await reset();
     for (let i = 1; i < zoom; i++) await zoomIn();
@@ -369,7 +387,8 @@ test("what a vessel says stays in view in a narrow harbour and in an enlarged on
         const [x, y, w, h] = said.match(/fillRect\((.*)\)/)[1].split(",").map(Number);
         const what = `${conn.port} on a page of ${width} by ${height}, enlarged ${zoom} times: ${[x, y, w, h]}`;
         const [boxLeft, boxTop] = [parseFloat(canvas.style.left) + x * scale, parseFloat(canvas.style.top) + (y - scene.SKY_TOP) * scale];
-        assert.ok(boxLeft >= 0 && boxLeft + w * scale <= width && boxTop >= 0 && boxTop + h * scale <= height, what);
+        // In the closest look the view is lower than some boxes. Then it shows how they begin.
+        assert.ok(boxLeft >= 0 && boxLeft + w * scale <= width && boxTop >= 0 && (boxTop + h * scale <= height || h * scale > height), what);
         const lines = [...said.matchAll(/fillText\((.*),([\d.]+),[\d.]+\)/g)];
         assert.equal(lines[0][1].split(" ")[0], "port");
         for (const [, painted] of said.matchAll(/fillRect\((.*)\)/g)) {
@@ -393,7 +412,7 @@ test("a ghost ship says that it was left over, and how old it is", async () => {
 
 test("choosing in the harbour itself does not move the picture", async () => {
   const conns = town(40);
-  const { zoomIn, update, click, choose, chosen, draw, boxOf, offset } = await watch(conns);
+  const { zoomIn, update, click, choose, chosen, boxOf, inLight, offset } = await watch(conns);
   await zoomIn();
   await choose(conns[39]);
   // Half of this one is beyond the left edge.
@@ -404,4 +423,5 @@ test("choosing in the harbour itself does not move the picture", async () => {
   await update({ selectedKey: chosen[0] });
   assert.equal(chosen.length, 1);
   assert.deepEqual(offset(), place);
+  assert.ok(inLight(edge), "but the light");
 });

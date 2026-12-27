@@ -1,7 +1,7 @@
 import type { ThemeKind } from "../types";
-import { fillDisc } from "./backdrop";
 import { isDark, type TimeOfDay } from "./daylight";
 import { PALETTE, PIXEL_W, ZONE } from "./palette";
+import { fillDisc } from "./round";
 import type { Building } from "./skyline";
 
 /** Lamp posts, or palms in the Caribbean, all along the quay as far as the palazzo. */
@@ -15,8 +15,8 @@ export function drawQuay(ctx: CanvasRenderingContext2D, front: Building[]) {
 }
 
 /** What stands on the quay. The lamps burn after dark. */
-export function drawQuayside(ctx: CanvasRenderingContext2D, frame: number, tod: TimeOfDay, theme: ThemeKind) {
-  if (theme === "caribbean") drawPalmTrees(ctx, frame);
+export function drawQuayside(ctx: CanvasRenderingContext2D, frame: number, tod: TimeOfDay, theme: ThemeKind, lit: (color: string) => string) {
+  if (theme === "caribbean") drawPalmTrees(ctx, frame, lit);
   else drawLampPosts(ctx, tod, frame);
 }
 
@@ -107,19 +107,19 @@ function drawLampPosts(ctx: CanvasRenderingContext2D, tod: TimeOfDay, frame: num
   }
 }
 
-function drawPalmTrees(ctx: CanvasRenderingContext2D, frame: number) {
+function drawPalmTrees(ctx: CanvasRenderingContext2D, frame: number, lit: (color: string) => string) {
   for (const x of lampPosts()) {
     const baseY = ZONE.seawallTop;
     const sway = Math.sin((frame + x) * 0.02) * 1;
     // Trunk
-    ctx.fillStyle = "#5a3a1c";
+    ctx.fillStyle = lit("#5a3a1c");
     ctx.fillRect(x, baseY - 18, 2, 18);
-    ctx.fillStyle = "#3a2516";
+    ctx.fillStyle = lit("#3a2516");
     ctx.fillRect(x, baseY - 16, 1, 2);
     ctx.fillRect(x, baseY - 10, 1, 2);
     ctx.fillRect(x, baseY - 4, 1, 2);
     // Fronds (5 drooping leaves)
-    ctx.fillStyle = "#5fa371";
+    ctx.fillStyle = lit("#5fa371");
     const tx = x + 1 + Math.round(sway);
     const ty = baseY - 18;
     // top fronds
@@ -130,10 +130,10 @@ function drawPalmTrees(ctx: CanvasRenderingContext2D, frame: number) {
     ctx.fillRect(tx - 3, ty - 3, 6, 1);
     ctx.fillRect(tx, ty - 4, 1, 1);
     // Brighter highlights
-    ctx.fillStyle = "#86c7ff";
+    ctx.fillStyle = lit("#86c7ff");
     ctx.fillRect(tx - 1, ty - 4, 3, 1);
     // Coconuts
-    ctx.fillStyle = "#3a2516";
+    ctx.fillStyle = lit("#3a2516");
     ctx.fillRect(tx - 1, ty + 1, 1, 1);
     ctx.fillRect(tx + 2, ty + 1, 1, 1);
   }

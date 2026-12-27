@@ -37,10 +37,14 @@ export function standOf(who: keyof typeof STANDS): number {
   return x;
 }
 
-/** Where all the drops or flakes are that fall through the whole of the window. A larger one has more of them. */
-export function falling(count: number, frame: number, [apartX, apartY]: [number, number], [speedX, speedY]: [number, number]): Point[] {
+/** So much of the width and of the height each drop is from the one before it. That spreads any number of them evenly over a window of any size. */
+const APART: Point = { x: 0.7548776662, y: 0.569840291 };
+
+/** The pixels of all the drops or flakes that fall through the whole of the window. A larger one has more of them. */
+export function falling(count: number, frame: number, speed: Point): Point[] {
   const height = PIXEL_H - SKY_TOP;
+  const placeOf = (i: number, side: "x" | "y", size: number) => Math.floor((i * APART[side] * size + frame * speed[side]) % size);
   return Array.from({ length: Math.round(count * PIXEL_W * height / (DRAWN_W * FULL_H)) }, (_, i) => ({
-    x: (i * apartX + frame * speedX) % PIXEL_W, y: SKY_TOP + (i * apartY + frame * speedY) % height
+    x: placeOf(i, "x", PIXEL_W), y: SKY_TOP + placeOf(i, "y", height)
   }));
 }

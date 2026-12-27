@@ -16,7 +16,7 @@ export function drawSeaSerpent(ctx: CanvasRenderingContext2D, frame: number) {
   // 3 humps
   for (let i = 0; i < 3; i++) {
     const hx = baseX + i * 14;
-    const hy = baseY - Math.sin(phase * 0.06 + i) * 2;
+    const hy = baseY - Math.round(Math.sin(phase * 0.06 + i) * 2);
     for (let dx = 0; dx < 8; dx++) {
       const h = Math.floor(Math.sin((dx / 8) * Math.PI) * 4);
       ctx.fillRect(hx + dx, hy - h, 1, h + 1);
@@ -26,7 +26,7 @@ export function drawSeaSerpent(ctx: CanvasRenderingContext2D, frame: number) {
   if (phase < 60) {
     const headT = phase / 60;
     const hx = baseX - 6;
-    const hy = baseY - 8 - headT * 6;
+    const hy = baseY - 8 - Math.round(headT * 6);
     ctx.fillStyle = "#2a4a3a";
     ctx.fillRect(hx, hy, 5, 3);
     ctx.fillRect(hx + 1, hy - 1, 3, 1);
@@ -46,8 +46,8 @@ export function drawSeaSerpent(ctx: CanvasRenderingContext2D, frame: number) {
 
 export function drawMessageInBottle(ctx: CanvasRenderingContext2D, frame: number) {
   // Floating bottle drifts slowly across far water.
-  const x = crossing(frame, 0.08, [20, 40]);
-  const y = ZONE.waterTop + 60 + Math.sin(frame * 0.05) * 1;
+  const x = Math.floor(crossing(frame, 0.08, [20, 40]));
+  const y = ZONE.waterTop + 60 + Math.round(Math.sin(frame * 0.05));
   if (x < -10 || x > PIXEL_W) return;
   // Bottle body (glass green)
   ctx.fillStyle = "#3a7a4a";
@@ -65,8 +65,8 @@ export function drawMessageInBottle(ctx: CanvasRenderingContext2D, frame: number
   ctx.fillRect(x + 1, y, 1, 1);
   addScenicHit({
     key: "bottle",
-    x: Math.floor(x) - 1,
-    y: Math.floor(y) - 1,
+    x: x - 1,
+    y: y - 1,
     w: 11,
     h: 5,
     lines: ["obicham te muti"]
@@ -86,7 +86,7 @@ export function drawWhale(ctx: CanvasRenderingContext2D, frame: number) {
   ctx.fillRect(Math.floor(x) - 2, y - 1, 4, 1);
   // Spout
   if (phase < 80) {
-    const sh = phase / 3;
+    const sh = Math.floor(phase / 3);
     ctx.fillStyle = "rgba(220,235,245,0.7)";
     ctx.fillRect(Math.floor(x), y - sh, 1, sh);
     ctx.fillRect(Math.floor(x) - 1, y - sh - 2, 3, 2);

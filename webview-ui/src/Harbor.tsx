@@ -69,7 +69,7 @@ export function Harbor({
     useTown({ snapshot, docker, theme: sceneSettings.theme, columns: view.columns, still });
   useDockerShips(recentEvents);
 
-  const boatSpotlight = useRef(false);
+  const dimsOthers = useRef(false);
   const chosenHere = useRef<string | null>(null);
   const select = (key: string | null) => {
     chosenHere.current = key;
@@ -80,7 +80,7 @@ export function Harbor({
     // Browsers keep audio silent until the first click or key.
     audio.prime();
     if (berth) {
-      boatSpotlight.current = true;
+      dimsOthers.current = true;
       select(berth);
       // Nobody is there to sound the horn of an empty one.
       if (shipsRef.current.find(({ key }) => key === berth)?.conn) audio.playHorn(0.5);
@@ -92,8 +92,8 @@ export function Harbor({
       const building = buildings.find((b) =>
         !b.back && x >= b.x && x <= b.x + b.width && y >= b.topY && y <= b.baseY
       );
-      // A building selects the first port of its process, and leaves its vessel unlit.
-      boatSpotlight.current = false;
+      // A house chooses the first port of its program. The light goes there, and nothing else gets darker.
+      dimsOthers.current = false;
       select(building ? connKey(building.ports[0]) : null);
     }
   };
@@ -113,7 +113,7 @@ export function Harbor({
   useEffect(() => {
     const elsewhere = selection.key !== chosenHere.current;
     chosenHere.current = null;
-    if (elsewhere) boatSpotlight.current = true;
+    if (elsewhere) dimsOthers.current = true;
     // The keyboard keeps in view what it is on.
     if (!keyboard.isHere()) view.follow(elsewhere ? () => berthArea(latestKey.current, shipsRef.current) : null);
   }, [selection]);
@@ -145,7 +145,7 @@ export function Harbor({
       weather: sceneSettings.weather,
       heatMap: sceneSettings.heatMap,
       networkGraph: sceneSettings.networkGraph,
-      boatSpotlight: boatSpotlight.current,
+      dimsOthers: dimsOthers.current,
       crtMode: crtMode.current,
       musicOn,
       jukeboxSeen,

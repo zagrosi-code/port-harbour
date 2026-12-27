@@ -76,7 +76,7 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
       <h3>Who lies in the harbour</h3>
       <Exhibits of={[...Object.values(FLEET), AT_WORK]} />
       <h3>What a berth tells</h3>
-      <Exhibits of={BERTHS} />
+      <Exhibits of={Object.values(BERTHS)} />
       <h3>What you can do</h3>
       <dl>
         {HOW.map(([what, how]) => <div key={what}><dt>{what}</dt><dd>{how}</dd></div>)}

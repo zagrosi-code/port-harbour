@@ -43,7 +43,7 @@ export interface Size {
   yacht: number;
   mast: number;
   hull: number;
-  /** A board with a word, which hangs from the hull. */
+  /** How much a word below the number needs */
   plank: number;
 }
 

@@ -30,9 +30,11 @@ const AIRY = 2.2;
 /** Every vessel at its full size, in as few rows as have room for them. Undefined if none have. */
 export function atLarge(widths: readonly number[]) {
   for (const { rows, top, pitch, full } of layouts()) {
+    const shares = rows.map((): number[] => []);
+    for (const berth of widths.keys()) shares[berth % rows.length].push(berth);
     const lanes = rows.map((row, i) => {
       const calm = ZONE.waterTop + top + row * pitch;
-      const own = widths.flatMap((_, berth) => berth % rows.length === i ? [berth] : []);
+      const own = shares[i];
       const from = calm - LARGE.mast < ROCKS.bottom + 6 ? ROCKS.right + 6 : 2;
       const taken = own.reduce((sum, berth) => sum + widths[berth], 0);
       return { row, calm, own, from, taken, free: PIXEL_W - 2 - from - taken };

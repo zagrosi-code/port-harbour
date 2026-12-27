@@ -35,7 +35,7 @@ export function record(t, part, scenes, page) {
       listenConns: conns, expected: [], published: new Map(), clients: new Map(conns.map((c) => [c, c.clients]).filter(([, n]) => n !== undefined)),
       frame: 0, sky: scene.getSmoothSky(false, given.weather ?? "clear"), tod: scene.getTimeOfDay(), theme: "mediterranean", weather: "clear",
       heatMap: false, networkGraph: false, crtMode: false, musicOn: false, jukeboxSeen: true,
-      runningContainers: [], images: [], tickerEvents: [], selectedKey: null, boatSpotlight: false, still: false,
+      runningContainers: [], images: [], tickerEvents: [], selectedKey: null, dimsOthers: false, still: false,
       ...given
     };
     const { buildings, runningContainers, sky, tod, theme, still } = state;
@@ -126,7 +126,7 @@ export function recordScenes(part) {
   test("vessels", (t) => {
     const { scene: { connKey } } = openHarbour();
     const scenes = {};
-    for (const conn of town) scenes[`${conn.port} selected`] = { selectedKey: connKey(conn), boatSpotlight: true, frame: 200 };
+    for (const conn of town) scenes[`${conn.port} selected`] = { selectedKey: connKey(conn), dimsOthers: true, frame: 200 };
     const forwards = ["ssh", "socks", "kubectl", "marked", "ssh", "socks", "kubectl"]
       .map((kind, i) => listener(9000 + i, "ssh", forward(kind, [3, 0, undefined][i % 3])));
     const crowd = Array.from({ length: 95 }, (_, i) => listener(2000 + i, `service-${i % 21}`));
@@ -143,10 +143,10 @@ export function recordScenes(part) {
       ...scenes,
       "more forwards than berths": { conns: forwards, date: hours.night },
       "a forward beyond the last berth": { conns: forwards, selectedKey: connKey(forwards[6]) },
-      "a selection that has gone": { selectedKey: "gone", boatSpotlight: true },
-      "a spotlight without a selection": { boatSpotlight: true },
+      "a selection that has gone": { selectedKey: "gone", dimsOthers: true },
+      "a spotlight without a selection": { dimsOthers: true },
       "expected ports": { expected, frame: 200, networkGraph: true },
-      "expected ports at night": { expected, date: hours.night, selectedKey: "expected:7000", boatSpotlight: true },
+      "expected ports at night": { expected, date: hours.night, selectedKey: "expected:7000", dimsOthers: true },
       "expected ports in a crowd": { expected, conns: crowd },
       "servers on their way": { expected: starts, frame: 200 },
       "servers on their way at night": { expected: starts, date: hours.night, frame: 200 },

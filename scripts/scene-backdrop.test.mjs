@@ -19,8 +19,8 @@ test("the sea serpent swims on the water, where the mouse and the keyboard find 
   const { visit, find } = openHarbour();
   const picture = (await visit()).frame();
   const [x, y] = find("serpent");
-  // The hump in its middle
-  const [column, row] = [x + 26, y + 11];
+  // The hump in its middle, however far it is out of the water
+  const [column, row] = [x + 26, y + 10];
   const painted = [...rectanglesIn(picture)].filter(({ color, box: [left, top, w, h] }) =>
     isSolid(color) && left <= column && column < left + w && top <= row && row < top + h);
   assert.equal(painted.at(-1).color, "#2a4a3a");

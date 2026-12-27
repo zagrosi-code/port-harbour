@@ -45,7 +45,7 @@ export function drawDolly(ctx: CanvasRenderingContext2D, frame: number) {
   }
   // Bouncing red ball ahead of Dolly
   const ballX = x + facing * 10;
-  const ballBounce = Math.abs(Math.sin(frame * 0.12)) * 6;
+  const ballBounce = Math.round(Math.abs(Math.sin(frame * 0.12)) * 6);
   const by = y - 2 - ballBounce;
   ctx.fillStyle = "#e25c66";
   ctx.fillRect(ballX, by, 2, 2);

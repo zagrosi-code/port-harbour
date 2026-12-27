@@ -6,10 +6,13 @@ import { SAMPLES } from "./scene-fleet.mjs";
 import { onPaper } from "./scene-paper.mjs";
 import { loadWebview } from "./webview.mjs";
 
-const { AT_WORK, BERTHS, FLEET, HelpDialog, LIGHTS, Pixels, SIGNS, SIGN_SCALE, STATE_WORDS, createElement, renderToStaticMarkup, text, vesselKind } = loadWebview(`
+const {
+  AT_WORK, BERTHS, FLEET, HelpDialog, LIGHTS, Pixels, SIGNS, SIGN_SCALE, STATE_WORDS, WORDS, createElement, renderToStaticMarkup, text, vesselKind
+} = loadWebview(`
   export * from "./exhibits";
   export { HelpDialog } from "./HelpDialog";
   export { vesselKind } from "./harbor/fleet";
+  export { WORDS } from "./harbor/words";
   export { SIGN_SCALE } from "./inspector/StateRow";
   export { Pixels } from "./pixels";
   export { LIGHTS, SIGNS, STATE_WORDS } from "./signs";
@@ -43,14 +46,16 @@ test("all that the help tells of has a picture that can be read, though nobody h
   await page.press("Show help");
   const [dialog] = page.all("dialog");
   const pictures = page.all("canvas").filter((canvas) => dialog.contains(canvas));
-  const exhibits = [...Object.values(FLEET), AT_WORK, ...BERTHS];
+  const exhibits = [...Object.values(FLEET), AT_WORK, ...Object.values(BERTHS)];
   assert.deepEqual(pictures.map(({ parentNode: { parentNode: { children: [, name] } } }) => textOf(name)), exhibits.map(([name]) => name));
   for (const [i, [name, , { port }]] of exhibits.entries()) {
     assert.equal(pictures[i].getAttribute("aria-hidden"), "true", name);
     const read = (words) => papers.get(pictures[i]).read(words, { x: 0, y: 0, w: 88, h: 64 });
     assert.ok(read(port), `${name}: ${port}`);
-    if (name === name.toUpperCase()) assert.ok(read(name), name);
+    const [word] = Object.entries(BERTHS).find(([, [other]]) => other === name) ?? [];
+    if (word) assert.ok(read(WORDS[word].word), `${name}: ${word}`);
   }
+  assert.deepEqual(Object.keys(BERTHS).sort(), Object.keys(WORDS).sort(), "every word that a plate can say");
 });
 
 test("the help says what depth, smoke and a late start mean", () => {

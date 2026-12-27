@@ -3,6 +3,7 @@ import type { DockerEvent } from "../types";
 import { darken } from "./colors";
 import { PIXEL_H, PIXEL_W, ZONE } from "./palette";
 import { drawText, textWidth } from "./pixelText";
+import { drawRing } from "./round";
 
 const CROSSING_MS = 5500;
 const BERTH_Y = ZONE.waterTop + 30;
@@ -37,12 +38,9 @@ export function drawDockerShips(ctx: CanvasRenderingContext2D, still: boolean) {
       // Boom!
       const ex = startX;
       const ey = BERTH_Y;
-      const ringR = t * 30;
-      ctx.strokeStyle = `rgba(255,150,40,${(1 - t * 5).toFixed(2)})`;
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.arc(ex, ey, ringR, 0, Math.PI * 2);
-      ctx.stroke();
+      const ringR = Math.round(t * 30);
+      ctx.fillStyle = `rgba(255,150,40,${(1 - t * 5).toFixed(2)})`;
+      drawRing(ctx, ex, ey, ringR, ringR);
       // Flame particles
       for (let k = 0; k < 12; k++) {
         const ang = (k / 12) * Math.PI * 2;

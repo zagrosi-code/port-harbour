@@ -75,7 +75,7 @@ export function drawSparklines(
 ) {
   for (const hit of hits) {
     const hist = portHistory.get(hit.key);
-    if (!hist || hist.length < 6) continue;
+    if (!hist || hist.length < 2) continue;
     const max = Math.max(...hist);
     if (max === 0) continue;
     const isSelected = hit.key === selectedKey;

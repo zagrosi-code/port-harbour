@@ -17,7 +17,7 @@ test("the mouse finds the words of an empty berth, and a click chooses it withou
   await click(x + w / 2, y + h / 2);
   assert.deepEqual([chosen, horns], [[keyOf(3000)], []]);
   await update({ selectedKey: keyOf(3000) });
-  assert.match(await draw(), /rgba\(5,9,22,0\.[1-9]/, "all else lies in the shade");
+  assert.match(await draw(60), /rgba\(5,9,22,0\.3/, "all else lies in the shade, a deeper one than around whoever calls");
 });
 
 test("what is expected of a port stands in the words of its vessel", async () => {

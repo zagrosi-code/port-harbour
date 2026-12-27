@@ -3,6 +3,7 @@ import type { Berth } from "./berths";
 import { colorOf } from "./bitmaps";
 import { parseColor } from "./colors";
 import { drawPlate, lampAt } from "./plate";
+import { fillDisc } from "./round";
 import type { TooltipColors } from "./tooltips";
 import { LARGE, SMALL } from "./vessel";
 
@@ -35,21 +36,16 @@ function lightOf({ state, tick, berth }: Berth, still: boolean): Light | undefin
 
 const inkOf = (ink: string, alpha: number) => `rgba(${parseColor(colorOf(ink)).join(",")},${alpha.toFixed(2)})`;
 
-function drawDisc(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, color: string) {
-  ctx.fillStyle = color;
-  for (let dy = -r; dy <= r; dy++) {
-    const half = Math.round(Math.sqrt((r + 0.4) ** 2 - dy * dy));
-    ctx.fillRect(x - half, y + dy, 2 * half + 1, 1);
-  }
-}
-
 /** The glow around a lamp in the dark, in steps */
 export function drawGlow(ctx: CanvasRenderingContext2D, berth: Berth, still: boolean) {
   const light = lightOf(berth, still);
   if (!light) return;
   const { x, y } = lampAt(berth);
   const scale = berth.size === SMALL ? 0.5 : 1;
-  for (const [r, alpha] of light.isFar ? [[24, 0.12], [17, 0.2], [11, 0.4]] : [[9, 0.25]]) drawDisc(ctx, x, y, Math.round(r * scale), inkOf(light.ink, alpha * light.strength));
+  for (const [r, alpha] of light.isFar ? [[24, 0.12], [17, 0.2], [11, 0.4]] : [[9, 0.25]]) {
+    ctx.fillStyle = inkOf(light.ink, alpha * light.strength);
+    fillDisc(ctx, x, y, Math.round(r * scale));
+  }
 }
 
 /** The path of its light on the water below it, in broken strokes that are wider and fainter further out */

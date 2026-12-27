@@ -108,7 +108,7 @@ test("a still beam rests on the first caller or on one patch of water", () => {
 test("light reaches every row from the lantern to the chosen berth", () => {
   const { scene } = openHarbour();
   const conn = listener(3000, "node");
-  const { hits } = sail(scene, [conn], { selected: conn, boatSpotlight: true });
+  const { hits } = sail(scene, [conn], { selected: conn, dimsOthers: true });
   const pool = scene.turnBeam(hits, hits[0].key, 0, true, "night", true);
   const paper = openPaper();
   scene.drawBeam(paper.ctx, pool, "night");

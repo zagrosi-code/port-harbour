@@ -16,17 +16,17 @@ const MAST_TOP = -21;
 export const PILOT_AREA: Area = { x: -1, y: MAST_TOP - 1, w: BOAT_W + 2, h: 37 };
 
 /** The boat without its word, which nothing in front may hide. The mast is as high as the board needs that hangs before it. */
-export function drawPilot(ctx: CanvasRenderingContext2D, berth: EmptyBerth, night: boolean, { background, border } = COAT, mastTop = MAST_TOP) {
-  drawLantern(brush(ctx, berth), 16, mastTop, HULL_TOP - mastTop, berth.tick + berth.berth * 9, night);
+export function drawPilot(ctx: CanvasRenderingContext2D, berth: EmptyBerth, glows: boolean, { background, border } = COAT, mastTop = MAST_TOP) {
+  drawLantern(brush(ctx, berth), 16, mastTop, HULL_TOP - mastTop, berth.tick + berth.berth * 9, glows);
   drawHull(brush(ctx, { ...berth, y: berth.y + HULL_TOP }), BOAT_W, background, border);
 }
 
 /** A pole with a lantern that hangs from its arm and swings. */
-export function drawLantern(pixel: Pixel, x: number, y: number, height: number, tick: number, lit: boolean) {
+export function drawLantern(pixel: Pixel, x: number, y: number, height: number, tick: number, glows: boolean) {
   pixel(x, y, 1, height, PALETTE.mast);
   pixel(x, y, 4, 1, PALETTE.mast);
   const left = x + 2 + Math.round(Math.sin(tick * 0.1));
-  if (lit) pixel(left - 1, y + 1, 4, 4, "rgba(255,222,60,0.3)");
+  if (glows) pixel(left - 1, y + 1, 4, 4, "rgba(255,222,60,0.3)");
   pixel(left, y + 1, 2, 1, PALETTE.mast);
   pixel(left, y + 2, 2, 2, "#ffde3c");
 }

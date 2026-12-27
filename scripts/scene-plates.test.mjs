@@ -89,6 +89,19 @@ test("only lamps in the dark cast their near or far glow on the water", () => {
   }
 });
 
+test("nothing glows around a lamp in a high-contrast theme", () => {
+  const { scene } = openHarbour();
+  const colors = { background: "#000000", border: "#6fc3df", text: "#ffffff" };
+  const calls = (f, tod) => {
+    const found = [];
+    const ctx = { fillText() {}, fillRect(...box) { found.push(`${this.fillStyle} ${box}`); } };
+    const [berth] = berths(scene, f);
+    scene.drawBerths(ctx, [berth], { night: tod === "night", still: false, colors });
+    return found.filter((call) => call.startsWith("rgba"));
+  };
+  for (const [state] of states) assert.deepEqual(calls(fleet(state), "night"), calls(fleet(state), "day"), state);
+});
+
 function lampInk(scene, berth, frame, still, point) {
   const paper = openPaper();
   scene.drawState(paper.ctx, { ...berth, tick: frame }, still);
@@ -158,7 +171,7 @@ test("the spotlight leaves warning plates unchanged and dims the other healthy p
     f.conns.push(...one.conns);
     f.expected.push(...one.expected);
   }
-  const draw = (selected) => sail(scene, f.conns, { selected, expected: f.expected, still: true, boatSpotlight: true }).paper;
+  const draw = (selected) => sail(scene, f.conns, { selected, expected: f.expected, still: true, dimsOthers: true }).paper;
   const before = draw();
   const after = draw(chosen);
   for (const b of berths(scene, f)) {

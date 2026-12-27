@@ -3,11 +3,12 @@ import { isStill } from "../appearance";
 import { stateOf } from "../state";
 import type { Conn } from "../types";
 import { emptyBerth, type EmptyBerth } from "./boards";
-import { inACrowd, MAST_H, PLATE_H } from "./crowd";
+import { inACrowd, MAST_H } from "./crowd";
 import { vesselKind } from "./fleet";
 import { atLarge } from "./largeRows";
 import { type LoadSteps, stepsOf } from "./load";
 import { guestsOf, moor } from "./mooring";
+import { SMALL_CASE } from "./plate";
 import { GAP, sideBySide, spaceBetween } from "./rows";
 import type { Building } from "./skyline";
 import { LARGE, type Moored, type Size, SMALL, type Vessel } from "./vessel";
@@ -52,7 +53,7 @@ export function placeVessels(
   const { room, apart } = spaceBetween(places, widths);
   // Where the rows lie close together, vessels hide the hulls behind them, and the sea is calmer.
   const packed = !large && pitch < MAST_H;
-  const swell = Math.min(1, (pitch - PLATE_H) / 4);
+  const swell = Math.min(1, (pitch - SMALL_CASE) / 4);
   const tight = Boolean(large) && pitch < LARGE.hull + LARGE.plank + 14;
 
   const tick = isStill() ? 0 : frame;

@@ -74,6 +74,17 @@ test("news, a new size and a mouse that moves are answered at once", async () =>
   assert.ok(watch(1000).length <= 7, "a mouse at rest does not keep it busy");
 });
 
+test("a picture that is moved sideways is drawn at once, for its words stay in view", async () => {
+  const { leavePage, zoomIn, drag, frame } = await open();
+  await zoomIn();
+  leavePage();
+  frame(100);
+  assert.equal(frame(20), "", "not yet");
+  await drag(300, 100, 260, 100);
+  assert.notEqual(frame(20), "");
+  assert.equal(frame(20), "");
+});
+
 test("a resize to the same size leaves the picture alone", async () => {
   const { resize, settle, takeCalls } = await open();
   takeCalls("scenery");

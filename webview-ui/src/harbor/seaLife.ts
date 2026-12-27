@@ -119,7 +119,7 @@ function drawSeagulls(ctx: CanvasRenderingContext2D, frame: number) {
   for (let i = 0; i < 5; i++) {
     const baseX = 80 + i * 90;
     const baseY = 50 + (i * 23) % 40;
-    const x = (baseX + frame * (0.4 + (i % 3) * 0.1)) % PIXEL_W;
+    const x = Math.floor((baseX + frame * (0.4 + (i % 3) * 0.1)) % PIXEL_W);
     const flap = Math.floor(frame / 8 + i) % 2;
     if (flap === 0) {
       ctx.fillRect(x, baseY, 1, 1);

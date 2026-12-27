@@ -24,7 +24,7 @@ const TOOLTIP_LINE = 10;
 const VESSEL: Look = { background: "#fff4d6", border: "#2b211c", text: "#1d1712" };
 const SCENERY: Look = { ...VESSEL, mark: "#c86457" };
 
-/** Finds a place for a box of this size, all of it in view. */
+/** Finds a place for a box of this size, all of it in view, or its beginning if the view is lower. */
 type Placing = (w: number, h: number, seen: Area) => Point;
 
 function besideMouse(px: number, py: number): Placing {
@@ -32,7 +32,7 @@ function besideMouse(px: number, py: number): Placing {
     let x = Math.floor(px) + 6;
     let y = Math.floor(py) - h - 4;
     if (x + w > seen.x + seen.w - 2) x = Math.max(seen.x + 2, Math.floor(px) - w - 6);
-    if (y < seen.y + 2) y = Math.min(Math.floor(py) + 8, seen.y + seen.h - h - 2);
+    if (y < seen.y + 2) y = Math.max(seen.y + 2, Math.min(Math.floor(py) + 8, seen.y + seen.h - h - 2));
     return { x, y };
   };
 }
@@ -41,7 +41,7 @@ function besideMouse(px: number, py: number): Placing {
 function overSight({ area }: Sight): Placing {
   return (w, h, seen) => {
     const above = Math.floor(area.y) - h - 8;
-    const below = Math.min(Math.ceil(area.y + area.h) + 8, seen.y + seen.h - h - 2);
+    const below = Math.max(seen.y + 2, Math.min(Math.ceil(area.y + area.h) + 8, seen.y + seen.h - h - 2));
     return {
       x: Math.max(seen.x + 2, Math.min(Math.floor(area.x), seen.x + seen.w - w - 2)),
       y: above < seen.y + 2 ? below : above

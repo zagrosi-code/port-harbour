@@ -153,7 +153,9 @@ test("a vessel that arrives is at its berth in the next picture", async () => {
   await update({ snapshot: { conns: [...conns, listener(7777, "node")] } });
   await after(40);
   const picture = await after(40);
-  assert.notEqual(picture, before);
+  // The figures of its plate are there, one stroke below the other.
+  const figures = (text) => text.split("\n").filter((call) => /fillRect\(\d+,\d+,\d,1\)/.test(call)).length;
+  assert.ok(figures(picture) > figures(before));
   assert.equal(await after(MINUTE), picture);
 });
 

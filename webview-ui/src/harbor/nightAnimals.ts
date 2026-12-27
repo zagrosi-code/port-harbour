@@ -43,7 +43,7 @@ export function drawBat(
 ) {
   if (tod !== "night") return;
   const x = (across(320) + Math.sin(frame * 0.02) * across(200)) | 0;
-  const y = 70 + Math.sin(frame * 0.07) * 10;
+  const y = 70 + Math.round(Math.sin(frame * 0.07) * 10);
   const flap = Math.floor(frame / 5) % 2;
   ctx.fillStyle = "#1a1410";
   if (flap === 0) {

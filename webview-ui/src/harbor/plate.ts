@@ -8,7 +8,7 @@ import { draughtOf } from "./load";
 import { drawText, textWidth } from "./pixelText";
 import type { Point } from "./pointer";
 import type { TooltipColors } from "./tooltips";
-import { drawDigits, SMALL } from "./vessel";
+import { drawDigits, LARGE, SMALL } from "./vessel";
 import type { Area } from "./view";
 import { INK, type Word, WORDS } from "./words";
 
@@ -19,15 +19,14 @@ import { INK, type Word, WORDS } from "./words";
 /** The figures of the ports */
 const FIGURES = new Map([...readGlyphs(small)].filter(([letter]) => /\d/.test(letter)).map(([letter, { rows }]) => [letter, strokesOf(rows)]));
 const FIGURE_W = 6;
-/** The case of the lamp with its rim, as wide as a plate is high, and how much higher a word makes that plate */
+/** The case of the lamp with its rim, as wide as a plate is high */
 const CASE = 11;
-const WORD_H = 10;
 
 /** Dark on cream, on every vessel in the same place, so that a glance along the harbour reads the ports. */
 const PAINT = { border: "#0a101c", glass: "#0a101c", background: "#fff4d6", text: INK };
 
 /** The same in a crowd, where the figures are smaller, a case is as high as they are with a pixel above and below, and no word fits in. */
-const SMALL_CASE = 7;
+export const SMALL_CASE = 7;
 const SMALL_FIGURE_W = 4;
 
 export function smallPlateSize(port: number) {
@@ -37,7 +36,7 @@ export function smallPlateSize(port: number) {
 /** The case, two pixels before the figures, one behind them and the rim. A longer word makes it wider. */
 export function plateSize(port: number, word?: Word) {
   const wide = CASE + String(port).length * FIGURE_W + 4;
-  return word ? { w: Math.max(wide, textWidth(WORDS[word].word, true) + 6), h: CASE + WORD_H } : { w: wide, h: CASE };
+  return word ? { w: Math.max(wide, textWidth(WORDS[word].word, true) + 6), h: CASE + LARGE.plank } : { w: wide, h: CASE };
 }
 
 /** Where the plate of a berth is. Where the rows lie close together, a word stands on the hull and its number above it. */
@@ -54,7 +53,7 @@ export function plateAt(berth: Berth): Area {
   const [left, top] = berth.kind === "empty"
     ? [berth.board.x + Math.floor((berth.board.w - w) / 2), berth.board.y + 1]
     // The number of a light vessel stands above the red of its bottom, and that of a heavy one above the water.
-    : [berth.mirrored ? width - 4 - w : 3, (tight && word ? -WORD_H : 0) + Math.min(0, draughtOf(berth))];
+    : [berth.mirrored ? width - 4 - w : 3, (tight && word ? -LARGE.plank : 0) + Math.min(0, draughtOf(berth))];
   return { x: Math.round(x) + left, y: Math.round(y) + top, w, h };
 }
 

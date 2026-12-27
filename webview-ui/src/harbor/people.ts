@@ -123,19 +123,18 @@ function drawFisherman(
   // Line going down to water
   const rodTipX = x + 8;
   const rodTipY = y - 6 + 6 * rodAngle;
-  ctx.strokeStyle = "rgba(36,26,16,0.7)";
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(rodTipX, rodTipY);
+  const bobberY = ZONE.waterTop + 6;
   // Sway the line tip with wave
-  const tipX = rodTipX + 2 + Math.sin(frame * 0.05 + idx) * 1;
-  ctx.lineTo(tipX, ZONE.waterTop + 6);
-  ctx.stroke();
+  const sway = 2 + Math.round(Math.sin(frame * 0.05 + idx));
+  ctx.fillStyle = "rgba(36,26,16,0.7)";
+  for (let row = rodTipY + 1; row < bobberY; row++) {
+    ctx.fillRect(rodTipX + Math.round(sway * (row - rodTipY) / (bobberY - rodTipY)), row, 1, 1);
+  }
   // Bobber on water surface
   ctx.fillStyle = "#e25c66";
-  ctx.fillRect(Math.floor(tipX), ZONE.waterTop + 6, 1, 1);
+  ctx.fillRect(rodTipX + sway, bobberY, 1, 1);
   ctx.fillStyle = "#ffffff";
-  ctx.fillRect(Math.floor(tipX), ZONE.waterTop + 7, 1, 1);
+  ctx.fillRect(rodTipX + sway, bobberY + 1, 1, 1);
   // Hit
   addScenicHit({
     key: `fisherman_${idx}`,

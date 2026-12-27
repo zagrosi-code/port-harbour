@@ -7,8 +7,8 @@ import { bellTower, type Building } from "./skyline";
 
 export function drawUFO(ctx: CanvasRenderingContext2D, frame: number) {
   if (new Date().getHours() !== 3) return;
-  const x = crossing(frame, 1.5, [30, 30]);
-  const y = 40 + Math.sin(frame * 0.04) * 4;
+  const x = Math.floor(crossing(frame, 1.5, [30, 30]));
+  const y = 40 + Math.round(Math.sin(frame * 0.04) * 4);
   // Saucer body
   ctx.fillStyle = "#9ab2cd";
   ctx.fillRect(x - 5, y, 10, 2);
@@ -22,11 +22,11 @@ export function drawUFO(ctx: CanvasRenderingContext2D, frame: number) {
   ctx.fillRect(x + 4, y + 2, 1, 1);
   // Tractor beam
   ctx.fillStyle = "rgba(57,255,20,0.18)";
-  ctx.fillRect(Math.floor(x) - 2, Math.floor(y) + 3, 5, 14);
+  ctx.fillRect(x - 2, y + 3, 5, 14);
   addScenicHit({
     key: "ufo",
-    x: Math.floor(x) - 8,
-    y: Math.floor(y) - 3,
+    x: x - 8,
+    y: y - 3,
     w: 16,
     h: 8,
     lines: ["unidentified", "floating object", "3 AM visitor"]
@@ -41,7 +41,7 @@ export function drawHolidayDecor(ctx: CanvasRenderingContext2D, frame: number) {
   if (m === 11) {
     // Snow particles
     ctx.fillStyle = "rgba(255,255,255,0.7)";
-    for (const { x, y } of falling(120, frame, [47, 19], [0.8, 1.4])) ctx.fillRect(x, y, 1, 1);
+    for (const { x, y } of falling(120, frame, { x: 0.8, y: 1.4 })) ctx.fillRect(x, y, 1, 1);
     // Reindeer flying across sky once per cycle
     const phase = (frame * 0.6) % (PIXEL_W + 80);
     const rx = phase - 40;

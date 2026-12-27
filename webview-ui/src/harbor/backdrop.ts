@@ -1,6 +1,7 @@
 import { mixColor, parseColor } from "./colors";
 import type { SkyPalette } from "./daylight";
 import { PIXEL_W, SKY_TOP, ZONE } from "./palette";
+import { fillDisc } from "./round";
 
 /** The view behind the town. It changes only with the light. */
 export function drawBackdrop(ctx: CanvasRenderingContext2D, sky: SkyPalette) {
@@ -28,14 +29,6 @@ export function paintBands(ctx: CanvasRenderingContext2D, top: number, height: n
   }
 }
 
-/** A disc on the grid */
-export function fillDisc(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number) {
-  for (let y = -r; y <= r; y++) {
-    const span = Math.floor(Math.sqrt(r * r - y * y) + 0.3);
-    ctx.fillRect(Math.round(cx) - span, Math.round(cy) + y, span * 2 + 1, 1);
-  }
-}
-
 function drawSun(ctx: CanvasRenderingContext2D, sky: SkyPalette) {
   const cx = sky.sunX;
   const cy = sky.sunY;
@@ -48,10 +41,7 @@ function drawSun(ctx: CanvasRenderingContext2D, sky: SkyPalette) {
     }
     ctx.globalAlpha = 1;
     ctx.fillStyle = sky.sunColor;
-    for (let yy = -12; yy <= 12; yy++) {
-      const span = Math.floor(Math.sqrt(144 - yy * yy));
-      ctx.fillRect(cx - span, cy + yy, span * 2, 1);
-    }
+    fillDisc(ctx, cx, cy, 12);
   } else {
     // The crescent of the moon, high in the sky
     const mx = sky.sunX;

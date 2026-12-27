@@ -121,6 +121,7 @@ function nameOf(expected: readonly ExpectedPort[]) {
 export function drawEmptyBerth(ctx: CanvasRenderingContext2D, empty: EmptyBerth, night: boolean, colors?: TooltipColors) {
   const { berth, tick, cramped, tight, board, size, hit: { word } } = empty;
   const pixel = brush(ctx, empty);
+  const glows = night && !colors;
   if (size === LARGE) {
     drawOutline(pixel);
     for (const x of [board.x + 1, board.x + board.w - 4]) {
@@ -130,7 +131,7 @@ export function drawEmptyBerth(ctx: CanvasRenderingContext2D, empty: EmptyBerth,
       pixel(x - 1, 11, 5, 1, "rgba(255,255,255,0.5)");
     }
     if (isAwaited(word) && !tight) {
-      drawPilot(ctx, { ...empty, x: empty.x + 7, y: empty.y + PILOT_BELOW }, night, colors, board.y - PILOT_ABOVE - PILOT_BELOW);
+      drawPilot(ctx, { ...empty, x: empty.x + 7, y: empty.y + PILOT_BELOW }, glows, colors, board.y - PILOT_ABOVE - PILOT_BELOW);
     }
     return;
   }
@@ -145,12 +146,12 @@ export function drawEmptyBerth(ctx: CanvasRenderingContext2D, empty: EmptyBerth,
   }
   for (const x of POSTS) {
     pixel(x, -14, 2, 22, WOOD.border);
-    if (night) pixel(x - 1, -18, 4, 5, "rgba(255,222,60,0.3)");
+    if (glows) pixel(x - 1, -18, 4, 5, "rgba(255,222,60,0.3)");
     pixel(x, -17, 2, 3, night ? "#ffde3c" : IVORY);
     ripple(x, 2);
   }
   for (const [x, y, w] of ROPE) pixel(x, y, w, 1, PALETTE.ropeColor);
-  if (isAwaited(word)) drawPilot(ctx, empty, night, colors);
+  if (isAwaited(word)) drawPilot(ctx, empty, glows, colors);
 }
 
 /** Where a hull should lie, in dashes on the water */

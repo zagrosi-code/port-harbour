@@ -20,7 +20,6 @@ test("whatever has the keyboard is in view, at every size", async () => {
   for (const [press, width] of [["+", 1280], ["+", 1920], ["+", 2560]]) {
     assert.equal(await key(press, { shiftKey: press === "+" }), true);
     assert.equal(canvas.clientWidth, width);
-    if (width % 640 && width !== 480) continue;
     await key("Home");
     const { length } = options();
     for (let i = 0; i < length; i++) {

@@ -6,6 +6,8 @@ import { openPaper } from "./scene-paper.mjs";
 
 const at = (month, day, hour) => new Date(2026, month - 1, day, hour, 34);
 const processes = (count) => Array.from({ length: count }, (_, i) => listener(3000 + i, `service-${i}`));
+/** The light at noon */
+const asItIs = (color) => color;
 
 test("every colour is one that a browser knows", async () => {
   const { scene, clock, visit } = openHarbour();
@@ -40,7 +42,7 @@ test("a town with room to spare has an alley, and a bridge across it", () => {
     const alleys = gaps.flatMap((gap, i) => gap ? [[i, gap]] : []);
 
     const paper = openPaper();
-    scene.drawBridge(paper.ctx, front);
+    scene.drawBridge(paper.ctx, front, true, asItIs);
     if (!alleys.length) {
       assert.equal(paper.pixels.size, 0, `no bridge among ${count} houses that stand wall to wall`);
       continue;
@@ -50,7 +52,7 @@ test("a town with room to spare has an alley, and a bridge across it", () => {
     const columns = [...paper.pixels.keys()].map((spot) => spot % 1000);
     assert.ok(Math.min(...columns) <= front[3].x + front[3].width && Math.max(...columns) >= front[4].x, "from house to house");
     const decor = { bunting: openPaper(), lovers: openPaper() };
-    scene.drawBunting(decor.bunting.ctx, front);
+    scene.drawBunting(decor.bunting.ctx, front, asItIs);
     scene.drawLovers(decor.lovers.ctx, front, 0, "goldenHour");
     for (const [name, { pixels }] of Object.entries(decor)) assert.notEqual(pixels.size, 0, name);
     // The poles are dark, and Tuesday flies green and yellow.
@@ -68,8 +70,8 @@ test("the bridge goes from wall to wall, however high the two houses are", () =>
       const front = scene.buildSkyline([0, 1, 2, 3, 4, 5].flatMap(house), "mediterranean").filter(({ back }) => !back);
       const [left, right] = front.slice(3);
       const { ctx, pixels } = openPaper();
-      scene.drawBridge(ctx, front);
-      scene.drawBunting(ctx, front);
+      scene.drawBridge(ctx, front, true, asItIs);
+      scene.drawBunting(ctx, front, asItIs);
       const rows = [...pixels.keys()].map((spot) => Math.floor(spot / 1000));
       if (!rows.length) continue;
       steps.add(Math.abs(left.topY - right.topY));

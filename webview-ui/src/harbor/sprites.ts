@@ -19,9 +19,9 @@ export function paint(pixel: Pixel, picture: Stroke[], inks: Record<string, stri
   for (const { x, y, w, ink } of picture) pixel(x, y, w, 1, inks[ink]);
 }
 
-export const [WOOD, WOOD_SHADE, DARK, STEEL, STEEL_SHADE] = ["#a57e5b", "#7d5a3c", "#2b211c", "#cfd4d4", "#9aa9a8"];
+export const [WOOD, DARK] = ["#a57e5b", "#2b211c"];
 
 /** What the letters stand for on every large vessel, and what this one adds */
 export const inksOf = (night: boolean, more: Record<string, string> = {}) => ({
-  W: IVORY, w: IVORY_SHADE, G: windowColor(night), K: DARK, B: WOOD, b: WOOD_SHADE, S: STEEL, s: STEEL_SHADE, M: PALETTE.mast, ...more
+  W: IVORY, w: IVORY_SHADE, G: windowColor(night), K: DARK, B: WOOD, M: PALETTE.mast, ...more
 });

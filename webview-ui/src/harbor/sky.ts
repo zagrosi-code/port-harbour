@@ -93,7 +93,9 @@ function fillEllipse(
   }
 }
 
-export function drawNightSky(ctx: CanvasRenderingContext2D, frame: number, tod: TimeOfDay) {
+export function drawNightSky(ctx: CanvasRenderingContext2D, frame: number, tod: TimeOfDay, { starsAlpha }: SkyPalette) {
+  // Clouds that hide the stars hide these, too.
+  if (!starsAlpha) return;
   drawShootingStars(ctx, frame, tod);
   drawAurora(ctx, frame, tod);
 }
@@ -131,19 +133,19 @@ function drawAurora(
   // Rare: only on ~1 in 8 cycles, very subtle high-sky glow.
   const seed = Math.floor(frame / 9000);
   if (seed % 8 !== 0) return;
+  // It waves in steps, each of them a few pixels wide.
+  const steps: { x: number; y: number; w: number }[] = [];
   for (let x = 0; x < PIXEL_W; x++) {
-    const wave = Math.sin(x * 0.02 + frame * 0.012) * 3
-               + Math.sin(x * 0.05 + frame * 0.018) * 1.5;
-    const baseY = 14 + wave;
-    // Thin band, soft fade
-    for (let dy = 0; dy < 12; dy++) {
-      const a = (1 - dy / 12) * 0.08;
-      const green = (1 - dy / 12);
-      const r = Math.floor(80 + green * 60);
-      const g = Math.floor(200 * green + 80);
-      const b = Math.floor(120 + (1 - green) * 100);
-      ctx.fillStyle = `rgba(${r},${g},${b},${a.toFixed(3)})`;
-      ctx.fillRect(x, Math.floor(baseY + dy), 1, 1);
-    }
+    const y = Math.floor(14 + Math.sin(x * 0.02 + frame * 0.012) * 3 + Math.sin(x * 0.05 + frame * 0.018) * 1.5);
+    const step = steps.at(-1);
+    if (step?.y === y) step.w++;
+    else steps.push({ x, y, w: 1 });
+  }
+  // Thin band, soft fade
+  for (let dy = 0; dy < 12; dy++) {
+    const green = 1 - dy / 12;
+    const [r, g, b] = [80 + green * 60, 80 + green * 200, 220 - green * 100].map(Math.floor);
+    ctx.fillStyle = `rgba(${r},${g},${b},${(green * 0.08).toFixed(3)})`;
+    for (const { x, y, w } of steps) ctx.fillRect(x, y + dy, w, 1);
   }
 }

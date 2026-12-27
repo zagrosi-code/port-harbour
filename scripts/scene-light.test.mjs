@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { missing } from "./berths.mjs";
 import { listener, openHarbour } from "./scene-harness.mjs";
+import { openPaper } from "./scene-paper.mjs";
 
 const shining = ({ PALETTE: p }) => [p.windowGlow, p.lampGlow, ...p.neon];
 const THEMES = ["mediterranean", "scandinavian", "tokyo", "caribbean"];
@@ -79,6 +80,37 @@ test("night darkens ordinary paint and leaves every shining colour alone", () =>
       if (tod === "day" || lamps.includes(color)) assert.deepEqual(rgb, before[i], label);
       else assert.ok(rgb.every((c, k) => c <= before[i][k]) && rgb.some((c, k) => c < before[i][k]), label);
     }
+  }
+});
+
+test("what moves in the town lies in the light of the hour as the town does", () => {
+  const { scene } = openHarbour();
+  const conns = Array.from({ length: 8 }, (_, i) => listener(3000 + i, `service-${i}`));
+  const front = scene.buildSkyline(conns, "mediterranean").filter(({ back }) => !back);
+  const parts = {
+    "the bridge": (ctx, light) => scene.drawBridge(ctx, front, true, light),
+    "its bunting": (ctx, light) => scene.drawBunting(ctx, front, light),
+    "the flags": (ctx, light) => scene.drawFlags(ctx, 0, light),
+    "the palms": (ctx, light) => scene.drawQuayside(ctx, 0, "day", "caribbean", light)
+  };
+  const brightest = (draw, sky) => {
+    const { ctx, pixels } = openPaper();
+    draw(ctx, scene.inLight(sky));
+    return Math.max(...[...pixels.values()].map((color) => scene.parseColor(color).reduce((sum, part) => sum + part)));
+  };
+  for (const [what, draw] of Object.entries(parts)) {
+    const [noon, night] = ["day", "night"].map((tod) => brightest(draw, scene.skyForTime(tod)));
+    assert.ok(night > 0 && night < noon * 0.6, `${what}: ${noon} at noon, ${night} at night`);
+  }
+});
+
+test("no aurora and no shooting star shines through the clouds", () => {
+  const { scene, clock } = openHarbour();
+  clock.date.setHours(23);
+  for (const weather of ["clear", "rain", "storm", "fog"]) {
+    const { ctx, pixels } = openPaper();
+    scene.drawNightSky(ctx, 30, "night", scene.getSmoothSky(false, weather));
+    assert.equal(pixels.size > 0, weather === "clear", weather);
   }
 });
 

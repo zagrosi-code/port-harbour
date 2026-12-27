@@ -1,14 +1,14 @@
 import { FREE_W } from "./boards";
 import { FULL_H, PIXEL_H, PIXEL_W, ZONE } from "./palette";
+import { SMALL_CASE } from "./plate";
 import { GAP, inTurn, type Place, ROCKS } from "./rows";
 import { SMALL } from "./vessel";
 
 // More vessels than that share this much water, from near the quay down to where the Docker events pass, and what a tall window
 // has below that. The rows lie so far apart, as long as the numbers need no more of them.
 const CROWD = { top: 8, depth: 84, pitch: 26 };
-// How far the vessels of a crowd reach over the rows behind them, whose hulls are hidden where those lie closer, and how high a plate is.
+// How far the vessels of a crowd reach over the rows behind them, whose hulls are hidden where those lie closer
 export const MAST_H = 20;
-export const PLATE_H = 7;
 
 const depthOf = () => CROWD.depth + PIXEL_H - FULL_H;
 /** How many rows there are as long as every number has room in them */
@@ -23,7 +23,7 @@ export const legible = () => Math.floor(usual() * reach() / FREE_W) + 1 + rowsOf
 export function inACrowd(widths: readonly number[]) {
   const depth = depthOf();
   let count = usual();
-  while (stepIn(count, widths.length) * count < FREE_W && count * PLATE_H <= depth) count++;
+  while (stepIn(count, widths.length) * count < FREE_W && count * SMALL_CASE <= depth) count++;
 
   const { rows, open, pitch } = rowsOf(count);
   const step = stepIn(count, widths.length);
@@ -38,7 +38,7 @@ export function inACrowd(widths: readonly number[]) {
 }
 
 /** From one vessel to the next, whatever their rows */
-const stepIn = (count: number, berths: number) => reach() / (berths - 1 - rowsOf(count).open.length);
+const stepIn = (count: number, berths: number) => reach() / Math.max(1, berths - 1 - rowsOf(count).open.length);
 
 /** This many rows for a crowd, and those of them that begin at the left edge, below the rocks */
 function rowsOf(count: number) {
