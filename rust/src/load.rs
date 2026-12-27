@@ -58,8 +58,9 @@ struct Process {
 /// What is known of a server since the last look at it.
 #[derive(Default)]
 struct Known {
-    /// In which round that look was.
+    /// In which round that look was, and when.
     round: u64,
+    looked_at: Option<Instant>,
     /// Who had ended by then, though it was still on the system's list.
     ended: HashSet<u32>,
     work: Work,
@@ -174,7 +175,7 @@ impl Known {
     ) {
         let since = |pid| processes.get(&pid).map(|process| process.since);
         let has_come_after = |look: Option<_>, pid| look.is_some() && since(pid) > look;
-        let last_look = self.work.last_look();
+        let last_look = self.looked_at.replace(now);
         let had_ended = mem::take(&mut self.ended);
         let mut usages = HashMap::new();
         let mut is_time_complete = true;
@@ -186,7 +187,7 @@ impl Known {
                 // Its parent was asked before it, and may not have had its time yet. Unless all of
                 // that is new, it would pass for new work at the next look.
                 Err(Missing::Ended) => {
-                    let is_new = has_come_after(last_look, pid);
+                    let is_new = has_come_after(self.work.last_look(), pid);
                     is_time_complete &= is_new || had_ended.contains(&pid);
                     self.ended.insert(pid);
                     // It can stay on the list for long, and leaves its time only after that.

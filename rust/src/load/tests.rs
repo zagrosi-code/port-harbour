@@ -332,8 +332,14 @@ fn a_hidden_child_that_has_just_come_takes_no_number_away() {
     assert_eq!(trial.cpu(3.0, 100), Some(50));
     // This one stays, and nobody knows what it takes.
     assert_eq!(trial.look(3.0, &[&[100]]), [None]);
-    // The first look at a server cannot tell who has just come.
+    // The first look at a server cannot tell who has just come, and the next one can.
     assert_eq!(trial.look(0.0, &[&[100], &[101]]), [None; 2]);
+    let mut trial = Trial::of(&[(1, 0, 20), (100, 1, 10)]);
+    trial.processes().insert(101, (100, Err(Missing::Hidden)));
+    assert_eq!(trial.look(0.0, &[&[100]]), [None]);
+    trial.processes().remove(&101);
+    trial.processes().insert(102, (100, Err(Missing::Hidden)));
+    assert_eq!(trial.size(3.0, 100), Some((10, 1)));
 }
 
 #[test]
