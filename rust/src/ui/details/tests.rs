@@ -21,9 +21,9 @@ fn pane_in(width: u16, conns: Vec<Conn>, prepare: fn(&mut App)) -> Vec<String> {
     app.parts = [Show::Never; 3];
     app.parts[Part::Details as usize] = Show::Always;
     let drawn = text(&screen(&mut app, width, 24));
-    let top = drawn.iter().position(|l| l.starts_with("╠ DETAILS "));
+    let top = drawn.iter().position(|l| l.starts_with("├ Details "));
     let lines = drawn[top.expect("the pane is drawn") + 1..].iter();
-    let inside = |line: &String| line.trim_matches('║').trim_end().to_owned();
+    let inside = |line: &String| line.trim_matches('│').trim_end().to_owned();
     lines.take(LINES.into()).map(inside).collect()
 }
 
@@ -107,14 +107,14 @@ fn a_sum_that_holds_shared_memory_more_than_once_says_so() {
         let drawn = text(&screen(&mut app, width, 24));
         drawn
             .into_iter()
-            .find(|line| line.starts_with("╠ DETAILS "))
+            .find(|line| line.starts_with("├ Details "))
     };
-    let note = " shared memory counts for each process ╣";
+    let note = " shared memory counts for each process ┤";
     for width in [50, 80, 200] {
         let several = edge(2, width).unwrap();
         assert!(several.ends_with(note), "{several}");
         let one = edge(1, width).unwrap();
-        assert!(one.ends_with("═══╣"), "{one}");
+        assert!(one.ends_with("───┤"), "{one}");
     }
 }
 
@@ -133,21 +133,21 @@ fn without_a_percentage_of_its_own_the_pane_says_what_those_of_the_list_mean() {
         let drawn = text(&screen(app, width, 24));
         let edge = drawn
             .into_iter()
-            .find(|line| line.starts_with("╠ DETAILS "));
+            .find(|line| line.starts_with("├ Details "));
         edge.unwrap()
     };
-    let note = " 100% is one core ╣";
-    assert!(edge(&mut app, 80).ends_with("═══╣"));
+    let note = " 100% is one core ┤";
+    assert!(edge(&mut app, 80).ends_with("───┤"));
     app.move_cursor(1);
     assert!(edge(&mut app, 80).ends_with(note));
     app.toggle_fold();
     assert!(edge(&mut app, 80).ends_with(note));
     // Without the column there is nothing to explain, and neither without a row.
     assert!(edge(&mut app, 56).ends_with(note));
-    assert!(edge(&mut app, 55).ends_with("═══╣"));
+    assert!(edge(&mut app, 55).ends_with("───┤"));
     app.filter = "nothing".into();
     app.apply_filter_and_sort();
-    assert!(edge(&mut app, 80).ends_with("═══╣"));
+    assert!(edge(&mut app, 80).ends_with("───┤"));
 }
 
 #[test]

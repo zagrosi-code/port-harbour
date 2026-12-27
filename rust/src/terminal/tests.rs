@@ -57,6 +57,7 @@ fn view(
             }
             '"' => Event::Paste("make".into()),
             '\r' => Event::Key(KeyCode::Enter.into()),
+            '↑' => Event::Key(KeyCode::Up.into()),
             '\u{3}' => Event::Key(KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL)),
             _ => Event::Key(KeyCode::Char(key).into()),
         };

@@ -7,7 +7,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Paragraph, Sparkline, Wrap};
 use ratatui::Frame;
 
-use super::{fact, neon_block, palette as p, text};
+use super::{fact, palette as p, pane, text, words};
 use crate::app::App;
 
 pub fn draw(f: &mut Frame, area: Rect, app: &App) {
@@ -28,58 +28,55 @@ pub fn draw(f: &mut Frame, area: Rect, app: &App) {
 }
 
 fn counts(f: &mut Frame, area: Rect, app: &App) {
-    let block = neon_block("STATS", p::FRAME);
+    let block = pane(words::NOW);
     let inner = block.inner(area);
     f.render_widget(block, area);
 
     let now = app.conns.len() as u64;
     let lines = vec![
         Line::from(vec![
-            Span::styled("TOTAL  ", Style::default().fg(p::TEXT_DIM)),
-            Span::styled(
-                format!("{now:>4}"),
-                Style::default().fg(p::NEON_CYAN).bold(),
-            ),
-            Span::styled("   PEAK ", Style::default().fg(p::TEXT_DIM)),
+            Span::styled("Total  ", Style::default().fg(p::TEXT_DIM)),
+            Span::styled(format!("{now:>4}"), Style::default().fg(p::TEXT).bold()),
+            Span::styled("   Peak ", Style::default().fg(p::TEXT_DIM)),
             Span::styled(
                 format!("{}", app.peak_total),
-                Style::default().fg(p::NEON_PINK).bold(),
+                Style::default().fg(p::TEXT).bold(),
             ),
         ]),
         Line::from(vec![
             Span::styled("TCP    ", Style::default().fg(p::TEXT_DIM)),
             Span::styled(
                 format!("{:>4}", app.tcp_count),
-                Style::default().fg(p::NEON_GREEN).bold(),
+                Style::default().fg(p::TEXT).bold(),
             ),
             Span::styled("   UDP  ", Style::default().fg(p::TEXT_DIM)),
             Span::styled(
                 format!("{}", app.udp_count),
-                Style::default().fg(p::NEON_ORANGE).bold(),
+                Style::default().fg(p::TEXT).bold(),
             ),
         ]),
         Line::from(vec![
             Span::styled("LISTEN ", Style::default().fg(p::TEXT_DIM)),
             Span::styled(
                 format!("{:>4}", app.listen_count),
-                Style::default().fg(p::NEON_GREEN).bold(),
+                Style::default().fg(p::TEXT).bold(),
             ),
             Span::styled("   EST  ", Style::default().fg(p::TEXT_DIM)),
             Span::styled(
                 format!("{}", app.estab_count),
-                Style::default().fg(p::NEON_CYAN).bold(),
+                Style::default().fg(p::TEXT).bold(),
             ),
         ]),
         Line::from(vec![
-            Span::styled("PROCS  ", Style::default().fg(p::TEXT_DIM)),
+            Span::styled("Procs  ", Style::default().fg(p::TEXT_DIM)),
             Span::styled(
                 format!("{:>4}", app.proc_count),
-                Style::default().fg(p::NEON_PURPLE).bold(),
+                Style::default().fg(p::TEXT).bold(),
             ),
             Span::styled("   IPv6 ", Style::default().fg(p::TEXT_DIM)),
             Span::styled(
                 format!("{}", app.ipv6_count),
-                Style::default().fg(p::NEON_YELLOW).bold(),
+                Style::default().fg(p::TEXT).bold(),
             ),
         ]),
     ];
@@ -88,7 +85,7 @@ fn counts(f: &mut Frame, area: Rect, app: &App) {
 }
 
 fn spark(f: &mut Frame, area: Rect, app: &App) {
-    let block = neon_block("HISTORY", p::NEON_CYAN);
+    let block = pane(words::HISTORY);
     let inner = block.inner(area);
     f.render_widget(block, area);
 
@@ -105,9 +102,9 @@ fn spark(f: &mut Frame, area: Rect, app: &App) {
     let data: Vec<u64> = past.map(|(_, total)| *total).collect();
     let max_h = app.peak_total.max(1);
     let mut label = [
-        fact("now ", app.conns.len().to_string(), p::NEON_CYAN),
-        fact("  max ", max_h.to_string(), p::NEON_PINK),
-        fact("  span ", format!("{seconds}s"), p::NEON_YELLOW),
+        fact("now ", app.conns.len().to_string(), p::TEXT),
+        fact("  max ", max_h.to_string(), p::TEXT),
+        fact("  span ", format!("{seconds}s"), p::TEXT),
     ];
     let width: usize = label.iter().flatten().map(Span::width).sum();
     if width > inner.width.into() {
@@ -119,35 +116,44 @@ fn spark(f: &mut Frame, area: Rect, app: &App) {
     let spark = Sparkline::default()
         .data(&data)
         .max(max_h)
-        .style(Style::default().fg(p::NEON_CYAN))
+        .style(Style::default().fg(p::BAR))
         .bar_set(symbols::bar::NINE_LEVELS);
     f.render_widget(spark, split[1]);
 }
 
 fn top(f: &mut Frame, area: Rect, app: &App) {
-    let block = neon_block("TOP PROCS", p::NEON_PINK);
+    let block = pane(words::MOST_PORTS);
     let inner = block.inner(area);
     f.render_widget(block, area);
 
     let max = app.top_procs.first().map(|t| t.count).unwrap_or(1).max(1);
-    let bar_width = inner.width.saturating_sub(20) as usize;
+    let width = usize::from(inner.width);
+    let name_width = app
+        .top_procs
+        .iter()
+        .map(|t| text::width(&text::clean(&t.name)))
+        .max()
+        .unwrap_or(0)
+        .min(width / 2);
+    let bar_width = width.saturating_sub(name_width + 5);
     let mut lines: Vec<Line> = Vec::new();
-    for (i, t) in app.top_procs.iter().enumerate() {
+    for t in &app.top_procs {
         let frac = (t.count as f32 / max as f32).clamp(0.0, 1.0);
-        let cells = ((frac * bar_width as f32).round() as usize).max(1);
+        let cells = ((frac * bar_width as f32).round() as usize)
+            .max(1)
+            .min(bar_width);
         let bar = "█".repeat(cells);
         let pad = " ".repeat(bar_width.saturating_sub(cells));
-        let color = p::rotating_neon(i);
         lines.push(Line::from(vec![
             Span::styled(
-                text::cell(&t.name, 10) + " ",
+                text::cell(&t.name, name_width) + " ",
                 Style::default().fg(p::TEXT).bold(),
             ),
-            Span::styled(bar, Style::default().fg(color)),
+            Span::styled(bar, Style::default().fg(p::BAR)),
             Span::raw(pad),
             Span::styled(
                 format!(" {:>3}", t.count),
-                Style::default().fg(color).bold(),
+                Style::default().fg(p::TEXT).bold(),
             ),
         ]));
     }
