@@ -25,6 +25,10 @@
   #harbour-help header button { grid-area: 2 / 1; margin: 6px 12px; }
   #harbour-help dl > div { grid-template-columns: minmax(0, 1fr); }
 }
+/* Too narrow for a whole picture, so that it takes the room beside the words too */
+@media (max-width: 228px) {
+  #harbour-help .portrait { margin-inline: -12px; }
+}
 /* Too narrow for the name at its usual size */
 @media (max-width: 290px) {
   #harbour-help .brand svg { width: 300px; height: auto; }

@@ -4,6 +4,7 @@ import test from "node:test";
 import { openPage, textOf } from "./page.mjs";
 import { SAMPLES } from "./scene-fleet.mjs";
 import { onPaper } from "./scene-paper.mjs";
+import { styles } from "./theme.mjs";
 import { loadWebview } from "./webview.mjs";
 
 const {
@@ -18,6 +19,15 @@ const {
   export { LIGHTS, SIGNS, STATE_WORDS } from "./signs";
 `);
 const help = createElement(HelpDialog, { onClose() {} });
+
+/** The pictures in the help of a page, each with the paper that it is painted on */
+async function openPictures(t) {
+  const page = await openPage(t, { hasSeenTutorial: true });
+  const papers = onPaper(page.document);
+  await page.press("Show help");
+  const [dialog] = page.all("dialog");
+  return page.all("canvas").filter((canvas) => dialog.contains(canvas)).map((canvas) => ({ canvas, paper: papers.get(canvas) }));
+}
 
 test("the help shows the lamp of every state beside its word, and says how it shines", () => {
   const [, list] = renderToStaticMarkup(help).match(/<ul class="lamps">(.*?)<\/ul>/);
@@ -49,21 +59,34 @@ test("a vessel has a port in the help that its kind usually has, and shares it w
 });
 
 test("all that the help tells of has a picture that can be read, though nobody has to look at it", async (t) => {
-  const page = await openPage(t, { hasSeenTutorial: true });
-  const papers = onPaper(page.document);
-  await page.press("Show help");
-  const [dialog] = page.all("dialog");
-  const pictures = page.all("canvas").filter((canvas) => dialog.contains(canvas));
+  const pictures = await openPictures(t);
   const exhibits = [...Object.values(FLEET), AT_WORK, ...Object.values(BERTHS)];
-  assert.deepEqual(pictures.map(({ parentNode: { parentNode: { children: [, name] } } }) => textOf(name)), exhibits.map(([name]) => name));
+  assert.deepEqual(pictures.map(({ canvas: { parentNode: { parentNode: { children: [, name] } } } }) => textOf(name)), exhibits.map(([name]) => name));
   for (const [i, [name, , { port }]] of exhibits.entries()) {
-    assert.equal(pictures[i].getAttribute("aria-hidden"), "true", name);
-    const read = (words) => papers.get(pictures[i]).read(words, { x: 0, y: 0, w: 88, h: 64 });
+    const { canvas, paper } = pictures[i];
+    assert.equal(canvas.getAttribute("aria-hidden"), "true", name);
+    const read = (words) => paper.read(words, { x: 0, y: 0, w: 88, h: 64 });
     assert.ok(read(port), `${name}: ${port}`);
     const [word] = Object.entries(BERTHS).find(([, [other]]) => other === name) ?? [];
     if (word) assert.ok(read(WORDS[word].word), `${name}: ${word}`);
   }
   assert.deepEqual(Object.keys(BERTHS).sort(), Object.keys(WORDS).sort(), "every word that a plate can say");
+});
+
+test("the narrowest side bar cuts no lamp off a picture in the help", async (t) => {
+  const css = styles("help.css");
+  const numbers = (pattern) => css.match(pattern).slice(1).map(Number);
+  const [around, border] = numbers(/#harbour-help \{ width: min\(800px, calc\(100% - (\d+)px\)\);[^}]* border: (\d+)px/);
+  const [padding] = numbers(/@media \(max-width: 520px\) \{\s+#harbour-help \{ padding-inline: (\d+)px; \}/);
+  const [narrow, reach] = numbers(/@media \(max-width: (\d+)px\) \{\s+#harbour-help \.portrait \{ margin-inline: -(\d+)px; \}/);
+  const room = (width) => width - around - 2 * border - 2 * padding;
+  assert.equal(room(narrow), 2 * 88, "a picture that has room beside others stays as wide as they are");
+  assert.ok(reach <= padding, "nothing is wider than the page");
+  const cut = (88 - (room(170) + 2 * reach) / 2) / 2;
+  for (const { canvas, paper } of await openPictures(t)) {
+    const plate = [...paper.pixels].filter(([, color]) => color === "#0a101c").map(([spot]) => spot % 1000);
+    assert.ok(Math.min(...plate) >= cut, `${textOf(canvas.parentNode.parentNode)}: ${Math.min(...plate)} < ${cut}`);
+  }
 });
 
 test("the help says what depth, smoke and a late start mean", () => {
