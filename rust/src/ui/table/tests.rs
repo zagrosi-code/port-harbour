@@ -212,6 +212,18 @@ fn a_header_counts_and_a_folded_one_says_so() {
 }
 
 #[test]
+fn a_header_gives_up_its_words_before_its_name() {
+    let root = Some("/work/weather-station");
+    let mut app = list(vec![listener(3000, root, "", "")]);
+    for (width, header) in [
+        (30, "│▾ weather-station  1 port   │"),
+        (24, "│▾ weather-station  1  │"),
+    ] {
+        assert_eq!(text(&screen(&mut app, width, 12))[3], header);
+    }
+}
+
+#[test]
 fn columns_come_one_by_one_and_stay_in_every_wider_window() {
     let mut open = listener(52011, None, "", "");
     (open.state, open.remote) = ("ESTABLISHED".into(), "192.0.2.7:443".into());

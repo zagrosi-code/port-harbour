@@ -26,17 +26,18 @@ pub(super) fn header(app: &App, group: &Group, width: u16) -> Line<'static> {
         .map(|(count, word)| format!("{count} {word}{}", if count == 1 { "" } else { "s" }))
         .collect();
     let mut counts = counts.join(", ");
-    let width = usize::from(width);
-    // The name is worth more than the words.
-    if width < counts.len() + 16 {
-        counts = group.entries.len().to_string();
-    }
-    let room = width.saturating_sub(counts.len() + 4);
     let name = if group.project == Project::None {
         words::NO_PROJECT
     } else {
         &group.label
     };
+    let width = usize::from(width);
+    // The name is worth more than the words: they go where they would cut a name of up to
+    // 16 columns.
+    if width < counts.len() + 4 + text::width(&text::clean(name)).min(16) {
+        counts = group.entries.len().to_string();
+    }
+    let room = width.saturating_sub(counts.len() + 4);
     let label = if name.contains(['/', '\\']) {
         text::cut_start(name, room)
     } else {
