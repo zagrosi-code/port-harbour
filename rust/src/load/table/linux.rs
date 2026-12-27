@@ -29,6 +29,7 @@ impl Default for Files {
 /// One line about a process.
 #[derive(Debug, PartialEq)]
 struct Stat {
+    has_ended: bool,
     parent: u32,
     ticks: u64,
     ticks_of_children: u64,
@@ -44,7 +45,8 @@ impl Files {
             if is_gone || error.raw_os_error() == Some(libc::ESRCH) {
                 Missing::Ended
             } else {
-                // Anybody may read it, unless the folder is mounted with `hidepid`.
+                // Anybody may read it, unless the folder is mounted with `hidepid`. Then nobody hears
+                // who started a process of another user either, so a sum can lack it.
                 Missing::Hidden
             }
         })?;
@@ -68,7 +70,7 @@ impl Table for Files {
         let second = self.ticks_per_second as f64;
         let time = |ticks| Duration::from_secs_f64(ticks as f64 / second);
         self.stat(pid).map(|stat| Usage {
-            memory: stat.pages * self.page_bytes,
+            memory: (!stat.has_ended).then_some(stat.pages * self.page_bytes),
             time: time(stat.ticks),
             left_by_children: time(stat.ticks_of_children),
         })
@@ -83,6 +85,7 @@ fn parse(line: &[u8]) -> Option<Stat> {
     let fields: Vec<_> = line.split_ascii_whitespace().collect();
     let field = |number: usize| fields.get(number - 3)?.parse::<u64>().ok();
     Some(Stat {
+        has_ended: matches!(*fields.first()?, "Z" | "X"),
         parent: field(4)? as u32,
         ticks: field(14)? + field(15)?,
         ticks_of_children: field(16)? + field(17)?,
@@ -100,6 +103,7 @@ mod tests {
     #[test]
     fn a_name_can_hold_anything() {
         let stat = Stat {
+            has_ended: false,
             parent: 41,
             ticks: 300,
             ticks_of_children: 18,
@@ -116,6 +120,17 @@ mod tests {
         for broken in ["", "4242 (node", "4242 (node) S 41", "4242 (node) S x 4242"] {
             assert_eq!(parse(broken.as_bytes()), None, "{broken}");
         }
+    }
+
+    /// Whoever is swapped out has no pages either.
+    #[test]
+    fn the_state_tells_who_has_ended() {
+        let has_ended = |state: &str| {
+            let line = format!("4242 (node){}", LINE.replacen('S', state, 1));
+            parse(line.as_bytes()).unwrap().has_ended
+        };
+        assert_eq!(["R", "S", "D", "T"].map(has_ended), [false; 4]);
+        assert_eq!(["Z", "X"].map(has_ended), [true; 2]);
     }
 
     #[test]
@@ -144,7 +159,7 @@ mod tests {
         assert_eq!(unclear, [Err(Missing::Hidden); 2]);
         assert_eq!((parent, no_parent), (Some(41), None));
         let expected = Usage {
-            memory: 12_288_000,
+            memory: Some(12_288_000),
             time: Duration::from_secs(3),
             left_by_children: Duration::from_millis(180),
         };

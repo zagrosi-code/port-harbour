@@ -108,7 +108,7 @@ fn an_ended_child_has_its_time_and_no_memory() {
     let ask = || table.usage(pid).unwrap();
     ask_until(ask, |usage| usage.time > SOME);
     drop(child.stdin.take());
-    let usage = ask_until(ask, |usage| usage.memory == 0);
+    let usage = ask_until(ask, |usage| usage.memory.is_none());
     assert!(usage.time > SOME, "{usage:?}");
     assert!(table.all().contains(&pid));
     child.wait().unwrap();
@@ -153,7 +153,7 @@ fn the_shares_that_sysinfo_tells_add_up_to_a_time() {
     assert!(seen < start.elapsed() * 2, "{seen:?}");
 
     let before = look(own).0;
-    let memory = before.memory;
+    let memory = before.memory.unwrap();
     assert!((100_000..1 << 40).contains(&memory), "{memory}");
     child.wait().unwrap();
     let after = look(own).0.left_by_children;

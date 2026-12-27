@@ -83,7 +83,7 @@ fn usage(process: &Process, before: Option<Known>, between: Duration) -> Result<
         return Err(Missing::Hidden);
     }
     let mut usage = Usage {
-        memory: process.memory(),
+        memory: Some(process.memory()),
         time: Duration::ZERO,
         left_by_children: Duration::ZERO,
     };

@@ -22,7 +22,7 @@ pub use windows::Taken as SystemTable;
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Usage {
     /// In bytes. Whoever has ended has none, even if its parent has not noticed yet.
-    pub memory: u64,
+    pub memory: Option<u64>,
     /// The time of all processors together that it had so far.
     pub time: Duration,
     /// The same of all below it that have ended.
