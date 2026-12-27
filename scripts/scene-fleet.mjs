@@ -42,6 +42,13 @@ export function sail(scene, conns, { frame = 0, selected, tod = "day", clients =
   return { paper, hits, of: (conn) => hits.find((hit) => hit.key === scene.connKey(conn)) };
 }
 
+/** Whether the brightest part of what the lighthouse throws falls on this place, by the calls that drew the picture */
+export function isLit(picture, { x, y }) {
+  const [, core = ""] = /= rgba\(255,(?:240,190|206,120),.*\n((?:.*fillRect.*\n)*)/.exec(picture) ?? [];
+  return [...core.matchAll(/fillRect\(([\d,]+)\)/g)].map(([, row]) => row.split(",").map(Number))
+    .some(([from, top, wide]) => top === Math.round(y) && x >= from && x < from + wide);
+}
+
 /** Each lies in the harbour, with a number that can be read and pointed at. */
 export function assertEachIsClear(scene, conns) {
   for (let frame = 0; frame < 12_000; frame += 397) {

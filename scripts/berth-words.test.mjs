@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { berths, held, keyOf, missing } from "./berths.mjs";
-import { sail, town } from "./scene-fleet.mjs";
+import { isLit, sail, town } from "./scene-fleet.mjs";
 import { listener, openHarbour } from "./scene-harness.mjs";
 import { label, open, portOf, tooltip } from "./scene-keyboard.mjs";
 
@@ -103,20 +103,18 @@ test("a berth that was chosen in the inspector stays in view and in the light wh
   const expected = ["blog", "shop"].map((folder) => missing(3500, "Web app", { folder }));
   const { scene, canvas, resize, zoomIn, reset, update, scan, draw } = await open(conns, { expected });
   resize(200, 360);
+  const homeOf = (present) => sail(scene, present, { expected }).hits.find(({ port }) => port === 3500).home;
   /** Where the middle of the berth is on a page of this width, as a part of it. */
-  const place = (present) => {
-    const { home } = sail(scene, present, { expected }).hits.find(({ port }) => port === 3500);
-    return (parseFloat(canvas.style.left) + home.x * canvas.clientWidth / canvas.width) / 200;
-  };
+  const place = (present) => (parseFloat(canvas.style.left) + homeOf(present).x * canvas.clientWidth / canvas.width) / 200;
   for (const key of [keyOf(3500), `${keyOf(3500)}:shop`]) {
     await reset();
     await update({ selectedKey: key });
-    await draw(2);
+    assert.ok(isLit(await draw(40), homeOf(conns)), key);
     assert.ok(place(conns) > 0 && place(conns) < 1, `${key} at ${place(conns)}`);
     const server = [...conns, listener(3500, "node", { pid: 7 })];
     await scan(server);
     await zoomIn();
-    await draw(2);
+    assert.ok(isLit(await draw(2), homeOf(server)), key);
     assert.ok(place(server) > 0 && place(server) < 1, `${key} at ${place(server)} of an enlarged picture`);
     await scan(conns, 2);
   }

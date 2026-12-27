@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { assertEachIsClear, forwards, outline, sail, SAMPLES, town } from "./scene-fleet.mjs";
+import { assertEachIsClear, forwards, isLit, outline, sail, SAMPLES, town } from "./scene-fleet.mjs";
 import { listener, openHarbour } from "./scene-harness.mjs";
 import { openPaper } from "./scene-paper.mjs";
 
@@ -221,11 +221,17 @@ async function watch(conns, ts) {
 
 test("a listener chosen in the inspector comes into view and into the light at every zoom", async () => {
   const conns = town(40);
-  const { zoomIn, zoomOut, choose, inView, draw } = await watch(conns);
+  const { scene, zoomIn, zoomOut, choose, inView, draw } = await watch(conns);
+  const { of } = sail(scene, conns);
+  for (const conn of [conns[0], conns[39], conns[20]]) {
+    await choose(conn);
+    for (let i = 0; i < 40; i++) draw();
+    assert.ok(isLit(draw(), of(conn).home), `${conn.port} lies in the light`);
+  }
   for (let i = 0; i < 2; i++) await zoomOut();
   for (let zoom = 0.5; zoom <= 3; zoom += 0.25) {
     for (const conn of [conns[0], conns[39], conns[20]]) {
-      const picture = await choose(conn);
+      await choose(conn);
       assert.ok(inView(conn), `${conn.port} at a zoom of ${zoom}`);
     }
     await zoomIn();
