@@ -10,7 +10,7 @@ export interface Glyph {
  */
 export function readGlyphs(text: string, bold = false): Map<string, Glyph> {
   const glyphs = new Map<string, Glyph>();
-  for (const line of text.split("\n")) {
+  for (const line of text.split(/\r?\n/)) {
     const isDrawnBold = line.startsWith("bold ");
     const [letter, top, ...rows] = line.split(" ").slice(isDrawnBold ? 1 : 0);
     if (!rows.length || !/^\d+$/.test(top) || (isDrawnBold && !bold)) continue;
