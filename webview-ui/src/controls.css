@@ -14,8 +14,11 @@
   border: 1px solid var(--button-edge);
   cursor: pointer;
 }
+@media (max-width: 245px) {
+  .harbour-controls button { padding-inline: 6px; }
+}
 .harbour-controls button:hover, .closed-harbour button:hover, .scopes button:hover,
-:is(.row-actions, .section > header) > button:not([aria-disabled="true"]):hover, .choices label:hover {
+:is(.row-actions, .section > header) > button:not([aria-disabled="true"], .primary):hover, .choices label:hover {
   background: var(--hover);
   border-color: var(--hover-edge);
 }
@@ -25,13 +28,14 @@
 .row-actions button { max-width: 100%; overflow-wrap: anywhere; }
 .row-actions .danger { color: var(--bad); border-color: var(--bad); }
 .row-actions .primary { color: var(--on-accent); background: var(--accent); border-color: var(--accent); }
+.row-actions .primary:hover { border-color: var(--hover-edge); }
 :is(.row-actions, .section > header) > [aria-disabled="true"] { color: var(--dim); border-style: dashed; cursor: default; }
 
 .filter { width: 100%; margin-bottom: 6px; padding: 4px 8px; font: inherit; color: var(--text); background: transparent; border: 1px solid var(--button-edge); }
-/* One line of words, of which one is chosen */
-.scopes { display: flex; flex-wrap: wrap; gap: 0 2px; margin: 0 -5px 14px; }
+/* One line of words, of which one is chosen. Where it breaks, its lines are as even as they can be. */
+.scopes { margin: 0 -5px 14px; text-wrap: balance; }
 .section > header .scopes { margin-block: 0; }
-.scopes button { min-width: 0; min-height: 24px; padding: 2px 5px; font: var(--small); color: var(--dim); border-color: transparent; }
+.scopes button { min-width: 0; min-height: 24px; margin-right: 2px; padding: 2px 5px; vertical-align: top; font: var(--small); color: var(--dim); border-color: transparent; }
 .scopes button[aria-pressed="true"] { color: var(--text); box-shadow: inset 0 -2px var(--on); }
 
 .toggle {
@@ -54,7 +58,7 @@
 .toggle:hover { background: var(--hover); }
 .volume { display: flex; align-items: center; gap: 12px; min-height: 33px; padding: 0 6px; border-top: 1px solid var(--line); }
 .volume input { flex: 1; min-width: 0; }
-.volume output { width: 24px; text-align: right; }
+.volume > :last-child { width: 24px; text-align: right; }
 input[type="range"] { appearance: none; height: 14px; margin: 0; background: linear-gradient(var(--button-edge), var(--button-edge)) center / 100% 2px no-repeat; cursor: pointer; }
 input[type="range"]::-webkit-slider-thumb { appearance: none; width: 8px; height: 14px; background: var(--on); }
 .choices { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; margin: 0 0 8px; padding: 0; border: 0; }
@@ -62,9 +66,11 @@ input[type="range"]::-webkit-slider-thumb { appearance: none; width: 8px; height
 .choices label { position: relative; text-transform: capitalize; }
 .choices input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
 
-button:focus-visible, input:focus-visible, .choices label:has(:focus-visible), .tab-panel:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
-.selected-socket:focus-visible { outline: 2px solid var(--focus); outline-offset: 4px; }
+button:focus-visible, input:focus-visible, .choices label:has(:focus-visible), .tab-panel:focus-visible, .selected-socket:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .berth-bar:focus-visible { outline: 2px solid var(--focus); }
+/* On what is filled, the ring needs a dark line inside it to be seen. */
+.row-actions .primary:focus-visible, .harbour-controls button[aria-pressed="true"]:focus-visible, .choices label:has(:checked:focus-visible),
+.vscode-high-contrast :is(.tabs, .scopes) button[aria-pressed="true"]:focus-visible { box-shadow: inset 0 0 0 4px var(--ground); }
 ::selection { color: var(--in-on); background: var(--on); }
 input { caret-color: var(--text); }
 input::placeholder { color: var(--placeholder); }
@@ -76,8 +82,6 @@ input::placeholder { color: var(--placeholder); }
 .vscode-high-contrast .toggle:hover { border-color: var(--hover-edge); }
 .vscode-high-contrast input[type="range"] { appearance: none; height: 10px; background: var(--ground); border: 1px solid var(--button-edge); outline-offset: 5px; }
 .vscode-high-contrast input[type="range"]::-webkit-slider-thumb { appearance: none; width: 10px; height: 18px; background: var(--text); }
-/* Here the colour of the text does not tell what is chosen. */
+/* Here the colour of the text does not tell what is chosen. Its ground stays when Windows has a contrast theme, too. */
 .vscode-high-contrast :is(.tabs, .scopes, .harbour-controls) button[aria-pressed="true"],
-.vscode-high-contrast .choices label:has(:checked) { color: var(--ground); background: var(--text); border-color: var(--text); }
-.vscode-high-contrast :is(.tabs, .scopes, .harbour-controls) button[aria-pressed="true"]:focus-visible,
-.vscode-high-contrast .choices label:has(:checked:focus-visible) { box-shadow: inset 0 0 0 4px var(--ground); }
+.vscode-high-contrast .choices label:has(:checked) { color: var(--ground); background: var(--text); border-color: var(--text); forced-color-adjust: none; }

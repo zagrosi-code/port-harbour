@@ -27,7 +27,7 @@ export function AboutTab({
         <StatRow label="programs" value={stats.procs} />
       </Section>
       <Section title="Programs with most sockets">
-        {stats.topProcs.length === 0 && <p className="fine-print">No scan to show.</p>}
+        {stats.topProcs.length === 0 && <p className="fine-print">{snapshot ? "No program has a socket open." : "No scan to show."}</p>}
         {stats.topProcs.map(({ name, count }) => (
           <div key={name} className="share">
             <StatRow label={truncate(name, 24)} value={count} />
@@ -75,7 +75,7 @@ function EasterEggList() {
   return (
     <>
       <p className="fine-print">{found} of {EGG_LIST.length} found</p>
-      <ul className="found">
+      <ul className="found eggs">
         {EGG_LIST.map((e) => <Found key={e.key} name={eggs.has(e.key) ? e.label : "???"} isFound={eggs.has(e.key)} />)}
       </ul>
     </>

@@ -15,6 +15,8 @@ mod load;
 mod pages;
 mod processes;
 mod program;
+#[cfg(test)]
+mod random;
 mod reach;
 mod scan;
 mod scans;

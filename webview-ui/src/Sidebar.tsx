@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { ExpectedPort } from "../../src/expected";
 import { Brand } from "./Brand";
-import { ARROW, Pixels } from "./pixels";
+import { CHEVRON, Pixels } from "./pixels";
 import { Tally } from "./Tally";
 import { AboutTab } from "./inspector/AboutTab";
 import { DockerTab } from "./inspector/DockerTab";
@@ -106,7 +106,7 @@ export function Sidebar({
   if (!open) {
     return (
       <button className="unfold" data-anchor onClick={onToggleOpen} title="Open sidebar" aria-label="Expand sidebar">
-        <Pixels picture={ARROW.left} scale={2} />
+        <Pixels picture={CHEVRON} scale={2} />
         <span>All ports</span>
       </button>
     );
@@ -117,7 +117,7 @@ export function Sidebar({
       <header className="masthead">
         <Brand />
         <Tally snapshot={snapshot} docker={docker} expected={expected} />
-        <button onClick={onToggleOpen} title="Close sidebar" aria-label="Collapse sidebar"><Pixels picture={ARROW.right} scale={2} /></button>
+        <button onClick={onToggleOpen} title="Close sidebar" aria-label="Collapse sidebar"><Pixels picture={CHEVRON} scale={2} /></button>
       </header>
 
       {/* Tab strip */}

@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::conn::sample::load;
+use crate::random::numbers;
 
 /// What a line is about, by what is written on it.
 #[derive(Clone, Debug)]
@@ -56,14 +57,7 @@ impl Mine {
 /// Goes through random folds, filters, orders, moves and scans.
 #[test]
 fn what_the_user_chose_is_selected_whenever_it_is_in_view() {
-    // A fixed start makes every run the same.
-    let mut seed: u64 = 41;
-    let mut random = |below: usize| {
-        seed = seed
-            .wrapping_mul(6_364_136_223_846_793_005)
-            .wrapping_add(1_442_695_040_888_963_407);
-        (seed >> 33) as usize % below
-    };
+    let mut random = numbers();
     // Some ports have two programs, in different projects.
     let mut all: Vec<Conn> = (0..12)
         .map(|i| {

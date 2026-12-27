@@ -11,7 +11,7 @@ import { ActionButton, DetailRow, Note } from "./controls";
 import { ExpectedHere } from "./ExpectedList";
 import { LoadDetails } from "./LoadDetails";
 import { PortHead } from "./PortHead";
-import { startable, StartControls } from "./StartControls";
+import { offersAt, StartControls } from "./StartControls";
 import { expectedHere } from "./sockets";
 import { REACH_TONES } from "./tones";
 
@@ -54,7 +54,7 @@ export function SelectedSocket({ conn, label, conns, expected, now, published, o
         </div>
       )}
       {isListener(conn) && <ExpectedHere port={conn.port} expected={expected} />}
-      {isListener(conn) && startable(conn.port, expected).map((entry) => <StartControls key={entry.folder ?? ""} entry={entry} />)}
+      {offersAt({ conn }, expected).map((entry) => <StartControls key={entry.folder ?? ""} entry={entry} />)}
       {reach && <DetailRow label="reach" value={reach} tone={REACH_TONES[reach]} />}
       {note && (
         <Note>
@@ -121,7 +121,7 @@ export function SelectedSocket({ conn, label, conns, expected, now, published, o
             onClick={() => act("stopContainer")}
           />
         )}
-        <button onClick={onClear}>Clear</button>
+        <button onClick={onClear}>Back to list</button>
       </div>
     </>
   );

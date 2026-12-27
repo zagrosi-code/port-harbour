@@ -4,7 +4,7 @@ import { containersAt, type Published } from "../../../src/docker";
 import type { ExpectedPort } from "../../../src/expected";
 import { reachOf } from "../../../src/reach";
 import { counted } from "../../../src/text";
-import { shownOf } from "../state";
+import { shownOf, wordOf } from "../state";
 import { ageLabel, berthKey, connKey, routeLabel, type Conn, type DockerContainer, type Snapshot } from "../types";
 import { vscode } from "../vscode";
 import { ActionButton, FilterInput, ScopeButtons, Section } from "./controls";
@@ -13,6 +13,7 @@ import { ORDERS, heaviestFirst, loadDescription, loadLabel, type Order } from ".
 import { SelectedBerth } from "./SelectedBerth";
 import { SelectedSocket } from "./SelectedSocket";
 import { SCOPES, emptyLabel, expectedHere, expectedServers, filterSockets, groupSockets, type Scope } from "./sockets";
+import { offersAt } from "./StartControls";
 import { StateRow } from "./StateRow";
 import { REACH_TONES } from "./tones";
 
@@ -42,12 +43,12 @@ export function SocketsTab({
   const conns = snapshot?.conns ?? [];
   const published = useMemo(() => containersAt(snapshot?.conns ?? [], containers ?? []), [snapshot, containers]);
   const servers = expectedServers(expected, conns);
-  const filtered = filterSockets(conns, published, scope, query, servers);
+  const filtered = filterSockets(conns, published, scope, query, expected);
   // An older scanner tells no load, and then there is nothing to sort by.
   const hasLoads = conns.some(({ load }) => load);
   const groups = !hasLoads || order === "By project" ? groupSockets(filtered)
     : [{ root: "", name: "", sockets: heaviestFirst(filtered, order) }];
-  const leftovers = filterSockets(conns, published, "Leftover", query, servers).length;
+  const leftovers = filterSockets(conns, published, "Leftover", query, expected).length;
   const port = selected?.port ?? berth?.port;
   const selectedKey = selected ? connKey(selected) : berth ? berthKey(berth.port) : null;
   const details = useRef<HTMLDivElement>(null);
@@ -87,7 +88,10 @@ export function SocketsTab({
       />
       {scope === "Leftover" && leftovers > 0 && <TidyUp />}
       {port !== undefined && (
-        <div ref={details} className="selected-socket chosen" data-anchor role="group" aria-label={`Port ${port}`} tabIndex={-1}>
+        <div
+          ref={details} className="selected-socket chosen" role="group" aria-label={`Port ${port}`} tabIndex={-1} data-anchor
+          data-own-anchor={offersAt({ conn: selected, berth }, expected).length ? "" : undefined}
+        >
           {selected && (
             <SelectedSocket
               conn={selected}
@@ -114,7 +118,8 @@ export function SocketsTab({
         />
       )}
       <Section
-        title={counted(filtered.length, "port")}
+        // With `harbour.showAll`, the rows are also connections.
+        title={counted(filtered.length, snapshot?.listening_only === false ? "socket" : "port")}
         action={hasLoads && <ScopeButtons label="Sort ports" scopes={ORDERS} value={order} onChange={setOrder} />}
       >
         {groups.map(({ root, name, sockets }) => (
@@ -170,14 +175,17 @@ function SocketRow({ conn, label, now, published, expected, selected, buttonRef,
   const reach = reachOf(conn, published);
   const age = ageLabel(conn.started_at, now);
   const [name, ...whose] = [label, published?.container.name || conn.framework || conn.process, conn.project].filter(Boolean);
-  const about = [routeLabel(conn, published), conn.proto !== "TCP" && conn.proto, age && `${age} old`].filter(Boolean).join(" · ");
+  const shown = shownOf(conn, expectedHere(conn, expected));
+  // That it has the port of somebody else is said first, and what goes on there besides.
+  const about = [shown.state === "taken" && wordOf(shownOf(conn)), routeLabel(conn, published), conn.proto !== "TCP" && conn.proto, age && `${age} old`]
+    .filter(Boolean).join(" · ");
   const description = conn.load && loadDescription(conn.load);
   /** What was said of the row when the keyboard came. It stays so until the keyboard leaves: nobody wants to hear each change. */
   const [told, setTold] = useState<string>();
   return (
     <StateRow
       port={conn.port}
-      {...shownOf(conn, expectedHere(conn, expected))}
+      {...shown}
       name={name}
       whose={whose.join(" · ")}
       more={<>

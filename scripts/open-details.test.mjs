@@ -44,7 +44,7 @@ for (const [what, rows, now, before, after] of [
       assert.match(page.bar(), /^3000 Web Nothing listens/);
       await page.press("Expand sidebar");
     }
-    await page.press("Clear");
+    await page.press("Back to list");
     assert.match(textOf(page.document.activeElement), /^3000/, "and then it goes to the same port in one of the lists");
     assert.equal(page.details(), "");
   });

@@ -1,8 +1,7 @@
 import { useMemo } from "react";
 import { presenceLabel, type ExpectedPort } from "../../src/expected";
-import { isListener } from "../../src/listeners";
 import { namesOf } from "./inspector/ExpectedList";
-import { startable, StartControls } from "./inspector/StartControls";
+import { offersAt, StartControls } from "./inspector/StartControls";
 import { Pixels } from "./pixels";
 import { SIGNS } from "./signs";
 import { expectedShown } from "./state";
@@ -17,9 +16,9 @@ export function BerthBar({ snapshot, expected, selection }: {
   const { conn, berth } = useMemo(
     () => chosenAt(selection.key, snapshot?.conns ?? [], expected), [snapshot, expected, selection]
   );
-  const port = conn && !isListener(conn) ? undefined : conn?.port ?? berth?.port;
-  const entries = port === undefined ? [] : startable(port, expected);
+  const entries = offersAt({ conn, berth }, expected);
   if (!entries.length) return null;
+  const { port } = entries[0];
   return (
     <div className="berth-bar" data-own-anchor role="group" aria-label={`Berth of port ${port}`} tabIndex={-1}>
       {entries.map((entry) => {
@@ -28,7 +27,7 @@ export function BerthBar({ snapshot, expected, selection }: {
           <div key={entry.folder ?? ""}>
             <p>
               {state && <Pixels picture={SIGNS[state]} />}
-              <strong>{port}</strong> {namesOf(entry)} <span className="dim">{presenceLabel(entry)}</span>
+              <strong>{port}</strong> <span className="dim">{namesOf(entry)}</span> {presenceLabel(entry)}
             </p>
             <StartControls entry={entry} />
           </div>

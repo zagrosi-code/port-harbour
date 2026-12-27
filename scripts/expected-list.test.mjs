@@ -49,11 +49,25 @@ function list(expected, props) {
 test("the ports begin with what is expected, and say of each port who listens there", () => {
   const shown = tab();
   const rows = [
-    "2 of 4 expected are up", "Start missing…", "4000 API Taken By Next.js · blog 4001 is free",
-    "5432 Idle PostgreSQL listens", "6379 Cache Missing Nothing listens", "3 ports shop 3000 Web app · Vite · shop Idle Localhost"
+    "2 of 4 expected are up", "Start missing…", "4000 API Taken By Next.js · blog 4001 is free", "6379 Cache Missing Nothing listens",
+    // Nobody can tell whose server the last one is. It may well be the one, so it counts as there.
+    "3 ports shop 3000 Web app · Vite · shop Idle Localhost", "blog 4000 Next.js · blog Taken Idle · Localhost",
+    "Without a project 5432 PostgreSQL Idle Localhost"
   ];
   assert.ok(shown.includes(rows.join(" ")), shown);
   assert.doesNotMatch(tab({ expected: [] }), /expected/i);
+  const named = EXPECTED.map((entry) => entry.port === 5432 ? { ...entry, label: "Database" } : entry);
+  assert.match(tab({ expected: named }), /5432 Database · PostgreSQL Idle Localhost$/);
+});
+
+test("a server that one scan has missed is not called idle, and where else it could go is still told", () => {
+  const shown = tab({ rows: [other] });
+  assert.match(shown, /3000 Web app Listening 4000 API Taken/);
+  assert.match(shown, /5432 PostgreSQL listens 6379/);
+  const { SelectedBerth, labels, text } = inspector();
+  const gone = SelectedBerth({ entry: EXPECTED[1], expected: EXPECTED, onClear() {} });
+  assert.match(text(gone), /^4000APITakenTaken by Next\.js · blog\./);
+  assert.deepEqual(labels(gone), ["Copy free port 4001", "Open setting", "Back to list"]);
 });
 
 test("before anybody knows who listens, the list says that and counts nothing", () => {
@@ -76,8 +90,8 @@ test("a state is told by a word beside its sign, never by a colour alone", () =>
 });
 
 test("the filter narrows the list, and every other scope leaves it out", async (t) => {
-  for (const [filterText, ...ports] of [["", 4000, 5432, 6379], ["cache", 6379], ["next.js", 4000], ["blog", 4000], ["taken", 4000],
-    ["nothing", 6379], ["54", 5432], ["api", 4000], ["mail"]]) {
+  for (const [filterText, ...ports] of [["", 4000, 6379], ["cache", 6379], ["next.js", 4000], ["blog", 4000], ["taken", 4000],
+    ["nothing", 6379], ["missing", 6379], ["63", 6379], ["54"], ["api", 4000], ["mail"]]) {
     const shown = /2 of 4 expected are up (.*?) \d+ ports?\b/.exec(tab({ filterText }))?.[1] ?? "";
     assert.deepEqual([...shown.matchAll(/ (\d{4}) (?!is free)/g)].map(([, port]) => Number(port)), ports, filterText);
   }
@@ -93,6 +107,14 @@ test("the filter narrows the list, and every other scope leaves it out", async (
     assert.match(shown, /1 port shop 3000 Web app · Vite · shop Idle Localhost$/);
   }
   assert.match(tab({ filterText: "cache" }), /2 of 4 expected are up/, "a filter does not change how many are there");
+  assert.match(tab({ filterText: "taken" }), /4000 API Taken .* 1 port blog 4000 Next\.js · blog Taken Idle · Localhost$/);
+  const starts = [["starting", "coming"], ["late", "silent"]].map(([word, is], i) => [word, { ...EXPECTED[3], port: 6379 + i, start: { is } }]);
+  for (const [word, { port }] of starts) {
+    assert.match(tab({ expected: starts.map(([, entry]) => entry), filterText: word }), new RegExp(`Start missing… ${port} Cache ${word} `, "i"));
+  }
+  assert.match(tab({ expected: starts.map(([, entry]) => entry), filterText: "missing" }), /Start missing… 6380 Cache Late /, "it counts as one");
+  // Nor does anybody who looks for a project called "client" want everybody who has some.
+  assert.match(tab({ rows: conns.map((conn) => ({ ...conn, clients: 2 })), filterText: "client" }), /0 ports No matching ports$/);
 });
 
 test("an entry chooses its port, whoever comes and goes there, and shows whom that is by now", () => {
@@ -149,7 +171,7 @@ test("the details of an empty berth say what is expected, offer to start it, and
   assert.equal(find(state, "svg").length, 1);
   assert.match(text(shop), /^Cache · shop: Nothing listens\./);
   assert.match(text(blog), /^Sessions · blog: Nothing listens\./);
-  assert.deepEqual(labels(details), ["Start…", "Start…", "Open setting", "Clear"]);
+  assert.deepEqual(labels(details), ["Start…", "Start…", "Open setting", "Back to list"]);
   posted.length = 0;
   buttons(details)[2].props.onClick();
   assert.deepEqual(posted, [{ type: "openExpected" }]);
@@ -168,7 +190,7 @@ test("the details of whoever has taken a port offer what may be done with that s
   const details = (conn, expected = EXPECTED) => SelectedSocket({ conn, conns: [conn], expected, onClear() {} });
   assert.match(text(details(other)), /Taken: API is expected here\. 4001 is free\./);
   assert.deepEqual(labels(details(other)), ["Open in browser", "Copy address", "Open project folder", "Open terminal", "Watch port",
-    "Copy free port 4001", "Mark as forward", "Stop process", "Clear"]);
+    "Copy free port 4001", "Mark as forward", "Stop process", "Back to list"]);
   posted.length = 0;
   buttons(details(other)).find((button) => text(button) === "Copy free port 4001").props.onClick();
   assert.deepEqual(posted, [{ type: "copyFree", port: 4000 }]);
@@ -240,7 +262,7 @@ test("of two folders that expect one port, each leads to its own server", async 
   await tell([web], both);
   assert.match(details(), /Listening\./);
   assert.doesNotMatch(details(), /pid|Stop process/, "nobody else is shown in its place");
-  const missed = entry("3000Web · blogIdleListening");
+  const missed = entry("3000Web · blogListening");
   assert.equal(missed.getAttribute("aria-pressed"), "true");
   assert.ok(textOf(panel).indexOf(textOf(missed)) < textOf(panel).indexOf("1 port"));
   const again = { ...twin, pid: 32 };
@@ -249,7 +271,7 @@ test("of two folders that expect one port, each leads to its own server", async 
 
   const [shop, blog] = both;
   await tell([web], [shop, { ...blog, now: { ...shop.now, is: "taken" } }].reverse());
-  await press("3000Web · Vite · shopTakenLocalhost");
+  await press("3000Web · Vite · shopTakenIdle · Localhost");
   await tell([], [shop, { ...blog, now: { ...shop.now, is: "taken" } }].reverse());
   assert.match(details(), /Listening\./);
   assert.doesNotMatch(details(), /Taken by/, "that is said of the other folder");
@@ -276,12 +298,12 @@ test("the keyboard goes back to the entry that it came from, unless something el
   for (const folder of ["blog", "shop"]) {
     await press(`3000Web · ${folder}MissingNothing listens`);
     assert.equal(keyboard(), "details");
-    await press("Clear");
+    await press("Back to list");
     assert.equal(keyboard(), `3000Web · ${folder}MissingNothing listens`);
   }
   await press("3000Web · blogMissingNothing listens");
   await say({ type: "show", row: database });
-  await press("Clear");
+  await press("Back to list");
   assert.equal(keyboard(), textOf(entry("5432PostgreSQL")));
 });
 
@@ -303,7 +325,7 @@ test("the keyboard stays with the details when what it was on has gone from them
     ["another server has taken its place", "Stop process", 4000, [next], [{ ...taken, now: { ...taken.now, row: refOf(next) } }]],
     ["its server has ended", "Stop process", 4000, [], [{ port: 4000, label: "API", now: { is: "missing" } }]],
     ["somebody has come to the free port", "Copy free port 4001", 4000, [other], [unfound]],
-    ["a server has come", "Clear", 6379, [other, redis], [{ ...cache, now: { is: "unclear", by: { program: "redis" }, row: refOf(redis) } }]]
+    ["a server has come", "Back to list", 6379, [other, redis], [{ ...cache, now: { is: "unclear", by: { program: "redis" }, row: refOf(redis) } }]]
   ]) {
     for (const way of ["tell", "tellAtOnce"]) {
       const { entry, press, all, [way]: tell, keyboard, document } = await openInspector(t, [other], [taken, cache]);

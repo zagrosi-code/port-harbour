@@ -1,9 +1,11 @@
 import type { Published } from "../../../src/docker";
-import type { ExpectedPort } from "../../../src/expected";
+import { isPresent, type ExpectedPort } from "../../../src/expected";
 import { groupRows, isListener } from "../../../src/listeners";
 import { isCalled, reachOf } from "../../../src/reach";
 import { folderName } from "../../../src/rows";
 import { leftoverRule } from "../../../src/servers";
+import { STATE_WORDS } from "../signs";
+import { shownOf } from "../state";
 import { activityLabel, clientTotal, connKey, keyAt, routeLabel, type Conn, type Snapshot } from "../types";
 
 export const SCOPES = ["All", "Network", "Forwards", "Connected", "Idle", "Leftover"] as const;
@@ -23,7 +25,7 @@ export function expectedHere(conn: Conn, expected: readonly ExpectedPort[]) {
 export function expectedServers(expected: readonly ExpectedPort[], conns: readonly Conn[]) {
   const servers = new Map<string, ExpectedPort>();
   for (const entry of expected) {
-    if (entry.now?.is !== "up") continue;
+    if (!isPresent(entry)) continue;
     const key = keyAt(entry, conns);
     if (!servers.get(key)?.label) servers.set(key, entry);
   }
@@ -31,8 +33,9 @@ export function expectedServers(expected: readonly ExpectedPort[], conns: readon
 }
 
 export function filterSockets(
-  conns: Conn[], published: Map<Conn, Published>, scope: Scope, query: string, servers?: ReturnType<typeof expectedServers>
+  conns: Conn[], published: Map<Conn, Published>, scope: Scope, query: string, expected: readonly ExpectedPort[] = []
 ) {
+  const servers = expectedServers(expected, conns);
   return conns.filter((c) => {
     const behind = published.get(c);
     const reach = reachOf(c, behind);
@@ -42,9 +45,10 @@ export function filterSockets(
     if (scope === "Connected" && !c.clients) return false;
     if (scope === "Leftover" && !c.leftover) return false;
     if (!query || (reach && isCalled(reach, query))) return true;
-    const own = servers?.get(connKey(c));
+    const own = servers.get(connKey(c));
+    const { state } = shownOf(c, expectedHere(c, expected));
     const fields = [String(c.port), own?.label, own?.folder, c.process, c.proto, c.local, c.project, c.framework, c.project_root,
-      behind?.container.name, behind?.container.image, noteLabel(c, behind), activityLabel(c)];
+      behind?.container.name, behind?.container.image, noteLabel(c, behind), activityLabel(c), state && STATE_WORDS[state]];
     return fields.some((field) => field?.toLowerCase().includes(query));
   });
 }

@@ -1,9 +1,12 @@
 import type { ExpectedPort } from "../../../src/expected";
+import { isListener } from "../../../src/listeners";
+import type { Conn } from "../types";
 import { vscode } from "../vscode";
 import { ActionButton } from "./controls";
 
-/** Those at a port with something to press: one whose server can be started, or one whose task has a terminal. */
-export function startable(port: number, expected: readonly ExpectedPort[]) {
+/** Those at the chosen port with something to press: one whose server can be started, or one whose task has a terminal. */
+export function offersAt({ conn, berth }: { conn?: Conn | null; berth?: ExpectedPort }, expected: readonly ExpectedPort[]) {
+  const port = conn ? isListener(conn) && conn.port : berth?.port;
   return expected.filter((entry) => entry.port === port && (entry.now?.is === "missing" || entry.hasTerminal));
 }
 
