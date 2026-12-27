@@ -30,6 +30,7 @@ const PAIRS = [
 
 for (const [theme, colorOf] of Object.entries(THEMES)) {
   test(`text has a contrast of 4.5, and signs and edges of 3: ${theme}`, () => {
+    for (const name of Object.keys(usual)) assert.doesNotMatch(colorOf(name), /^var\(/, `the theme has a colour for ${name}`);
     for (const [least, inks, grounds, only = /./] of PAIRS) {
       if (!only.test(theme)) continue;
       for (const ink of inks) for (const ground of grounds) {

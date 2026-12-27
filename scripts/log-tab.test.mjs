@@ -277,7 +277,7 @@ test("the inspector has a tab for the log, and counts one thing as one", () => {
 
 test("the colours of the log have names, which a high-contrast theme can give other values", () => {
   const css = styles("inspector/log.css");
-  const named = [...css.matchAll(/var\((--[a-z]+)\)/g)].map(([, name]) => name);
+  const named = [...css.matchAll(/var\((--[\w-]+)\)/g)].map(([, name]) => name);
   assert.ok(named.length > 0);
   for (const name of named) assert.ok(usual[name] && followed[name], name);
   assert.equal(css.match(/#[\da-f]{3,8}\b|\b(?:rgba?|hsla?)\(/gi), null);
