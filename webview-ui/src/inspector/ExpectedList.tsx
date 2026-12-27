@@ -1,4 +1,4 @@
-import { answerTo, countPresent, isPresent, presenceLabel, type ExpectedPort } from "../../../src/expected";
+import { answerTo, presenceLabel, upLabel, type ExpectedPort } from "../../../src/expected";
 import { counted } from "../../../src/text";
 import { STATE_WORDS } from "../signs";
 import { expectedShown } from "../state";
@@ -20,21 +20,17 @@ export function namesOf({ label, folder }: ExpectedPort) {
   return [label, folder].filter(Boolean).join(" · ");
 }
 
-/** How many of all are there, above those that need somebody or are on their way. */
+/** How many of all are up, above those that need somebody, are on their way or may be somebody else's. */
 export function ExpectedSection({ expected, query, listed, ...list }: ListProps & {
   query: string;
   /** What the list below shows */
   listed: readonly Conn[];
 }) {
   const below = new Set(listed.map(connKey));
-  // Whoever is there stands in the list below, unless a scan has missed it.
-  const shown = filterExpected(expected, query).filter((entry) => !isPresent(entry) || !below.has(keyAt(entry, list.conns)));
-  const present = countPresent(expected);
+  // Whoever is up stands in the list below, unless a scan has missed it.
+  const shown = filterExpected(expected, query).filter((entry) => entry.now?.is !== "up" || !below.has(keyAt(entry, list.conns)));
   return shown.length > 0 && (
-    <Section
-      title={present === undefined ? counted(expected.length, "expected port") : `${present} of ${expected.length} expected are up`}
-      action={<StartMissing expected={expected} />}
-    >
+    <Section title={upLabel(expected) ?? counted(expected.length, "expected port")} action={<StartMissing expected={expected} />}>
       <div role="group" aria-label="Expected ports"><ExpectedList expected={shown} {...list} /></div>
     </Section>
   );
@@ -99,13 +95,13 @@ export function ExpectedList({ expected, conns, selectedKey, chosenRef, onSelect
       {expected.map((entry) => {
         const { port, label, folder } = entry;
         const key = berthKey(port, folder);
-        const shownKey = keyAt(entry, conns);
-        const chosen = shownKey === selectedKey;
+        const chosen = keyAt(entry, conns) === selectedKey;
         return (
           <StateRow
             key={key}
+            berth={key}
             port={port}
-            {...expectedShown(entry, conns.find((conn) => connKey(conn) === shownKey))}
+            {...expectedShown(entry, conns)}
             name={label}
             whose={folder}
             answer={entry.now?.is === "taken" ? answerTo(entry).map((part, i) => i ? part : `By ${part}`) : answerTo(entry)}

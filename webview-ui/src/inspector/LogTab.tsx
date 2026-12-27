@@ -13,9 +13,9 @@ import { ActionButton, FilterInput, ScopeButtons, Section } from "./controls";
 import { NOTHING, groupByDay, listed, timeLabel } from "./logEntries";
 import { SIGN_SCALE } from "./StateRow";
 
-/** What each of these left at the port */
-const LEFT: Record<Change["kind"] | NonNullable<WatchedPort["now"]>["is"], PortState> = {
-  started: "idle", restarted: "idle", stopped: "missing", replaced: "taken", up: "idle", down: "missing", taken: "taken"
+/** What each of these left at the port. Whether a server that is up has clients is not known here. */
+const LEFT: Record<Change["kind"] | NonNullable<WatchedPort["now"]>["is"], PortState | undefined> = {
+  started: "idle", restarted: "idle", stopped: "missing", replaced: "taken", up: undefined, down: "missing", taken: "taken"
 };
 
 /** What happened at the ports, the newest first, below those that VS Code tells about. */

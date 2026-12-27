@@ -99,7 +99,8 @@ test("no start is offered while somebody listens or nobody knows, and a terminal
     [{ port: 3000, label: "Web app" }, [], "Not known right now"],
     [{ port: 3000, label: "Web app", starter: DEV }, [], "Not known right now"],
     [up({ starter: DEV }), [server], "Listening"], [up({ starter: DEV }, "taken"), [server], "Taken by node"], [up({ starter: DEV }), [], "Listening"],
-    [up({ starter: DEV, hasTerminal: true }), [server], "Listening", TERMINAL],
+    [up({ starter: DEV, hasTerminal: true }), [server], "Listening · Idle", TERMINAL],
+    [up({ starter: DEV, hasTerminal: true }), [{ ...server, clients: 2 }], "Listening · 2 clients", TERMINAL],
     [up({ starter: DEV, hasTerminal: true }, "taken"), [server], "Taken by node", TERMINAL],
     [up({ starter: DEV, hasTerminal: true }, "unclear"), [server], "node listens", TERMINAL]
   ]) {
@@ -109,7 +110,9 @@ test("no start is offered while somebody listens or nobody knows, and a terminal
     await page.see(BAR);
     assert.deepEqual(await page.offers(BAR), offered, words);
     assert.equal(page.one(BAR) !== undefined, offered.length > 0, `${words}: there is no bar without a control`);
-    if (offered.length) assert.ok(page.words(BAR).includes(words), page.words(BAR));
+    if (!offered.length) continue;
+    assert.ok(page.words(BAR).endsWith(`Web app ${words}${TERMINAL[0]}`), page.words(BAR));
+    assert.equal(page.all("svg").some((sign) => page.one(BAR).contains(sign)), entry.now.is !== "unclear", "a sign says no more than the words");
   }
   // Another protocol at the same port has nothing to do with it.
   const datagrams = listenerAt(3000, { proto: "UDP", process: "dns" });

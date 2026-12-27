@@ -70,7 +70,7 @@ test("the state of a port that a project expects, and a start that calls again a
   const cases = [
     [{}, undefined], [{ now: missing }, "missing"], [{ now: missing, start: { is: "ended", by: "db" } }, "missing"],
     [{ now: missing, start: { is: "coming" } }, "starting"], [{ now: missing, start: { is: "silent" } }, "missing"],
-    [{ now: taken }, "taken"], [{ now: { is: "up" } }, "idle"], [{ now: { is: "unclear" } }, "idle"]
+    [{ now: taken }, "taken"], [{ now: { is: "up" } }, "idle"], [{ now: { is: "unclear" } }, undefined]
   ];
   for (const [entry, state] of cases) assert.equal(expectedState(entry), state, JSON.stringify(entry));
   assert.deepEqual(cases.filter(([entry]) => isLate(entry)).map(([{ start }]) => start.is), ["silent"]);

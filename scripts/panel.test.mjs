@@ -80,6 +80,16 @@ test("what the harbour says over the picture is text, one below the other, and o
   assert.equal(textOf(all(".docker-news")[0]), "start shop-db-1");
 });
 
+test("the counts say that all are up only if nobody doubts it, and only what needs somebody has a sign", async (t) => {
+  const { all, within, say } = await open(t, { conns: [WEB, OTHER], expected: [held("up", WEB), held("up", OTHER)] });
+  const counts = () => within(all(".tally")[0], "span").map((count) => [textOf(count), within(count, "svg").length]);
+  assert.deepEqual(counts(), [["2 of 2 expected are up", 0], ["2 ports", 0]]);
+  await say({ type: "expected", ports: [held("up", WEB), held("unclear", OTHER)] });
+  assert.deepEqual(counts(), [["1 of 2 expected are up, 1 may be", 0], ["2 ports", 0]]);
+  await say({ type: "expected", ports: [held("up", WEB), held("unclear", OTHER), missing(8025)] });
+  assert.deepEqual(counts(), [["1 missing", 1], ["2 ports", 0]]);
+});
+
 test("the settings begin with the ports that a project expects", async (t) => {
   const { all, press } = await open(t);
   await press("Settings");

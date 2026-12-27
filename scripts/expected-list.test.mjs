@@ -49,15 +49,25 @@ function list(expected, props) {
 test("the ports begin with what is expected, and say of each port who listens there", () => {
   const shown = tab();
   const rows = [
-    "2 of 4 expected are up", "Start missing…", "4000 API Taken By Next.js · blog 4001 is free", "6379 Cache Missing Nothing listens",
-    // Nobody can tell whose server the last one is. It may well be the one, so it counts as there.
+    "1 of 4 expected are up, 1 may be", "Start missing…", "4000 API Taken By Next.js · blog 4001 is free", "5432 PostgreSQL listens",
+    "6379 Cache Missing Nothing listens",
     "3 ports shop 3000 Web app · Vite · shop Idle Localhost", "blog 4000 Next.js · blog Taken Idle · Localhost",
     "Without a project 5432 PostgreSQL Idle Localhost"
   ];
   assert.ok(shown.includes(rows.join(" ")), shown);
   assert.doesNotMatch(tab({ expected: [] }), /expected/i);
-  const named = EXPECTED.map((entry) => entry.port === 5432 ? { ...entry, label: "Database" } : entry);
-  assert.match(tab({ expected: named }), /5432 Database · PostgreSQL Idle Localhost$/);
+});
+
+test("a server of which nobody can tell whose it is does not pass for the one that a project expects", async (t) => {
+  const rows = [{ ...database, clients: 2 }];
+  const expected = [{ ...EXPECTED[2], label: "Main database", folder: "shop" }];
+  const shown = "1 of 1 expected may be up 5432 Main database · shop PostgreSQL listens 1 port 5432 PostgreSQL 2 clients Localhost";
+  assert.ok(tab({ rows, expected }).endsWith(shown), tab({ rows, expected }));
+  assert.match(tab({ rows, expected, filterText: "main" }), /5432 Main database · shop PostgreSQL listens 0 ports No matching ports$/);
+  assert.equal(inspector().find(list(expected, { conns: rows })[0].button, "svg").length, 0, "its sign would say that all is well");
+  const { press, details } = await openInspector(t, rows, expected);
+  await press("5432PostgreSQL2 clientsLocalhost");
+  assert.match(details(), /^5432PostgreSQL2 clients.*expectedMain database · shop/);
 });
 
 test("a server that one scan has missed is not called idle, and where else it could go is still told", () => {
@@ -82,17 +92,17 @@ test("two folders that expect one port have an entry each", () => {
 test("a state is told by a word beside its sign, never by a colour alone", () => {
   const { find, text } = inspector();
   const low = { port: 80, label: "Web", now: { is: "missing" } };
-  const rows = list([...EXPECTED, low]);
+  const rows = list([...EXPECTED.filter(({ now }) => now.is !== "unclear"), low]);
   assert.deepEqual(rows.map(({ button }) => {
     assert.equal(find(button, "svg").length, 1);
     return find(button, "span").filter(({ props }) => props.className === "state").map(text);
-  }), [["Idle"], ["Taken"], ["Idle"], ["Missing"], ["Missing"]]);
+  }), [["Idle"], ["Taken"], ["Missing"], ["Missing"]]);
 });
 
 test("the filter narrows the list, and every other scope leaves it out", async (t) => {
-  for (const [filterText, ...ports] of [["", 4000, 6379], ["cache", 6379], ["next.js", 4000], ["blog", 4000], ["taken", 4000],
-    ["nothing", 6379], ["missing", 6379], ["63", 6379], ["54"], ["api", 4000], ["mail"]]) {
-    const shown = /2 of 4 expected are up (.*?) \d+ ports?\b/.exec(tab({ filterText }))?.[1] ?? "";
+  for (const [filterText, ...ports] of [["", 4000, 5432, 6379], ["cache", 6379], ["next.js", 4000], ["blog", 4000], ["taken", 4000],
+    ["nothing", 6379], ["missing", 6379], ["63", 6379], ["54", 5432], ["api", 4000], ["mail"]]) {
+    const shown = /1 of 4 expected are up, 1 may be (.*?) \d+ ports?\b/.exec(tab({ filterText }))?.[1] ?? "";
     assert.deepEqual([...shown.matchAll(/ (\d{4}) (?!is free)/g)].map(([, port]) => Number(port)), ports, filterText);
   }
   const expected = [{ ...EXPECTED[0], folder: "storefront" }, ...EXPECTED.slice(1)];
@@ -106,7 +116,7 @@ test("the filter narrows the list, and every other scope leaves it out", async (
     assert.doesNotMatch(shown, /expected are up|expected ports?/);
     assert.match(shown, /1 port shop 3000 Web app · Vite · shop Idle Localhost$/);
   }
-  assert.match(tab({ filterText: "cache" }), /2 of 4 expected are up/, "a filter does not change how many are there");
+  assert.match(tab({ filterText: "cache" }), /1 of 4 expected are up/, "a filter does not change how many are there");
   assert.match(tab({ filterText: "taken" }), /4000 API Taken .* 1 port blog 4000 Next\.js · blog Taken Idle · Localhost$/);
   const starts = [["starting", "coming"], ["late", "silent"]].map(([word, is], i) => [word, { ...EXPECTED[3], port: 6379 + i, start: { is } }]);
   for (const [word, { port }] of starts) {
@@ -234,7 +244,7 @@ async function openInspector(t, rows, expected) {
 
 test("the page shows what the host tells of the ports, and whoever has taken one gets the free port copied", async (t) => {
   const { press, details, panel, posted, tell } = await openInspector(t, conns, EXPECTED);
-  assert.match(textOf(panel), /2 of 4 expected are upStart missing…4000APITakenBy Next\.js · blog4001 is free/);
+  assert.match(textOf(panel), /1 of 4 expected are up, 1 may beStart missing…4000APITakenBy Next\.js · blog4001 is free/);
   await press("4000APITakenBy Next.js · blog4001 is free");
   assert.match(details(), /Taken: API is expected here\. 4001 is free\./);
   posted.length = 0;
@@ -314,6 +324,37 @@ test("the keyboard stays at its port while others join the list and leave it", a
   assert.match(keyboard(), /^6379/);
   await tell([], [EXPECTED[3]]);
   assert.match(keyboard(), /^6379/);
+});
+
+test("the keyboard stays at its port when servers start there, start again and end", async (t) => {
+  const cache = EXPECTED[3];
+  const [blog, shop] = ["blog", "shop"].map((folder) => ({ ...cache, folder }));
+  const redis = listenerAt(6379, { process: "redis" });
+  const again = { ...redis, pid: 63 };
+  const twin = { ...redis, pid: 64, local: "[::1]:6379", ipv6: true };
+  const held = (is, entry, row = redis) => ({ ...entry, now: { is, by: { program: "redis" }, row: refOf(row) } });
+  const [EMPTY, OWN, OTHER] = ["6379CacheMissingNothing listens", "6379Cache · redisIdleLocalhost", "6379redisTakenIdle · Localhost"];
+  const emptyIn = (folder) => `6379Cache · ${folder}MissingNothing listens`;
+  // What listens, what the host says of the ports, and where the keyboard is
+  for (const [what, first, ...next] of [
+    ["a server", [[], [cache], EMPTY], [[redis], [held("up", cache)], OWN], [[again], [held("up", cache, again)], OWN], [[], [cache], EMPTY]],
+    ["that of one folder", [[], [blog, shop], emptyIn("blog")], [[redis], [held("up", blog), held("taken", shop)], "6379Cache · redisTakenIdle · Localhost"],
+      [[], [blog, shop], emptyIn("blog")]],
+    ["that of the other", [[], [blog, shop], emptyIn("shop")], [[redis], [held("taken", blog), held("up", shop)], "6379Cache · redisTakenIdle · Localhost"],
+      [[], [blog, shop], emptyIn("shop")]],
+    ["one for both", [[], [blog, shop], emptyIn("shop")], [[redis], [held("up", blog), held("up", shop)], OWN]],
+    ["one at two addresses", [[], [cache], EMPTY], [[redis, twin], [held("up", cache)], OWN]],
+    ["one beside a stranger", [[redis, twin], [held("up", cache)], OWN], [[twin], [held("taken", cache, twin)], "6379CacheTakenBy redis"]],
+    ["a stranger", [[redis], [held("taken", cache)], OTHER], [[again], [held("taken", cache, again)], OTHER], [[], [cache], EMPTY]],
+    ["one that has taken it from two folders", [[redis], [held("taken", blog), held("taken", shop)], OTHER], [[], [blog, shop], emptyIn("shop")]]
+  ]) for (const way of ["tell", "tellAtOnce"]) {
+    const { entry, [way]: tell, keyboard } = await openInspector(t, first[0], first[1]);
+    entry(first[2]).focus();
+    for (const [rows, expected, there] of next) {
+      await tell(rows, expected);
+      assert.equal(keyboard(), there, `${what}, ${way}`);
+    }
+  }
 });
 
 test("the keyboard stays with the details when what it was on has gone from them", async (t) => {
