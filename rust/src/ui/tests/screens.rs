@@ -14,7 +14,7 @@ fn wide_screen_shows_every_panel_and_column() {
         })
         .to_vec();
     let expected = "
-                                                █▀█ █▀█ █▀█ ▀█▀   █ █ ▄▀▄ █▀█ █▀▄ █▀█ █ █ █▀█
+                                                █▀█ █▀█ █▀█ ▀█▀   █ █ ▄▀▄ █▀█ ██▄ █▀█ █ █ █▀█
                                                 █▀▀ █▄█ █▀▄  █    █▀█ █▀█ █▀▄ █▄█ █▄█ █▄█ █▀▄
 
                                                            what runs on which port

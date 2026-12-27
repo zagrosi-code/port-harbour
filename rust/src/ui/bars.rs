@@ -17,7 +17,7 @@ pub(super) use status::state;
 pub(super) fn banner(f: &mut Frame, area: Rect) {
     let letters = Style::default().fg(p::ACCENT).bold();
     let lines = vec![
-        Line::styled("█▀█ █▀█ █▀█ ▀█▀   █ █ ▄▀▄ █▀█ █▀▄ █▀█ █ █ █▀█", letters),
+        Line::styled("█▀█ █▀█ █▀█ ▀█▀   █ █ ▄▀▄ █▀█ ██▄ █▀█ █ █ █▀█", letters),
         Line::styled("█▀▀ █▄█ █▀▄  █    █▀█ █▀█ █▀▄ █▄█ █▄█ █▄█ █▀▄", letters),
         Line::default(),
         Line::styled(words::MOTTO, Style::default().fg(p::TEXT_DIM).bold()),
